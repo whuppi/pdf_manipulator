@@ -187,6 +187,15 @@ jobs:
           - { name: "int: Android (win-x64) [P]",       runner: windows-2025-vs2026, make: test-example-android, cache: android, engine: int-android,timeout: 60, java: true, hw-accel: true, gradle-cache: true, emulator: true, portability: true }
           - { name: "int: iOS (macos-arm64)",       runner: macos-15,            make: test-example-ios,     cache: ios,timeout: 60, xcode-cache: true, xcode-cache-target: ios, pods-cache: true, simulator: true }
           - { name: "int: Linux (ubuntu-x64)",      runner: ubuntu-24.04,        make: test-example-linux,   cache: native,timeout: 30, headless-display: true }
+          # The keep contract on a real trimmed engine (example_trimmed, keep:
+          # [render], compiled from source): kept ops work, every excluded
+          # capability answers PdfUnsupported. It is about engine features, not
+          # the platform, so linux proves it without a macOS runner. Its own
+          # engine family: the trimmed feature set shares no archive.
+          - { name: "int: Linux trimmed (ubuntu-x64)", runner: ubuntu-24.04,     make: test-example-trimmed, cache: native, engine: int-trimmed,timeout: 60, headless-display: true, trimmed-device: linux }
+          # The example's UI journeys against every device profile on the host
+          # VM: no device, so ubuntu.
+          - { name: "int: device matrix (ubuntu-x64)", runner: ubuntu-24.04,     make: test-example-matrix,  cache: native,timeout: 30 }
           - { name: "int: macOS (macos-arm64)",     runner: macos-15,            make: test-example-macos,   cache: native,timeout: 30, xcode-cache: true, xcode-cache-target: macos }
           - { name: "int: Web (ubuntu-x64)",        runner: ubuntu-24.04,        make: test-example-web,     cache: wasm,timeout: 40, chrome: true, headless-display: true, wasm-cache: true, wasm-build: true }
           - { name: "int: Web (macos-arm64) [P]",       runner: macos-15,            make: test-example-web,     cache: wasm,timeout: 40, chrome: true, wasm-cache: true, wasm-build: true, portability: true }
@@ -242,6 +251,10 @@ jobs:
 
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
+    env:
+      # Read by the Makefile's test-example-trimmed; the Makefile's own
+      # default (macos) holds for every other row.
+      TRIMMED_DEVICE: ${{ matrix.trimmed-device || 'macos' }}
     timeout-minutes: ${{ (inputs.ssh == 'setup' || inputs.ssh == 'after') && 300 || matrix.timeout }}
     permissions:
       contents: read   # checkout

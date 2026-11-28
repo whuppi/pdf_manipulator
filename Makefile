@@ -2,7 +2,7 @@
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm compile-natives \
        test test-pkg-native test-unit test-rust test-rust-run test-memory test-fuel prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
-       test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
+       example-web-setup test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
        test-example test-example-matrix test-example-macos test-example-trimmed test-example-linux test-example-windows \
        test-example-android test-example-ios test-example-device \
        test-example-web test-example-web-jspi test-example-web-atomics test-example-web-opfs test-example-web-asyncify \
@@ -590,11 +590,15 @@ test-example-macos:
 
 # The trimmed-engine contract, on a REAL trimmed binary: the shell's
 # trim user_define makes the build hook compile keep:[render] from
-# vendor source (needs Rust; first run pays the cargo build).
+# vendor source (needs Rust; first run pays the cargo build). The contract is
+# about engine features, not the platform, so any desktop proves it: macOS
+# locally, linux in CI (TRIMMED_DEVICE=linux), where it costs no macOS runner.
+TRIMMED_DEVICE ?= macos
 test-example-trimmed:
-	@echo "=== Example: macOS (trimmed engine) ==="
+	@echo "=== Example: $(TRIMMED_DEVICE) (trimmed engine) ==="
+	$(if $(filter linux,$(TRIMMED_DEVICE)),$(call ensure_gtk))
 	@mkdir -p $(TEST_RESULTS_DIR)
-	cd example_trimmed && $(FLUTTER) test $(VERBOSE) $(TIMEOUT) integration_test/trimmed_smoke_test.dart -d macos --file-reporter json:../$(TEST_RESULTS_DIR)/int-trimmed-macos.json
+	cd example_trimmed && $(FLUTTER) test $(VERBOSE) $(TIMEOUT) integration_test/trimmed_smoke_test.dart -d $(TRIMMED_DEVICE) --file-reporter json:../$(TEST_RESULTS_DIR)/int-trimmed-$(TRIMMED_DEVICE).json
 
 test-example-linux:
 	@echo "=== Example: Linux ==="
@@ -643,27 +647,24 @@ test-example-device:
 	@mkdir -p $(TEST_RESULTS_DIR)
 	cd example && $(FLUTTER) test $(VERBOSE) $(TIMEOUT) integration_test/pdf_smoke_test.dart -d $(DEVICE) --file-reporter json:../$(TEST_RESULTS_DIR)/int-device.json
 
-test-example-web: $(WASM_OUT) $(ASYNCIFY_OUT)
+# One definition per mode; the aggregate is their union, and the setup runs
+# once per make invocation however many modes it serves. The example's pubspec
+# sets asyncify: true, so its setup needs both modules.
+test-example-web: test-example-web-jspi test-example-web-atomics test-example-web-opfs test-example-web-asyncify
+
+example-web-setup: $(WASM_OUT) $(ASYNCIFY_OUT)
 	$(call setup_example_web)
+
+test-example-web-jspi: example-web-setup
 	$(call run_example_web,JSPI,jspi)
-	$(call run_example_web,Atomics,atomics)
-	$(call run_example_web,OPFS,opfs)
-	$(call run_example_web,Asyncify,asyncify)
 
-test-example-web-jspi: $(WASM_OUT)
-	$(call setup_example_web)
-	$(call run_example_web,JSPI,jspi)
-
-test-example-web-atomics: $(WASM_OUT)
-	$(call setup_example_web)
+test-example-web-atomics: example-web-setup
 	$(call run_example_web,Atomics,atomics)
 
-test-example-web-opfs: $(WASM_OUT)
-	$(call setup_example_web)
+test-example-web-opfs: example-web-setup
 	$(call run_example_web,OPFS,opfs)
 
-test-example-web-asyncify: $(ASYNCIFY_OUT)
-	$(call setup_example_web)
+test-example-web-asyncify: example-web-setup
 	$(call run_example_web,Asyncify,asyncify)
 
 # ═══════════════════════════════════════════════════════════════════
