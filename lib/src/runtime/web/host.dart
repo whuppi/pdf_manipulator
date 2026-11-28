@@ -230,6 +230,21 @@ class WebExecutorBooter implements ExecutorBooter {
   static final List<String> _abandonedDirs = [];
   static final Map<String, List<String>> _setAsideFiles = {};
   static int _retriedCreates = 0;
+  static final List<String> _setAsideNotes = [];
+
+  /// The last set-aside reports of every worker, oldest first
+  /// (`worker directory: file: why and what became of it`). A diagnostic:
+  /// tests print it when a set-aside or residue check fails.
+  static List<String> get setAsideNotes => List.unmodifiable(_setAsideNotes);
+
+  static void _noteSetAsides(String worker, List<String> lines) {
+    for (final line in lines) {
+      _setAsideNotes.add('$worker: $line');
+    }
+    if (_setAsideNotes.length > 40) {
+      _setAsideNotes.removeRange(0, _setAsideNotes.length - 40);
+    }
+  }
 
   /// Pre-copy files that live workers set aside because the browser never
   /// answered the creation of their handle, and have not removed yet, as the

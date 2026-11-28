@@ -460,6 +460,9 @@ void registerWebPlatformTests({
         final unclean = (await _laneResidue()).where(
           (path) => live.contains(path.split('/')[1]),
         );
+        for (final note in WebExecutorBooter.setAsideNotes) {
+          printOnFailure('set-aside note: $note');
+        }
         expect(
           unclean,
           isEmpty,
@@ -516,6 +519,9 @@ void registerWebPlatformTests({
       // one, and the suite still passes. Only these counts show it.
       for (final file in WebExecutorBooter.abandonedFiles) {
         printOnFailure('set-aside pre-copy file: $file');
+      }
+      for (final note in WebExecutorBooter.setAsideNotes) {
+        printOnFailure('set-aside note: $note');
       }
       expect(
         WebExecutorBooter.abandonedFiles,

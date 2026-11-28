@@ -191,6 +191,12 @@ abstract final class LaneMsgFields {
   /// pending call settles.
   static const abandonedFiles = 'abandoned';
 
+  /// Worker → Dart, on `resetDone`: one line per file set aside since the
+  /// last reset: why (a create past [kCreateHandleWait], a job dropped or a
+  /// reset while its create was in flight), and whether its call has settled.
+  /// A diagnostic: tests print it; nothing decides on it.
+  static const setAsideNotes = 'setAsideNotes';
+
   /// Worker → Dart, on an OPFS `result`: the byte size of each sink's spool
   /// file, in sink order. Absent when the job had no sink.
   static const spooled = 'spool';

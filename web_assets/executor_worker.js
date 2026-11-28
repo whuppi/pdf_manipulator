@@ -53,7 +53,9 @@
 //                   bytes of the readers backed by a copy of their source; mem:
 //                   the linear memory's size, a diagnostic that never falls;
 //                   abandoned: the pre-copy files set aside because their
-//                   handle creation never answered, not removed yet)
+//                   handle creation never answered, not removed yet;
+//                   setAsideNotes: one line per file set aside since the last
+//                   reset, why and whether its call settled)
 //   readAtResult { lease, bytes? , error?, cancelled? }    (JSPI and Asyncify reads)
 //   chunkAck     { lease, error?, cancelled? }             (JSPI and Asyncify writes)
 //   releaseHold  { lease, holdGroupId }
@@ -709,7 +711,10 @@ const jobFiles = new Map();          // jobId → Set(filename), pre-exec owner
 // write that made it: the file is set aside, and the call's own continuation
 // closes the handle and removes the file if it ever settles.
 const opening = new Map();           // file name → { jobId, call, created, began }, no handle yet
-const abandonedFiles = new Map();    // file name → jobId, set aside until its call settles
+const abandonedFiles = new Map();    // file name → { jobId, why, call, at }, set aside until its call settles
+// What became of set-aside files since the last reset, for the host's report:
+// each line names the file, why it was set aside and when its call settled.
+const setAsideNotes = [];
 const physicalNames = new Map();     // pre-copy name → file name, once a retry renamed it
 const TIMED_OUT = Symbol('timed out');
 
@@ -728,17 +733,32 @@ function startOpen(jobId, name) {
   return open;
 }
 
-function setAside(name) {
+// why: 'timed out' (the create passed createHandleWaitMs), 'job dropped' or
+// 'reset' (the job ended while its create was in flight).
+function setAside(name, why) {
   const open = opening.get(name);
   opening.delete(name);
-  abandonedFiles.set(name, open.jobId);
+  abandonedFiles.set(name, { jobId: open.jobId, why, call: open.call, at: performance.now() });
   open.cleanup = finishAbandoned(name, open.created);
 }
 
 async function finishAbandoned(name, created) {
-  try { (await created).close(); } catch (_) {}
+  let outcome = 'answered';
+  try { (await created).close(); } catch (err) { outcome = 'rejected (' + (err.name || err) + ')'; }
   try { await (await laneDir()).removeEntry(name); } catch (_) {}
+  const a = abandonedFiles.get(name);
   abandonedFiles.delete(name);
+  if (a) {
+    setAsideNotes.push(name + ': set aside (' + a.why + ' during ' + a.call + '), ' + outcome +
+      ' ' + Math.round(performance.now() - a.at) + ' ms later, removed');
+  }
+}
+
+// One line per file still set aside: why, during which call, how long ago.
+function pendingSetAsides() {
+  const now = performance.now();
+  return [...abandonedFiles].map(([name, a]) =>
+    name + ': set aside (' + a.why + ' during ' + a.call + ') ' + Math.round(now - a.at) + ' ms ago, unanswered');
 }
 
 // The handle of a fresh pre-copy file. The create is given kCreateHandleWait
@@ -765,7 +785,7 @@ async function openHandle(jobId, filename) {
     }
     if (sh === TIMED_OUT) {
       if (opening.get(name) !== open) return { sh: null, retried };
-      setAside(name);
+      setAside(name, 'timed out');
       if (attempt > 0) {
         const err = new Error(
           'createSyncAccessHandle did not answer for ' + P.createHandleWaitMs + ' ms, twice, on ' +
@@ -806,7 +826,7 @@ async function opfsWrite(jobId, filename, chunk, offset, last) {
 // handle is still being created is set aside, never waited for.
 async function opfsDrop(jobId) {
   for (const [name, open] of opening) {
-    if (open.jobId === jobId) setAside(name);
+    if (open.jobId === jobId) setAside(name, 'job dropped');
   }
   const files = jobFiles.get(jobId);
   jobFiles.delete(jobId);
@@ -896,7 +916,7 @@ async function emptyLaneDir() {
 // Drops every document, held reader and job file, and builds a new
 // EngineState. The wasm instance stays: its heap does not shrink here.
 async function resetLane() {
-  for (const name of [...opening.keys()]) setAside(name);
+  for (const name of [...opening.keys()]) setAside(name, 'reset');
   await Promise.allSettled([...housekeeping]);
   for (const [id, r] of [...readers]) await dropReader(id, r);
   for (const sh of opfsWriteHandles.values()) { try { sh.close(); } catch (_) {} }
@@ -1146,7 +1166,7 @@ self.onmessage = async (e) => {
       busy = 'reset';
       try {
         await resetLane();
-        self.postMessage({ type: 'resetDone', lease, mem: wasm.memory.buffer.byteLength, peak: heapPeak(), held: heldBytes(), abandoned: [...abandonedFiles.keys()] });
+        self.postMessage({ type: 'resetDone', lease, mem: wasm.memory.buffer.byteLength, peak: heapPeak(), held: heldBytes(), abandoned: [...abandonedFiles.keys()], setAsideNotes: [...setAsideNotes.splice(0), ...pendingSetAsides()] });
       } catch (err) {
         self.postMessage({ type: 'error', lease, message: 'reset failed: ' + (err.message || String(err)) });
       } finally {
