@@ -25,9 +25,30 @@ PKG_ROOT="$(dirname "$SCRIPT_DIR")"
 # each package MUST be formatted from its own directory so the
 # formatter reads ITS package_config. Resolving here also means the
 # analyze steps below need no second pub get.
-echo "=== Dart: pub get (root + example) ==="
+# Every Dart package of the repo but the root, derived from git so a new app
+# or tool folder is analyzed the day it lands: example/, its test_support/,
+# example_trimmed/, tool/bench/. vendor/ is upstream code.
+PACKAGES=()
+while IFS= read -r spec; do
+  dir="$(dirname "$spec")"
+  [ "$dir" = "." ] || PACKAGES+=("$dir")
+done < <(cd "$PKG_ROOT" && git ls-files ':(glob)**/pubspec.yaml' | grep -v '^vendor/')
+
+# A package whose pubspec depends on the Flutter SDK is resolved and analyzed
+# with flutter, any other with dart.
+uses_flutter() {
+  grep -Eq '^[[:space:]]+sdk:[[:space:]]*flutter' "$PKG_ROOT/$1/pubspec.yaml"
+}
+
+echo "=== Dart: pub get (root + ${PACKAGES[*]}) ==="
 $DART pub get --no-example
-( cd "$PKG_ROOT/example" && $FLUTTER pub get )
+for pkg in "${PACKAGES[@]}"; do
+  if uses_flutter "$pkg"; then
+    ( cd "$PKG_ROOT/$pkg" && $FLUTTER pub get )
+  else
+    ( cd "$PKG_ROOT/$pkg" && $DART pub get )
+  fi
+done
 
 # ── Dart formatting ─────────────────────────────────────────────────
 # Locally: format in place (the gate fixes what it finds).
@@ -51,14 +72,26 @@ format_pkg() {
   fi
 }
 format_pkg "$PKG_ROOT" lib bin test tool hook
-format_pkg "$PKG_ROOT/example" lib integration_test
+for pkg in "${PACKAGES[@]}"; do
+  format_pkg "$PKG_ROOT/$pkg" lib bin test tool integration_test test_driver
+done
 
 # ── Shared Dart analysis core (stamped from whuppi/ci) ──────────────
-# Suppression-comment ban + dart/flutter analyze --fatal-infos over the
-# package dirs and example. Canonical script lives in whuppi/ci; a gate
-# change lands here through a re-stamp, never an edit to this copy.
-ANALYZE_DIRS="lib bin test hook" EXAMPLE_DIR="example" \
+# Suppression-comment ban + dart analyze --fatal-infos over the package
+# dirs. Canonical script lives in whuppi/ci; a gate change lands here
+# through a re-stamp, never an edit to this copy. Its single EXAMPLE_DIR
+# is left empty: every package below is analyzed in its own folder.
+ANALYZE_DIRS="lib bin test hook" EXAMPLE_DIR="" \
   DART="$DART" FLUTTER="$FLUTTER" bash "$SCRIPT_DIR/analyze_core.sh"
+
+for pkg in "${PACKAGES[@]}"; do
+  echo "=== Dart: analyze $pkg ==="
+  if uses_flutter "$pkg"; then
+    ( cd "$PKG_ROOT/$pkg" && $FLUTTER analyze --fatal-infos )
+  else
+    ( cd "$PKG_ROOT/$pkg" && $DART analyze --fatal-infos )
+  fi
+done
 
 # ── Rust analysis (warnings in our patched lines only) ──────────────
 

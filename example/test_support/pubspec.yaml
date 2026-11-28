@@ -24,3 +24,9 @@ dependencies:
   # dev-dependencies (they're outside the published graph).
   pdf_manipulator_example:
     path: ../
+
+dev_dependencies:
+  # The analysis options this package inherits from ../analysis_options.yaml
+  # include package:flutter_lints; without it here the include does not
+  # resolve and the package is analyzed with no lint rules at all.
+  flutter_lints: ^6.0.0

@@ -569,7 +569,7 @@ define run_example_web
 	@./tool/run_web_test.sh $(2) $(FLUTTER)
 endef
 
-test-example: test-example-matrix test-example-macos test-example-web
+test-example: test-example-matrix test-example-macos test-example-trimmed test-example-web
 
 # Host-VM device-matrix journeys — drives the app through every UI
 # journey against every device profile in the harness (test/harness/
