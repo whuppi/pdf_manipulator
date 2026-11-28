@@ -145,6 +145,58 @@ binary sha256s recomputed from the upstream assets) onto `chore/pins`. The
 `lockfiles` job refreshes `pubspec.lock` onto `chore/lockfiles`. Review, test,
 merge each when ready.
 
+### Upgrading Flutter
+
+The SDK PR (`chore/flutter-sdk`) changes only the `.fvmrc` pins. A Flutter
+release can also need changes in the project: code on a changed API, the
+Android build files, the iOS and macOS setup. A developer makes them on the
+same branch, in two passes that catch different things.
+
+1. **The migration guides: what changed.** Read the
+   [breaking changes](https://docs.flutter.dev/release/breaking-changes) and
+   the [release notes](https://docs.flutter.dev/release/release-notes) of every
+   release between the old pin and the new one. For each change, search this
+   repo for what it touches and apply its migration. Run the `dart fix` code a
+   guide names, then `dart fix --apply` once more. Pin any dependency that
+   `dart fix` adds as `any` to the version that resolves.
+2. **The app template: what a new app looks like.** The example apps are what
+   developers copy, so they match the new version's app template. Create a
+   fresh app in a scratch folder with the new SDK, with the same platforms
+   and the same dependencies as the example (a plugin can change what the
+   template generates):
+
+   ```sh
+   fvm flutter create --org com.example --project-name pdf_manipulator_example \
+     --platforms android,ios,macos,linux,windows,web <scratch>/app
+   ```
+
+   Diff each platform folder (`android/`, `ios/`, `macos/`, `linux/`,
+   `windows/`, `web/`), plus `.metadata`, the `.gitignore` files and
+   `analysis_options.yaml`, against `example/` and `example_trimmed/`. Take
+   the template's file, except where the list below says otherwise. Copy
+   Xcode project files across whole; never edit a `project.pbxproj` by hand.
+
+The deliberate differences from the template. Anything else that differs is
+drift and takes the template's version:
+
+- App identity: names, package and bundle IDs, the Android namespace, window
+  titles, `example_trimmed`'s `com.whuppi` identity.
+- `macos/Runner/*.entitlements`: `com.apple.security.files.user-selected.read-write`,
+  which the example's file picker needs.
+- The `pdf_manipulator` `user_defines` in each example's `pubspec.yaml`, which
+  configure the build hook.
+- `android/gradle.properties`: `android.builtInKotlin=true` and
+  `android.newDsl=true`. AGP 9 deprecates the `false` values the template
+  still writes.
+
+When a difference is meant to stay, add it to this list with its reason in
+the same PR.
+
+Then run `flutter analyze` in both apps and `flutter build <platform>
+--config-only` for Android, iOS and macOS. Add `ready-to-test` and read every
+row of the Full Test. Merge the upgrade whole, or keep it open: never half of
+it.
+
 ---
 
 ## Compression bench
