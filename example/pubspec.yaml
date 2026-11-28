@@ -11,6 +11,7 @@ dependencies:
     sdk: flutter
   pdf_manipulator:
     path: ../
+  material_ui: ^1.11.1
 
 # The web smoke test runs in every web mode, Asyncify included, so the app
 # ships the Asyncify engine; a browser fetches it only in that mode.

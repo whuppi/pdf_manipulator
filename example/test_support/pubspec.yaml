@@ -24,3 +24,4 @@ dependencies:
   # dev-dependencies (they're outside the published graph).
   pdf_manipulator_example:
     path: ../
+  material_ui: ^1.11.1
