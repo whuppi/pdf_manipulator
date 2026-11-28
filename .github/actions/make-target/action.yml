@@ -270,7 +270,7 @@ runs:
     # by the capability's teardown-watchdog wrapper. The shared android-emulator
     # reconciles the machine report at its default path (test-results/
     # int-android.json), which is where the android make target writes.
-    - uses: whuppi/ci/actions/capabilities/android-emulator@8ceb955e389c44217a940d2cbe04017b85043745
+    - uses: whuppi/ci/actions/capabilities/android-emulator@8649a0d6a24d2b3adb89a1281f5faf4215dc38aa
       if: inputs.emulator == 'true'
       with:
         script: /tmp/make-run.sh "${{ inputs.make-target }}"
