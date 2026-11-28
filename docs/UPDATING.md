@@ -172,25 +172,17 @@ same branch, in two passes that catch different things.
 
    Diff each platform folder (`android/`, `ios/`, `macos/`, `linux/`,
    `windows/`, `web/`), plus `.metadata`, the `.gitignore` files and
-   `analysis_options.yaml`, against `example/` and `example_trimmed/`. Take
-   the template's file, except where the list below says otherwise. Copy
+   `analysis_options.yaml`, against `example/` and `example_trimmed/`. Copy
    Xcode project files across whole; never edit a `project.pbxproj` by hand.
 
-The deliberate differences from the template. Anything else that differs is
-drift and takes the template's version:
-
-- App identity: names, package and bundle IDs, the Android namespace, window
-  titles, `example_trimmed`'s `com.whuppi` identity.
-- `macos/Runner/*.entitlements`: `com.apple.security.files.user-selected.read-write`,
-  which the example's file picker needs.
-- The `pdf_manipulator` `user_defines` in each example's `pubspec.yaml`, which
-  configure the build hook.
-- `android/gradle.properties`: `android.builtInKotlin=true` and
-  `android.newDsl=true`. AGP 9 deprecates the `false` values the template
-  still writes.
-
-When a difference is meant to stay, add it to this list with its reason in
-the same PR.
+   Decide each difference from the diff itself. A difference the app needs
+   carries a comment beside it, in its own file, that says why. Read that
+   reason against the new version: keep the difference only when the new
+   version still needs it, and update its comment. A difference with no
+   comment and no reason is drift: take the template's version. A difference
+   you keep or add gets its comment in the same PR. Where a file format
+   allows no comment (a JSON file, an Xcode project), the reason goes in the
+   nearest file that does and names the file it explains.
 
 Then run `flutter analyze` in both apps and `flutter build <platform>
 --config-only` for Android, iOS and macOS. Add `ready-to-test` and read every
