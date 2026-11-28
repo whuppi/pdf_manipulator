@@ -166,6 +166,18 @@ void main() {
       expect(p.liveCount, 0);
     });
 
+    test('an executor that is not reusable after its reset ends, and the '
+        'reset does not count as failed', () async {
+      final failures = ExecutorPool.totalResetFailures;
+      final p = pool();
+      final a = await take(p);
+      host.executors.single.reusableAfterReset = false;
+      await p.release(a);
+      expect(host.executors.single.terminated, isTrue);
+      expect(p.liveCount, 0);
+      expect(ExecutorPool.totalResetFailures, failures);
+    });
+
     test('an idle executor that refuses its lease is dropped, the next is '
         'tried', () async {
       final p = pool();

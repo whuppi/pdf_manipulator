@@ -52,8 +52,10 @@
 //                   last reset, which the host keeps an executor by; held: the
 //                   bytes of the readers backed by a copy of their source; mem:
 //                   the linear memory's size, a diagnostic that never falls;
-//                   abandoned: the pre-copy files set aside because their
-//                   handle creation never answered, not removed yet;
+//                   abandoned: the files whose handle creation passed
+//                   createHandleWaitMs unanswered and still pends, after the
+//                   reset waited for each until then; the host retires
+//                   such a worker;
 //                   setAsideNotes: one line per file set aside since the last
 //                   reset, why and whether its call settled)
 //   readAtResult { lease, bytes? , error?, cancelled? }    (JSPI and Asyncify reads)
@@ -70,7 +72,8 @@
 //   sinkIndex, data } | result | error | resetDone | opfsWriteAck { lease,
 //   jobId, offset, error?, retried? } (jobId and offset echo the opfsWrite it
 //   answers, so a late ack cannot complete the write of another job; retried:
-//   the handle had to be created a second time)
+//   the handle had to be created a second time; on an OPFS result or error,
+//   retried says a spool file of the job had its handle created twice)
 //
 // ── Four I/O modes (selected by Dart, passed in init) ──────────────
 //   jspi     — JSPI Promise suspension (host_read_at returns Promise)
@@ -706,10 +709,12 @@ function laneDir() {
 const opfsWriteHandles = new Map();
 const jobFiles = new Map();          // jobId → Set(filename), pre-exec owner
 
-// createSyncAccessHandle on a fresh file sometimes returns a promise that never
-// settles while the thread runs on. Nothing may wait for such a call but the
-// write that made it: the file is set aside, and the call's own continuation
-// closes the handle and removes the file if it ever settles.
+// A createSyncAccessHandle whose FileSystemFileHandle is garbage-collected
+// before the call's first step never settles (creatingHandles below holds the
+// handle to prevent it). Any other such hang is the browser's: nothing may wait
+// for the call but the write that made it, so the file is set aside, and the
+// call's own continuation closes the handle and removes the file if it ever
+// settles.
 const opening = new Map();           // file name → { jobId, call, created, began }, no handle yet
 const abandonedFiles = new Map();    // file name → { jobId, why, call, at }, set aside until its call settles
 // What became of set-aside files since the last reset, for the host's report:
@@ -717,17 +722,30 @@ const abandonedFiles = new Map();    // file name → { jobId, why, call, at }, 
 const setAsideNotes = [];
 const physicalNames = new Map();     // pre-copy name → file name, once a retry renamed it
 const TIMED_OUT = Symbol('timed out');
+// Every FileSystemFileHandle whose createSyncAccessHandle has not settled.
+// Chromium binds the call's first steps to the handle object weakly: a handle
+// collected meanwhile cancels the call, and its promise never settles. In
+// Chrome, the first create of a fresh worker with a major GC in the same turn
+// never answered 60 times of 60 with the handle dropped, and answered 60 of 60
+// with it held. Do not drop a handle here before its call settles.
+const creatingHandles = new Set();
 
 function startOpen(jobId, name) {
-  const open = { jobId, call: 'getFileHandle', created: null, began: null, cleanup: null };
+  const open = { jobId, call: 'getFileHandle', created: null, began: null, beganAt: null, cleanup: null };
   let begin;
   open.began = new Promise((resolve) => { begin = resolve; });
   open.created = (async () => {
     const dir = await laneDir();
     const fh = await dir.getFileHandle(name, { create: true });
     open.call = 'createSyncAccessHandle';
+    open.beganAt = performance.now();
     begin();
-    return fh.createSyncAccessHandle();
+    creatingHandles.add(fh);
+    try {
+      return await fh.createSyncAccessHandle();
+    } finally {
+      creatingHandles.delete(fh);
+    }
   })();
   opening.set(name, open);
   return open;
@@ -735,22 +753,53 @@ function startOpen(jobId, name) {
 
 // why: 'timed out' (the create passed createHandleWaitMs), 'job dropped' or
 // 'reset' (the job ended while its create was in flight).
+//
+// A create gets createHandleWaitMs from its start to answer (from the set-aside
+// when it never started). Past that it is overdue: the file is removed by name
+// once, without waiting for the call; a reset reports every overdue create, and
+// the host retires the worker, since only the end of the agent ends the call.
 function setAside(name, why) {
   const open = opening.get(name);
   opening.delete(name);
-  abandonedFiles.set(name, { jobId: open.jobId, why, call: open.call, at: performance.now() });
-  open.cleanup = finishAbandoned(name, open.created);
+  const now = performance.now();
+  const due = (open.beganAt ?? now) + P.createHandleWaitMs;
+  const entry = { jobId: open.jobId, why, call: open.call, at: now, due, cleanup: null, removal: null };
+  abandonedFiles.set(name, entry);
+  entry.cleanup = finishAbandoned(name, open.created);
+  open.cleanup = entry.cleanup;
+  setTimeout(() => removeOverdue(name, entry), Math.max(0, due - now));
+}
+
+// One removal by name of a set-aside file whose create is overdue. In Chromium
+// a create that never sent its request holds no lock and the removal succeeds;
+// one that holds the lock is refused, and the note says which.
+function removeOverdue(name, entry) {
+  if (abandonedFiles.get(name) !== entry) return;
+  entry.removal = 'removing';
+  laneDir()
+    .then((dir) => dir.removeEntry(name))
+    .then(() => { entry.removal = 'removed while unanswered'; },
+          (err) => {
+            entry.removal = err && err.name === 'NotFoundError'
+              ? 'removed while unanswered'
+              : 'removal refused (' + ((err && err.name) || err) + ')';
+          });
 }
 
 async function finishAbandoned(name, created) {
   let outcome = 'answered';
   try { (await created).close(); } catch (err) { outcome = 'rejected (' + (err.name || err) + ')'; }
-  try { await (await laneDir()).removeEntry(name); } catch (_) {}
+  let removed = 'removed';
+  try {
+    await (await laneDir()).removeEntry(name);
+  } catch (err) {
+    if (!err || err.name !== 'NotFoundError') removed = 'NOT removed (' + ((err && err.name) || err) + ')';
+  }
   const a = abandonedFiles.get(name);
   abandonedFiles.delete(name);
   if (a) {
     setAsideNotes.push(name + ': set aside (' + a.why + ' during ' + a.call + '), ' + outcome +
-      ' ' + Math.round(performance.now() - a.at) + ' ms later, removed');
+      ' ' + Math.round(performance.now() - a.at) + ' ms later, ' + removed);
   }
 }
 
@@ -758,7 +807,19 @@ async function finishAbandoned(name, created) {
 function pendingSetAsides() {
   const now = performance.now();
   return [...abandonedFiles].map(([name, a]) =>
-    name + ': set aside (' + a.why + ' during ' + a.call + ') ' + Math.round(now - a.at) + ' ms ago, unanswered');
+    name + ': set aside (' + a.why + ' during ' + a.call + ') ' + Math.round(now - a.at) +
+    ' ms ago, unanswered' + (a.removal ? ', ' + a.removal : ''));
+}
+
+// Waits for each set-aside create to settle, but never past its due time.
+async function settleSetAsides() {
+  await Promise.all([...abandonedFiles.values()].map((a) => {
+    const left = a.due - performance.now();
+    if (left <= 0) return null;
+    let timer;
+    return Promise.race([a.cleanup, new Promise((r) => { timer = setTimeout(r, left); })])
+      .finally(() => clearTimeout(timer));
+  }));
 }
 
 // The handle of a fresh pre-copy file. The create is given kCreateHandleWait
@@ -779,6 +840,7 @@ async function openHandle(jobId, filename) {
       sh = await Promise.race([open.created, late]);
     } catch (err) {
       if (opening.get(name) === open) opening.delete(name); else await open.cleanup;
+      if (retried) err.retried = true;
       throw err;
     } finally {
       clearTimeout(timer);
@@ -828,6 +890,9 @@ async function opfsDrop(jobId) {
   for (const [name, open] of opening) {
     if (open.jobId === jobId) setAside(name, 'job dropped');
   }
+  for (const key of [...spoolNames.keys()]) {
+    if (key.startsWith(jobId + '_')) spoolNames.delete(key);
+  }
   const files = jobFiles.get(jobId);
   jobFiles.delete(jobId);
   if (!files) return;
@@ -848,17 +913,31 @@ async function opfsDrop(jobId) {
 // bounded and the host's sink is awaited at every write. The files belong to
 // the job like its pre-copies: opfsDrop removes them.
 const spools = [];                   // sinkIndex → { sh, size } while a job runs
+// jobId + '_' + sinkIndex → spool file name. Job ids repeat across the Pdf
+// instances that share a worker, so the name carries a per-worker serial: a
+// set-aside name is never opened again by a later job.
+const spoolNames = new Map();
+let spoolSerial = 0;
+let createRetried = false;           // a create inside the running exec (Blob copy, spool) was retried
 
 async function openSpools(jobId, sinkCount) {
   spools.length = 0;
   for (let i = 0; i < sinkCount; i++) {
-    const name = 'pdf_spool_' + jobId + '_' + i;
+    const name = 'pdf_spool_' + jobId + '_' + i + '_' + (spoolSerial++);
+    spoolNames.set(jobId + '_' + i, name);
     let files = jobFiles.get(jobId);
     if (!files) { files = new Set(); jobFiles.set(jobId, files); }
     files.add(name); // registered before the first byte hits disk
-    const { sh } = await openHandle(jobId, name);
-    if (!sh) throw new Error('the spool file of sink ' + i + ' was dropped');
-    spools.push({ sh, size: 0 });
+    let opened;
+    try {
+      opened = await openHandle(jobId, name);
+    } catch (err) {
+      if (err.retried) createRetried = true;
+      throw err;
+    }
+    if (opened.retried) createRetried = true;
+    if (!opened.sh) throw new Error('the spool file of sink ' + i + ' was dropped');
+    spools.push({ sh: opened.sh, size: 0 });
   }
 }
 
@@ -892,7 +971,7 @@ function spoolRead(msg) {
 }
 
 function spoolHandle(jobId, sinkIndex) {
-  const sh = opfsWriteHandles.get('pdf_spool_' + jobId + '_' + sinkIndex);
+  const sh = opfsWriteHandles.get(spoolNames.get(jobId + '_' + sinkIndex));
   if (!sh) throw new Error('no spool file for sink ' + sinkIndex + ' of job ' + jobId);
   return sh;
 }
@@ -905,7 +984,12 @@ async function emptyLaneDir() {
   const names = [];
   for await (const name of dir.keys()) names.push(name);
   for (const name of names) {
-    if (!abandonedFiles.has(name)) await dir.removeEntry(name);
+    if (abandonedFiles.has(name)) continue;
+    try {
+      await dir.removeEntry(name);
+    } catch (err) {
+      if (!err || err.name !== 'NotFoundError') throw err;
+    }
   }
 }
 
@@ -917,11 +1001,13 @@ async function emptyLaneDir() {
 // EngineState. The wasm instance stays: its heap does not shrink here.
 async function resetLane() {
   for (const name of [...opening.keys()]) setAside(name, 'reset');
+  await settleSetAsides();
   await Promise.allSettled([...housekeeping]);
   for (const [id, r] of [...readers]) await dropReader(id, r);
   for (const sh of opfsWriteHandles.values()) { try { sh.close(); } catch (_) {} }
   opfsWriteHandles.clear();
   physicalNames.clear();
+  spoolNames.clear();
   jobFiles.clear();
   if (opfsDirParts) await emptyLaneDir();
   jspiReadResolve = null;
@@ -967,7 +1053,12 @@ async function copyBlobToOpfs(jobId, filename, blob) {
       failure.hostIo = true;
       throw failure;
     }
-    await opfsWrite(jobId, filename, chunk, offset, offset + P.sabMaxChunk >= blob.size);
+    try {
+      if (await opfsWrite(jobId, filename, chunk, offset, offset + P.sabMaxChunk >= blob.size)) createRetried = true;
+    } catch (err) {
+      if (err.retried) createRetried = true;
+      throw err;
+    }
   }
 }
 
@@ -983,6 +1074,7 @@ async function exec(msg) {
   cancelSeen = 0;
   lastPollAt = performance.now();
 
+  createRetried = false;
   if (ioMode === 'opfs' && blobs) {
     for (let i = 0; i < blobs.length; i++) {
       if (blobs[i] && opfsFiles && opfsFiles[i]) await copyBlobToOpfs(jobId, opfsFiles[i], blobs[i]);
@@ -1188,13 +1280,13 @@ self.onmessage = async (e) => {
             : responseBytes.buffer.slice(responseBytes.byteOffset, responseBytes.byteOffset + responseBytes.byteLength);
         // mem is the worker's lifetime peak: linear memory never shrinks.
         // The host keeps or retires the worker by peak.
-        self.postMessage({ type: 'result', lease, jobId: msg.jobId, data: owned, spool: spoolOut || undefined, mem: wasm.memory.buffer.byteLength, peak: heapPeak(), held: heldBytes() }, [owned]);
+        self.postMessage({ type: 'result', lease, jobId: msg.jobId, data: owned, spool: spoolOut || undefined, retried: createRetried || undefined, mem: wasm.memory.buffer.byteLength, peak: heapPeak(), held: heldBytes() }, [owned]);
       } catch (err) {
         // A wasm trap (a Rust panic compiles to `unreachable`) leaves the
         // engine's state unusable. Report it as a trap, apart from every
         // other failure, so the host ends the lane instead of reusing it.
         const trap = err instanceof WebAssembly.RuntimeError;
-        self.postMessage({ type: 'error', lease, jobId: msg.jobId, message: err.message || String(err), trap: trap ? true : undefined, io: err.hostIo ? true : undefined, mem: wasm ? wasm.memory.buffer.byteLength : null, peak: wasm ? heapPeak() : null, held: heldBytes() });
+        self.postMessage({ type: 'error', lease, jobId: msg.jobId, message: err.message || String(err), trap: trap ? true : undefined, io: err.hostIo ? true : undefined, retried: createRetried || undefined, mem: wasm ? wasm.memory.buffer.byteLength : null, peak: wasm ? heapPeak() : null, held: heldBytes() });
       } finally {
         busy = null;
       }

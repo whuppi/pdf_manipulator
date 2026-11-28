@@ -513,20 +513,18 @@ void registerWebPlatformTests({
       );
     }, timeout: t(1));
 
-    test('no pre-copy file was set aside and no create retried', () {
+    test('no worker was retired for an unanswered create and no create '
+        'retried', () {
       // The browser sometimes leaves createSyncAccessHandle on a fresh file
       // unanswered; the worker then sets the file aside or retries on a new
       // one, and the suite still passes. Only these counts show it.
-      for (final file in WebExecutorBooter.abandonedFiles) {
-        printOnFailure('set-aside pre-copy file: $file');
-      }
       for (final note in WebExecutorBooter.setAsideNotes) {
         printOnFailure('set-aside note: $note');
       }
       expect(
-        WebExecutorBooter.abandonedFiles,
-        isEmpty,
-        reason: 'a worker still waits for the browser to create a handle',
+        WebExecutorBooter.setAsideRetirements,
+        0,
+        reason: 'a worker was retired for a create the browser never answered',
       );
       expect(
         WebExecutorBooter.retriedCreates,
