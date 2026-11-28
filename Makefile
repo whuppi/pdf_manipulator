@@ -351,25 +351,26 @@ test-ops: fixtures test-ops-native test-ops-web
 # Memory wall probe (tool/memprobe): release only — debug builds hold
 # far more and would measure the profiler, not the engine. The probe's own
 # tests run first: they prove its temp folder is removed however a run ends.
-# The probes' Cargo.lock is not committed (the workspace ignores *.lock but
-# pubspec.lock), so each run seeds it from the engine's lock: the probe builds
-# against the crate versions the engine ships with, and cargo adds only the
-# probe's own dependencies. Unseeded, a fresh clone resolves the newest
-# semver-compatible crates and can pick a prerelease the engine cannot build.
+# The probes' Cargo.lock files are committed (force-added past the stamped
+# *.lock ignore) and every build is --locked, so a run measures the same
+# crates on every machine and every day. A guard holds each crate a probe
+# shares with the engine at the engine's version: the probe builds what the
+# engine ships.
 test-memory:
-	cp vendor/pdf_oxide/Cargo.lock tool/memprobe/Cargo.lock
-	CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" $(CARGO) test --release --manifest-path tool/memprobe/Cargo.toml
-	CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" $(CARGO) run --release --manifest-path tool/memprobe/Cargo.toml
+	CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" $(CARGO) test --release --locked --manifest-path tool/memprobe/Cargo.toml
+	CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" $(CARGO) run --release --locked --manifest-path tool/memprobe/Cargo.toml
 
 # Cancel fuel wall (tool/fuelprobe): every engine op runs in wasmtime with fuel
 # metering on a fixture of at least 10^9 units of work, and the work between
 # two polls of its cancel check stays under MAX_GAP. wasm32-wasip1 builds the
-# guest; the host binary runs it.
+# guest, the engine, on the engine's toolchain; the host binary runs it, built
+# on its own toolchain (FUELPROBE_HOST_RUST_VERSION in tool/versions.env),
+# since the wasmtime it embeds needs a newer Rust than the engine's floor.
 test-fuel:
 	@bash -c 'source tool/build_lib.sh && ensure_target wasm32-wasip1'
-	cp vendor/pdf_oxide/Cargo.lock tool/fuelprobe/guest/Cargo.lock
-	CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-guest" $(CARGO) build --release --target wasm32-wasip1 --manifest-path tool/fuelprobe/guest/Cargo.toml
-	CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-host" $(CARGO) run --release --manifest-path tool/fuelprobe/host/Cargo.toml -- "$(CURDIR)/target/fuelprobe-guest/wasm32-wasip1/release/fuelprobe-guest.wasm"
+	CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-guest" $(CARGO) build --release --locked --target wasm32-wasip1 --manifest-path tool/fuelprobe/guest/Cargo.toml
+	@bash -c '. tool/versions.env && source tool/build_lib.sh && ensure_toolchain "$$FUELPROBE_HOST_RUST_VERSION"'
+	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-host" rustup run "$$FUELPROBE_HOST_RUST_VERSION" cargo run --release --locked --manifest-path tool/fuelprobe/host/Cargo.toml -- "$(CURDIR)/target/fuelprobe-guest/wasm32-wasip1/release/fuelprobe-guest.wasm"
 
 test-ops-native:
 	@echo "=== Ops: Native ==="
