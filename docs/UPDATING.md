@@ -173,7 +173,10 @@ same branch, in two passes that catch different things.
    Diff each platform folder (`android/`, `ios/`, `macos/`, `linux/`,
    `windows/`, `web/`), plus `.metadata`, the `.gitignore` files and
    `analysis_options.yaml`, against `example/` and `example_trimmed/`. Copy
-   Xcode project files across whole; never edit a `project.pbxproj` by hand.
+   Xcode project files across whole; never edit a `project.pbxproj` by hand,
+   with one exception: a local build writes `DEVELOPMENT_TEAM`, the signing
+   team of the developer's own Apple account, and that line is deleted. A
+   fresh template has none, and CI builds for the simulator unsigned.
 
    Decide each difference from the diff itself. A difference the app needs
    carries a comment beside it, in its own file, that says why. Read that

@@ -42,4 +42,11 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 
 flutter:
+  # Not in the Flutter app template, which follows the machine's setting.
+  # Swift Package Manager on for this project whatever `flutter config` says on
+  # the machine that builds it: with it off, `pub get` adds CocoaPods back into
+  # ios/ and macos/ (a Podfile, [CP] build phases, Pods includes). Drop this
+  # once Flutter makes Swift Package Manager the only choice.
+  config:
+    enable-swift-package-manager: true
   uses-material-design: true
