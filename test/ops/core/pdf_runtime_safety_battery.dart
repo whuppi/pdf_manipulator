@@ -68,6 +68,9 @@ class _ObservedExecutor implements Executor {
   int get heapBytes => real.heapBytes;
 
   @override
+  bool get reusable => real.reusable;
+
+  @override
   Lease beginLane() {
     final lane = _ObservedLane(real.beginLane(), _host);
     lanes.add(lane);

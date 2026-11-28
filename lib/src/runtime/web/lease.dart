@@ -612,6 +612,11 @@ class WebLease implements Lease, LanePhase {
     // the keep line.
     final held = _int(obj, LaneMsgFields.heldBytes);
     if (held != null) _exec._heldBytes = held;
+    // A spool create retried during the job rides on its result or error.
+    if ((type == LaneMsg.result || type == LaneMsg.error) &&
+        obj[LaneMsgFields.retriedCreate] != null) {
+      _exec._retriedCreate();
+    }
     final peak = _int(obj, LaneMsgFields.peakBytes);
     if (peak != null) _exec._heapBytes = peak;
     final mem = _int(obj, LaneMsgFields.memBytes);
@@ -657,6 +662,13 @@ class WebLease implements Lease, LanePhase {
         }
 
       case LaneMsg.resetDone:
+        WebExecutorBooter._noteSetAsides(_exec.opfsDir ?? _exec.lockName, [
+          for (final line
+              in (obj[LaneMsgFields.setAsideNotes] as JSArray<JSString>?)
+                      ?.toDart ??
+                  const <JSString>[])
+            line.toDart,
+        ]);
         _exec._setAsideNow([
           for (final name
               in (obj[LaneMsgFields.abandonedFiles] as JSArray<JSString>?)
