@@ -185,7 +185,7 @@ jobs:
           - { name: "int: Android (ubuntu-x64)",    runner: ubuntu-24.04,        make: test-example-android, cache: android, engine: int-android,timeout: 40, java: true, hw-accel: true, gradle-cache: true, emulator: true }
           - { name: "int: Android (macos-intel) [P]", runner: macos-15-intel,      make: test-example-android, cache: android, engine: int-android,timeout: 60, java: true, hw-accel: true, gradle-cache: true, emulator: true, portability: true }
           - { name: "int: Android (win-x64) [P]",       runner: windows-2025-vs2026, make: test-example-android, cache: android, engine: int-android,timeout: 60, java: true, hw-accel: true, gradle-cache: true, emulator: true, portability: true }
-          - { name: "int: iOS (macos-arm64)",       runner: macos-15,            make: test-example-ios,     cache: ios,timeout: 60, xcode-cache: true, xcode-cache-target: ios, pods-cache: true, simulator: true }
+          - { name: "int: iOS (macos-arm64)",       runner: macos-15,            make: test-example-ios,     cache: ios,timeout: 60, xcode-cache: true, xcode-cache-target: ios, simulator: true }
           - { name: "int: Linux (ubuntu-x64)",      runner: ubuntu-24.04,        make: test-example-linux,   cache: native,timeout: 30, headless-display: true }
           - { name: "int: macOS (macos-arm64)",     runner: macos-15,            make: test-example-macos,   cache: native,timeout: 30, xcode-cache: true, xcode-cache-target: macos }
           - { name: "int: Web (ubuntu-x64)",        runner: ubuntu-24.04,        make: test-example-web,     cache: wasm,timeout: 40, chrome: true, headless-display: true, wasm-cache: true, wasm-build: true }
@@ -206,7 +206,7 @@ jobs:
           - { name: "verify: Android (ubuntu-x64)", runner: ubuntu-24.04,        make: verify-android,       cache: android, engine: verify-android,timeout: 45, java: true, gradle-cache: true }
           - { name: "verify: Android (macos-arm64) [P]",runner: macos-15,            make: verify-android,       cache: android, engine: verify-android,timeout: 50, java: true, gradle-cache: true, portability: true }
           - { name: "verify: Android (win-x64) [P]",    runner: windows-2025-vs2026, make: verify-android,       cache: android, engine: verify-android,timeout: 60, java: true, gradle-cache: true, portability: true }
-          - { name: "verify: iOS (macos-arm64)",    runner: macos-15,            make: verify-ios,           cache: ios,timeout: 40, xcode-cache: true, xcode-cache-target: ios, pods-cache: true }
+          - { name: "verify: iOS (macos-arm64)",    runner: macos-15,            make: verify-ios,           cache: ios,timeout: 40, xcode-cache: true, xcode-cache-target: ios }
           - { name: "verify: Linux (ubuntu-x64)",   runner: ubuntu-24.04,        make: verify-linux,         cache: native,timeout: 30 }
           - { name: "verify: macOS (macos-arm64)",  runner: macos-15,            make: verify-macos,         cache: native, engine: verify-macos,timeout: 40, xcode-cache: true, xcode-cache-target: macos }
           - { name: "verify: Web (ubuntu-x64)",     runner: ubuntu-24.04,        make: verify-web,           cache: wasm,timeout: 40, wasm-cache: true, wasm-build: true }
@@ -279,7 +279,7 @@ jobs:
           rust-ghcr-target: ${{ matrix.engine && 'true' || 'false' }}
           # PR runs read; push-to-dev, dispatch and the weekly run write.
           # (The weekly run is cold — RUST_CACHE=false — so it writes
-          # nothing for cargo; gradle/xcode/pods/AVD still refresh.)
+          # nothing for cargo; gradle/xcode/AVD still refresh.)
           rust-cache-save: ${{ github.event_name != 'pull_request' }}
           cache-save: ${{ github.event_name != 'pull_request' }}
           cache-backend: ghcr
@@ -290,7 +290,6 @@ jobs:
           gradle-cache: ${{ matrix.gradle-cache || 'false' }}
           xcode-cache: ${{ matrix.xcode-cache || 'false' }}
           xcode-cache-target: ${{ matrix.xcode-cache-target || '' }}
-          pods-cache: ${{ matrix.pods-cache || 'false' }}
           wasm-cache: ${{ matrix.wasm-cache || 'false' }}
           wasm-build: ${{ matrix.wasm-build || 'false' }}
           emulator: ${{ matrix.emulator || 'false' }}
