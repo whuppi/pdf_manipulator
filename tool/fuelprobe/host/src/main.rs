@@ -146,7 +146,7 @@ fn run(
     let engine = Engine::new(&config)?;
     let module = Module::from_file(&engine, wasm)?;
     // The sampler ticks the epoch every millisecond; it only acts when
-    // FUELPROBE_SAMPLE names a gap length in fuel.
+    // FUELPROBE_SAMPLE names a gap length in milliseconds of wall time.
     let ticker = engine.clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_millis(1));
