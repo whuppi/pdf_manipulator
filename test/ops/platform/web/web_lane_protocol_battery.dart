@@ -575,7 +575,7 @@ class _StallSink extends TestSink {
     onStart?.call();
     await Future<void>.delayed(stall);
     if (started == failOnWrite) throw StateError('the sink failed');
-    super.write(chunk);
+    await super.write(chunk);
     finished++;
   }
 }

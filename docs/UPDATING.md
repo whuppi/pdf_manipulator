@@ -146,6 +146,53 @@ binary sha256s recomputed from the upstream assets) onto `chore/pins`. The
 `lockfiles` job refreshes `pubspec.lock` onto `chore/lockfiles`. Review, test,
 merge each when ready.
 
+### Upgrading Flutter
+
+The SDK PR (`chore/flutter-sdk`) changes only the `.fvmrc` pins. A Flutter
+release can also need changes in the project: code on a changed API, the
+Android build files, the iOS and macOS setup. A developer makes them on the
+same branch, in two passes that catch different things.
+
+1. **The migration guides: what changed.** Read the
+   [breaking changes](https://docs.flutter.dev/release/breaking-changes) and
+   the [release notes](https://docs.flutter.dev/release/release-notes) of every
+   release between the old pin and the new one. For each change, search this
+   repo for what it touches and apply its migration. Run the `dart fix` code a
+   guide names, then `dart fix --apply` once more. Pin any dependency that
+   `dart fix` adds as `any` to the version that resolves.
+2. **The app template: what a new app looks like.** The example apps are what
+   developers copy, so they match the new version's app template. Create a
+   fresh app in a scratch folder with the new SDK, with the same platforms
+   and the same dependencies as the example (a plugin can change what the
+   template generates):
+
+   ```sh
+   fvm flutter create --org com.example --project-name pdf_manipulator_example \
+     --platforms android,ios,macos,linux,windows,web <scratch>/app
+   ```
+
+   Diff each platform folder (`android/`, `ios/`, `macos/`, `linux/`,
+   `windows/`, `web/`), plus `.metadata`, the `.gitignore` files and
+   `analysis_options.yaml`, against `example/` and `example_trimmed/`. Copy
+   Xcode project files across whole; never edit a `project.pbxproj` by hand,
+   with one exception: a local build writes `DEVELOPMENT_TEAM`, the signing
+   team of the developer's own Apple account, and that line is deleted. A
+   fresh template has none, and CI builds for the simulator unsigned.
+
+   Decide each difference from the diff itself. A difference the app needs
+   carries a comment beside it, in its own file, that says why. Read that
+   reason against the new version: keep the difference only when the new
+   version still needs it, and update its comment. A difference with no
+   comment and no reason is drift: take the template's version. A difference
+   you keep or add gets its comment in the same PR. Where a file format
+   allows no comment (a JSON file, an Xcode project), the reason goes in the
+   nearest file that does and names the file it explains.
+
+Then run `flutter analyze` in both apps and `flutter build <platform>
+--config-only` for Android, iOS and macOS. Add `ready-to-test` and read every
+row of the Full Test. Merge the upgrade whole, or keep it open: never half of
+it.
+
 ---
 
 ## Compression bench
