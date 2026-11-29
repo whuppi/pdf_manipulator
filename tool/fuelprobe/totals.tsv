@@ -1,43 +1,6 @@
-# The fuel each case of the cancel fuel wall burns, exactly. Written by
-# `make fuel-totals`; never by hand. A change here is a change in the
-# engine's work: review it as one.
-addStamp	pages	13230876149
-applyRedactions	regions	3630811269
-bookmarkRanges	outline	3002567684
-buildImage	png	2096509865
-classifyPages	pages	3946337769
-compress	dups	5075990424
-compress	fonts	5006789298
-compress	images	8252134209
-compress	pages	5979289002
-convert	long	10079632960
-convertToPdfA	pages	1677589565
-extractAll	form	11247378736
-extractAll	pages	4263679972
-extractAll	text	10370117581
-extractImages	images	3150318594
-flattenAnnotations	annotations	4867069963
-flattenForms	form	8025420858
-merge	pages	2323615811
-mergeSelected	pages	1731916095
-open	damaged	1244940348
-pageImages	long	3865605912
-redact	form	12902937637
-redact	text	8897914450
-reduceImages	images	5452527457
-render	bigpage	7171048799
-render	inlineImage	7956582945
-render	knockout	8552362484
-render	knockoutPaints	9991510047
-render	pages	4860134242
-render	paths	18206343773
-render	type3	5393843940
-saveFull	pages	6357870082
-saveFull	tagged	2745106126
-saveIncremental	pages	2399689552
-search	pages	2514159038
-search	text	9326867853
-setImageBounds	long	3324840644
-split	pages	3924595322
-validatePdfA	pages	4377249771
-validatePdfA	tagged	3132742462
+# The fuel each case of the cancel fuel wall burns, and its anchor, the
+# total at the last release. Written by `make fuel-totals` on x86_64-unknown-linux-gnu
+# (CI's) or fetched with `make fuel-totals-from-ci`; never by hand. A change
+# of a total is a change in the engine's work: review it as one.
+# host: x86_64-unknown-linux-gnu
+# rust: 1.93

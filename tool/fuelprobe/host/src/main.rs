@@ -13,15 +13,21 @@
 //! exceeds `MAX_GAP`, any case does less than `MIN_TOTAL` work, or any case
 //! fails to run.
 //!
-//! Each case's total is compared with tool/fuelprobe/totals.tsv, exactly: the
-//! guest's random source is fixed, so a case burns the same fuel on every run,
-//! and a change in the engine's work shows as a changed line of that file. A
-//! case that differs, a case with no line and a line with no case all fail.
+//! Each case's total is judged against tool/fuelprobe/totals.tsv (see
+//! totals.rs: exact on CI's host triple, within a tolerance elsewhere, never
+//! far past its release anchor), and every run writes what it measured to a
+//! file of the same shape, which CI keeps as an artifact.
 //!
-//! Usage: `fuelprobe-host <guest.wasm> <totals.tsv> [--write] [filter]`.
-//! `--write` rewrites the file from this run instead of comparing (a filter is
-//! refused with it, since the file must list every case); a filter keeps the
-//! cases whose `op fixture` contains it and compares only those.
+//! Usage:
+//!   fuelprobe-host <guest.wasm> <totals.tsv> <measured.tsv> <host-triple> <rust> [--write] [filter]
+//!   fuelprobe-host --set-anchors <totals.tsv>
+//! <host-triple> is the triple the guest was built on, <rust> RUST_VERSION.
+//! `--write` rewrites totals.tsv from this run, on CI's triple only, keeping
+//! the anchors; a filter keeps the cases whose `op fixture` contains it and is
+//! refused with `--write`. `--set-anchors` sets every anchor to its total, for
+//! a release.
+
+mod totals;
 
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
@@ -76,18 +82,37 @@ struct Row {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--set-anchors") {
+        return match set_anchors(args.get(1).map_or("", String::as_str)) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("fuelprobe-host: {e}");
+                ExitCode::FAILURE
+            },
+        };
+    }
     let write = args.iter().any(|a| a == "--write");
-    let rest: Vec<&String> = args.iter().filter(|a| *a != "--write").collect();
-    let (Some(wasm), Some(totals)) = (rest.first(), rest.get(1)) else {
-        eprintln!("usage: fuelprobe-host <guest.wasm> <totals.tsv> [--write] [filter]");
+    let rest: Vec<&str> = args.iter().filter(|a| *a != "--write").map(String::as_str).collect();
+    let [wasm, totals, out, host, rust, ..] = rest[..] else {
+        eprintln!(
+            "usage: fuelprobe-host <guest.wasm> <totals.tsv> <measured.tsv> <host-triple> <rust> [--write] [filter]"
+        );
         return ExitCode::from(2);
     };
-    let filter = rest.get(2).map_or(String::new(), |f| f.to_string());
+    let filter = rest.get(5).copied().unwrap_or("");
     if write && !filter.is_empty() {
         eprintln!("fuelprobe-host: --write rewrites every case; drop the filter");
         return ExitCode::from(2);
     }
-    match run(wasm, totals, write, &filter) {
+    if write && host != totals::CANONICAL_HOST {
+        eprintln!(
+            "fuelprobe-host: only {} writes {totals}; this guest was built on {host}. \
+             Push, let CI's fuel job fail, and run `make fuel-totals-from-ci RUN=<run id>`.",
+            totals::CANONICAL_HOST
+        );
+        return ExitCode::from(2);
+    }
+    match run(wasm, totals, out, host, rust, write, filter) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(e) => {
@@ -97,7 +122,23 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(wasm: &str, totals: &str, write: bool, filter: &str) -> wasmtime::Result<bool> {
+fn set_anchors(path: &str) -> Result<(), String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let anchored = totals::anchored(&totals::parse(&text)?);
+    std::fs::write(path, totals::render(&anchored)).map_err(|e| format!("{path}: {e}"))?;
+    println!("anchored {} cases in {path}", anchored.rows.len());
+    Ok(())
+}
+
+fn run(
+    wasm: &str,
+    totals_path: &str,
+    out: &str,
+    host: &str,
+    rust: &str,
+    write: bool,
+    filter: &str,
+) -> wasmtime::Result<bool> {
     let mut config = Config::new();
     config.consume_fuel(true);
     config.epoch_interruption(true);
@@ -157,143 +198,50 @@ fn run(wasm: &str, totals: &str, write: bool, filter: &str) -> wasmtime::Result<
             measured.push((format!("{op} {fixture}"), total));
         }
     }
+    let committed = match std::fs::read_to_string(totals_path) {
+        Ok(text) => Some(totals::parse(&text).map_err(wasmtime::Error::msg)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    let this_run = totals::measured(committed.as_ref(), &measured, host, rust);
+    std::fs::write(out, totals::render(&this_run))?;
+    println!("measured totals of this run: {out}");
     if write {
         if !ok {
-            eprintln!("fuelprobe-host: a case failed; {totals} is left as it was");
+            eprintln!("fuelprobe-host: a case failed; {totals_path} is left as it was");
             return Ok(false);
         }
-        std::fs::write(totals, render_totals(&measured))?;
-        println!("wrote {} cases to {totals}", measured.len());
+        for e in &this_run.rows {
+            let old = committed.as_ref().and_then(|c| c.rows.iter().find(|o| o.case == e.case));
+            match old {
+                Some(o) if o.total != e.total => println!("{}: {} -> {}", e.case, o.total, e.total),
+                Some(_) => {},
+                None => println!("{}: new, {}", e.case, e.total),
+            }
+        }
+        std::fs::write(totals_path, totals::render(&this_run))?;
+        println!("wrote {} cases to {totals_path}", this_run.rows.len());
         return Ok(true);
     }
-    let baseline = parse_totals(&std::fs::read_to_string(totals)?).map_err(wasmtime::Error::msg)?;
-    let problems = compare_totals(&baseline, &measured, !filter.is_empty());
+    let Some(committed) = committed else {
+        println!("TOTALS: {totals_path} does not exist");
+        return Ok(false);
+    };
+    let (notes, problems) = totals::judge(&committed, &measured, host, rust, !filter.is_empty());
+    for note in &notes {
+        println!("TOTALS (within tolerance): {note}");
+    }
     for problem in &problems {
         println!("TOTALS: {problem}");
     }
     if !problems.is_empty() {
         println!(
-            "TOTALS: the engine's work changed. If the change is meant, run \
-             `make fuel-totals` and commit {totals} with it."
+            "TOTALS: if the change is meant, rebaseline on {}: `make fuel-totals` there, or \
+             `make fuel-totals-from-ci RUN=<run id>` from CI's fuel job, and commit {totals_path}.",
+            totals::CANONICAL_HOST
         );
     }
     Ok(ok && problems.is_empty())
-}
-
-/// `op fixture` → total, from the lines `op<TAB>fixture<TAB>total`; `#` lines
-/// and blank lines are skipped.
-fn parse_totals(text: &str) -> Result<Vec<(String, u64)>, String> {
-    let mut out = Vec::new();
-    for (n, line) in text.lines().enumerate() {
-        if line.trim().is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let fields: Vec<&str> = line.split('\t').collect();
-        let [op, fixture, total] = fields[..] else {
-            return Err(format!("totals line {}: expected op, fixture, total: {line}", n + 1));
-        };
-        let total = total.parse().map_err(|_| format!("totals line {}: not a number: {total}", n + 1))?;
-        out.push((format!("{op} {fixture}"), total));
-    }
-    Ok(out)
-}
-
-fn render_totals(measured: &[(String, u64)]) -> String {
-    let mut rows: Vec<&(String, u64)> = measured.iter().collect();
-    rows.sort();
-    let mut out = String::from(
-        "# The fuel each case of the cancel fuel wall burns, exactly. Written by\n\
-         # `make fuel-totals`; never by hand. A change here is a change in the\n\
-         # engine's work: review it as one.\n",
-    );
-    for (case, total) in rows {
-        let (op, fixture) = case.split_once(' ').unwrap();
-        out.push_str(&format!("{op}\t{fixture}\t{total}\n"));
-    }
-    out
-}
-
-/// Every difference between the committed totals and this run. With
-/// [filtered], a committed case this run did not reach is not a difference.
-fn compare_totals(baseline: &[(String, u64)], measured: &[(String, u64)], filtered: bool) -> Vec<String> {
-    let mut problems = Vec::new();
-    for (case, total) in measured {
-        match baseline.iter().find(|(c, _)| c == case) {
-            None => problems.push(format!("{case}: no committed total")),
-            Some((_, want)) if want != total => problems.push(format!(
-                "{case}: {total}, committed {want} ({:+.2}%)",
-                (*total as f64 / *want as f64 - 1.0) * 100.0
-            )),
-            Some(_) => {},
-        }
-    }
-    if !filtered {
-        for (case, _) in baseline {
-            if !measured.iter().any(|(c, _)| c == case) {
-                problems.push(format!("{case}: committed, but no such case ran"));
-            }
-        }
-    }
-    problems
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn totals(rows: &[(&str, u64)]) -> Vec<(String, u64)> {
-        rows.iter().map(|(c, t)| (c.to_string(), *t)).collect()
-    }
-
-    #[test]
-    fn equal_totals_pass() {
-        let t = totals(&[("open pages", 10), ("merge pages", 20)]);
-        assert!(compare_totals(&t, &t, false).is_empty());
-    }
-
-    #[test]
-    fn a_doubled_total_fails() {
-        let base = totals(&[("open pages", 10)]);
-        let problems = compare_totals(&base, &totals(&[("open pages", 20)]), false);
-        assert_eq!(problems, vec!["open pages: 20, committed 10 (+100.00%)"]);
-    }
-
-    #[test]
-    fn any_change_fails() {
-        let base = totals(&[("open pages", 1_000_000)]);
-        assert_eq!(compare_totals(&base, &totals(&[("open pages", 1_000_001)]), false).len(), 1);
-    }
-
-    #[test]
-    fn a_case_without_a_total_and_a_total_without_a_case_fail() {
-        let base = totals(&[("open pages", 10)]);
-        let problems = compare_totals(&base, &totals(&[("merge pages", 10)]), false);
-        assert_eq!(
-            problems,
-            vec!["merge pages: no committed total", "open pages: committed, but no such case ran"]
-        );
-    }
-
-    #[test]
-    fn a_filtered_run_skips_the_cases_it_did_not_reach() {
-        let base = totals(&[("open pages", 10), ("merge pages", 20)]);
-        assert!(compare_totals(&base, &totals(&[("open pages", 10)]), true).is_empty());
-    }
-
-    #[test]
-    fn the_file_round_trips() {
-        let t = totals(&[("open pages", 10), ("merge pages", 20)]);
-        let mut back = parse_totals(&render_totals(&t)).unwrap();
-        back.sort();
-        let mut want = t;
-        want.sort();
-        assert_eq!(back, want);
-    }
-
-    #[test]
-    fn a_malformed_line_is_refused() {
-        assert!(parse_totals("open pages 10\n").is_err());
-    }
 }
 
 /// Prints the row; false when it breaks the wall.
