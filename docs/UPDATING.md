@@ -124,6 +124,7 @@ S1; the files stay byte-identical to upstream and just never fire.
 | Preview the pub.dev changelog | [S8 — Preview changelog](#s8--preview-changelog-before-pubdev-publish) |
 | Add a test fixture | [S9 — Add a test fixture](#s9--add-a-test-fixture) |
 | Before a release, and with every S1 | [S10 — Take fixes from other forks](#s10--take-fixes-from-other-forks) |
+| The fuel wall reports a changed total | [S11 — The engine's work changed](#s11--the-engines-work-changed) |
 
 ---
 
@@ -606,7 +607,9 @@ What pdf's release adds on top:
 ### Stable release
 
 ```
-1. Add ## X.Y.Z at top of CHANGELOG.md
+1. Add ## X.Y.Z at top of CHANGELOG.md, and run `make fuel-anchor` so
+   every fuel total's anchor is the released total (one reviewed diff of
+   tool/fuelprobe/totals.tsv in the same PR)
 2. PR to dev → squash and merge (dev ignores stable changelog — no release triggered)
 3. PR from dev → prod: it shows out-of-date → Update branch (merge, NOT rebase)
 4. PR from dev → prod → create a merge commit (NOT squash, NOT rebase)
@@ -848,6 +851,32 @@ code is not enough, since our patches may already cover it.
 - Forks of this package (`whuppi/pdf_manipulator`'s forks) are read the
   same way; their fixes are ported into `lib/` or the engine, with the
   same test and credit.
+
+---
+
+## S11 — The engine's work changed
+
+`make test-fuel` compares each op's total fuel with
+`tool/fuelprobe/totals.tsv`: exactly on x86_64-unknown-linux-gnu (CI),
+within 0.5% elsewhere, and never 10% past the release anchor. A failure
+names the op and the change.
+
+1. **Decide whether the change is meant.** A patch that makes an op do
+   more work for a reason (a new check, a fix that reads more) moves its
+   total; a total that moved with no reason is a regression to find:
+   `FUELPROBE_SAMPLE=<milliseconds>` makes the host sample the engine's
+   stack whenever the guest has not polled for that long
+   (`tool/fuelprobe/host/src/main.rs`).
+2. **Rebaseline from CI's triple, never from a Mac.** Push; CI's
+   *Cancel fuel wall* job fails and uploads what it measured. Then
+   `make fuel-totals-from-ci RUN=<run id>` (on x86_64 Linux,
+   `make fuel-totals` writes it in place).
+3. **Commit the totals with the change**, so the diff of each moved op is
+   reviewed beside the code that moved it.
+
+A bump of `RUST_VERSION`, of `FUELPROBE_HOST_RUST_VERSION` or of wasmtime
+in `tool/fuelprobe/host/Cargo.toml` changes every total: rebaseline in the
+same PR. The release sets the anchors (S6, `make fuel-anchor`).
 
 ---
 

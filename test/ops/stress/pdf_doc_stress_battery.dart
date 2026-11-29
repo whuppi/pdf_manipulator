@@ -15,18 +15,18 @@ void registerDocStressTests(Pdf Function() createPdf) {
   group('stress doc', tags: 'stress', () {
     final largePdf = fThousandPage;
 
-    // Observed op/calibration: 3.13, 3.8, 6.14, 5.38.
-    stressTest('open 1000-page PDF', createPdf, ratio: 19, () async {
+    // Worst ratio over 10 CI runs on every row: 0.17 (Linux (ubuntu-x64)). Budget: twice that.
+    stressTest('open 1000-page PDF', createPdf, ratio: 0.4, () async {
       final doc = await createPdf().open(PdfInput(src(largePdf)));
       expect(doc.pageCount, fThousandPageTruth.pages);
       await doc.dispose();
     });
 
-    // Observed op/calibration: 36, 37.69, 34.07, 52.64.
+    // Worst ratio over 10 CI runs on every row: 125.09 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'extract text from 1000-page PDF',
       createPdf,
-      ratio: 158,
+      ratio: 250.2,
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
         final text = await extractTextToString(
@@ -39,11 +39,11 @@ void registerDocStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 25.59, 26.69, 25.32, 44.16.
+    // Worst ratio over 10 CI runs on every row: 58.40 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'extract single page from middle',
       createPdf,
-      ratio: 133,
+      ratio: 116.8,
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
         final text = await extractTextToString(
@@ -67,24 +67,29 @@ void registerDocStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 46.48, 41.39, 44.39, 47.51.
-    stressTest('search across 1000-page PDF', createPdf, ratio: 143, () async {
-      final doc = await createPdf().open(PdfInput(src(largePdf)));
-      final results = await doc.search('Lorem', pages: const PdfPages.all());
-      expect(results.length, greaterThanOrEqualTo(1000));
-      for (final r in results) {
-        expect(
-          r.text,
-          contains('Lorem'),
-          reason: 'a hit that does not contain the query is not a hit',
-        );
-        expect(r.page, inInclusiveRange(0, 999));
-      }
-      await doc.dispose();
-    });
+    // Worst ratio over 10 CI runs on every row: 126.25 (macOS (macos-arm64)). Budget: twice that.
+    stressTest(
+      'search across 1000-page PDF',
+      createPdf,
+      ratio: 252.5,
+      () async {
+        final doc = await createPdf().open(PdfInput(src(largePdf)));
+        final results = await doc.search('Lorem', pages: const PdfPages.all());
+        expect(results.length, greaterThanOrEqualTo(1000));
+        for (final r in results) {
+          expect(
+            r.text,
+            contains('Lorem'),
+            reason: 'a hit that does not contain the query is not a hit',
+          );
+          expect(r.page, inInclusiveRange(0, 999));
+        }
+        await doc.dispose();
+      },
+    );
 
-    // Observed op/calibration: 14.43, 10.03, 8.32, 14.46.
-    stressTest('render first page', createPdf, ratio: 44, () async {
+    // Worst ratio over 10 CI runs on every row: 1.70 (Linux (ubuntu-x64)). Budget: twice that.
+    stressTest('render first page', createPdf, ratio: 3.4, () async {
       final doc = await createPdf().open(PdfInput(src(largePdf)));
       final pages = await renderToMemory(doc, pages: const PdfPages.single(0));
       expect(pages, hasLength(1));
@@ -92,8 +97,8 @@ void registerDocStressTests(Pdf Function() createPdf) {
       await doc.dispose();
     });
 
-    // Observed op/calibration: 11.74, 11.87, 12.13, 13.03.
-    stressTest('render pages 100-109', createPdf, ratio: 40, () async {
+    // Worst ratio over 10 CI runs on every row: 16.37 (Linux (ubuntu-x64)). Budget: twice that.
+    stressTest('render pages 100-109', createPdf, ratio: 32.8, () async {
       final doc = await createPdf().open(PdfInput(src(largePdf)));
       final pages = await renderToMemory(
         doc,
@@ -103,8 +108,8 @@ void registerDocStressTests(Pdf Function() createPdf) {
       await doc.dispose();
     });
 
-    // Observed op/calibration: 59.82, 61.87, 60.14, 64.18.
-    stressTest('convertToOffice DOCX', createPdf, ratio: 193, () async {
+    // Worst ratio over 10 CI runs on every row: 188.85 (Linux (ubuntu-x64)). Budget: twice that.
+    stressTest('convertToOffice DOCX', createPdf, ratio: 377.7, () async {
       final pdf = createPdf();
       final sink = TestSink();
       await pdf.convertToOffice(

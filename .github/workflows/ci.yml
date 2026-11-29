@@ -415,6 +415,15 @@ jobs:
           rust-cache-save: ${{ github.event_name == 'push' || needs.changes.outputs.fuel == 'true' }}
           cache-backend: ghcr
           cache-save: ${{ github.event_name == 'push' }}
+      # What this run measured, in the shape of tool/fuelprobe/totals.tsv:
+      # `make fuel-totals-from-ci RUN=<id>` takes it when the change is meant.
+      - name: Upload measured totals
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuel-totals
+          path: target/fuelprobe-totals.tsv
+          if-no-files-found: ignore
 
   gate:
     name: CI Gate

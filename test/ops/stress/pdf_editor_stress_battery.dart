@@ -14,11 +14,11 @@ void registerEditorStressTests(Pdf Function() createPdf) {
   group('stress editor', tags: 'stress', () {
     final largePdf = fThousandPage;
 
-    // Observed op/calibration: 3.78, 3.35, 3.53, 3.33.
+    // Worst ratio over 10 CI runs on every row: 8.68 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'pageImages across the first 100 pages of a 1000-page PDF',
       createPdf,
-      ratio: 12,
+      ratio: 17.4,
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(largePdf)));
@@ -29,8 +29,8 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 199.86, 183.69, 187.38, 195.93.
-    stressTest('watermark 1000 pages', createPdf, ratio: 600, () async {
+    // Worst ratio over 10 CI runs on every row: 573.73 (Linux (ubuntu-x64)). Budget: twice that.
+    stressTest('watermark 1000 pages', createPdf, ratio: 1147.5, () async {
       final pdf = createPdf();
       final sink = TestSink();
       // Background layer draws into page content, so extraction can
@@ -54,11 +54,11 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       await doc.dispose();
     });
 
-    // Observed op/calibration: 31.43, 24.47, 24.73, 24.21.
+    // Worst ratio over 10 CI runs on every row: 35.67 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'encrypt then decrypt 1000-page PDF',
       createPdf,
-      ratio: 95,
+      ratio: 71.4,
       () async {
         final pdf = createPdf();
         final encSink = TestSink();
@@ -84,11 +84,11 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 66.35, 58.49, 61.99, 60.61.
+    // Worst ratio over 10 CI runs on every row: 90.09 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
       'editor watermark first 10 pages',
       createPdf,
-      ratio: 200,
+      ratio: 180.2,
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(largePdf)));
@@ -120,11 +120,11 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 11.79, 13.48, 13.58, 15.91.
+    // Worst ratio over 10 CI runs on every row: 24.63 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
       'reduceImages over a 1000-page PDF completes and keeps placement',
       createPdf,
-      ratio: 48,
+      ratio: 49.3,
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(largePdf)));
@@ -136,8 +136,8 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 33.44, 32.81, 31.67, 40.82.
-    stressTest('compress 1000-page PDF', createPdf, ratio: 123, () async {
+    // Worst ratio over 10 CI runs on every row: 47.20 (Linux (ubuntu-x64)). Budget: twice that.
+    stressTest('compress 1000-page PDF', createPdf, ratio: 94.4, () async {
       final pdf = createPdf();
       final sink = TestSink();
       await pdf.compress(PdfInput(src(largePdf)), sink);
@@ -146,8 +146,8 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       await doc.dispose();
     });
 
-    // Observed op/calibration: 0.35, 0.34, 0.33, 0.43.
-    stressTest('flattenForms on form PDF', createPdf, ratio: 2, () async {
+    // Worst ratio over 10 CI runs on every row: 0.36 (Linux (ubuntu-x64)). Budget: twice that.
+    stressTest('flattenForms on form PDF', createPdf, ratio: 0.8, () async {
       final pdf = createPdf();
       final formPdf = fFormFields;
       final sink = TestSink();
