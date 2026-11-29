@@ -99,6 +99,9 @@ class NativeExecutor implements Executor {
   bool _terminated = false;
 
   @override
+  bool get reusable => true;
+
+  @override
   int get heapBytes => bindings.executorHeapPeak(executorKey);
 
   @override

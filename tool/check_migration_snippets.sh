@@ -108,6 +108,10 @@ generate() {
 # `path` for this checkout), with Flutter when $3 is 1.
 project() {
   mkdir -p "$1/lib"
+  # The project lives outside the checkout, where `fvm dart` would find no
+  # .fvmrc and fall back to a global SDK, which a CI runner does not have.
+  # It takes the checkout's pin, so it is analyzed with the same SDK.
+  [ -f "$root/.fvmrc" ] && cp "$root/.fvmrc" "$1/.fvmrc"
   local dep=" $2"
   [ "$2" = path ] && dep=$'\n'"    path: $root"
   local sdk='">=3.10.0 <4.0.0"'

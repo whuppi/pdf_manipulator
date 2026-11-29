@@ -185,19 +185,26 @@ abstract final class LaneMsgFields {
   /// lane counts the budget itself.
   static const heldBytes = 'held';
 
-  /// Worker → Dart, on `resetDone`: the names of the pre-copy files the
-  /// worker set aside because the browser never answered their handle
-  /// creation, and has not removed yet. A file leaves the list when its
-  /// pending call settles.
+  /// Worker → Dart, on `resetDone`: the files whose handle creation passed
+  /// [kCreateHandleWait] unanswered and was still pending when the reset had
+  /// waited for it. Only the end of the worker ends such a call, so a
+  /// non-empty list makes the executor not reusable.
   static const abandonedFiles = 'abandoned';
+
+  /// Worker → Dart, on `resetDone`: one line per file set aside since the
+  /// last reset: why (a create past [kCreateHandleWait], a job dropped or a
+  /// reset while its create was in flight), and whether its call has settled.
+  /// A diagnostic: tests print it; nothing decides on it.
+  static const setAsideNotes = 'setAsideNotes';
 
   /// Worker → Dart, on an OPFS `result`: the byte size of each sink's spool
   /// file, in sink order. Absent when the job had no sink.
   static const spooled = 'spool';
 
-  /// Worker → Dart, on `opfsWriteAck`: present when the write had to create
-  /// its handle a second time because the first call passed
-  /// [kCreateHandleWait] unanswered.
+  /// Worker → Dart, on `opfsWriteAck`, and on an OPFS `result` or `error`
+  /// for the job's spool files: present when a handle had to be created a
+  /// second time because the first call passed [kCreateHandleWait]
+  /// unanswered.
   static const retriedCreate = 'retried';
 }
 

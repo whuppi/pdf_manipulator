@@ -290,7 +290,8 @@ class ExecutorPool {
   /// pool waits for a running job to post, then resets the executor and
   /// makes it idle. [untouched] says the lane never ran a job, so the
   /// engine holds nothing and the reset is skipped. A dead engine, a failed
-  /// reset, a heap at the keep line or a full idle set ends the executor.
+  /// reset, a heap at the keep line, an executor that is not
+  /// [Executor.reusable] or a full idle set ends the executor.
   /// Idempotent.
   Future<void> release(PoolLease lease, {bool untouched = false}) async {
     final entry = lease._entry;
@@ -317,7 +318,7 @@ class ExecutorPool {
         intact = false;
       }
     }
-    if (_disposed || !intact || over) {
+    if (_disposed || !intact || over || !executor.reusable) {
       _retire(entry);
       return;
     }
