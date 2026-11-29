@@ -47,10 +47,13 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
 
     // Observed op/calibration: 1.64, 1.83, 1.84, 1.71.
     stressTest(
-      '6,0x parallel open across 6, instances',
+      '10 rounds of parallel opens across 5 instances',
       createPdf,
       ratio: 6,
       ownsPdf: true,
+      // Five instances lease five executors at once; the pool keeps at most
+      // kMaxIdleExecutors (4) idle, so the fifth boots on every run.
+      boots: 1,
       () async {
         final instances = List.generate(5, (_) => createPdf());
         for (var round = 0; round < 10; round++) {
