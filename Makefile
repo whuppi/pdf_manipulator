@@ -189,6 +189,7 @@ test-guards:
 	@./tool/check_patch_markers.sh
 	@./tool/check_cancel_polls.sh
 	@./tool/check_whole_buffers.sh
+	@bash tool/ci/inputs_changed_test.sh
 	@bad=$$(for f in $$(grep -rln "dart:io" test/ --include="*.dart"); do \
 	  grep -q "io-exempt:" "$$f" || echo "$$f"; \
 	done); \
