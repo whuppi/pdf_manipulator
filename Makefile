@@ -1,8 +1,8 @@
 .PHONY: ci-setup check analyze check-keep-sets check-bindings analyze-floor platforms lint-shell format fixtures test-guards bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm compile-natives \
-       test test-pkg-native test-unit test-rust test-rust-run test-memory test-fuel prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
-       test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
+       test test-pkg-native test-unit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
+       example-web-setup test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
        test-example test-example-matrix test-example-macos test-example-trimmed test-example-linux test-example-windows \
        test-example-android test-example-ios test-example-device \
        test-example-web test-example-web-jspi test-example-web-atomics test-example-web-opfs test-example-web-asyncify \
@@ -351,25 +351,56 @@ test-ops: fixtures test-ops-native test-ops-web
 # Memory wall probe (tool/memprobe): release only — debug builds hold
 # far more and would measure the profiler, not the engine. The probe's own
 # tests run first: they prove its temp folder is removed however a run ends.
-# The probes' Cargo.lock is not committed (the workspace ignores *.lock but
-# pubspec.lock), so each run seeds it from the engine's lock: the probe builds
-# against the crate versions the engine ships with, and cargo adds only the
-# probe's own dependencies. Unseeded, a fresh clone resolves the newest
-# semver-compatible crates and can pick a prerelease the engine cannot build.
+# The probes' Cargo.lock files are committed (force-added past the stamped
+# *.lock ignore) and every build is --locked, so a run measures the same
+# crates on every machine and every day. A guard holds each crate a probe
+# shares with the engine at the engine's version: the probe builds what the
+# engine ships.
+# Both probes build the engine on RUST_VERSION, the toolchain consumers get,
+# never on whatever cargo is the machine's default: a newer compiler builds a
+# different engine, which measured up to 9% more fuel on text ops.
 test-memory:
-	cp vendor/pdf_oxide/Cargo.lock tool/memprobe/Cargo.lock
-	CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" $(CARGO) test --release --manifest-path tool/memprobe/Cargo.toml
-	CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" $(CARGO) run --release --manifest-path tool/memprobe/Cargo.toml
+	@bash -c '. tool/versions.env && source tool/build_lib.sh && ensure_toolchain "$$RUST_VERSION"'
+	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" rustup run "$$RUST_VERSION" cargo test --release --locked --manifest-path tool/memprobe/Cargo.toml
+	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" rustup run "$$RUST_VERSION" cargo run --release --locked --manifest-path tool/memprobe/Cargo.toml
 
 # Cancel fuel wall (tool/fuelprobe): every engine op runs in wasmtime with fuel
 # metering on a fixture of at least 10^9 units of work, and the work between
 # two polls of its cancel check stays under MAX_GAP. wasm32-wasip1 builds the
-# guest; the host binary runs it.
+# guest, the engine, on the engine's toolchain; the host binary runs it, built
+# on its own toolchain (FUELPROBE_HOST_RUST_VERSION in tool/versions.env),
+# since the wasmtime it embeds needs a newer Rust than the engine's floor.
 test-fuel:
-	@bash -c 'source tool/build_lib.sh && ensure_target wasm32-wasip1'
-	cp vendor/pdf_oxide/Cargo.lock tool/fuelprobe/guest/Cargo.lock
-	CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-guest" $(CARGO) build --release --target wasm32-wasip1 --manifest-path tool/fuelprobe/guest/Cargo.toml
-	CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-host" $(CARGO) run --release --manifest-path tool/fuelprobe/host/Cargo.toml -- "$(CURDIR)/target/fuelprobe-guest/wasm32-wasip1/release/fuelprobe-guest.wasm"
+	@bash -c '. tool/versions.env && source tool/build_lib.sh && ensure_toolchain "$$RUST_VERSION" && rustup target add --toolchain "$$RUST_VERSION" wasm32-wasip1 >/dev/null'
+	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-guest" rustup run "$$RUST_VERSION" cargo build --release --locked --target wasm32-wasip1 --manifest-path tool/fuelprobe/guest/Cargo.toml
+	@bash -c '. tool/versions.env && source tool/build_lib.sh && ensure_toolchain "$$FUELPROBE_HOST_RUST_VERSION"'
+	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-host" rustup run "$$FUELPROBE_HOST_RUST_VERSION" cargo test --release --locked --manifest-path tool/fuelprobe/host/Cargo.toml
+	@{ lscpu 2>/dev/null | grep -m1 'Model name' || sysctl -n machdep.cpu.brand_string 2>/dev/null || true; } | sed 's/^/cpu: /'
+	. tool/versions.env; host=$$(rustup run "$$RUST_VERSION" rustc -vV | sed -n 's/^host: //p'); \
+	CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-host" rustup run "$$FUELPROBE_HOST_RUST_VERSION" cargo run --release --locked --manifest-path tool/fuelprobe/host/Cargo.toml -- \
+		"$(CURDIR)/target/fuelprobe-guest/wasm32-wasip1/release/fuelprobe-guest.wasm" \
+		tool/fuelprobe/totals.tsv "$(CURDIR)/target/fuelprobe-totals.tsv" "$$host" "$$RUST_VERSION" $(FUEL_WRITE)
+
+# The committed totals (tool/fuelprobe/totals.tsv) are written on CI's host
+# triple only, x86_64-unknown-linux-gnu, where a run must match them exactly.
+# fuel-totals       rewrites them from a run here; refused on any other triple.
+# fuel-totals-from-ci RUN=<id>  takes them from CI's fuel job of that run, which
+#                   uploads what it measured as the artifact fuel-totals.
+# fuel-anchor       sets every anchor to its total; the release does it.
+# Commit the file with the change that moved the engine's work.
+fuel-totals:
+	@$(MAKE) --no-print-directory test-fuel FUEL_WRITE=--write
+
+fuel-totals-from-ci:
+	@test -n "$(RUN)" || { echo "usage: make fuel-totals-from-ci RUN=<run id>"; exit 2; }
+	@rm -rf "$(CURDIR)/target/fuel-ci" && mkdir -p "$(CURDIR)/target/fuel-ci"
+	gh run download "$(RUN)" -R whuppi/pdf_manipulator -n fuel-totals -D "$(CURDIR)/target/fuel-ci"
+	@grep -qx '# host: x86_64-unknown-linux-gnu' "$(CURDIR)/target/fuel-ci/fuelprobe-totals.tsv" || { echo "the artifact was not measured on x86_64-unknown-linux-gnu"; exit 1; }
+	cp "$(CURDIR)/target/fuel-ci/fuelprobe-totals.tsv" tool/fuelprobe/totals.tsv
+	@git diff --stat tool/fuelprobe/totals.tsv
+
+fuel-anchor:
+	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-host" rustup run "$$FUELPROBE_HOST_RUST_VERSION" cargo run --release --locked --manifest-path tool/fuelprobe/host/Cargo.toml -- --set-anchors tool/fuelprobe/totals.tsv
 
 test-ops-native:
 	@echo "=== Ops: Native ==="
@@ -569,7 +600,7 @@ define run_example_web
 	@./tool/run_web_test.sh $(2) $(FLUTTER)
 endef
 
-test-example: test-example-matrix test-example-macos test-example-web
+test-example: test-example-matrix test-example-macos test-example-trimmed test-example-web
 
 # Host-VM device-matrix journeys — drives the app through every UI
 # journey against every device profile in the harness (test/harness/
@@ -590,11 +621,15 @@ test-example-macos:
 
 # The trimmed-engine contract, on a REAL trimmed binary: the shell's
 # trim user_define makes the build hook compile keep:[render] from
-# vendor source (needs Rust; first run pays the cargo build).
+# vendor source (needs Rust; first run pays the cargo build). The contract is
+# about engine features, not the platform, so any desktop proves it: macOS
+# locally, linux in CI (TRIMMED_DEVICE=linux), where it costs no macOS runner.
+TRIMMED_DEVICE ?= macos
 test-example-trimmed:
-	@echo "=== Example: macOS (trimmed engine) ==="
+	@echo "=== Example: $(TRIMMED_DEVICE) (trimmed engine) ==="
+	$(if $(filter linux,$(TRIMMED_DEVICE)),$(call ensure_gtk))
 	@mkdir -p $(TEST_RESULTS_DIR)
-	cd example_trimmed && $(FLUTTER) test $(VERBOSE) $(TIMEOUT) integration_test/trimmed_smoke_test.dart -d macos --file-reporter json:../$(TEST_RESULTS_DIR)/int-trimmed-macos.json
+	cd example_trimmed && $(FLUTTER) test $(VERBOSE) $(TIMEOUT) integration_test/trimmed_smoke_test.dart -d $(TRIMMED_DEVICE) --file-reporter json:../$(TEST_RESULTS_DIR)/int-trimmed-$(TRIMMED_DEVICE).json
 
 test-example-linux:
 	@echo "=== Example: Linux ==="
@@ -643,27 +678,24 @@ test-example-device:
 	@mkdir -p $(TEST_RESULTS_DIR)
 	cd example && $(FLUTTER) test $(VERBOSE) $(TIMEOUT) integration_test/pdf_smoke_test.dart -d $(DEVICE) --file-reporter json:../$(TEST_RESULTS_DIR)/int-device.json
 
-test-example-web: $(WASM_OUT) $(ASYNCIFY_OUT)
+# One definition per mode; the aggregate is their union, and the setup runs
+# once per make invocation however many modes it serves. The example's pubspec
+# sets asyncify: true, so its setup needs both modules.
+test-example-web: test-example-web-jspi test-example-web-atomics test-example-web-opfs test-example-web-asyncify
+
+example-web-setup: $(WASM_OUT) $(ASYNCIFY_OUT)
 	$(call setup_example_web)
+
+test-example-web-jspi: example-web-setup
 	$(call run_example_web,JSPI,jspi)
-	$(call run_example_web,Atomics,atomics)
-	$(call run_example_web,OPFS,opfs)
-	$(call run_example_web,Asyncify,asyncify)
 
-test-example-web-jspi: $(WASM_OUT)
-	$(call setup_example_web)
-	$(call run_example_web,JSPI,jspi)
-
-test-example-web-atomics: $(WASM_OUT)
-	$(call setup_example_web)
+test-example-web-atomics: example-web-setup
 	$(call run_example_web,Atomics,atomics)
 
-test-example-web-opfs: $(WASM_OUT)
-	$(call setup_example_web)
+test-example-web-opfs: example-web-setup
 	$(call run_example_web,OPFS,opfs)
 
-test-example-web-asyncify: $(ASYNCIFY_OUT)
-	$(call setup_example_web)
+test-example-web-asyncify: example-web-setup
 	$(call run_example_web,Asyncify,asyncify)
 
 # ═══════════════════════════════════════════════════════════════════

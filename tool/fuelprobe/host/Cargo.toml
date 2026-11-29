@@ -2,6 +2,8 @@
 name = "fuelprobe-host"
 version = "0.1.0"
 edition = "2021"
+# Equals FUELPROBE_HOST_RUST_VERSION in tool/versions.env (a guard checks it).
+rust-version = "1.97"
 publish = false
 
 [dependencies]

@@ -494,6 +494,12 @@ scope, so it always runs. A handle the caller opened has no scope.
 
 - `make test-fuel` (`tool/fuelprobe`) runs every op in wasmtime with fuel metering. It fails
   any gap of work between two polls over `MAX_GAP`, and any case under `MIN_TOTAL`.
+- The same run judges each op's total work against `tool/fuelprobe/totals.tsv`
+  (`tool/fuelprobe/host/src/totals.rs`). The guest's random source is fixed and it builds on
+  `RUST_VERSION`, so on one host triple a total is exact from run to run and across CPUs; only
+  CI's triple, x86_64-unknown-linux-gnu, writes the file and is judged exactly, another host
+  within 0.5%. A total may not rise 10% past its anchor, the total at the last release. This
+  is the wall that catches the engine doing twice the work.
 - `tool/check_cancel_polls.sh` (in `make test-guards`) fails a loop over a document-scale
   collection that does not poll; `tool/cancel_poll_allow.txt` lists the exceptions.
 - `engine_proofs/cancel_polls.rs` and `cancel_at_every_poll.rs` cancel at every poll and
@@ -1418,16 +1424,25 @@ tool pins.
    feature silently did nothing, does this go red?" If not, it is
    not a test.
 
-Every stress test makes two separate checks. The test timeout
-(`t(60)`) is a hang guard only. Speed is a ratio budget:
-`stressTest` in `harness/perf.dart` times a fixed calibration (open and
-extract of a tiny PDF 20 times through the same engine, after one
-untimed warm-up, the fastest of three samples) before and after the
-operation, divides the operation's time by the slower of the two, and
-fails above the test's `ratio`. Machine load slows both sides, so the
-check does not fail on a busy machine and still fails on a real
-slowdown. Each `ratio` is 3x the largest ratio observed over four runs
-(one in reverse test order), recorded in the comment above the test.
+Every stress test makes three separate checks. The test timeout is a
+hang guard only. `stressTest` in `harness/perf.dart` runs the operation
+once untimed, then five times, each after a calibration (open and extract
+of a tiny PDF 20 times through the same engine, fastest of three), and
+divides the fastest run by the fastest calibration sample: noise only adds
+time, so the minimum is the estimate on both sides. It fails above the
+test's `ratio`, which is twice the worst ratio of ten CI runs on every row,
+recorded above the test. Each run must also boot exactly the executors the
+test declares, with no failed reset and no slow transition; a count has no
+noise.
+
+What the timing cannot see: runners behind one label are different CPUs,
+and a 1000-page op and the one-page calibration do not scale alike across
+them, so a ratio moves up to about 2.5x between honest runs. The ratio
+catches an order-of-magnitude slowdown, never 2x. A 2x rise in the
+engine's work is caught by the fuel totals of `make test-fuel` (see
+**Cancellation**), which count the work itself. The harness proves itself
+on every row: an op equal to the calibration passes a budget of 3, one of
+eight calibrations fails it.
 
 ### Structure
 

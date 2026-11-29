@@ -228,19 +228,29 @@ class WebExecutorBooter implements ExecutorBooter {
   }
 
   static final List<String> _abandonedDirs = [];
-  static final Map<String, List<String>> _setAsideFiles = {};
+  static int _setAsideRetirements = 0;
   static int _retriedCreates = 0;
+  static final List<String> _setAsideNotes = [];
 
-  /// Pre-copy files that live workers set aside because the browser never
-  /// answered the creation of their handle, and have not removed yet, as the
-  /// last reset of each worker reported them (`worker directory/file`). A
-  /// file leaves with its pending call. Tests assert it is empty; nothing
-  /// decides on it. Workers a test marked [WebExecutor.provoked] are not in
-  /// it.
-  static List<String> get abandonedFiles => List.unmodifiable([
-    for (final MapEntry(:key, :value) in _setAsideFiles.entries)
-      for (final name in value) '$key/$name',
-  ]);
+  /// The last set-aside reports of every worker, oldest first
+  /// (`worker directory: file: why and what became of it`). A diagnostic:
+  /// tests print it when a set-aside or residue check fails.
+  static List<String> get setAsideNotes => List.unmodifiable(_setAsideNotes);
+
+  static void _noteSetAsides(String worker, List<String> lines) {
+    for (final line in lines) {
+      _setAsideNotes.add('$worker: $line');
+    }
+    if (_setAsideNotes.length > 40) {
+      _setAsideNotes.removeRange(0, _setAsideNotes.length - 40);
+    }
+  }
+
+  /// Workers retired since the process started because their reset reported
+  /// a handle creation the browser never answered. Tests assert it is zero;
+  /// nothing decides on it. Workers a test marked [WebExecutor.provoked] are
+  /// not counted.
+  static int get setAsideRetirements => _setAsideRetirements;
 
   /// Pre-copy writes since the process started that created their handle a
   /// second time because the first call passed [kCreateHandleWait]
@@ -721,11 +731,12 @@ class WebExecutor implements Executor {
 
   /// Set by a test that makes the browser's handle creation hang on purpose:
   /// this worker's set-aside files and retried creates are kept here and
-  /// stay out of [WebExecutorBooter.abandonedFiles] and
+  /// stay out of [WebExecutorBooter.setAsideRetirements] and
   /// [WebExecutorBooter.retriedCreates], which judge the runs that did not.
   bool provoked = false;
 
-  /// The files this worker reported set aside at its last reset.
+  /// The files this worker reported set aside at its last reset: each one's
+  /// handle creation passed [kCreateHandleWait] unanswered.
   List<String> get setAsideFiles => List.unmodifiable(_setAside);
   List<String> _setAside = const [];
 
@@ -740,13 +751,13 @@ class WebExecutor implements Executor {
 
   void _setAsideNow(List<String> names) {
     _setAside = names;
-    if (_terminated || provoked) return;
-    if (names.isEmpty) {
-      WebExecutorBooter._setAsideFiles.remove(opfsDir ?? lockName);
-    } else {
-      WebExecutorBooter._setAsideFiles[opfsDir ?? lockName] = names;
+    if (names.isNotEmpty && !_terminated && !provoked) {
+      WebExecutorBooter._setAsideRetirements++;
     }
   }
+
+  @override
+  bool get reusable => _setAside.isEmpty;
 
   @override
   int get heapBytes => _heapBytes;
@@ -779,7 +790,6 @@ class WebExecutor implements Executor {
   void terminate() {
     if (_terminated) return;
     _terminated = true;
-    WebExecutorBooter._setAsideFiles.remove(opfsDir ?? lockName);
     // Browser terminate: frees the worker, its WASM heap, and every open
     // SyncAccessHandle in one stroke. Nothing can call back after.
     unawaited(_sub?.cancel());

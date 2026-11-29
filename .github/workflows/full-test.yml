@@ -185,8 +185,17 @@ jobs:
           - { name: "int: Android (ubuntu-x64)",    runner: ubuntu-24.04,        make: test-example-android, cache: android, engine: int-android,timeout: 40, java: true, hw-accel: true, gradle-cache: true, emulator: true }
           - { name: "int: Android (macos-intel) [P]", runner: macos-15-intel,      make: test-example-android, cache: android, engine: int-android,timeout: 60, java: true, hw-accel: true, gradle-cache: true, emulator: true, portability: true }
           - { name: "int: Android (win-x64) [P]",       runner: windows-2025-vs2026, make: test-example-android, cache: android, engine: int-android,timeout: 60, java: true, hw-accel: true, gradle-cache: true, emulator: true, portability: true }
-          - { name: "int: iOS (macos-arm64)",       runner: macos-15,            make: test-example-ios,     cache: ios,timeout: 60, xcode-cache: true, xcode-cache-target: ios, pods-cache: true, simulator: true }
+          - { name: "int: iOS (macos-arm64)",       runner: macos-15,            make: test-example-ios,     cache: ios,timeout: 60, xcode-cache: true, xcode-cache-target: ios, simulator: true }
           - { name: "int: Linux (ubuntu-x64)",      runner: ubuntu-24.04,        make: test-example-linux,   cache: native,timeout: 30, headless-display: true }
+          # The keep contract on a real trimmed engine (example_trimmed, keep:
+          # [render], compiled from source): kept ops work, every excluded
+          # capability answers PdfUnsupported. It is about engine features, not
+          # the platform, so linux proves it without a macOS runner. Its own
+          # engine family: the trimmed feature set shares no archive.
+          - { name: "int: Linux trimmed (ubuntu-x64)", runner: ubuntu-24.04,     make: test-example-trimmed, cache: native, engine: int-trimmed,timeout: 60, headless-display: true, trimmed-device: linux }
+          # The example's UI journeys against every device profile on the host
+          # VM: no device, so ubuntu.
+          - { name: "int: device matrix (ubuntu-x64)", runner: ubuntu-24.04,     make: test-example-matrix,  cache: native,timeout: 30 }
           - { name: "int: macOS (macos-arm64)",     runner: macos-15,            make: test-example-macos,   cache: native,timeout: 30, xcode-cache: true, xcode-cache-target: macos }
           - { name: "int: Web (ubuntu-x64)",        runner: ubuntu-24.04,        make: test-example-web,     cache: wasm,timeout: 40, chrome: true, headless-display: true, wasm-cache: true, wasm-build: true }
           - { name: "int: Web (macos-arm64) [P]",       runner: macos-15,            make: test-example-web,     cache: wasm,timeout: 40, chrome: true, wasm-cache: true, wasm-build: true, portability: true }
@@ -206,7 +215,7 @@ jobs:
           - { name: "verify: Android (ubuntu-x64)", runner: ubuntu-24.04,        make: verify-android,       cache: android, engine: verify-android,timeout: 45, java: true, gradle-cache: true }
           - { name: "verify: Android (macos-arm64) [P]",runner: macos-15,            make: verify-android,       cache: android, engine: verify-android,timeout: 50, java: true, gradle-cache: true, portability: true }
           - { name: "verify: Android (win-x64) [P]",    runner: windows-2025-vs2026, make: verify-android,       cache: android, engine: verify-android,timeout: 60, java: true, gradle-cache: true, portability: true }
-          - { name: "verify: iOS (macos-arm64)",    runner: macos-15,            make: verify-ios,           cache: ios,timeout: 40, xcode-cache: true, xcode-cache-target: ios, pods-cache: true }
+          - { name: "verify: iOS (macos-arm64)",    runner: macos-15,            make: verify-ios,           cache: ios,timeout: 40, xcode-cache: true, xcode-cache-target: ios }
           - { name: "verify: Linux (ubuntu-x64)",   runner: ubuntu-24.04,        make: verify-linux,         cache: native,timeout: 30 }
           - { name: "verify: macOS (macos-arm64)",  runner: macos-15,            make: verify-macos,         cache: native, engine: verify-macos,timeout: 40, xcode-cache: true, xcode-cache-target: macos }
           - { name: "verify: Web (ubuntu-x64)",     runner: ubuntu-24.04,        make: verify-web,           cache: wasm,timeout: 40, wasm-cache: true, wasm-build: true }
@@ -242,6 +251,10 @@ jobs:
 
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
+    env:
+      # Read by the Makefile's test-example-trimmed; the Makefile's own
+      # default (macos) holds for every other row.
+      TRIMMED_DEVICE: ${{ matrix.trimmed-device || 'macos' }}
     timeout-minutes: ${{ (inputs.ssh == 'setup' || inputs.ssh == 'after') && 300 || matrix.timeout }}
     permissions:
       contents: read   # checkout
@@ -249,7 +262,7 @@ jobs:
     steps:
       - name: Check filter
         id: filter
-        uses: whuppi/ci/actions/matrix-filter@v2.7.17
+        uses: whuppi/ci/actions/matrix-filter@v2.7.19
         with:
           name: ${{ matrix.name }}
           filter: ${{ needs.inputs.outputs.filter }}
@@ -279,7 +292,7 @@ jobs:
           rust-ghcr-target: ${{ matrix.engine && 'true' || 'false' }}
           # PR runs read; push-to-dev, dispatch and the weekly run write.
           # (The weekly run is cold — RUST_CACHE=false — so it writes
-          # nothing for cargo; gradle/xcode/pods/AVD still refresh.)
+          # nothing for cargo; gradle/xcode/AVD still refresh.)
           rust-cache-save: ${{ github.event_name != 'pull_request' }}
           cache-save: ${{ github.event_name != 'pull_request' }}
           cache-backend: ghcr
@@ -290,14 +303,13 @@ jobs:
           gradle-cache: ${{ matrix.gradle-cache || 'false' }}
           xcode-cache: ${{ matrix.xcode-cache || 'false' }}
           xcode-cache-target: ${{ matrix.xcode-cache-target || '' }}
-          pods-cache: ${{ matrix.pods-cache || 'false' }}
           wasm-cache: ${{ matrix.wasm-cache || 'false' }}
           wasm-build: ${{ matrix.wasm-build || 'false' }}
           emulator: ${{ matrix.emulator || 'false' }}
           simulator: ${{ matrix.simulator || 'false' }}
       - name: Hold for SSH (debug only)
         if: always() && steps.filter.outputs.match == 'true' && (inputs.ssh == 'setup' || inputs.ssh == 'after')
-        uses: whuppi/ci/actions/debug-ssh@v2.7.17
+        uses: whuppi/ci/actions/debug-ssh@v2.7.19
         with:
           hold-minutes: '240'
       - name: Upload test results
@@ -315,16 +327,51 @@ jobs:
     needs: [inputs, test]
     runs-on: ${{ needs.inputs.outputs.runner }}
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      actions: read        # the runs of this workflow on the PR's head commit
+      pull-requests: read  # the PR's changed files
     steps:
       - name: Evaluate
         shell: bash
         env:
           TEST_RESULT: ${{ needs.test.result }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          RESULT="$TEST_RESULT"
-          if [[ "$RESULT" != "success" && "$RESULT" != "skipped" ]]; then
-            echo "FAILED: test returned '$RESULT'"
+          if [[ "$TEST_RESULT" != "success" && "$TEST_RESULT" != "skipped" ]]; then
+            echo "FAILED: test returned '$TEST_RESULT'"
             exit 1
           fi
-          echo "All jobs passed"
+          if [[ "$TEST_RESULT" == "success" || "$EVENT" != "pull_request" ]]; then
+            echo "All jobs passed"
+            exit 0
+          fi
+          # The matrix was skipped: a push drops the ready-to-test label, and
+          # any other label runs this workflow too. A skip passes only when
+          # the PR changes nothing the matrix tests (docs, the unshipped
+          # bench), or when a run on this same commit already passed it.
+          tested=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' \
+            | grep -vE '\.md$|^docs/|^tool/bench/' || true)
+          if [ -z "$tested" ]; then
+            echo "Matrix skipped: the PR changes only docs or the bench"
+            exit 0
+          fi
+          workflow=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .workflow_id)
+          for run in $(gh api "repos/$REPO/actions/workflows/$workflow/runs?head_sha=$HEAD_SHA&status=success" \
+            --jq '.workflow_runs[].id'); do
+            [ "$run" = "$RUN_ID" ] && continue
+            ran=$(gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name != "Resolve inputs" and .name != "Full Test Gate" and .conclusion == "success")] | length')
+            if [ "$ran" -gt 0 ]; then
+              echo "Matrix skipped here; run $run passed it on $HEAD_SHA"
+              exit 0
+            fi
+          done
+          echo "FAILED: the matrix never ran on $HEAD_SHA, and the PR changes:"
+          printf '%s\n' "$tested" | head -20 | sed 's/^/  /'
+          echo "Add the ready-to-test label to run it."
+          exit 1

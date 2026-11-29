@@ -72,6 +72,8 @@ jobs:
       code: ${{ steps.filter.outputs.code }}
       rust: ${{ steps.filter.outputs.rust }}
       keepsets: ${{ steps.filter.outputs.keepsets }}
+      memory: ${{ steps.filter.outputs.memory }}
+      fuel: ${{ steps.filter.outputs.fuel }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,6 +109,19 @@ jobs:
               - 'lib/src/hook/build_constants.dart'
               - 'tool/keep_sets.dart'
               - 'tool/check_keep_sets.sh'
+              - 'tool/build_lib.sh'
+            memory:
+              - 'vendor/**'
+              - 'build.json'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/memprobe/**'
+            fuel:
+              - 'vendor/**'
+              - 'build.json'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/fuelprobe/**'
               - 'tool/build_lib.sh'
 
   # Format + `dart analyze --fatal-infos` on the package and the example,
@@ -281,10 +296,139 @@ jobs:
           cache-backend: ghcr
           cache-save: ${{ github.event_name == 'push' }}
 
+  # The repo's walls: the test/guards suite (API docs, update owners, README
+  # tables, wasm sizes) and the shell gates (changelog shape, migration guide
+  # and its snippets, fork tests, patch markers). Never path-filtered: their
+  # subjects include README.md, CHANGELOG.md and docs/, which the code filter
+  # leaves out. `dart test` runs the package's build hook, so it builds the
+  # host engine like the package tests and shares their cache.
+  guards:
+    name: Guards
+    needs: [inputs]
+    runs-on: ${{ needs.inputs.outputs.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read   # checkout + build, read-only
+      packages: write  # oci-cache: the Flutter SDK lives on ghcr.io (read on PRs, write from dev)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { submodules: recursive, persist-credentials: false }
+      - uses: ./.github/actions/make-target
+        with:
+          make-target: test-guards
+          rust-cache-key: native
+          rust-cache: ${{ env.RUST_CACHE }}
+          rust-cache-save: 'false'
+          cache-backend: ghcr
+          cache-save: 'false'
+
+  # The pub archive carries everything a consumer's source build needs: pub
+  # drops paths a vendored .gitignore names even when they are tracked, and a
+  # missing file breaks every build from source.
+  tarball:
+    name: Pub archive
+    needs: [inputs, changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ needs.inputs.outputs.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read   # checkout + build, read-only
+      packages: write  # oci-cache: the Flutter SDK lives on ghcr.io (read on PRs, write from dev)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { submodules: recursive, persist-credentials: false }
+      - uses: ./.github/actions/make-target
+        with:
+          make-target: verify-tarball
+          rust-cache-key: native
+          rust-cache: ${{ env.RUST_CACHE }}
+          rust-cache-save: 'false'
+          cache-backend: ghcr
+          cache-save: 'false'
+
+  # The language bindings the fork carries from upstream (python, ffi, wasm)
+  # compile: no shipped build uses them, so nothing else would notice a patch
+  # that breaks one. Only an engine change can.
+  bindings:
+    name: Engine bindings
+    needs: [inputs, changes]
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ${{ needs.inputs.outputs.runner }}
+    timeout-minutes: 40
+    permissions:
+      contents: read   # checkout + build, read-only
+      packages: write  # oci-cache: the Flutter SDK lives on ghcr.io (read on PRs, write from dev)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { submodules: recursive, persist-credentials: false }
+      - uses: ./.github/actions/make-target
+        with:
+          make-target: check-bindings
+          rust-cache-key: bindings
+          rust-cache: ${{ env.RUST_CACHE }}
+          rust-cache-save: ${{ github.event_name == 'push' || needs.changes.outputs.rust == 'true' }}
+          cache-backend: ghcr
+          cache-save: ${{ github.event_name == 'push' }}
+
+  # The memory wall (tool/memprobe): every operation's peak against its bound
+  # in a release build. A regression blocks the PR that causes it.
+  memory:
+    name: Memory wall
+    needs: [inputs, changes]
+    if: needs.changes.outputs.memory == 'true'
+    runs-on: ${{ needs.inputs.outputs.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read   # checkout + build, read-only
+      packages: write  # oci-cache: the Flutter SDK lives on ghcr.io (read on PRs, write from dev)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { submodules: recursive, persist-credentials: false }
+      - uses: ./.github/actions/make-target
+        with:
+          make-target: test-memory
+          rust-cache-key: memprobe
+          rust-cache: ${{ env.RUST_CACHE }}
+          rust-cache-save: ${{ github.event_name == 'push' || needs.changes.outputs.memory == 'true' }}
+          cache-backend: ghcr
+          cache-save: ${{ github.event_name == 'push' }}
+
+  # The cancel wall (tool/fuelprobe): every engine op, fuel-metered in
+  # wasmtime, polls its cancel check within MAX_GAP units of work.
+  fuel:
+    name: Cancel fuel wall
+    needs: [inputs, changes]
+    if: needs.changes.outputs.fuel == 'true'
+    runs-on: ${{ needs.inputs.outputs.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read   # checkout + build, read-only
+      packages: write  # oci-cache: the Flutter SDK lives on ghcr.io (read on PRs, write from dev)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { submodules: recursive, persist-credentials: false }
+      - uses: ./.github/actions/make-target
+        with:
+          make-target: test-fuel
+          rust-cache-key: fuelprobe
+          rust-cache: ${{ env.RUST_CACHE }}
+          rust-cache-save: ${{ github.event_name == 'push' || needs.changes.outputs.fuel == 'true' }}
+          cache-backend: ghcr
+          cache-save: ${{ github.event_name == 'push' }}
+      # What this run measured, in the shape of tool/fuelprobe/totals.tsv:
+      # `make fuel-totals-from-ci RUN=<id>` takes it when the change is meant.
+      - name: Upload measured totals
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuel-totals
+          path: target/fuelprobe-totals.tsv
+          if-no-files-found: ignore
+
   gate:
     name: CI Gate
     if: always()
-    needs: [inputs, changes, analyze, analyze-floor, platforms, test, rust, keepsets]
+    needs: [inputs, changes, analyze, analyze-floor, platforms, test, rust, keepsets, guards, tarball, bindings, memory, fuel]
     runs-on: ${{ needs.inputs.outputs.runner }}
     timeout-minutes: 5
     permissions: {}
@@ -300,6 +444,11 @@ jobs:
           TEST: ${{ needs.test.result }}
           RUST: ${{ needs.rust.result }}
           KEEPSETS: ${{ needs.keepsets.result }}
+          GUARDS: ${{ needs.guards.result }}
+          TARBALL: ${{ needs.tarball.result }}
+          BINDINGS: ${{ needs.bindings.result }}
+          MEMORY: ${{ needs.memory.result }}
+          FUEL: ${{ needs.fuel.result }}
         run: |
           # A failed (not skipped) changes job clears its outputs, so CODE
           # arrives empty — which must NOT read as "doc-only". Gate on the
@@ -308,14 +457,29 @@ jobs:
             echo "FAILED: change detection did not succeed (changes=$CHANGES)"
             exit 1
           fi
+          # The guards read the docs and the changelog, so they gate a
+          # doc-only PR too.
+          if [[ "$GUARDS" != "success" ]]; then
+            echo "FAILED: guards=$GUARDS"
+            exit 1
+          fi
           if [[ "$CODE" != "true" ]]; then
             echo "Doc-only PR — CI gate passes"
             exit 0
           fi
-          if [[ "$ANALYZE" != "success" ]] || [[ "$FLOOR" != "success" ]] || [[ "$PLATFORMS" != "success" ]] || [[ "$TEST" != "success" ]]; then
-            echo "FAILED: analyze=$ANALYZE floor=$FLOOR platforms=$PLATFORMS test=$TEST"
+          if [[ "$ANALYZE" != "success" ]] || [[ "$FLOOR" != "success" ]] || [[ "$PLATFORMS" != "success" ]] || [[ "$TEST" != "success" ]] || [[ "$TARBALL" != "success" ]]; then
+            echo "FAILED: analyze=$ANALYZE floor=$FLOOR platforms=$PLATFORMS test=$TEST tarball=$TARBALL"
             exit 1
           fi
+          # bindings, memory and fuel run only when their engine inputs change;
+          # skipped is OK.
+          for job in "bindings=$BINDINGS" "memory=$MEMORY" "fuel=$FUEL"; do
+            result="${job#*=}"
+            if [[ "$result" != "success" && "$result" != "skipped" ]]; then
+              echo "FAILED: $job"
+              exit 1
+            fi
+          done
           # rust runs only when the engine/features/Makefile/CI change; skipped is OK.
           if [[ "$RUST" != "success" && "$RUST" != "skipped" ]]; then
             echo "FAILED: rust=$RUST"

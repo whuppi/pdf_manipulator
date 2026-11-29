@@ -68,6 +68,24 @@ require_present() {
   exit 1
 }
 
+# A whole Rust toolchain of exactly version $1, for a tool that is not the
+# engine (the engine builds on RUST_VERSION). CI installs it; a developer is
+# told the command, as for any tool the dev installs.
+ensure_toolchain() {
+  rustup run "$1" rustc --version >/dev/null 2>&1 && return 0
+  if [ -n "${CI:-}" ] && command -v rustup >/dev/null 2>&1; then
+    echo "  Installing Rust toolchain: $1"
+    rustup toolchain install "$1" --profile minimal || {
+      echo "Error: rustup toolchain install $1 failed." >&2
+      exit 1
+    }
+    return 0
+  fi
+  echo "Error: Rust $1 is not installed. Install it:" >&2
+  echo "  rustup toolchain install $1 --profile minimal" >&2
+  exit 1
+}
+
 # jq is one of those pre-installed tools.
 ensure_jq() {
   require_present jq \

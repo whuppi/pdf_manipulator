@@ -13,11 +13,11 @@ void registerStandaloneStressTests(Pdf Function() createPdf) {
   group('stress standalone', tags: 'stress', () {
     final largePdf = fThousandPage;
 
-    // Observed op/calibration: 5.48, 5.17, 5.17, 4.9.
+    // Worst ratio over 10 CI runs on every row: 4.66 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'keepPages first 10 from 1000-page',
       createPdf,
-      ratio: 17,
+      ratio: 9.4,
       () async {
         final pdf = createPdf();
         final sink = TestSink();

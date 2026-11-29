@@ -133,6 +133,12 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.1
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed extracted text losing the spaces between words in some PDFs, such as those the `pdf` package writes — each character is now measured at its own width ([#288](https://github.com/whuppi/pdf_manipulator/issues/288) reported by [@Maixpa](https://github.com/Maixpa))
+- Fixed the web OPFS mode leaving a copy of a document in the browser's storage when the browser never answered the request for its file handle — the worker holds the handle until the browser answers, and retires itself if it never does
+
 ## 6.0.0
 
 6.0.0 runs every operation in bounded engine memory: a 10,000-page file opens, saves, merges and extracts its text in under 16 MB, where it took up to 163 MB. Redaction removes everything under the box, not only the text; `compress` and every full save write smaller files; and the API is rebuilt around one input type, one page-set type, one error family and three ways to call it. Migrating from 5.0.1: the [migration guide](https://github.com/whuppi/pdf_manipulator/blob/dev/docs/MIGRATION.md#from-501-to-600) has the before and after code for every breaking change below.
