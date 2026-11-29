@@ -8,14 +8,62 @@ import 'package:test/test.dart';
 import '../../fixtures/handwritten.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/perf.dart';
+import '../../harness/timeouts.dart';
 
 void registerInstanceStressTests(Pdf Function() createPdf) {
+  // The wall's own proof, on every row: an op that IS the calibration work,
+  // k times over, measures about k. Under the budget it passes; well over
+  // it the wall fails. A harness that picked the wrong sample, or divided
+  // the wrong way, breaks one of the two.
+  group('perf harness', tags: 'stress', () {
+    test('an op equal to the calibration passes a budget of 3', () async {
+      final pdf = createPdf();
+      try {
+        await expectWithinBudget(
+          'calibration x1',
+          () => calibrationWorkload(pdf),
+          pdf: pdf,
+          ratio: 3,
+        );
+      } finally {
+        await pdf.dispose();
+      }
+    }, timeout: t(60));
+
+    test('an op of eight calibrations fails a budget of 3', () async {
+      final pdf = createPdf();
+      try {
+        await expectLater(
+          expectWithinBudget(
+            'calibration x8',
+            () async {
+              for (var i = 0; i < 8; i++) {
+                await calibrationWorkload(pdf);
+              }
+            },
+            pdf: pdf,
+            ratio: 3,
+          ),
+          throwsA(
+            isA<TestFailure>().having(
+              (e) => e.message,
+              'message',
+              contains('over the 3'),
+            ),
+          ),
+        );
+      } finally {
+        await pdf.dispose();
+      }
+    }, timeout: t(120));
+  });
+
   group('instance stress', tags: 'stress', () {
-    // Observed op/calibration: 4.44, 4.42, 4.24, 4.17.
+    // Worst ratio over 10 CI runs on every row: 5.96 (Web (macos-arm64) [P] Atomics). Budget: twice that.
     stressTest(
       '100x rapid open/dispose cycles',
       createPdf,
-      ratio: 14,
+      ratio: 12,
       ownsPdf: true,
       () async {
         final pdf = createPdf();
@@ -28,11 +76,11 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 4.37, 4.21, 4.08, 4.58.
+    // Worst ratio over 10 CI runs on every row: 6.74 (Web (macos-arm64) [P] Atomics). Budget: twice that.
     stressTest(
       '100x rapid editor open/dispose cycles',
       createPdf,
-      ratio: 14,
+      ratio: 13.5,
       ownsPdf: true,
       () async {
         final pdf = createPdf();
@@ -45,12 +93,15 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 1.64, 1.83, 1.84, 1.71.
+    // Worst ratio over 10 CI runs on every row: 2.73 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
-      '6,0x parallel open across 6, instances',
+      '10 rounds of parallel opens across 5 instances',
       createPdf,
-      ratio: 6,
+      ratio: 5.5,
       ownsPdf: true,
+      // Five instances lease five executors at once; the pool keeps at most
+      // kMaxIdleExecutors (4) idle, so the fifth boots on every run.
+      boots: 1,
       () async {
         final instances = List.generate(5, (_) => createPdf());
         for (var round = 0; round < 10; round++) {
@@ -68,11 +119,11 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 4.28, 4.16, 4.04, 3.89.
+    // Worst ratio over 10 CI runs on every row: 6.77 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
       'interleaved doc+editor+sugar on same instance',
       createPdf,
-      ratio: 13,
+      ratio: 13.6,
       ownsPdf: true,
       () async {
         final pdf = createPdf();
@@ -99,11 +150,11 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 0.39, 0.42, 0.4, 0.46.
+    // Worst ratio over 10 CI runs on every row: 0.40 (Web (macos-arm64) [P] JSPI). Budget: twice that.
     stressTest(
       'dispose under load — open 10 docs then kill',
       createPdf,
-      ratio: 2,
+      ratio: 0.8,
       ownsPdf: true,
       () async {
         final pdf = createPdf();

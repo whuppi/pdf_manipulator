@@ -1,7 +1,7 @@
 .PHONY: ci-setup check analyze check-keep-sets check-bindings analyze-floor platforms lint-shell format fixtures test-guards bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm compile-natives \
-       test test-pkg-native test-unit test-rust test-rust-run test-memory test-fuel prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
+       test test-pkg-native test-unit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
        example-web-setup test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
        test-example test-example-matrix test-example-macos test-example-trimmed test-example-linux test-example-windows \
        test-example-android test-example-ios test-example-device \
@@ -356,9 +356,13 @@ test-ops: fixtures test-ops-native test-ops-web
 # crates on every machine and every day. A guard holds each crate a probe
 # shares with the engine at the engine's version: the probe builds what the
 # engine ships.
+# Both probes build the engine on RUST_VERSION, the toolchain consumers get,
+# never on whatever cargo is the machine's default: a newer compiler builds a
+# different engine, which measured up to 9% more fuel on text ops.
 test-memory:
-	CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" $(CARGO) test --release --locked --manifest-path tool/memprobe/Cargo.toml
-	CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" $(CARGO) run --release --locked --manifest-path tool/memprobe/Cargo.toml
+	@bash -c '. tool/versions.env && source tool/build_lib.sh && ensure_toolchain "$$RUST_VERSION"'
+	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" rustup run "$$RUST_VERSION" cargo test --release --locked --manifest-path tool/memprobe/Cargo.toml
+	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" rustup run "$$RUST_VERSION" cargo run --release --locked --manifest-path tool/memprobe/Cargo.toml
 
 # Cancel fuel wall (tool/fuelprobe): every engine op runs in wasmtime with fuel
 # metering on a fixture of at least 10^9 units of work, and the work between
@@ -367,10 +371,36 @@ test-memory:
 # on its own toolchain (FUELPROBE_HOST_RUST_VERSION in tool/versions.env),
 # since the wasmtime it embeds needs a newer Rust than the engine's floor.
 test-fuel:
-	@bash -c 'source tool/build_lib.sh && ensure_target wasm32-wasip1'
-	CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-guest" $(CARGO) build --release --locked --target wasm32-wasip1 --manifest-path tool/fuelprobe/guest/Cargo.toml
+	@bash -c '. tool/versions.env && source tool/build_lib.sh && ensure_toolchain "$$RUST_VERSION" && rustup target add --toolchain "$$RUST_VERSION" wasm32-wasip1 >/dev/null'
+	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-guest" rustup run "$$RUST_VERSION" cargo build --release --locked --target wasm32-wasip1 --manifest-path tool/fuelprobe/guest/Cargo.toml
 	@bash -c '. tool/versions.env && source tool/build_lib.sh && ensure_toolchain "$$FUELPROBE_HOST_RUST_VERSION"'
-	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-host" rustup run "$$FUELPROBE_HOST_RUST_VERSION" cargo run --release --locked --manifest-path tool/fuelprobe/host/Cargo.toml -- "$(CURDIR)/target/fuelprobe-guest/wasm32-wasip1/release/fuelprobe-guest.wasm"
+	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-host" rustup run "$$FUELPROBE_HOST_RUST_VERSION" cargo test --release --locked --manifest-path tool/fuelprobe/host/Cargo.toml
+	@{ lscpu 2>/dev/null | grep -m1 'Model name' || sysctl -n machdep.cpu.brand_string 2>/dev/null || true; } | sed 's/^/cpu: /'
+	. tool/versions.env; host=$$(rustup run "$$RUST_VERSION" rustc -vV | sed -n 's/^host: //p'); \
+	CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-host" rustup run "$$FUELPROBE_HOST_RUST_VERSION" cargo run --release --locked --manifest-path tool/fuelprobe/host/Cargo.toml -- \
+		"$(CURDIR)/target/fuelprobe-guest/wasm32-wasip1/release/fuelprobe-guest.wasm" \
+		tool/fuelprobe/totals.tsv "$(CURDIR)/target/fuelprobe-totals.tsv" "$$host" "$$RUST_VERSION" $(FUEL_WRITE)
+
+# The committed totals (tool/fuelprobe/totals.tsv) are written on CI's host
+# triple only, x86_64-unknown-linux-gnu, where a run must match them exactly.
+# fuel-totals       rewrites them from a run here; refused on any other triple.
+# fuel-totals-from-ci RUN=<id>  takes them from CI's fuel job of that run, which
+#                   uploads what it measured as the artifact fuel-totals.
+# fuel-anchor       sets every anchor to its total; the release does it.
+# Commit the file with the change that moved the engine's work.
+fuel-totals:
+	@$(MAKE) --no-print-directory test-fuel FUEL_WRITE=--write
+
+fuel-totals-from-ci:
+	@test -n "$(RUN)" || { echo "usage: make fuel-totals-from-ci RUN=<run id>"; exit 2; }
+	@rm -rf "$(CURDIR)/target/fuel-ci" && mkdir -p "$(CURDIR)/target/fuel-ci"
+	gh run download "$(RUN)" -R whuppi/pdf_manipulator -n fuel-totals -D "$(CURDIR)/target/fuel-ci"
+	@grep -qx '# host: x86_64-unknown-linux-gnu' "$(CURDIR)/target/fuel-ci/fuelprobe-totals.tsv" || { echo "the artifact was not measured on x86_64-unknown-linux-gnu"; exit 1; }
+	cp "$(CURDIR)/target/fuel-ci/fuelprobe-totals.tsv" tool/fuelprobe/totals.tsv
+	@git diff --stat tool/fuelprobe/totals.tsv
+
+fuel-anchor:
+	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-host" rustup run "$$FUELPROBE_HOST_RUST_VERSION" cargo run --release --locked --manifest-path tool/fuelprobe/host/Cargo.toml -- --set-anchors tool/fuelprobe/totals.tsv
 
 test-ops-native:
 	@echo "=== Ops: Native ==="
