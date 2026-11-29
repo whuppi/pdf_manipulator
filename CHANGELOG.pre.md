@@ -136,7 +136,7 @@ CONTENT RULES (never change)
 ## 6.0.1-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
-- Fixed text extracted from a PDF whose font widths sit in an indirect array, as the `pdf` package writes them, losing the spaces between words (every one in markdown, so a heading read `# Přílišžluťoučký…`) — each glyph is now measured at its own width ([#288](https://github.com/whuppi/pdf_manipulator/issues/288) reported by [@Maixpa](https://github.com/Maixpa))
+- Fixed extracted text losing the spaces between words in some PDFs, such as those the `pdf` package writes — each character is now measured at its own width ([#288](https://github.com/whuppi/pdf_manipulator/issues/288) reported by [@Maixpa](https://github.com/Maixpa))
 - Fixed the web OPFS mode leaving a copy of a document in the browser's storage when the browser never answered the request for its file handle — the worker holds the handle until the browser answers, and retires itself if it never does
 
 ## 6.0.0-dev.0
