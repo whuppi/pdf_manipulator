@@ -59,11 +59,11 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
   });
 
   group('instance stress', tags: 'stress', () {
-    // Observed op/calibration: 4.44, 4.42, 4.24, 4.17.
+    // Worst ratio over 10 CI runs on every row: 5.96 (Web (macos-arm64) [P] Atomics). Budget: twice that.
     stressTest(
       '100x rapid open/dispose cycles',
       createPdf,
-      ratio: 14,
+      ratio: 12,
       ownsPdf: true,
       () async {
         final pdf = createPdf();
@@ -76,11 +76,11 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 4.37, 4.21, 4.08, 4.58.
+    // Worst ratio over 10 CI runs on every row: 6.74 (Web (macos-arm64) [P] Atomics). Budget: twice that.
     stressTest(
       '100x rapid editor open/dispose cycles',
       createPdf,
-      ratio: 14,
+      ratio: 13.5,
       ownsPdf: true,
       () async {
         final pdf = createPdf();
@@ -93,11 +93,11 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 1.64, 1.83, 1.84, 1.71.
+    // Worst ratio over 10 CI runs on every row: 2.73 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
       '10 rounds of parallel opens across 5 instances',
       createPdf,
-      ratio: 6,
+      ratio: 5.5,
       ownsPdf: true,
       // Five instances lease five executors at once; the pool keeps at most
       // kMaxIdleExecutors (4) idle, so the fifth boots on every run.
@@ -119,11 +119,11 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 4.28, 4.16, 4.04, 3.89.
+    // Worst ratio over 10 CI runs on every row: 6.77 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
       'interleaved doc+editor+sugar on same instance',
       createPdf,
-      ratio: 13,
+      ratio: 13.6,
       ownsPdf: true,
       () async {
         final pdf = createPdf();
@@ -150,11 +150,11 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 0.39, 0.42, 0.4, 0.46.
+    // Worst ratio over 10 CI runs on every row: 0.40 (Web (macos-arm64) [P] JSPI). Budget: twice that.
     stressTest(
       'dispose under load — open 10 docs then kill',
       createPdf,
-      ratio: 2,
+      ratio: 0.8,
       ownsPdf: true,
       () async {
         final pdf = createPdf();

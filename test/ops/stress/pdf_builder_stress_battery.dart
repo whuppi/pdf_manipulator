@@ -13,11 +13,11 @@ import '../../harness/perf.dart';
 
 void registerBuilderStressTests(Pdf Function() createPdf) {
   group('stress builder', tags: 'stress', () {
-    // Observed op/calibration: 4.85, 3.41, 3.34, 3.02.
+    // Worst ratio over 10 CI runs on every row: 8.28 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'build and open a 15,-page image PDF inline',
       createPdf,
-      ratio: 15,
+      ratio: 16.6,
       () async {
         // Creation-as-subject: OUR builder constructs the document here,
         // in the test, with its own API — never via fixtures: creation
