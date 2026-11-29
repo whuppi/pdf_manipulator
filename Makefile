@@ -356,9 +356,13 @@ test-ops: fixtures test-ops-native test-ops-web
 # crates on every machine and every day. A guard holds each crate a probe
 # shares with the engine at the engine's version: the probe builds what the
 # engine ships.
+# Both probes build the engine on RUST_VERSION, the toolchain consumers get,
+# never on whatever cargo is the machine's default: a newer compiler builds a
+# different engine, which measured up to 9% more fuel on text ops.
 test-memory:
-	CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" $(CARGO) test --release --locked --manifest-path tool/memprobe/Cargo.toml
-	CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" $(CARGO) run --release --locked --manifest-path tool/memprobe/Cargo.toml
+	@bash -c '. tool/versions.env && source tool/build_lib.sh && ensure_toolchain "$$RUST_VERSION"'
+	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" rustup run "$$RUST_VERSION" cargo test --release --locked --manifest-path tool/memprobe/Cargo.toml
+	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/memprobe" rustup run "$$RUST_VERSION" cargo run --release --locked --manifest-path tool/memprobe/Cargo.toml
 
 # Cancel fuel wall (tool/fuelprobe): every engine op runs in wasmtime with fuel
 # metering on a fixture of at least 10^9 units of work, and the work between
@@ -366,9 +370,16 @@ test-memory:
 # guest, the engine, on the engine's toolchain; the host binary runs it, built
 # on its own toolchain (FUELPROBE_HOST_RUST_VERSION in tool/versions.env),
 # since the wasmtime it embeds needs a newer Rust than the engine's floor.
+# The guest is built path-free: the checkout, cargo's and rustup's folders are
+# written into the wasm (panic and error locations), and their lengths moved a
+# case's fuel by up to 0.27% between a Linux and a macOS build. Remapped to
+# fixed names, every machine builds the same guest and burns the same fuel.
+FUEL_GUEST_RUSTFLAGS = --remap-path-prefix=$(CURDIR)=/pkg \
+	--remap-path-prefix=$${CARGO_HOME:-$$HOME/.cargo}=/cargo \
+	--remap-path-prefix=$${RUSTUP_HOME:-$$HOME/.rustup}=/rustup
 test-fuel:
-	@bash -c 'source tool/build_lib.sh && ensure_target wasm32-wasip1'
-	CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-guest" $(CARGO) build --release --locked --target wasm32-wasip1 --manifest-path tool/fuelprobe/guest/Cargo.toml
+	@bash -c '. tool/versions.env && source tool/build_lib.sh && ensure_toolchain "$$RUST_VERSION" && rustup target add --toolchain "$$RUST_VERSION" wasm32-wasip1 >/dev/null'
+	. tool/versions.env; RUSTFLAGS="$(FUEL_GUEST_RUSTFLAGS)" CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-guest" rustup run "$$RUST_VERSION" cargo build --release --locked --target wasm32-wasip1 --manifest-path tool/fuelprobe/guest/Cargo.toml
 	@bash -c '. tool/versions.env && source tool/build_lib.sh && ensure_toolchain "$$FUELPROBE_HOST_RUST_VERSION"'
 	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-host" rustup run "$$FUELPROBE_HOST_RUST_VERSION" cargo test --release --locked --manifest-path tool/fuelprobe/host/Cargo.toml
 	. tool/versions.env; CARGO_TARGET_DIR="$(CURDIR)/target/fuelprobe-host" rustup run "$$FUELPROBE_HOST_RUST_VERSION" cargo run --release --locked --manifest-path tool/fuelprobe/host/Cargo.toml -- "$(CURDIR)/target/fuelprobe-guest/wasm32-wasip1/release/fuelprobe-guest.wasm" tool/fuelprobe/totals.tsv $(FUEL_WRITE)
