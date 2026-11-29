@@ -24,6 +24,7 @@ dependencies:
   # dev-dependencies (they're outside the published graph).
   pdf_manipulator_example:
     path: ../
+  material_ui: ^1.11.1
 
 dev_dependencies:
   # The analysis options this package inherits from ../analysis_options.yaml

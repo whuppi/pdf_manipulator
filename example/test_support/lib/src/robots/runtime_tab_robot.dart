@@ -5,7 +5,7 @@
 // harness scroll-to-centre-and-tap primitive, so a demo below the fold
 // on a small screen is reached and tapped reliably.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../harness/pump_strategies.dart';
