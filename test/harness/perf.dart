@@ -12,6 +12,15 @@ import 'timeouts.dart';
 /// [expectWithinBudget], which compares [body] with a calibration run on
 /// the same machine, interleaved with it.
 ///
+/// What this wall can and cannot see: CI runners behind one label are
+/// different CPUs, and a 1000-page op and the one-page calibration do not
+/// scale alike across them, so a test's ratio moves up to about 2.5x between
+/// honest runs. The budgets therefore catch an order-of-magnitude slowdown
+/// and every change in structure (an executor booted, a reset failed), never
+/// a 2x one. A 2x rise in the engine's work is caught by the cancel fuel wall
+/// (`make test-fuel`), which counts the work itself and compares it with
+/// tool/fuelprobe/totals.tsv.
+///
 /// [createPdf] supplies the calibration instance. Set [ownsPdf] when each
 /// call returns a new instance, so the test disposes it afterwards. [boots]
 /// is how many executors each run of [body] boots, exactly.
@@ -158,6 +167,10 @@ Future<_Calibration> _calibrate(Pdf pdf) async {
   }
   return _Calibration(samples, cpu.elapsedMicroseconds / 1000);
 }
+
+/// The calibration's fixed engine work, run once. Public for the harness's
+/// own test, which times it against itself.
+Future<void> calibrationWorkload(Pdf pdf) => _engineWorkload(pdf);
 
 Future<void> _engineWorkload(Pdf pdf) async {
   for (var i = 0; i < 20; i++) {
