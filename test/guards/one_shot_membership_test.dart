@@ -4,53 +4,66 @@
 // with its reason. A subclass that declares a public member of its own is
 // one-shot-less by accident; this wall turns that into a failing test.
 //
-// VM-only: it reflects over the classes with dart:mirrors.
+// The classes are read from lib as the analyzer resolves them (api_model.dart),
+// as every other API wall reads them.
+//
+// io-exempt: the analyzer reads lib from disk.
 
 @TestOn('vm')
 library;
 
-import 'dart:mirrors';
-
-import 'package:pdf_manipulator/pdf_manipulator.dart';
+import 'package:analyzer/dart/element/element.dart';
 import 'package:test/test.dart';
 
+import 'api_model.dart';
 import 'one_shot_exclusions.dart';
 
-/// Public members a class declares itself, constructors left out.
-Set<String> declaredPublic(Type type) => {
-  for (final d in reflectClass(type).declarations.values)
-    if (!(d is MethodMirror && d.isConstructor) &&
-        !d.isPrivate &&
-        !(d is MethodMirror && d.isStatic))
-      MirrorSystem.getName(d.simpleName).replaceAll('=', ''),
-};
+late final ApiModel _model;
 
-/// Members of [type] that are neither on its base class nor excluded.
-Set<String> unaccounted(Type type, Map<String, String> excluded) =>
-    declaredPublic(type).difference(excluded.keys.toSet());
+/// Public instance members the exported type [name] declares itself:
+/// methods, getters, setters (under their property's name) and fields;
+/// constructors and statics left out.
+Set<String> declaredPublic(String name) {
+  final type = _model.type(name);
+  return {
+    for (final e in <Element>[
+      ...type.methods.where((m) => !m.isStatic),
+      ...type.getters.where((g) => !g.isStatic && g.isOriginDeclaration),
+      ...type.setters.where((s) => !s.isStatic && s.isOriginDeclaration),
+      ...type.fields.where((f) => !f.isStatic && f.isOriginDeclaration),
+    ])
+      if (!e.isPrivate) e.displayName.replaceAll('=', ''),
+  };
+}
+
+/// Members of [name] that are neither on its base class nor excluded.
+Set<String> unaccounted(String name, Map<String, String> excluded) =>
+    declaredPublic(name).difference(excluded.keys.toSet());
 
 void main() {
-  for (final (type, base, name) in [
-    (PdfEditor, PdfEdits, 'PdfEditor'),
-    (PdfDocument, PdfReads, 'PdfDocument'),
-    (PdfEditorHandle, PdfEditor, 'PdfEditorHandle'),
-    (PdfDocumentHandle, PdfDocument, 'PdfDocumentHandle'),
+  setUpAll(() async => _model = await ApiModel.load());
+
+  for (final (name, base) in [
+    ('PdfEditor', 'PdfEdits'),
+    ('PdfDocument', 'PdfReads'),
+    ('PdfEditorHandle', 'PdfEditor'),
+    ('PdfDocumentHandle', 'PdfDocument'),
   ]) {
     group(name, () {
       final excluded = oneShotExclusions[name]!;
 
       test('declares no public member that is not excluded with a reason', () {
         expect(
-          unaccounted(type, excluded),
+          unaccounted(name, excluded),
           isEmpty,
           reason:
-              'declare it on ${base.toString()} so its one-shot exists, or '
+              'declare it on $base so its one-shot exists, or '
               'list it in one_shot_exclusions.dart with the reason',
         );
       });
 
       test('every exclusion names a member that exists and has a reason', () {
-        final declared = declaredPublic(type);
+        final declared = declaredPublic(name);
         for (final MapEntry(key: member, value: reason) in excluded.entries) {
           expect(declared, contains(member), reason: 'stale exclusion');
           expect(reason.trim(), isNotEmpty);
@@ -65,13 +78,13 @@ void main() {
   }
 
   test('the wall sees a member that is on neither list', () {
-    expect(unaccounted(PdfEditor, const {}), isNotEmpty);
-    expect(unaccounted(PdfDocument, const {}), isNotEmpty);
+    expect(unaccounted('PdfEditor', const {}), isNotEmpty);
+    expect(unaccounted('PdfDocument', const {}), isNotEmpty);
   });
 
   test('the base classes carry the first members', () {
     expect(
-      declaredPublic(PdfEdits),
+      declaredPublic('PdfEdits'),
       containsAll([
         'addWatermark',
         'rotatePages',
@@ -98,7 +111,7 @@ void main() {
       ]),
     );
     expect(
-      declaredPublic(PdfReads),
+      declaredPublic('PdfReads'),
       containsAll(['search', 'render', 'text', 'bitmap']),
     );
   });
