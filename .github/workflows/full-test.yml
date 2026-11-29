@@ -111,12 +111,31 @@ jobs:
     name: Resolve inputs
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      contents: read  # checkout on a push, to diff its inputs
     outputs:
       runner: ${{ steps.resolve.outputs.runner }}
       portability: ${{ steps.resolve.outputs.portability }}
       filter: ${{ steps.resolve.outputs.filter }}
+      warm: ${{ steps.warm.outputs.run }}
     steps:
+      # A push to dev warms the caches the PR rows read, so it runs only when a
+      # cache-key input changed. The push path filter is per file;
+      # tool/ci/inputs_changed.sh counts tool/versions.env only when
+      # RUST_VERSION changed, so a pana or nextest bump warms nothing.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push'
+        with: { fetch-depth: 0, persist-credentials: false }
+      - id: warm
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          BASE: ${{ github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: |
+          run=$(bash tool/ci/inputs_changed.sh .github/workflows/full-test.yml push "$BASE" "$HEAD")
+          echo "inputs changed: $run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - id: resolve
         shell: bash
         env:
@@ -137,7 +156,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule' ||
-      github.event_name == 'push' ||
+      (github.event_name == 'push' && needs.inputs.outputs.warm == 'true') ||
       (github.event.action == 'labeled' && github.event.label.name == 'ready-to-test')
     strategy:
       fail-fast: false

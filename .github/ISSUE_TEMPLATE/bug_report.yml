@@ -15,8 +15,8 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Call `pdf.open(...)` with ...
-        2. Then call `doc.extract(...)` ...
+        1. Call `pdf.open(PdfInput(...))` with ...
+        2. Then call `doc.text(...)` ...
         3. See error ...
     validations:
       required: true
@@ -41,11 +41,23 @@ body:
     validations:
       required: true
 
-  - type: input
-    id: flutter
+  - type: textarea
+    id: doctor
     attributes:
-      label: Flutter version
-      placeholder: "3.44.0"
+      label: flutter doctor -v
+      description: The Flutter, Dart and platform tool versions you build with.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: deps
+    attributes:
+      label: flutter pub deps --style=compact
+      description: Run it in your app's folder. It shows every package version your app resolved, so we can reproduce your exact set.
+      render: shell
+    validations:
+      required: true
 
   - type: dropdown
     id: regression
