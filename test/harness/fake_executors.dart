@@ -115,6 +115,13 @@ class FakeExecutor implements Executor {
   bool failReset = false;
 
   bool terminated = false;
+
+  /// What [reusable] answers after a reset.
+  bool reusableAfterReset = true;
+
+  @override
+  bool get reusable => reusableAfterReset;
+
   int lastLease = 0;
   int heap = 0;
 

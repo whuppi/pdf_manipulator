@@ -332,6 +332,17 @@ self.addEventListener('message', (e) => {
 });
 ''';
 
+/// Worker prelude: a directory listing also yields a name that is not on
+/// disk, so removing it fails with NotFoundError.
+const _listsGhost = r'''
+const dirProto = FileSystemDirectoryHandle.prototype;
+const keys = dirProto.keys;
+dirProto.keys = async function* () {
+  yield 'pdf_executor_ghost';
+  yield* keys.call(this);
+};
+''';
+
 /// Worker prelude: every `opfsWriteAck` reaches the page 150 ms late and every
 /// `removeEntry` takes 400 ms longer, as a worker on a loaded machine does.
 const _slowDisk = r'''
@@ -564,7 +575,7 @@ class _StallSink extends TestSink {
     onStart?.call();
     await Future<void>.delayed(stall);
     if (started == failOnWrite) throw StateError('the sink failed');
-    super.write(chunk);
+    await super.write(chunk);
     finished++;
   }
 }
@@ -1488,8 +1499,8 @@ void registerWebLaneProtocolTests({
         expect(await _opfsFileCount(raw.directory), 0);
       }, timeout: t(10));
 
-      test('a reset does not wait for a pre-copy write whose handle creation '
-          'never answers, and the file goes once it does', () async {
+      test('a dispose during a create that answers within the wait keeps '
+          'the worker, and its file goes', () async {
         final raw = await _RawWorker.take(
           host,
           prelude: _hangsCreate(every: false),
@@ -1499,32 +1510,70 @@ void registerWebLaneProtocolTests({
         raw.precopy(1, 1, file, minimalPdf);
         await raw.waitFor(_is('hung'));
 
-        // The job was cancelled: its drop and the lane's reset follow.
+        // The job was cancelled: its drop and the lane's reset follow, and
+        // the browser answers the create well inside the wait.
         raw.post('opfsDrop', {'lease': 1.toJS, 'jobId': 1.toJS});
         raw.post('reset', {'lease': 1.toJS});
-        final done = await raw
-            .waitFor(_is('resetDone'))
-            .timeout(
-              const Duration(seconds: 5),
-              onTimeout: () => throw TestFailure(
-                'the reset waited for the write behind a '
-                'createSyncAccessHandle that never answered',
-              ),
-            );
-        expect(_strings(done, 'abandoned'), [file]);
-
+        await Future<void>.delayed(const Duration(milliseconds: 200));
         raw.post('release', {});
-        await _until(
-          () async => await _opfsFileCount(raw.directory) == 0,
-          'the set-aside file stayed after its create answered',
-        );
-        final before = raw.history.where(_is('resetDone')).toList();
-        raw.post('reset', {'lease': 1.toJS});
-        final again = await raw.waitFor(
-          (m) => _is('resetDone')(m) && !before.any((b) => identical(b, m)),
-        );
-        expect(_strings(again, 'abandoned'), isEmpty);
+        final done = await raw.waitFor(_is('resetDone'));
+        expect(_strings(done, 'abandoned'), isEmpty);
+        expect(await _opfsFileCount(raw.directory), 0);
       }, timeout: t(15));
+
+      test(
+        'a reset reports a create that never answers once the wait has '
+        'passed, and removes its file without waiting for the call',
+        () async {
+          final raw = await _RawWorker.take(
+            host,
+            prelude: _hangsCreate(every: false),
+          );
+          addTearDown(raw.close);
+          const file = 'pdf_executor_hung';
+          raw.precopy(1, 1, file, minimalPdf);
+          await raw.waitFor(_is('hung'));
+
+          final clock = Stopwatch()..start();
+          raw.post('opfsDrop', {'lease': 1.toJS, 'jobId': 1.toJS});
+          raw.post('reset', {'lease': 1.toJS});
+          final done = await raw
+              .waitFor(_is('resetDone'))
+              .timeout(
+                kCreateHandleWait + const Duration(seconds: 3),
+                onTimeout: () => throw TestFailure(
+                  'the reset waited past the bound for a create that never '
+                  'answered',
+                ),
+              );
+          clock.stop();
+          expect(clock.elapsed, greaterThanOrEqualTo(kCreateHandleWait * 0.9));
+          expect(_strings(done, 'abandoned'), [file]);
+          await _until(
+            () async => await _opfsFileCount(raw.directory) == 0,
+            'the overdue file stayed on disk while its create pended',
+          );
+          printOnFailure('notes: ${_strings(done, 'setAsideNotes')}');
+        },
+        timeout: t(20),
+      );
+
+      test('a reset that finds a file already gone still empties the '
+          'directory', () async {
+        // The directory lists a name that is removed before the reset
+        // reaches it, as a set-aside file's own removal can be.
+        final raw = await _RawWorker.take(host, prelude: _listsGhost);
+        addTearDown(raw.close);
+        raw.precopy(1, 1, 'pdf_executor_real', minimalPdf);
+        await raw.waitFor(_is('opfsWriteAck'));
+        raw.post('opfsDrop', {'lease': 1.toJS, 'jobId': 1.toJS});
+        raw.post('reset', {'lease': 1.toJS});
+        final end = await raw.waitFor(
+          (m) => _type(m) == 'resetDone' || _type(m) == 'error',
+        );
+        expect(_type(end), 'resetDone', reason: _str(end, 'message'));
+        expect(await _opfsFileCount(raw.directory), 0);
+      }, timeout: t(10));
 
       test('a create that does not answer is retried once on a fresh file, '
           'and the job succeeds', () async {
@@ -1614,6 +1663,12 @@ void registerWebLaneProtocolTests({
         );
         expect(watched.seen.where(_is('hung')), hasLength(2));
         expect(executor.retriedCreates, 1);
+
+        // Both creates still pend: only the end of the worker ends them.
+        await lane.drain();
+        await lane.reset();
+        expect(executor.setAsideFiles, hasLength(2));
+        expect(executor.reusable, isFalse);
 
         executor.js.postMessage(_msg('release', {}));
         await _until(

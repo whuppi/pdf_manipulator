@@ -18,8 +18,8 @@
 #   - cargo, with the vendor/ submodules initialised
 #   - python: a Python 3 interpreter and its headers (pyo3 builds against
 #     them; python3-dev / python3-devel), `python3` on PATH or PYO3_PYTHON set
-#   - wasm: `rustup target add wasm32-unknown-unknown`
-# The script refuses with a message when one of these is missing.
+#   - wasm: the wasm32-unknown-unknown target, which the script adds
+# The script refuses with a message when cargo or Python is missing.
 # Run from anywhere; exits non-zero on the first missing need or any failure.
 # ────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -35,10 +35,10 @@ command -v "$py" >/dev/null || { echo "check_bindings: no Python interpreter ($p
 header=$("$py" -c 'import os,sysconfig;print(os.path.join(sysconfig.get_paths()["include"],"Python.h"))')
 [ -f "$header" ] || { echo "check_bindings: $header missing — install the Python development headers (python3-dev / python3-devel)" >&2; exit 1; }
 
-if ! { rustup target list --installed 2>/dev/null | grep -qx wasm32-unknown-unknown; }; then
-  echo "check_bindings: wasm32-unknown-unknown target missing — run: rustup target add wasm32-unknown-unknown" >&2
-  exit 1
-fi
+# Installed on demand, as every other build script here does.
+# shellcheck source=tool/build_lib.sh
+source tool/build_lib.sh
+ensure_target wasm32-unknown-unknown
 
 export PYO3_PYTHON="$py"
 

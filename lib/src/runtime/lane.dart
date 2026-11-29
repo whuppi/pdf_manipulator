@@ -161,6 +161,11 @@ abstract interface class Executor {
   /// its last answer: peak live bytes, on both platforms.
   int get heapBytes;
 
+  /// Whether the executor may serve another lease after its last reset. Web:
+  /// false when the reset reported a handle creation the browser never
+  /// answered, which only the end of the worker ends. Native: always true.
+  bool get reusable;
+
   /// End the executor for good. Web: terminates the worker. Native:
   /// abandons the thread, which exits once the job it runs unwinds. Never
   /// called while a lane's job can still answer through it, except for a

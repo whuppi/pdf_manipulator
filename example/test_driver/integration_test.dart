@@ -23,9 +23,8 @@ Future<void> main() async {
     Future(() async {
       while (!done) {
         try {
-          final entries = await rawDriver.logs
-              .get(async_io.LogType.browser)
-              .toList();
+          final entries =
+              await rawDriver.logs.get(async_io.LogType.browser).toList();
           for (final entry in entries) {
             final raw = entry.message;
             if (raw == null) continue;

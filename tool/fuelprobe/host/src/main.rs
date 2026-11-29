@@ -13,15 +13,28 @@
 //! exceeds `MAX_GAP`, any case does less than `MIN_TOTAL` work, or any case
 //! fails to run.
 //!
-//! Usage: `fuelprobe-host <guest.wasm> [filter]`; a filter keeps the cases
-//! whose `op fixture` contains it.
+//! Each case's total is judged against tool/fuelprobe/totals.tsv (see
+//! totals.rs: exact on CI's host triple, within a tolerance elsewhere, never
+//! far past its release anchor), and every run writes what it measured to a
+//! file of the same shape, which CI keeps as an artifact.
+//!
+//! Usage:
+//!   fuelprobe-host <guest.wasm> <totals.tsv> <measured.tsv> <host-triple> <rust> [--write] [filter]
+//!   fuelprobe-host --set-anchors <totals.tsv>
+//! <host-triple> is the triple the guest was built on, <rust> RUST_VERSION.
+//! `--write` rewrites totals.tsv from this run, on CI's triple only, keeping
+//! the anchors; a filter keeps the cases whose `op fixture` contains it and is
+//! refused with `--write`. `--set-anchors` sets every anchor to its total, for
+//! a release.
+
+mod totals;
 
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use wasmtime::{Caller, Config, Engine, Linker, Module, OptLevel, Store, UpdateDeadline, WasmBacktrace};
 use wasmtime_wasi::p1::{self, WasiP1Ctx};
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
-use wasmtime_wasi::WasiCtxBuilder;
+use wasmtime_wasi::{Deterministic, WasiCtxBuilder};
 
 /// The widest gap between two polls any case may show, in fuel.
 ///
@@ -39,6 +52,9 @@ const MIN_TOTAL: u64 = 1_000_000_000;
 /// A case that burns this much fuel is cut off and reported as too big: its
 /// fixture has outgrown what a run of the wall should cost.
 const MAX_TOTAL: u64 = 20_000_000_000;
+
+/// The bytes every random draw of the guest cycles through.
+const SEED: [u8; 16] = *b"fuelprobe-seed!!";
 
 #[derive(Default)]
 struct Probe {
@@ -65,13 +81,38 @@ struct Row {
 }
 
 fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1);
-    let Some(wasm) = args.next() else {
-        eprintln!("usage: fuelprobe-host <guest.wasm> [filter]");
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--set-anchors") {
+        return match set_anchors(args.get(1).map_or("", String::as_str)) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("fuelprobe-host: {e}");
+                ExitCode::FAILURE
+            },
+        };
+    }
+    let write = args.iter().any(|a| a == "--write");
+    let rest: Vec<&str> = args.iter().filter(|a| *a != "--write").map(String::as_str).collect();
+    let [wasm, totals, out, host, rust, ..] = rest[..] else {
+        eprintln!(
+            "usage: fuelprobe-host <guest.wasm> <totals.tsv> <measured.tsv> <host-triple> <rust> [--write] [filter]"
+        );
         return ExitCode::from(2);
     };
-    let filter = args.next().unwrap_or_default();
-    match run(&wasm, &filter) {
+    let filter = rest.get(5).copied().unwrap_or("");
+    if write && !filter.is_empty() {
+        eprintln!("fuelprobe-host: --write rewrites every case; drop the filter");
+        return ExitCode::from(2);
+    }
+    if write && host != totals::CANONICAL_HOST {
+        eprintln!(
+            "fuelprobe-host: only {} writes {totals}; this guest was built on {host}. \
+             Push, let CI's fuel job fail, and run `make fuel-totals-from-ci RUN=<run id>`.",
+            totals::CANONICAL_HOST
+        );
+        return ExitCode::from(2);
+    }
+    match run(wasm, totals, out, host, rust, write, filter) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(e) => {
@@ -81,7 +122,23 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(wasm: &str, filter: &str) -> wasmtime::Result<bool> {
+fn set_anchors(path: &str) -> Result<(), String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let anchored = totals::anchored(&totals::parse(&text)?);
+    std::fs::write(path, totals::render(&anchored)).map_err(|e| format!("{path}: {e}"))?;
+    println!("anchored {} cases in {path}", anchored.rows.len());
+    Ok(())
+}
+
+fn run(
+    wasm: &str,
+    totals_path: &str,
+    out: &str,
+    host: &str,
+    rust: &str,
+    write: bool,
+    filter: &str,
+) -> wasmtime::Result<bool> {
     let mut config = Config::new();
     config.consume_fuel(true);
     config.epoch_interruption(true);
@@ -89,7 +146,7 @@ fn run(wasm: &str, filter: &str) -> wasmtime::Result<bool> {
     let engine = Engine::new(&config)?;
     let module = Module::from_file(&engine, wasm)?;
     // The sampler ticks the epoch every millisecond; it only acts when
-    // FUELPROBE_SAMPLE names a gap length in fuel.
+    // FUELPROBE_SAMPLE names a gap length in milliseconds of wall time.
     let ticker = engine.clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_millis(1));
@@ -111,7 +168,8 @@ fn run(wasm: &str, filter: &str) -> wasmtime::Result<bool> {
     let mut ok = true;
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(4);
     let next = Mutex::new(0usize);
-    let rows: Mutex<Vec<Option<bool>>> = Mutex::new((0..cases.len()).map(|_| None).collect());
+    let rows: Mutex<Vec<Option<(bool, Option<u64>)>>> =
+        Mutex::new((0..cases.len()).map(|_| None).collect());
     std::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| loop {
@@ -127,14 +185,63 @@ fn run(wasm: &str, filter: &str) -> wasmtime::Result<bool> {
                     .and_then(|run| run.map(|(_, probe)| probe));
                 let row = Row { op: op.clone(), fixture: fixture.clone(), outcome };
                 let passed = report(&row);
-                rows.lock().unwrap()[index] = Some(passed);
+                let total = row.outcome.as_ref().ok().map(|p| p.total);
+                rows.lock().unwrap()[index] = Some((passed, total));
             });
         }
     });
-    for passed in rows.into_inner().unwrap() {
-        ok &= passed.unwrap_or(false);
+    let mut measured = Vec::new();
+    for ((op, fixture), row) in cases.iter().zip(rows.into_inner().unwrap()) {
+        let (passed, total) = row.unwrap_or((false, None));
+        ok &= passed;
+        if let Some(total) = total {
+            measured.push((format!("{op} {fixture}"), total));
+        }
     }
-    Ok(ok)
+    let committed = match std::fs::read_to_string(totals_path) {
+        Ok(text) => Some(totals::parse(&text).map_err(wasmtime::Error::msg)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    let this_run = totals::measured(committed.as_ref(), &measured, host, rust);
+    std::fs::write(out, totals::render(&this_run))?;
+    println!("measured totals of this run: {out}");
+    if write {
+        if !ok {
+            eprintln!("fuelprobe-host: a case failed; {totals_path} is left as it was");
+            return Ok(false);
+        }
+        for e in &this_run.rows {
+            let old = committed.as_ref().and_then(|c| c.rows.iter().find(|o| o.case == e.case));
+            match old {
+                Some(o) if o.total != e.total => println!("{}: {} -> {}", e.case, o.total, e.total),
+                Some(_) => {},
+                None => println!("{}: new, {}", e.case, e.total),
+            }
+        }
+        std::fs::write(totals_path, totals::render(&this_run))?;
+        println!("wrote {} cases to {totals_path}", this_run.rows.len());
+        return Ok(true);
+    }
+    let Some(committed) = committed else {
+        println!("TOTALS: {totals_path} does not exist");
+        return Ok(false);
+    };
+    let (notes, problems) = totals::judge(&committed, &measured, host, rust, !filter.is_empty());
+    for note in &notes {
+        println!("TOTALS (within tolerance): {note}");
+    }
+    for problem in &problems {
+        println!("TOTALS: {problem}");
+    }
+    if !problems.is_empty() {
+        println!(
+            "TOTALS: if the change is meant, rebaseline on {}: `make fuel-totals` there, or \
+             `make fuel-totals-from-ci RUN=<run id>` from CI's fuel job, and commit {totals_path}.",
+            totals::CANONICAL_HOST
+        );
+    }
+    Ok(ok && problems.is_empty())
 }
 
 /// Prints the row; false when it breaks the wall.
@@ -175,6 +282,14 @@ fn guest(
     let stderr = MemoryOutputPipe::new(1 << 20);
     let mut builder = WasiCtxBuilder::new();
     builder.arg("fuelprobe-guest").args(args).stdout(stdout.clone()).stderr(stderr.clone());
+    // A fixed random source: the guest's HashMaps seed from it, and a fresh
+    // seed per run moved a case's total by up to 0.2% while its polls stayed
+    // equal. With it fixed, a case burns the same fuel on every run, so the
+    // totals compare exactly against tool/fuelprobe/totals.tsv.
+    builder
+        .secure_random(Deterministic::new(SEED.to_vec()))
+        .insecure_random(Deterministic::new(SEED.to_vec()))
+        .insecure_random_seed(u128::from_le_bytes(SEED));
     let samples = Arc::new(Mutex::new(std::collections::HashMap::new()));
     let mut store = Store::new(
         engine,

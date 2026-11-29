@@ -13,8 +13,8 @@ void registerSugarStressTests(Pdf Function() createPdf) {
   group('stress sugar', tags: 'stress', () {
     final largePdf = fThousandPage;
 
-    // Observed op/calibration: 79.72, 76.7, 75.67, 64.74.
-    stressTest('split every 100 pages', createPdf, ratio: 240, () async {
+    // Worst ratio over 10 CI runs on every row: 34.29 (Linux (ubuntu-x64)). Budget: twice that.
+    stressTest('split every 100 pages', createPdf, ratio: 68.6, () async {
       final pdf = createPdf();
       final sinks = <TestSink>[];
       await pdf.split(PdfInput(src(largePdf)), (part) {
@@ -32,11 +32,11 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       }
     });
 
-    // Observed op/calibration: 33.2, 29.9, 33.64, 34.3.
+    // Worst ratio over 10 CI runs on every row: 12.71 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'split by maxBytes generous limit',
       createPdf,
-      ratio: 103,
+      ratio: 25.5,
       () async {
         final pdf = createPdf();
         final smallPdf = fHundredPage;
@@ -57,11 +57,11 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 194.71, 210.7, 193.14, 196.49.
+    // Worst ratio over 10 CI runs on every row: 32.06 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
       'split by maxBytes tight limit',
       createPdf,
-      ratio: 633,
+      ratio: 64.2,
       () async {
         final pdf = createPdf();
         final smallPdf = fHundredPage;
@@ -88,11 +88,11 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 114.16, 123.5, 119.84, 125.82.
+    // Worst ratio over 10 CI runs on every row: 61.79 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'split by maxBytes smaller than single page',
       createPdf,
-      ratio: 378,
+      ratio: 123.6,
       () async {
         final pdf = createPdf();
         final smallPdf = fHundredPage;
@@ -116,11 +116,11 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 21.71, 23.43, 22.63, 25.18.
+    // Worst ratio over 10 CI runs on every row: 12.33 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'split by maxBytes equal to full PDF → 1 chunk',
       createPdf,
-      ratio: 76,
+      ratio: 24.7,
       () async {
         final pdf = createPdf();
         final smallPdf = fHundredPage;
@@ -137,11 +137,11 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 38.35, 37.65, 39.52, 35.28.
+    // Worst ratio over 10 CI runs on every row: 16.35 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'split by maxBytes keeps every part within the limit',
       createPdf,
-      ratio: 119,
+      ratio: 32.7,
       () async {
         final pdf = createPdf();
         final smallPdf = fHundredPage;
@@ -165,8 +165,8 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 9.57, 9.48, 9.44, 9.48.
-    stressTest('delete 990 pages', createPdf, ratio: 29, () async {
+    // Worst ratio over 10 CI runs on every row: 4.56 (Linux (ubuntu-x64)). Budget: twice that.
+    stressTest('delete 990 pages', createPdf, ratio: 9.2, () async {
       final pdf = createPdf();
       final sink = TestSink();
       await pdf
@@ -177,11 +177,11 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       await doc.dispose();
     });
 
-    // Observed op/calibration: 134.14, 128.12, 107.91, 125.97.
+    // Worst ratio over 10 CI runs on every row: 57.67 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
       'merge two 1000-page PDFs → 2000 pages',
       createPdf,
-      ratio: 403,
+      ratio: 115.4,
       () async {
         final pdf = createPdf();
         final sink = TestSink();
@@ -195,11 +195,11 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Observed op/calibration: 2.16, 2.11, 2.37, 1.87.
+    // Worst ratio over 10 CI runs on every row: 1.75 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'split by maxBytes on varied-size pages',
       createPdf,
-      ratio: 8,
+      ratio: 3.5,
       () async {
         final pdf = createPdf();
         final variedPdf = fMultisize;

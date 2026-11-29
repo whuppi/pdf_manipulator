@@ -5,7 +5,7 @@
 // harness scroll-to-centre-and-tap primitive, so a demo below the fold
 // on a small screen is reached and tapped reliably.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../harness/pump_strategies.dart';
@@ -18,9 +18,9 @@ class RuntimeTabRobot extends Robot {
   /// (The TabBar and TabBarView pager are horizontal; this is the only
   /// vertical one.)
   Finder get _demoList => find.descendant(
-    of: find.byType(ListView),
-    matching: find.byType(Scrollable),
-  );
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      );
 
   /// Run a demo by its visible title (the button is keyed 'run:<title>').
   Future<void> runDemo(String title) {
