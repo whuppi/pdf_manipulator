@@ -340,6 +340,25 @@ jobs:
           if-no-files-found: ignore
 
   # ── Gate ──
+  # The proof that this run tested everything: every row, no name filter, the
+  # portability rows on. A row a filter or the toggle leaves out still ends
+  # green (matrix-filter only gates its steps), so a green `test` alone does
+  # not say the matrix ran; a later run's gate trusts this job, never `test`.
+  complete:
+    name: Full matrix complete
+    needs: [inputs, test]
+    if: >-
+      needs.test.result == 'success' &&
+      needs.inputs.outputs.filter == 'all' &&
+      needs.inputs.outputs.portability == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Record the full matrix
+        shell: bash
+        run: echo "Every row of the matrix ran and passed."
+
   gate:
     name: Full Test Gate
     if: always()
@@ -372,7 +391,9 @@ jobs:
           # The matrix was skipped: a push drops the ready-to-test label, and
           # any other label runs this workflow too. A skip passes only when
           # the PR changes nothing the matrix tests (docs, the unshipped
-          # bench), or when a run on this same commit already passed it.
+          # bench), or when a run on this same commit ran the whole matrix
+          # and passed it: its `Full matrix complete` job succeeded. A
+          # filtered dispatch never has that job, though its rows end green.
           tested=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' \
             | grep -vE '\.md$|^docs/|^tool/bench/' || true)
           if [ -z "$tested" ]; then
@@ -383,10 +404,10 @@ jobs:
           for run in $(gh api "repos/$REPO/actions/workflows/$workflow/runs?head_sha=$HEAD_SHA&status=success" \
             --jq '.workflow_runs[].id'); do
             [ "$run" = "$RUN_ID" ] && continue
-            ran=$(gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100" \
-              --jq '[.jobs[] | select(.name != "Resolve inputs" and .name != "Full Test Gate" and .conclusion == "success")] | length')
-            if [ "$ran" -gt 0 ]; then
-              echo "Matrix skipped here; run $run passed it on $HEAD_SHA"
+            complete=$(gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name == "Full matrix complete" and .conclusion == "success")] | length')
+            if [ "$complete" -gt 0 ]; then
+              echo "Matrix skipped here; run $run ran the whole matrix and passed it on $HEAD_SHA"
               exit 0
             fi
           done
