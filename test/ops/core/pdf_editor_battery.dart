@@ -2132,7 +2132,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
-    test('convertToPdfA produces valid PDF', () async {
+    test('convertToPdfA output passes validatePdfA', () async {
       final pdf = createPdf();
       final formBytes = fFormFields;
       final editor = await pdf.edit(PdfInput(src(formBytes)));
@@ -2146,6 +2146,158 @@ void registerEditorTests(Pdf Function() createPdf) {
       final validation = await doc.validatePdfA();
       expect(validation.errorCount, 0);
       await doc.dispose();
+    }, timeout: t(1));
+
+    test('convertToPdfA changes nothing at a1', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(fFormFields)));
+      await editor.convertToPdfA(level: PdfALevel.a1);
+      expect(await editor.isModified(), isFalse);
+      await editor.dispose();
+    }, timeout: t(1));
+
+    Future<Uint8List> toPdfA(Pdf pdf, Uint8List bytes) async {
+      final editor = await pdf.edit(PdfInput(src(bytes)));
+      await editor.convertToPdfA();
+      final sink = TestSink();
+      await editor.save(sink);
+      await editor.dispose();
+      return sink.takeBytes();
+    }
+
+    // The converted file saved plain, so the XMP packet reads as bytes.
+    Future<bool> isMarked(Pdf pdf, Uint8List bytes) async {
+      final editor = await pdf.edit(PdfInput(src(bytes)));
+      await editor.convertToPdfA();
+      final sink = TestSink();
+      await editor.save(
+        sink,
+        save: const PdfSave.full(
+          deflate: PdfDeflate.none,
+          garbageCollect: false,
+          useObjectStreams: false,
+        ),
+      );
+      await editor.dispose();
+      final saved = sink.takeBytes();
+      final text = String.fromCharCodes(saved); // bytegrep-exempt: PDF/A mark
+      return text.contains('pdfaid:part');
+    }
+
+    Future<String> textOf(Pdf pdf, Uint8List bytes) async {
+      final doc = await pdf.open(PdfInput(src(bytes)));
+      final text = await extractTextToString(doc);
+      await doc.dispose();
+      return text;
+    }
+
+    test('convertToPdfA keeps the text of every standard font', () async {
+      final pdf = createPdf();
+      final source = await textOf(pdf, standard14TextPdf);
+      expect(source, contains(standard14TextMarker));
+      expect(await textOf(pdf, await toPdfA(pdf, standard14TextPdf)), source);
+    }, timeout: t(1));
+
+    test(
+      'convertToPdfA keeps StandardEncoding and /Differences glyphs',
+      () async {
+        final pdf = createPdf();
+        for (final (bytes, marker) in [
+          (standardEncodingQuotesPdf, standardEncodingQuotesMarker),
+          (differencesPdf, differencesMarker),
+        ]) {
+          final source = await textOf(pdf, bytes);
+          expect(source, contains(marker));
+          expect(await textOf(pdf, await toPdfA(pdf, bytes)), source);
+        }
+      },
+      timeout: t(1),
+    );
+
+    test('a converted Helvetica page draws its text', () async {
+      final pdf = createPdf();
+      final doc = await pdf.open(
+        PdfInput(src(await toPdfA(pdf, leakProbePdf))),
+      );
+      final pages = await renderToMemory(doc, pages: PdfPages.single(0));
+      await doc.dispose();
+      final bitmap = img.decodePng(pages.single.data)!;
+      var dark = 0;
+      for (final p in bitmap) {
+        if (p.luminance < 128) dark++;
+      }
+      expect(dark, greaterThan(100), reason: 'the substitute font has glyphs');
+    }, timeout: t(1));
+
+    test('convertToPdfA leaves a file with Symbol unmarked', () async {
+      final pdf = createPdf();
+      final doc = await pdf.open(
+        PdfInput(src(await toPdfA(pdf, symbolFontPdf))),
+      );
+      expect((await doc.validatePdfA()).isCompliant, isFalse);
+      await doc.dispose();
+      expect(await isMarked(pdf, symbolFontPdf), isFalse);
+    }, timeout: t(1));
+
+    test(
+      'convertToPdfA does not mark a file that draws a code its font does not name',
+      () async {
+        final pdf = createPdf();
+        expect(await isMarked(pdf, splitRangeCmapsPdf), isFalse);
+        expect(await isMarked(pdf, leakProbePdf), isTrue);
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'convertToPdfA does not mark an attachment with no relationship at a3',
+      () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(attachmentPdf)));
+        await editor.convertToPdfA(level: PdfALevel.a3);
+        final sink = TestSink();
+        await editor.save(
+          sink,
+          save: const PdfSave.full(
+            deflate: PdfDeflate.none,
+            garbageCollect: false,
+            useObjectStreams: false,
+          ),
+        );
+        await editor.dispose();
+        final saved = sink.takeBytes();
+        final text = String.fromCharCodes(saved); // bytegrep-exempt: PDF/A mark
+        expect(text.contains('pdfaid:part'), isFalse);
+      },
+      timeout: t(1),
+    );
+
+    test('two conversions of one file are the same bytes', () async {
+      final pdf = createPdf();
+      expect(await toPdfA(pdf, leakProbePdf), await toPdfA(pdf, leakProbePdf));
+    }, timeout: t(1));
+
+    Future<Uint8List> fullResave(Pdf pdf, Uint8List bytes) async {
+      final editor = await pdf.edit(PdfInput(src(bytes)));
+      final sink = TestSink();
+      await editor.save(sink, save: const PdfSave.full());
+      await editor.dispose();
+      return sink.takeBytes();
+    }
+
+    test('a full save gives a file with no /ID one', () async {
+      final pdf = createPdf();
+      final first = await fullResave(pdf, minimalPdf);
+      final second = await fullResave(pdf, minimalPdf);
+      expect(first, second);
+      final text = String.fromCharCodes(first); // bytegrep-exempt: trailer /ID
+      expect(text, contains('/ID'));
+    }, timeout: t(1));
+
+    test("a full save keeps the source's /ID", () async {
+      final out = await fullResave(createPdf(), fileIdPdf);
+      final text = String.fromCharCodes(out); // bytegrep-exempt: trailer /ID
+      expect(text.toUpperCase(), contains('00112233445566778899AABBCCDDEEFF'));
     }, timeout: t(1));
 
     // ── Watermark ──

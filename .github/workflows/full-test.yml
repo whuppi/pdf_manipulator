@@ -111,12 +111,31 @@ jobs:
     name: Resolve inputs
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      contents: read  # checkout on a push, to diff its inputs
     outputs:
       runner: ${{ steps.resolve.outputs.runner }}
       portability: ${{ steps.resolve.outputs.portability }}
       filter: ${{ steps.resolve.outputs.filter }}
+      warm: ${{ steps.warm.outputs.run }}
     steps:
+      # A push to dev warms the caches the PR rows read, so it runs only when a
+      # cache-key input changed. The push path filter is per file;
+      # tool/ci/inputs_changed.sh counts tool/versions.env only when
+      # RUST_VERSION changed, so a pana or nextest bump warms nothing.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push'
+        with: { fetch-depth: 0, persist-credentials: false }
+      - id: warm
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          BASE: ${{ github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: |
+          run=$(bash tool/ci/inputs_changed.sh .github/workflows/full-test.yml push "$BASE" "$HEAD")
+          echo "inputs changed: $run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - id: resolve
         shell: bash
         env:
@@ -137,7 +156,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule' ||
-      github.event_name == 'push' ||
+      (github.event_name == 'push' && needs.inputs.outputs.warm == 'true') ||
       (github.event.action == 'labeled' && github.event.label.name == 'ready-to-test')
     strategy:
       fail-fast: false
@@ -262,7 +281,7 @@ jobs:
     steps:
       - name: Check filter
         id: filter
-        uses: whuppi/ci/actions/matrix-filter@v2.7.19
+        uses: whuppi/ci/actions/matrix-filter@v2.9.0
         with:
           name: ${{ matrix.name }}
           filter: ${{ needs.inputs.outputs.filter }}
@@ -309,7 +328,7 @@ jobs:
           simulator: ${{ matrix.simulator || 'false' }}
       - name: Hold for SSH (debug only)
         if: always() && steps.filter.outputs.match == 'true' && (inputs.ssh == 'setup' || inputs.ssh == 'after')
-        uses: whuppi/ci/actions/debug-ssh@v2.7.19
+        uses: whuppi/ci/actions/debug-ssh@v2.9.0
         with:
           hold-minutes: '240'
       - name: Upload test results
@@ -321,6 +340,25 @@ jobs:
           if-no-files-found: ignore
 
   # ── Gate ──
+  # The proof that this run tested everything: every row, no name filter, the
+  # portability rows on. A row a filter or the toggle leaves out still ends
+  # green (matrix-filter only gates its steps), so a green `test` alone does
+  # not say the matrix ran; a later run's gate trusts this job, never `test`.
+  complete:
+    name: Full matrix complete
+    needs: [inputs, test]
+    if: >-
+      needs.test.result == 'success' &&
+      needs.inputs.outputs.filter == 'all' &&
+      needs.inputs.outputs.portability == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Record the full matrix
+        shell: bash
+        run: echo "Every row of the matrix ran and passed."
+
   gate:
     name: Full Test Gate
     if: always()
@@ -353,7 +391,9 @@ jobs:
           # The matrix was skipped: a push drops the ready-to-test label, and
           # any other label runs this workflow too. A skip passes only when
           # the PR changes nothing the matrix tests (docs, the unshipped
-          # bench), or when a run on this same commit already passed it.
+          # bench), or when a run on this same commit ran the whole matrix
+          # and passed it: its `Full matrix complete` job succeeded. A
+          # filtered dispatch never has that job, though its rows end green.
           tested=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' \
             | grep -vE '\.md$|^docs/|^tool/bench/' || true)
           if [ -z "$tested" ]; then
@@ -364,10 +404,10 @@ jobs:
           for run in $(gh api "repos/$REPO/actions/workflows/$workflow/runs?head_sha=$HEAD_SHA&status=success" \
             --jq '.workflow_runs[].id'); do
             [ "$run" = "$RUN_ID" ] && continue
-            ran=$(gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100" \
-              --jq '[.jobs[] | select(.name != "Resolve inputs" and .name != "Full Test Gate" and .conclusion == "success")] | length')
-            if [ "$ran" -gt 0 ]; then
-              echo "Matrix skipped here; run $run passed it on $HEAD_SHA"
+            complete=$(gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name == "Full matrix complete" and .conclusion == "success")] | length')
+            if [ "$complete" -gt 0 ]; then
+              echo "Matrix skipped here; run $run ran the whole matrix and passed it on $HEAD_SHA"
               exit 0
             fi
           done

@@ -58,6 +58,7 @@ Cross-platform PDF manipulation for Dart & Flutter. Merge, split, render, extrac
   - [Build from scratch](#build-from-scratch)
   - [Whole-file jobs](#whole-file-jobs)
   - [I want to... (every call)](#i-want-to-every-call)
+  - [PDF/A](#pdfa)
   - [CJK & emoji in form fields](#cjk--emoji-in-form-fields)
 - [Error handling](#error-handling)
 - [The engine binary](#the-engine-binary)
@@ -646,6 +647,14 @@ Every call, one line each, grouped like the sections above. In the table:
 
 </details>
 
+### PDF/A
+
+`convertToPdfA` embeds a substitute for Helvetica, Times and Courier when the PDF names them without embedding them, adds the metadata, the output intent and the file identifier, and removes what PDF/A forbids. It marks the file as PDF/A only when it fixed every problem it found. These leave the file unmarked: a font it cannot embed (Symbol and ZapfDingbats always; any other font the PDF names without embedding, unless the device has it installed, on macOS, Windows and Linux only); text drawn with a character code that the font's encoding does not name; an annotation or form field with no appearance. Save with `PdfSave.full()`, the default.
+
+Levels `a2` and `a3` are covered. At `a1` the conversion changes nothing and `validatePdfA` reports every file as not compliant, because this package does not yet cover the rules of PDF/A-1.
+
+`validatePdfA` checks a subset of the standard. When conformance must be certain, check the file with a full validator such as [veraPDF](https://verapdf.org): the conversions this package tests are checked with it, at PDF/A-2b and PDF/A-3b.
+
 ### CJK & emoji in form fields
 
 Filling a form with text the field's own font cannot draw (Japanese, Korean, Chinese, emoji) needs a fallback font. The binary doesn't bundle one (that's multiple MB most apps never use) — you register your own once, and every later fill uses it.
@@ -715,8 +724,8 @@ Two knobs decide the size — **`keep`** (which capabilities go in) and **`build
 
 | Engine | Native | Web — raw (gzipped) |
 |---|---|---|
-| Full · `speed` (default) | 25.5 MB | 23.5 MB (9.0 MB) |
-| Full · `size` | 17.5 MB | 15.9 MB (7.0 MB) |
+| Full · `speed` (default) | 25.6 MB | 23.5 MB (9.0 MB) |
+| Full · `size` | 17.6 MB | 15.9 MB (7.0 MB) |
 | Core only · `speed` | 8.7 MB | 8.1 MB (2.8 MB) |
 | Core only · `size` | 6.1 MB | 5.4 MB (2.1 MB) |
 
@@ -784,7 +793,7 @@ How do you know what to keep? Each capability covers a small set of methods. Cor
 | `extract` | `doc.extractText()`, `doc.text()`, `doc.search()`, `doc.classifyPages()`, `doc.classifyDocument()` | — | +3.5 MB |
 | `office` | `pdf.convertToOffice()`, `pdf.convertFromOffice()` (DOCX / PPTX / XLSX) | `extract`, automatically | +5.4 MB on top of `extract` |
 
-Dependencies are handled for you: `keep: [office]` switches on `extract` as well. Costs are measured one capability at a time, and capabilities share some code — so a combination can total a little less than the sum of its rows.
+Dependencies are handled for you: `keep: [office]` switches on `extract` as well. Costs are measured one capability at a time, and capabilities share some code — so a combination can total a little less than the sum of its rows. The fonts `convertToPdfA` embeds are in the engine only when `pdfa` and `render` are both kept, so neither row counts them and that pair adds more than its two rows.
 
 Not sure? Use `keep: auto` — the scan answers this for you. And if you ever guess wrong, the error message names the missing capability.
 
@@ -936,7 +945,7 @@ hooks:
 
 Setup then also provides the Asyncify wasm's parts, `pdf_oxide_asyncify_bg.0.wasm` and onward, next to the normal one and listed in `pdf_oxide_manifest.json`: downloaded for the full engine, built from source for a `keep:` subset. A browser fetches only the parts of the module its mode runs, so JSPI, Atomics and OPFS visitors never download the larger one; auto-detection picks Asyncify only where OPFS cannot run.
 
-The trade-off, plainly: the Asyncify module is about a third larger than the normal one (the full engine: 31.9 MB against 23.5 MB, 11.4 MB against 9.0 MB gzipped), because most of the engine can be in the middle of a read when it stops. Every module ships as parts of 16 MiB, so neither reaches the 25 MiB per-file limit of Cloudflare Pages and Workers static assets. The instrumented engine also runs slower, and every read is a round trip to the page: on a 300 MB text PDF, opening and extracting 50 pages took 93 s with Asyncify against 41 s with OPFS (the copy included), and merging two such files 16–19 s against 9–10 s. Turn it on when streaming matters more than those costs, and measure your own files.
+The trade-off, plainly: the Asyncify module is about a third larger than the normal one (the full engine: 32.0 MB against 23.5 MB, 11.4 MB against 9.0 MB gzipped), because most of the engine can be in the middle of a read when it stops. Every module ships as parts of 16 MiB, so neither reaches the 25 MiB per-file limit of Cloudflare Pages and Workers static assets. The instrumented engine also runs slower, and every read is a round trip to the page: on a 300 MB text PDF, opening and extracting 50 pages took 93 s with Asyncify against 41 s with OPFS (the copy included), and merging two such files 16–19 s against 9–10 s. Turn it on when streaming matters more than those costs, and measure your own files.
 
 </details>
 

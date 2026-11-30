@@ -1153,13 +1153,14 @@ vendor/pdf_oxide/src/
 │   ├── constants.rs                        ← buffer sizes, host I/O codes
 │   ├── incremental.rs                      ← append-only save: source bytes, then one update section
 │   ├── page_prune.rs                       ← what a full rewrite drops with dropped pages
-│   ├── positioned_write.rs                 ← CountingWriter + SeekWriter
+│   ├── positioned_write.rs                 ← CountingWriter, DigestWriter
 │   ├── sign.rs                             ← signing by one appended update section
 │   ├── chunked.rs, render_stream.rs, extract_stream.rs  ← the chunked wire of render and extractImages
 │   ├── images/                             ← image reducer behind reduceImages and compress
 │   │   └── inventory, classify, policy, execute, encode, resample, report, stream, dct, redact_copy
 │   ├── content/                            ← content-stream reading as operators
 │   ├── font_subset/                        ← font subsets (TrueType, CFF)
+│   ├── font_embed/                         ← font embedding: the retrofit of a non-embedded simple font
 │   ├── font_optimizer.rs                   ← Standard 14 unembedding
 │   ├── probe.rs                            ← the out-of-crate door that tool/memprobe runs requests through
 │   ├── cpu_clock.rs                        ← the thread CPU clock every timing proof and guard reads
@@ -1547,6 +1548,7 @@ state.
 - **`engine_proofs/shared_state.rs`** — every static and thread-local of the
   engine is listed in `shared_state.txt` with its class, and the `executor` class
   holds only the pointer to the installed caches and the allocator's counters.
+- **`tool/pdfa/gate.dart`** (`make test-pdfa`) — veraPDF, pinned in `tool/versions.env`, judges the conversion of every gate fixture at a1, a2 and a3: an output is marked as PDF/A only when veraPDF passes it, and `validatePdfA` never passes a file veraPDF fails.
 
 Adding a Dart op without a Rust handler → test fails. Adding a decision to a
 lease adapter → test fails. Adding state that outlives an executor without a
@@ -1572,13 +1574,14 @@ this table summarizes what each patched file carries and why.
 | `writer/object_serializer.rs` | `write_indirect`, `write_indirect_encrypted` and `write_stream_open`: an extent body is written in 64 KiB pieces, `/Length` counted from the decrypted length |
 | `source.rs` | Fork-only: `Source` (the reader and the encryption handler behind one lock each), `SourceRead`, `SourceCursor`, `Window`, `Counter` |
 
-| `editor/document_editor.rs` | State accessors, `merge_from_reader()` + shared merge core, zero-clone GC BFS that follows the save's page-prune plan (`host/page_prune.rs`: dropped pages, inner `/Pages` nodes and the dropped pages' own annotations are never written, kept pages are re-parented to the root with their inherited attributes, and destinations, outline items, links, `/OpenAction` and form fields that pointed at a dropped page are removed), `write_full_to_writer(PositionedWrite)` (function-wide streaming offsets), per-save page-ref cache, scoped destructive erase (`erase_regions_destructive`), appearance generation for AP-less annotation types, §12.5.5 appearance placement, `add_page_annotation()`, `all_media_boxes()`, image modifications applied in page space (`rewrite_content_stream_with_image_mods` composes with the enclosing CTM, matching `get_page_images`), `staged_or_source_object()` so the resource walk writes a staged XObject/ExtGState instead of the source copy (the sweep skips ids already written), form field properties reach the saved file (`flush_form_fields_to_modified_objects` writes every dirty wrapper's `/TU`, `/Rect`, `/MaxLen`, `/Q`, `/Ff`, `/MK`, `/BS`, `/DA`, not only `/V`) and `remove_deleted_form_fields_from_acroform` drops removed fields from `/Fields` and `/Annots`, `incremental_refusal()` / `incremental_value_only()` / `incremental_objects()` (what an append can carry, and the objects it appends), and the full-rewrite sweep never copies a source object stream or xref stream |
+| `editor/document_editor.rs` | State accessors, `merge_from_reader()` + shared merge core, zero-clone GC BFS that follows the save's page-prune plan (`host/page_prune.rs`: dropped pages, inner `/Pages` nodes and the dropped pages' own annotations are never written, kept pages are re-parented to the root with their inherited attributes, and destinations, outline items, links, `/OpenAction` and form fields that pointed at a dropped page are removed), `write_full_to_writer(PositionedWrite)` (function-wide streaming offsets), per-save page-ref cache, scoped destructive erase (`erase_regions_destructive`), appearance generation for AP-less annotation types, §12.5.5 appearance placement, `add_page_annotation()`, `all_media_boxes()`, image modifications applied in page space (`rewrite_content_stream_with_image_mods` composes with the enclosing CTM, matching `get_page_images`), `staged_or_source_object()` so the resource walk writes a staged XObject/ExtGState instead of the source copy (the sweep skips ids already written), form field properties reach the saved file (`flush_form_fields_to_modified_objects` writes every dirty wrapper's `/TU`, `/Rect`, `/MaxLen`, `/Q`, `/Ff`, `/MK`, `/BS`, `/DA`, not only `/V`) and `remove_deleted_form_fields_from_acroform` drops removed fields from `/Fields` and `/Annots`, `incremental_refusal()` / `incremental_value_only()` / `incremental_objects()` (what an append can carry, and the objects it appends), and the full-rewrite sweep never copies a source object stream or xref stream, and a full save of a source with no usable `/ID` writes one from the digest of the bytes it wrote |
 | `extractors/images.rs` | `PdfImageHandle::object_ref()` and `ctm()` — the identity and composed placement the host image reducer groups and measures by; `extract_image_from_xobject` returns a JPEG's file (`jpeg_file`) while `extract_image_from_xobject_at` decodes it from its stream (`decode_dct_stream`, the Adobe CMYK inversion read from the marker segments); the fax arm reads the line decoder; a palette, a CIDToGIDMap and raw samples are read to their declared length; an illegal bit depth declines its image |
 | `api/pdf_builder.rs` | `to_bytes` saves to memory, with no temporary file |
 | `xfa/parser.rs` | Packets are read as XML events from a reader |
 | `tests/` (nine timing guards) | Each guard reads the thread's CPU clock (`host::cpu_clock`) instead of the wall clock |
 | `encryption/mod.rs` + `encryption/algorithms.rs` | Raw file key exposed to the writer (`file_key`, `build_with_key`) so streams encrypt with the key the dict advertises; PDF 2.0 Algorithm 10 (`/Perms` for R6) |
-| `compliance/converter.rs` | Expose `convert_with_editor`, which stages its fixes like every edit (no whole-file commit, no final validation; `convert()` keeps both for the library), the XMP packet patched as XML events, bundled 12 Liberation fonts (WASM has no system fonts) |
+| `compliance/converter.rs` | Expose `convert_with_editor`, which stages its fixes like every edit (no whole-file commit, no final validation; `convert()` keeps both for the library), the XMP packet patched as XML events, the standard text fonts are embedded by `host/font_embed`, other names still read the system font database, and the identification and the output intent are staged only when no fix failed; a standard font is embedded only when every code the content draws with it has a character (`host/font_embed/usage.rs`) |
+| `compliance/validators.rs` + `compliance/types.rs` + `compliance/pdf_a.rs` | A rule for the trailer `/ID`, and a rule that an embedded font program is of the kind its font's type takes, a rule that every annotation but a Popup, a Link, a Projection or one of zero size has an appearance, and level 1 answered as not checked |
 | `writer/pdf_writer.rs` | `finish_to_writer(PositionedWrite)` — streaming save |
 | `writer/document_builder.rs` | `build_to_writer(PositionedWrite)` + `assemble_writer()`; per-page state on the page record, a `PageBuilder` that applies page ops at once through `&mut self` (`FluentPageBuilder` wraps it), and `begin_page` / `end_page` / `page_mut` / `page_has_form_field` / `page_has_text` for the host |
 | `writer/stamp.rs` + `writer/appearance_stream.rs` + `writer/annotation_builder.rs` | Rubber-stamp normal appearance (label + inline font + text escaping) and the appearance-generation dispatch |
@@ -1639,7 +1642,7 @@ Users speak capabilities, never cargo features. Core
 |---|---|
 | `render` | page rasterization, image re-compression |
 | `signatures` | signing + verification |
-| `pdfa` | PDF/A validation + conversion (bundles the Liberation faces the spec requires) |
+| `pdfa` | PDF/A validation + conversion; with `render` it carries the 12 Liberation faces the conversion embeds for Helvetica, Times and Courier |
 | `office` | PDF ↔ DOCX/PPTX/XLSX (gates the office_oxide crate; requires `extract`) |
 | `extract` | text extraction + search + page/document classification (includes the CJK CID→Unicode tables) |
 

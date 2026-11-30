@@ -34,8 +34,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A path filter is per file, but tool/versions.env holds pins no size depends
+  # on; tool/ci/inputs_changed.sh counts it only when RUST_VERSION changed, so
+  # a pana or nextest bump queues none of the nine macOS jobs below.
+  changes:
+    name: Detect inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read   # checkout, read-only
+    outputs:
+      run: ${{ steps.inputs.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - id: inputs
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            run=$(bash tool/ci/inputs_changed.sh .github/workflows/sizes.yml pull_request "$BASE" "$HEAD")
+          else
+            run=true
+          fi
+          echo "inputs changed: $run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   measure:
     name: "Measure: ${{ matrix.part }}"
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: macos-15
     timeout-minutes: 150
     strategy:

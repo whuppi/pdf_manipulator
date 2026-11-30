@@ -316,10 +316,11 @@ vendor/pdf_oxide/target/
 # WASM binary — downloaded by setup script from GitHub Releases.
 # JS glue + worker.js are committed (small text files, reviewable).
 # .d.ts files are wasm-bindgen build artifacts (TypeScript types) — not consumed.
-# Rebuilt locally via tool/build_wasm.sh for development.
+# Rebuilt locally by `make build-wasm` (tool/compile.dart wasm) for development.
 web_assets/*.wasm
-web_assets/pdf_oxide_manifest.json
 web_assets/*.d.ts
+# The manifest of the wasm parts and their hashes, written by the same build.
+web_assets/pdf_oxide_manifest.json
 
 # Example app's copy of WASM assets (installed via dart run pdf_manipulator:setup)
 example/web/pdf_manipulator/
