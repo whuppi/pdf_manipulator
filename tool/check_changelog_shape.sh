@@ -1,49 +1,124 @@
 #!/usr/bin/env bash
 # Changelog shape wall, the part of the standard (the comment block at the
 # top of CHANGELOG.md) a reviewer would otherwise have to count by hand:
-#   - a bullet is at most 60 words (80 for a **Breaking** bullet, whose
-#     migration is inline);
+#   - a bullet is one change in one sentence: at most 60 words (80 for a
+#     **Breaking** bullet, whose migration is inline), no trailing period,
+#     no PR link (the release tooling appends the commit list);
+#   - no `###` subsection and no GitHub alert block: bullet order and the
+#     bold tags carry the categories;
 #   - in each entry the **Action:** bullets come first, then **Breaking:**,
 #     then the rest;
-#   - an entry's lead paragraph is at most 80 words, its migration-guide
-#     sentence not counted.
+#   - one prose paragraph may lead an entry, at most 80 words, its
+#     migration-guide sentence not counted.
+# Stamped from whuppi/ci; edit it there.
 #
 # Words are counted after dropping link targets, so a long GitHub URL
-# never pushes a short bullet over the line.
+# never pushes a short bullet over the line. A bullet that wraps onto
+# indented continuation lines is counted as one bullet.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# owner/name of this repository, from its origin remote; empty outside a clone.
+repo=$(git remote get-url origin 2>/dev/null | sed -E 's#^.*github\.com[:/]##; s#\.git$##') || repo=""
+repo=${repo:-"(no repository)"}
+
 limit=60
 breaking_limit=80
 bad=0
+
+check_bullet() {
+  local file="$1" line_no="$2" body="$3"
+  local stripped count max
+  stripped=$(printf '%s' "$body" | sed -E 's/\]\([^)]*\)/]/g')
+  read -ra words <<< "$stripped"
+  count=${#words[@]}
+  max=$limit
+  case "$body" in
+    "**Breaking"*) max=$breaking_limit ;;
+  esac
+  if [ "$count" -gt "$max" ]; then
+    echo "$file:$line_no: $count words (limit $max): ${body:0:80}…"
+    bad=1
+  fi
+  case "$stripped" in
+    *.) echo "$file:$line_no: ends with a period: ${body:0:80}…"; bad=1 ;;
+  esac
+  # Only this repository's PRs: the release tooling lists those under every
+  # entry. A PR in another repository (a contributor's engine fix) may be the
+  # credit, since no commit list here reaches it.
+  if printf '%s' "$body" | grep -qE "\[PR #[0-9]+\]|github\.com/$repo/pull/[0-9]+"; then
+    echo "$file:$line_no: links a PR of this repository; the release tooling appends the commit list: ${body:0:80}…"
+    bad=1
+  fi
+}
+
 for file in CHANGELOG.md CHANGELOG.pre.md; do
+  [ -f "$file" ] || continue
   line_no=0
+  in_header=0
+  bullet=""
+  bullet_line=0
+  prose_blocks=0
+  in_prose=0
   while IFS= read -r line; do
     line_no=$((line_no + 1))
     case "$line" in
-      "- "*) ;;
-      *) continue ;;
+      "<!--"*) case "$line" in *"-->"*) continue ;; esac; in_header=1 ;;
     esac
-    body=${line#- }
-    # Strip markdown link targets: "](https://…)" → "]".
-    stripped=$(printf '%s' "$body" | sed -E 's/\]\([^)]*\)/]/g')
-    read -ra words <<< "$stripped"
-    count=${#words[@]}
-    max=$limit
-    case "$body" in
-      "**Breaking"*) max=$breaking_limit ;;
-    esac
-    if [ "$count" -gt "$max" ]; then
-      echo "$file:$line_no: $count words (limit $max): ${body:0:80}…"
-      bad=1
+    if [ "$in_header" -eq 1 ]; then
+      case "$line" in
+        *"-->"*) in_header=0 ;;
+      esac
+      continue
     fi
+    case "$line" in
+      "- "*)
+        [ -n "$bullet" ] && check_bullet "$file" "$bullet_line" "$bullet"
+        bullet=${line#- }
+        bullet_line=$line_no
+        in_prose=0
+        continue
+        ;;
+      "  "*)
+        if [ -n "$bullet" ]; then
+          bullet="$bullet ${line#"${line%%[![:space:]]*}"}"
+          continue
+        fi
+        ;;
+      "### "*)
+        echo "$file:$line_no: a ### subsection; bullet order carries the categories"
+        bad=1
+        ;;
+      "> [!"*)
+        echo "$file:$line_no: a GitHub alert block; the bold tags carry the emphasis"
+        bad=1
+        ;;
+      "## "*) prose_blocks=0; in_prose=0 ;;
+    esac
+    [ -n "$bullet" ] && check_bullet "$file" "$bullet_line" "$bullet"
+    bullet=""
+    case "$line" in
+      ""|"#"*|"<!--"*|"  "*) in_prose=0 ;;
+      *)
+        if [ "$in_prose" -eq 0 ]; then
+          prose_blocks=$((prose_blocks + 1))
+          in_prose=1
+          if [ "$prose_blocks" -gt 1 ]; then
+            echo "$file:$line_no: a prose paragraph; one lead line may open an entry, the rest are bullets: ${line:0:80}…"
+            bad=1
+          fi
+        fi
+        ;;
+    esac
   done < "$file"
+  [ -n "$bullet" ] && check_bullet "$file" "$bullet_line" "$bullet"
 done
 
 # Bullet order and the lead's length, per entry. The comment block at the
 # top of a file is the standard itself, so it is skipped.
 for file in CHANGELOG.md CHANGELOG.pre.md; do
+  [ -f "$file" ] || continue
   found=$(awk '
     function words(t,   n, a) {
       gsub(/\]\([^)]*\)/, "]", t)
