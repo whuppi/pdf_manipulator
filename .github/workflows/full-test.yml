@@ -355,7 +355,9 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - run: echo "Every row of the matrix ran and passed."
+      - name: Record the full matrix
+        shell: bash
+        run: echo "Every row of the matrix ran and passed."
 
   gate:
     name: Full Test Gate
