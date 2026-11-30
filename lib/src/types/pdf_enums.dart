@@ -241,7 +241,7 @@ enum PdfDocumentKind implements PdfWire {
 /// A PDF/A conformance level. The engine validates and converts to the
 /// level's basic (`b`) conformance.
 enum PdfALevel implements PdfWire {
-  /// PDF/A-1b (ISO 19005-1).
+  /// PDF/A-1b (ISO 19005-1). Not covered yet: `convertToPdfA` changes nothing at this level and `validatePdfA` reports every file as not compliant.
   a1('a1'),
 
   /// PDF/A-2b (ISO 19005-2).

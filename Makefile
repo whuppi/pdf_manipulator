@@ -1,7 +1,7 @@
 .PHONY: ci-setup check analyze check-keep-sets check-bindings analyze-floor platforms lint-shell format fixtures test-guards bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm compile-natives \
-       test test-pkg-native test-unit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
+       test test-pkg-native test-unit test-pdfa test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
        example-web-setup test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
        test-example test-example-matrix test-example-macos test-example-trimmed test-example-linux test-example-windows \
        test-example-android test-example-ios test-example-device \
@@ -31,7 +31,7 @@ VERBOSE := $(if $(CI),--verbose,)
 #
 # make check    Full local gate before PR.
 
-check: lint-shell analyze check-keep-sets check-bindings analyze-floor platforms verify-tarball test-guards test test-example
+check: lint-shell analyze check-keep-sets check-bindings analyze-floor platforms verify-tarball test-guards test test-pdfa test-example
 
 # make hooks    Activate the repo's git hooks (commit-msg, pre-commit).
 #               Run once after cloning — they stay dormant otherwise.
@@ -347,6 +347,21 @@ test-unit:
 	$(DART) test $(TIMEOUT) $(UNIT_TEST_DIRS) -p vm --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/unit.json
 
 test-ops: fixtures test-ops-native test-ops-web
+
+# veraPDF is installed once into target/verapdf (Java needed). On CI the
+# installer runs by itself; a dev machine gets the exact command instead of a
+# surprise download.
+define ensure_verapdf
+	@. tool/versions.env; [ -x "target/verapdf/$$VERAPDF_VERSION/verapdf" ] || { \
+		if [ -n "$$CI" ]; then bash tool/pdfa/install_verapdf.sh; \
+		else echo "Error: veraPDF $$VERAPDF_VERSION not found. Run: bash tool/pdfa/install_verapdf.sh"; exit 1; fi; }
+endef
+
+# make test-pdfa   veraPDF (pinned in tool/versions.env) over every conversion
+#                  tool/pdfa/expectations.tsv lists. Needs Java.
+test-pdfa: fixtures
+	$(ensure_verapdf)
+	. tool/versions.env; VERAPDF="$(CURDIR)/target/verapdf/$$VERAPDF_VERSION/verapdf" $(DART) run tool/pdfa/gate.dart
 
 # Memory wall probe (tool/memprobe): release only — debug builds hold
 # far more and would measure the profiler, not the engine. The probe's own

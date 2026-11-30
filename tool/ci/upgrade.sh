@@ -103,6 +103,13 @@ set_kv() {  # KEY value file — replace the KEY="old" line with KEY="new"
 # One line per pinned download: tool <TAB> platform <TAB> url <TAB> sha256.
 asset_urls() {
   printf 'nextest\tlinux-x64\t%s\t%s\n' "$(nextest_url "$NEXTEST_VERSION")" "$NEXTEST_SHA256_LINUX_X64"
+  printf 'verapdf\tany\t%s\t%s\n' "$(verapdf_url "$VERAPDF_VERSION")" "$VERAPDF_SHA256_INSTALLER"
+}
+
+# The installer's folder on software.verapdf.org is the version without its
+# last field (1.30.4 -> 1.30).
+verapdf_url() {  # version -> url
+  printf 'https://software.verapdf.org/releases/%s/verapdf-greenfield-%s-installer.zip' "${1%.*}" "$1"
 }
 
 # The direct release asset, not the get.nexte.st redirector: a pin must name

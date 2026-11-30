@@ -142,7 +142,7 @@ abstract base class PdfEdits {
   PdfTask<void> flattenAnnotations({PdfPages pages = const PdfPages.all()}) =>
       _run((handle) => handle.flattenAnnotations(pages));
 
-  /// Converts the document to PDF/A at conformance [level].
+  /// Converts the document to PDF/A at conformance [level], `a2` or `a3`. The file is marked as PDF/A only when every problem found was fixed. At `a1` nothing changes.
   PdfTask<void> convertToPdfA({PdfALevel level = PdfALevel.a2}) {
     KeepRecord.op('pdfa');
     return _run((handle) => handle.convertToPdfA(level: level));

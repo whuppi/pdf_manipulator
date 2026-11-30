@@ -58,6 +58,7 @@ Cross-platform PDF manipulation for Dart & Flutter. Merge, split, render, extrac
   - [Build from scratch](#build-from-scratch)
   - [Whole-file jobs](#whole-file-jobs)
   - [I want to... (every call)](#i-want-to-every-call)
+  - [PDF/A](#pdfa)
   - [CJK & emoji in form fields](#cjk--emoji-in-form-fields)
 - [Error handling](#error-handling)
 - [The engine binary](#the-engine-binary)
@@ -646,6 +647,14 @@ Every call, one line each, grouped like the sections above. In the table:
 
 </details>
 
+### PDF/A
+
+`convertToPdfA` embeds a substitute for Helvetica, Times and Courier when the PDF names them without embedding them, adds the metadata, the output intent and the file identifier, and removes what PDF/A forbids. It marks the file as PDF/A only when it fixed every problem it found. These leave the file unmarked: a font it cannot embed (Symbol and ZapfDingbats always; any other font the PDF names without embedding, unless the device has it installed, on macOS, Windows and Linux only); text drawn with a character code that the font's encoding does not name; an annotation or form field with no appearance. Save with `PdfSave.full()`, the default.
+
+Levels `a2` and `a3` are covered. At `a1` the conversion changes nothing and `validatePdfA` reports every file as not compliant, because this package does not yet cover the rules of PDF/A-1.
+
+`validatePdfA` checks a subset of the standard. When conformance must be certain, check the file with a full validator such as [veraPDF](https://verapdf.org): the conversions this package tests are checked with it, at PDF/A-2b and PDF/A-3b.
+
 ### CJK & emoji in form fields
 
 Filling a form with text the field's own font cannot draw (Japanese, Korean, Chinese, emoji) needs a fallback font. The binary doesn't bundle one (that's multiple MB most apps never use) — you register your own once, and every later fill uses it.
@@ -784,7 +793,7 @@ How do you know what to keep? Each capability covers a small set of methods. Cor
 | `extract` | `doc.extractText()`, `doc.text()`, `doc.search()`, `doc.classifyPages()`, `doc.classifyDocument()` | — | +3.5 MB |
 | `office` | `pdf.convertToOffice()`, `pdf.convertFromOffice()` (DOCX / PPTX / XLSX) | `extract`, automatically | +5.4 MB on top of `extract` |
 
-Dependencies are handled for you: `keep: [office]` switches on `extract` as well. Costs are measured one capability at a time, and capabilities share some code — so a combination can total a little less than the sum of its rows.
+Dependencies are handled for you: `keep: [office]` switches on `extract` as well. Costs are measured one capability at a time, and capabilities share some code — so a combination can total a little less than the sum of its rows. The fonts `convertToPdfA` embeds are in the engine only when `pdfa` and `render` are both kept, so neither row counts them and that pair adds more than its two rows.
 
 Not sure? Use `keep: auto` — the scan answers this for you. And if you ever guess wrong, the error message names the missing capability.
 
