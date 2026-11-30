@@ -9692,6 +9692,115 @@ final Uint8List redactionCountsPdf = _offsetPdf([
   ),
 ]);
 
+/// Five pages, MediaBox [0 0 300 300], one Helvetica font in each page's own
+/// /Resources, and per page its own uncompressed content stream
+/// `BT /F1 12 Tf 30 150 Td (PAGE-MARK-n) Tj ET` (n = 1..5) and its own 1x1
+/// DeviceGray image XObject `/Imn`, drawn with `q 10 0 0 10 30 30 cm /Imn Do Q`.
+/// The image's stream dictionary carries `/Name /PAGE-IMG-n`, so a qpdf dump
+/// shows which page's image survived an edit.
+final Uint8List pageMarkersFivePdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R 6 0 R 9 0 R 12 0 R 15 0 R] /Count 5 >>',
+  for (var n = 1; n <= 5; n++) ...[
+    // the page: object 3n, its content 3n+1, its image 3n+2
+    ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] '
+        '/Resources << /Font << /F1 << /Type /Font /Subtype /Type1 '
+        '/BaseFont /Helvetica >> >> /XObject << /Im$n ${3 * n + 2} 0 R >> >> '
+        '/Contents ${3 * n + 1} 0 R >>'),
+    // its content
+    _streamBody(
+      '',
+      'BT /F1 12 Tf 30 150 Td (PAGE-MARK-$n) Tj ET\n'
+          'q 10 0 0 10 30 30 cm /Im$n Do Q',
+    ),
+    // its image
+    _streamBody(
+      '/Type /XObject /Subtype /Image /Width 1 /Height 1 '
+          '/ColorSpace /DeviceGray /BitsPerComponent 8 /Name /PAGE-IMG-$n',
+      '\x80',
+    ),
+  ],
+]);
+
+String _sanitizeXmp(String title) =>
+    '<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
+    '<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">\n'
+    '<dc:title><rdf:Alt><rdf:li xml:lang="x-default">$title</rdf:li></rdf:Alt>'
+    '</dc:title>\n'
+    '</rdf:Description>\n'
+    '</rdf:RDF>\n'
+    '</x:xmpmeta>\n'
+    '<?xpacket end="w"?>';
+
+/// One page that holds every kind of thing `sanitize` strips. Scripts (five
+/// actions plus a form keystroke): the catalog `/OpenAction`, the catalog
+/// `/AA`, the `/Names /JavaScript` tree, the page `/AA`, a Link annotation's
+/// `/A` and a text field widget's `/AA /K`; each runs `app.alert(n)` except
+/// the widget, which runs `AFNumber_Keystroke(2)`. Attachments: a
+/// FileAttachment annotation whose filespec embeds `ATTACHED-BYTES`, and the
+/// `/Names /EmbeddedFiles` entry `a.txt` embedding `NAMED-BYTES`. Metadata:
+/// the catalog's XMP stream (`dc:title` `SANITIZE-XMP`), the trailer `/Info`
+/// (`/Title` and `/Author` `SANITIZE-INFO`) and the drawn image's own `/Metadata`
+/// XMP stream (`SANITIZE-IMG-XMP`).
+final Uint8List sanitizeEverythingPdf = _offsetPdf([
+  // 1: catalog
+  (r'<< /Type /Catalog /Pages 2 0 R '
+      r'/OpenAction << /S /JavaScript /JS (app.alert\(1\)) >> '
+      r'/AA << /WC << /S /JavaScript /JS (app.alert\(2\)) >> >> '
+      r'/Names << /JavaScript << /Names [(doc) << /S /JavaScript '
+      r'/JS (app.alert\(3\)) >>] >> '
+      r'/EmbeddedFiles << /Names [(a.txt) 9 0 R] >> >> '
+      r'/AcroForm << /Fields [6 0 R] /DA (/Helv 0 Tf 0 g) >> '
+      r'/Metadata 10 0 R >>'),
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: the page
+  (r'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] '
+      r'/Resources << /XObject << /Im1 12 0 R >> >> /Contents 4 0 R '
+      r'/AA << /O << /S /JavaScript /JS (app.alert\(4\)) >> >> '
+      r'/Annots [5 0 R 6 0 R 7 0 R] >>'),
+  // 4: the content, which draws the image
+  _streamBody('', 'q 50 0 0 50 30 200 cm /Im1 Do Q'),
+  // 5: a Link annotation that runs a script
+  (r'<< /Type /Annot /Subtype /Link /Rect [30 100 130 130] '
+      r'/A << /S /JavaScript /JS (app.alert\(5\)) >> >>'),
+  // 6: a text field widget with a keystroke script
+  (r'<< /Type /Annot /Subtype /Widget /FT /Tx /T (field1) '
+      r'/Rect [150 100 280 130] /P 3 0 R '
+      r'/AA << /K << /S /JavaScript /JS (AFNumber_Keystroke\(2\)) >> >> >>'),
+  // 7: a FileAttachment annotation with its own filespec
+  ('<< /Type /Annot /Subtype /FileAttachment /Rect [30 40 50 60] /P 3 0 R '
+      '/Name /PushPin /FS 8 0 R >>'),
+  // 8: its filespec
+  ('<< /Type /Filespec /F (attached.txt) /UF (attached.txt) '
+      '/EF << /F 11 0 R >> >>'),
+  // 9: the name tree's filespec
+  '<< /Type /Filespec /F (a.txt) /UF (a.txt) /EF << /F 13 0 R >> >>',
+  // 10: the catalog's XMP
+  _streamBody('/Type /Metadata /Subtype /XML', _sanitizeXmp('SANITIZE-XMP')),
+  // 11: the attachment's bytes
+  _streamBody('/Type /EmbeddedFile', 'ATTACHED-BYTES'),
+  // 12: the drawn image, with an XMP stream of its own
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 1 /Height 1 '
+        '/ColorSpace /DeviceGray /BitsPerComponent 8 /Metadata 14 0 R',
+    '\x80',
+  ),
+  // 13: the name tree file's bytes
+  _streamBody('/Type /EmbeddedFile', 'NAMED-BYTES'),
+  // 14: the image's XMP
+  _streamBody(
+    '/Type /Metadata /Subtype /XML',
+    _sanitizeXmp('SANITIZE-IMG-XMP'),
+  ),
+  // 15: the document information
+  '<< /Title (SANITIZE-INFO) /Author (SANITIZE-INFO) >>',
+], info: 15);
+
 /// A field `a` whose kid `b` lists `a` as its own kid: a /Kids cycle a reader
 /// must end.
 final Uint8List kidsCycleForm = _offsetPdf([

@@ -133,6 +133,12 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.3-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed `sanitize` leaving JavaScript, attachments and metadata in every place but the document catalog — the `/AA` actions and JavaScript of pages, fields and links, file attachment annotations with their embedded files, and the XMP of images are removed too
+- Fixed a save after `redact` or `applyRedactions` writing a partly covered image without its stream length, which readers had to repair
+
 ## 6.0.2-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
