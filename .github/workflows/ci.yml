@@ -75,6 +75,7 @@ jobs:
       memory: ${{ steps.filter.outputs.memory }}
       fuel: ${{ steps.filter.outputs.fuel }}
       pdfa: ${{ steps.filter.outputs.pdfa }}
+      audit: ${{ steps.filter.outputs.audit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,6 +133,16 @@ jobs:
               - 'lib/**'
               - 'test/fixtures/**'
               - 'tool/pdfa/**'
+              - 'tool/versions.env'
+              - 'tool/generate_fixtures.dart'
+            audit:
+              - 'vendor/**'
+              - 'build.json'
+              - 'Makefile'
+              - '.github/**'
+              - 'lib/**'
+              - 'test/fixtures/**'
+              - 'tool/audit/**'
               - 'tool/versions.env'
               - 'tool/generate_fixtures.dart'
 
@@ -428,6 +439,30 @@ jobs:
           cache-backend: ghcr
           cache-save: 'false'
 
+  # Outside checks (tool/audit): qpdf, poppler-utils, openssl judge every
+  # case tool/audit/expectations.tsv lists. No Java needed.
+  audit:
+    name: Outside checks
+    needs: [inputs, changes]
+    if: needs.changes.outputs.audit == 'true'
+    runs-on: ${{ needs.inputs.outputs.runner }}
+    timeout-minutes: 40
+    permissions:
+      contents: read   # checkout + build, read-only
+      packages: write  # oci-cache: the Flutter SDK lives on ghcr.io (read on PRs, write from dev)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { submodules: recursive, persist-credentials: false }
+      - uses: ./.github/actions/make-target
+        with:
+          make-target: test-audit
+          java: 'false'
+          rust-cache-key: native
+          rust-cache: ${{ env.RUST_CACHE }}
+          rust-cache-save: 'false'
+          cache-backend: ghcr
+          cache-save: 'false'
+
   # The cancel wall (tool/fuelprobe): every engine op, fuel-metered in
   # wasmtime, polls its cancel check within MAX_GAP units of work.
   fuel:
@@ -463,7 +498,7 @@ jobs:
   gate:
     name: CI Gate
     if: always()
-    needs: [inputs, changes, analyze, analyze-floor, platforms, test, rust, keepsets, guards, tarball, bindings, memory, fuel, pdfa]
+    needs: [inputs, changes, analyze, analyze-floor, platforms, test, rust, keepsets, guards, tarball, bindings, memory, fuel, pdfa, audit]
     runs-on: ${{ needs.inputs.outputs.runner }}
     timeout-minutes: 5
     permissions: {}
@@ -485,6 +520,7 @@ jobs:
           MEMORY: ${{ needs.memory.result }}
           FUEL: ${{ needs.fuel.result }}
           PDFA: ${{ needs.pdfa.result }}
+          AUDIT: ${{ needs.audit.result }}
         run: |
           # A failed (not skipped) changes job clears its outputs, so CODE
           # arrives empty — which must NOT read as "doc-only". Gate on the
@@ -507,9 +543,9 @@ jobs:
             echo "FAILED: analyze=$ANALYZE floor=$FLOOR platforms=$PLATFORMS test=$TEST tarball=$TARBALL"
             exit 1
           fi
-          # bindings, memory, fuel and pdfa run only when their inputs change;
+          # bindings, memory, fuel, pdfa and audit run only when their inputs change;
           # skipped is OK.
-          for job in "bindings=$BINDINGS" "memory=$MEMORY" "fuel=$FUEL" "pdfa=$PDFA"; do
+          for job in "bindings=$BINDINGS" "memory=$MEMORY" "fuel=$FUEL" "pdfa=$PDFA" "audit=$AUDIT"; do
             result="${job#*=}"
             if [[ "$result" != "success" && "$result" != "skipped" ]]; then
               echo "FAILED: $job"
