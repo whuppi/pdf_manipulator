@@ -633,6 +633,47 @@ void registerDocTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
+    Future<int> pdfAErrors(Uint8List bytes) async {
+      final doc = await createPdf().open(PdfInput(src(bytes)));
+      final count = (await doc.validatePdfA()).errorCount;
+      await doc.dispose();
+      return count;
+    }
+
+    test('validatePdfA counts a missing /ID', () async {
+      expect(await pdfAErrors(minimalPdf), await pdfAErrors(fileIdPdf) + 1);
+    }, timeout: t(1));
+
+    test('validatePdfA counts a font program of the wrong kind', () async {
+      expect(
+        await pdfAErrors(type1WithTrueTypeProgramPdf),
+        await pdfAErrors(trueTypeWithTrueTypeProgramPdf) + 1,
+      );
+    }, timeout: t(1));
+
+    test('validatePdfA counts an annotation with no appearance', () async {
+      expect(
+        await pdfAErrors(formPdfdocNamePdf),
+        await pdfAErrors(widgetWithAppearancePdf) + 1,
+      );
+    }, timeout: t(1));
+
+    test('validatePdfA reports every file as not compliant at a1', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(fType0Heading)));
+      await editor.convertToPdfA();
+      final sink = TestSink();
+      await editor.save(sink);
+      await editor.dispose();
+      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      expect((await doc.validatePdfA()).isCompliant, isTrue);
+      expect(
+        (await doc.validatePdfA(level: PdfALevel.a1)).isCompliant,
+        isFalse,
+      );
+      await doc.dispose();
+    }, timeout: t(1));
+
     test('validatePdfUa on minimal returns non-compliant', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
       final result = await doc.validatePdfUa();

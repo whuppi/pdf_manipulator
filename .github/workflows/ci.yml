@@ -74,6 +74,7 @@ jobs:
       keepsets: ${{ steps.filter.outputs.keepsets }}
       memory: ${{ steps.filter.outputs.memory }}
       fuel: ${{ steps.filter.outputs.fuel }}
+      pdfa: ${{ steps.filter.outputs.pdfa }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,6 +124,16 @@ jobs:
               - '.github/**'
               - 'tool/fuelprobe/**'
               - 'tool/build_lib.sh'
+            pdfa:
+              - 'vendor/**'
+              - 'build.json'
+              - 'Makefile'
+              - '.github/**'
+              - 'lib/**'
+              - 'test/fixtures/**'
+              - 'tool/pdfa/**'
+              - 'tool/versions.env'
+              - 'tool/generate_fixtures.dart'
 
   # Format + `dart analyze --fatal-infos` on the package and the example,
   # then `cargo check` of the vendored engine under BOTH shipped feature
@@ -393,6 +404,30 @@ jobs:
           cache-backend: ghcr
           cache-save: ${{ github.event_name == 'push' }}
 
+  # PDF/A conformance (tool/pdfa): veraPDF, pinned in tool/versions.env, judges
+  # every conversion tool/pdfa/expectations.tsv lists. Needs Java.
+  pdfa:
+    name: PDF/A conformance
+    needs: [inputs, changes]
+    if: needs.changes.outputs.pdfa == 'true'
+    runs-on: ${{ needs.inputs.outputs.runner }}
+    timeout-minutes: 40
+    permissions:
+      contents: read   # checkout + build, read-only
+      packages: write  # oci-cache: the Flutter SDK lives on ghcr.io (read on PRs, write from dev)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { submodules: recursive, persist-credentials: false }
+      - uses: ./.github/actions/make-target
+        with:
+          make-target: test-pdfa
+          java: 'true'
+          rust-cache-key: native
+          rust-cache: ${{ env.RUST_CACHE }}
+          rust-cache-save: 'false'
+          cache-backend: ghcr
+          cache-save: 'false'
+
   # The cancel wall (tool/fuelprobe): every engine op, fuel-metered in
   # wasmtime, polls its cancel check within MAX_GAP units of work.
   fuel:
@@ -428,7 +463,7 @@ jobs:
   gate:
     name: CI Gate
     if: always()
-    needs: [inputs, changes, analyze, analyze-floor, platforms, test, rust, keepsets, guards, tarball, bindings, memory, fuel]
+    needs: [inputs, changes, analyze, analyze-floor, platforms, test, rust, keepsets, guards, tarball, bindings, memory, fuel, pdfa]
     runs-on: ${{ needs.inputs.outputs.runner }}
     timeout-minutes: 5
     permissions: {}
@@ -449,6 +484,7 @@ jobs:
           BINDINGS: ${{ needs.bindings.result }}
           MEMORY: ${{ needs.memory.result }}
           FUEL: ${{ needs.fuel.result }}
+          PDFA: ${{ needs.pdfa.result }}
         run: |
           # A failed (not skipped) changes job clears its outputs, so CODE
           # arrives empty — which must NOT read as "doc-only". Gate on the
@@ -471,9 +507,9 @@ jobs:
             echo "FAILED: analyze=$ANALYZE floor=$FLOOR platforms=$PLATFORMS test=$TEST tarball=$TARBALL"
             exit 1
           fi
-          # bindings, memory and fuel run only when their engine inputs change;
+          # bindings, memory, fuel and pdfa run only when their inputs change;
           # skipped is OK.
-          for job in "bindings=$BINDINGS" "memory=$MEMORY" "fuel=$FUEL"; do
+          for job in "bindings=$BINDINGS" "memory=$MEMORY" "fuel=$FUEL" "pdfa=$PDFA"; do
             result="${job#*=}"
             if [[ "$result" != "success" && "$result" != "skipped" ]]; then
               echo "FAILED: $job"

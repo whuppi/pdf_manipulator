@@ -225,7 +225,7 @@ abstract base class PdfReads {
     return _run((handle) => handle.verifySignatures());
   }
 
-  /// Validates PDF/A conformance at the given [level].
+  /// Validates PDF/A conformance at the given [level]: a subset of the standard's rules at `a2` and `a3`. At `a1` every file is reported as not compliant.
   PdfTask<PdfValidationReport> validatePdfA({PdfALevel level = PdfALevel.a2}) {
     KeepRecord.op('pdfa');
     return _run((handle) => handle.validatePdfA(level: level));

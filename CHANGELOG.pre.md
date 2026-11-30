@@ -133,6 +133,15 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.2-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed `convertToPdfA` writing a file that PDF/A validators reject when its text uses Helvetica, Times or Courier — the substitute font is embedded as a TrueType font with its widths, cut down to the glyphs its encoding names
+- Fixed `convertToPdfA` and every full save writing a file with no identifier (`/ID`) in its trailer, which PDF/A requires — a file that has none gets one
+- Fixed `convertToPdfA` marking a file as PDF/A when it could not fix every problem — the mark is written only when the conversion is complete
+- Fixed `validatePdfA` passing a file with no `/ID`, with a font whose embedded program is of another kind than the font, or with an annotation that has no appearance
+- Fixed level `a1`, where `convertToPdfA` marked and `validatePdfA` passed files that break PDF/A-1's own rules — until this package covers those rules, `convertToPdfA` changes nothing at `a1` and `validatePdfA` reports the file as not compliant, so use `a2` or `a3`
+
 ## 6.0.1-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)

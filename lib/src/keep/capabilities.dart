@@ -20,8 +20,7 @@ enum PdfCapability {
   /// Digital signatures: signing and verification.
   signatures('signatures', 'signatures'),
 
-  /// PDF/A validation and conversion (embeds the Liberation faces the
-  /// spec requires).
+  /// PDF/A validation and conversion. With [render] also kept, the conversion embeds a substitute for Helvetica, Times and Courier; those fonts ship only when both are kept.
   pdfa('pdfa', 'pdfa'),
 
   /// PDF ↔ office conversion (DOCX / PPTX / XLSX, both directions).

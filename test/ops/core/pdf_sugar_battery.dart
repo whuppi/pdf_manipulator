@@ -994,7 +994,7 @@ void registerSugarTests(Pdf Function() createPdf) {
 
     // ── ConvertToPdfA ──
 
-    test('convertToPdfA produces valid PDF', () async {
+    test('convertToPdfA output opens', () async {
       final pdf = createPdf();
       final formBytes = fFormFields;
       final sink = TestSink();

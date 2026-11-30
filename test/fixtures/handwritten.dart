@@ -71,6 +71,161 @@ final Uint8List minimalPdf = _offsetPdf([
   '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>',
 ]);
 
+/// [minimalPdf] with a trailer file identifier (`/ID`) of two equal halves.
+final Uint8List fileIdPdf = _offsetPdf(
+  [
+    // 1: catalog
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    // 2: page tree
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    // 3: page
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>',
+  ],
+  trailerExtra:
+      '/ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>]',
+);
+
+/// The text each line of [standard14TextPdf] shows after its face number.
+const standard14TextMarker = 'Hamburgefonstiv 0123';
+
+/// One page with twelve lines of text, one in each of the standard Helvetica,
+/// Times and Courier faces, none of them embedded and none with an
+/// `/Encoding`. Line n reads `FACE n` and [standard14TextMarker].
+final Uint8List standard14TextPdf = () {
+  const faces = [
+    'Helvetica',
+    'Helvetica-Bold',
+    'Helvetica-Oblique',
+    'Helvetica-BoldOblique',
+    'Times-Roman',
+    'Times-Bold',
+    'Times-Italic',
+    'Times-BoldItalic',
+    'Courier',
+    'Courier-Bold',
+    'Courier-Oblique',
+    'Courier-BoldOblique',
+  ];
+  final fonts = [
+    for (var i = 0; i < faces.length; i++) '/F${i + 1} ${i + 5} 0 R',
+  ].join(' ');
+  final content = [
+    for (var n = 1; n <= faces.length; n++)
+      'BT /F$n 14 Tf 40 ${800 - 40 * n} Td (FACE $n $standard14TextMarker) Tj ET',
+  ].join('\n');
+  return _offsetPdf([
+    // 1: catalog
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    // 2: page tree
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    // 3: page
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << $fonts >> >> /Contents 4 0 R >>',
+    // 4: the twelve lines
+    _streamBody('', content),
+    // 5 to 16: the twelve fonts
+    for (final face in faces)
+      '<< /Type /Font /Subtype /Type1 /BaseFont /$face >>',
+  ]);
+}();
+
+/// The word [standardEncodingQuotesPdf] shows before its quote characters.
+const standardEncodingQuotesMarker = 'QUOTES';
+
+/// One page in non-embedded Helvetica with no `/Encoding`, so StandardEncoding
+/// applies: code 0x27 is a right quote, 0x60 a left quote, 0xA9 a straight
+/// quote and 0xAE the fi ligature. Shows [standardEncodingQuotesMarker] and
+/// those four codes.
+final Uint8List standardEncodingQuotesPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+  // 4: the text
+  _streamBody('', r'BT /F1 18 Tf 72 720 Td (QUOTES \047 \140 \251 \256) Tj ET'),
+  // 5: Helvetica, no /Encoding
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+]);
+
+/// The word [differencesPdf] shows before its three redefined codes.
+const differencesMarker = 'DIFF';
+
+/// One page in non-embedded Helvetica whose `/Encoding` is WinAnsi with a
+/// `/Differences` array that gives codes 65, 66 and 67 the glyphs Euro,
+/// Aacute and bullet. Shows [differencesMarker] and those three codes.
+final Uint8List differencesPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+  // 4: the text
+  _streamBody('', 'BT /F1 18 Tf 72 720 Td (DIFF ABC) Tj ET'),
+  // 5: Helvetica with a /Differences encoding
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [65 /Euro /Aacute /bullet] >> >>',
+]);
+
+/// The word [symbolFontPdf] shows in Helvetica.
+const symbolFontMarker = 'SYMBOL';
+
+/// One page with a line in non-embedded Helvetica ([symbolFontMarker]) and a
+/// line in non-embedded Symbol, a face no substitute exists for.
+final Uint8List symbolFontPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>',
+  // 4: the text
+  _streamBody(
+    '',
+    'BT /F1 18 Tf 72 720 Td ($symbolFontMarker) Tj ET\n'
+        'BT /F2 18 Tf 72 680 Td (abc) Tj ET',
+  ),
+  // 5: Helvetica
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  // 6: Symbol
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>',
+]);
+
+/// A Type 1 font whose descriptor holds a TrueType program (`/FontFile2`), a
+/// program of another kind than the font. The stream is four bytes, never
+/// parsed.
+final Uint8List type1WithTrueTypeProgramPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> >>',
+  // 4: the program
+  _streamBody('', 'abcd'),
+  // 5: a Type 1 font
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FontDescriptor 6 0 R >>',
+  // 6: the descriptor
+  '<< /Type /FontDescriptor /FontName /Helvetica /Flags 32 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 900 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 4 0 R >>',
+]);
+
+/// [type1WithTrueTypeProgramPdf] with a TrueType font, the kind that takes a
+/// `/FontFile2` program.
+final Uint8List trueTypeWithTrueTypeProgramPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> >>',
+  // 4: the program
+  _streamBody('', 'abcd'),
+  // 5: a TrueType font
+  '<< /Type /Font /Subtype /TrueType /BaseFont /Helvetica /FontDescriptor 6 0 R >>',
+  // 6: the descriptor
+  '<< /Type /FontDescriptor /FontName /Helvetica /Flags 32 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 900 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 4 0 R >>',
+]);
+
 /// [minimalPdf] with a document information dictionary (object 4) that
 /// names a title, an author and a creator.
 final Uint8List infoPdf = _offsetPdf([
@@ -9212,6 +9367,25 @@ final Uint8List formPdfdocNamePdf = _offsetPdf([
   '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
   // 6: document info — the PDFDocEncoding title
   '<< /Title (Stra\u00dfen-Formular f\u00fcr Pr\u00fcfung) >>',
+], info: 6);
+
+/// [formPdfdocNamePdf] with a normal appearance (an empty form XObject, object
+/// 7) on its widget, the one thing PDF/A asks of an annotation.
+final Uint8List widgetWithAppearancePdf = _offsetPdf([
+  // 1: catalog with the AcroForm
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DR << /Font << /Helv 5 0 R >> >> /DA (/Helv 0 Tf 0 g) >> >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [4 0 R] >>',
+  // 4: widget with the PDFDocEncoding name and value, and an appearance
+  '<< /Type /Annot /Subtype /Widget /FT /Tx /T (Pr\u00fcfstra\u00dfe und Hausnr) /V (K\u00f6nigsallee 42, M\u00fcnchen) /Rect [50 700 300 720] /DA (/Helv 12 Tf 0 g) /F 4 /AP << /N 7 0 R >> >>',
+  // 5: Helvetica font
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+  // 6: document info — the PDFDocEncoding title
+  '<< /Title (Stra\u00dfen-Formular f\u00fcr Pr\u00fcfung) >>',
+  // 7: the widget's normal appearance
+  _streamBody('/Type /XObject /Subtype /Form /BBox [0 0 250 20]', ''),
 ], info: 6);
 
 /// Minimal AcroForm whose field name is a UTF-16BE hex string with
