@@ -10,10 +10,10 @@ encrypt-keep	pass
 sign-pkcs12	pass
 sign-pem	pass
 sign-tampered	pass
-sanitize-js	hollow
-sanitize-attachments	hollow
-sanitize-metadata	hollow
-sanitize-all	hollow
+sanitize-js	pass
+sanitize-attachments	pass
+sanitize-metadata	pass
+sanitize-all	pass
 remove-pages	pass
 keep-pages	pass
 reorder	pass
