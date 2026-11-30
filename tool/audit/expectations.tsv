@@ -1,6 +1,6 @@
 case	expect
-redact-counts	hollow
-redact-counts-editor	hollow
+redact-counts	pass
+redact-counts-editor	pass
 redact-marker	pass
 redact-incremental	pass
 encrypt-print-only	pass
