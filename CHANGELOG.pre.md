@@ -137,8 +137,10 @@ CONTENT RULES (never change)
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
 - Fixed `search` finding nothing in form fields although `text` returned their values; it now reads the same text, and `text` shows the options of a list box like other readers do
-- Fixed `search` taking its query as a pattern: a query is now matched as plain text, so `.`, `(` and `*` are no longer patterns
+- Fixed `search` returning a hit at every position for an empty query; it now has no hits
+- Fixed `search` blaming the PDF ("Invalid PDF") when its query is not a valid regular expression; the error now names the pattern
 - Fixed a StandardEncoding left quote (code 0x60) reading as a grave accent, and a `ﬁ` ligature reading as one character in `text` and `search`; both now give `‘` and `fi`
+- Fixed `text` reading a ToUnicode CMap's `notdefrange` as Unicode text, so codes it covers gave letters such as `AB`; only `bfchar` and `bfrange` map there, as in other readers
 
 ## 6.0.3-dev.0
 

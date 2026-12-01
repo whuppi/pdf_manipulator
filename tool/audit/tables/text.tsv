@@ -24,7 +24,7 @@ text-indirectAnnotsForm	pass
 text-leakProbePdf	pass
 text-pageMarkersFivePdf	pass
 text-pagePrunePdf	pass
-text-splitRangeCmapsPdf	hollow
+text-splitRangeCmapsPdf	pass
 text-standard14TextPdf	pass
 text-standardEncodingQuotesPdf	pass
 text-structTreePdf	pass

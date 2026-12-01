@@ -81,6 +81,11 @@ abstract base class PdfReads {
 
   /// Searches for [query] in the text of the pages named; every page by
   /// default.
+  ///
+  /// [query] is a regular expression in the syntax of Rust's `regex` crate,
+  /// matched case-sensitively: escape `.`, `(`, `$`, `+` and the like to
+  /// search for them as they are. An empty [query] has no hits. A [query]
+  /// that is not a valid expression fails with an error that names it.
   PdfTask<List<PdfSearchHit>> search(
     String query, {
     PdfPages pages = const PdfPages.all(),
