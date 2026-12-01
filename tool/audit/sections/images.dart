@@ -84,77 +84,31 @@ final _cases = [
 
 // ── What pdfimages lists ──
 
-class _Row {
-  const _Row(
-    this.index,
-    this.page,
-    this.type,
-    this.width,
-    this.height,
-    this.bpc,
-    this.object,
-    this.generation,
-  );
+/// An image a page draws; the soft mask (`smask`) and the `mask` stream hang
+/// off one and are not drawn on their own.
+bool _drawn(ImageRow r) => r.type == 'image' || r.type == 'stencil';
 
-  /// Position in the whole listing, which names the file `pdfimages -png`
-  /// writes.
-  final int index;
-  final int page;
-  final String type;
-  final int width;
-  final int height;
-  final int bpc;
-  final int object;
-  final int generation;
+/// An image XObject as qpdf reads it: its stream dictionary and the length
+/// of its stream.
+typedef _ImageObject = ({Map<String, Object?> dict, int length});
 
-  /// An image a page draws; the soft mask (`smask`) and the `mask` stream
-  /// hang off one and are not drawn on their own.
-  bool get drawn => type == 'image' || type == 'stencil';
-}
-
-Future<List<_Row>?> _list(String file, {int? page}) async {
-  final r = await runTool('pdfimages', [
-    '-list',
-    if (page != null) ...['-f', '$page', '-l', '$page'],
-    file,
-  ]);
-  if (r.exitCode != 0) return null;
-  final rows = <_Row>[];
-  for (final line in r.out.split('\n').skip(2)) {
-    final c = line.trim().split(RegExp(r'\s+'));
-    if (c.length < 12) continue;
-    rows.add(
-      _Row(
-        rows.length,
-        int.parse(c[0]),
-        c[2],
-        int.parse(c[3]),
-        int.parse(c[4]),
-        int.parse(c[7]),
-        int.parse(c[10]),
-        int.parse(c[11]),
-      ),
-    );
-  }
-  return rows;
-}
-
-/// Image-stream lengths by object number, as qpdf reads them.
-Future<Map<int, int>?> _lengths(String file) async {
-  final r = await Process.run('qpdf', [
+/// The image XObjects of [file] by object number; null when qpdf prints no
+/// JSON.
+Future<Map<int, _ImageObject>?> _imageObjects(String file) async {
+  final r = await runTool('qpdf', [
     '--json=2',
     '--json-key=qpdf',
     file,
-  ], stdoutEncoding: utf8);
+  ], encoding: utf8);
   final Object? json;
   try {
-    json = jsonDecode(r.stdout as String);
+    json = jsonDecode(r.out);
   } on FormatException {
     return null;
   }
   final objects = (((json as Map)['qpdf'] as List)[1] as Map)
       .cast<String, Object?>();
-  final lengths = <int, int>{};
+  final images = <int, _ImageObject>{};
   for (final e in objects.entries) {
     final stream = e.value is Map ? (e.value as Map)['stream'] : null;
     final dict = stream is Map ? stream['dict'] : null;
@@ -165,10 +119,13 @@ Future<Map<int, int>?> _lengths(String file) async {
       length = target is Map ? target['value'] : null;
     }
     if (length is int) {
-      lengths[int.parse(e.key.split(':')[1].split(' ')[0])] = length;
+      images[int.parse(e.key.split(':')[1].split(' ')[0])] = (
+        dict: dict.cast<String, Object?>(),
+        length: length,
+      );
     }
   }
-  return lengths;
+  return images;
 }
 
 // ── PNG to RGBA8 ──
@@ -334,8 +291,9 @@ int _paeth(int a, int b, int c) {
   return pb <= pc ? b : c;
 }
 
-/// What differs between two decoded images, or null when they are equal.
-String? _pixelDiff(_Rgba ours, _Rgba theirs) {
+/// What differs between two decoded images, or null when they are equal;
+/// [alpha] false leaves the alpha channel out of the comparison.
+String? _pixelDiff(_Rgba ours, _Rgba theirs, {bool alpha = true}) {
   if (ours.width != theirs.width || ours.height != theirs.height) {
     return 'size ${ours.width}x${ours.height} vs '
         '${theirs.width}x${theirs.height}';
@@ -344,7 +302,7 @@ String? _pixelDiff(_Rgba ours, _Rgba theirs) {
   int? first;
   for (var i = 0; i < ours.pixels.length; i += 4) {
     var same = true;
-    for (var c = 0; c < 4; c++) {
+    for (var c = 0; c < (alpha ? 4 : 3); c++) {
       if (ours.pixels[i + c] != theirs.pixels[i + c]) same = false;
     }
     if (!same) {
@@ -359,21 +317,50 @@ String? _pixelDiff(_Rgba ours, _Rgba theirs) {
       'index ${at ~/ 4}: ours ${px(ours)}, pdfimages ${px(theirs)}';
 }
 
+/// Null when [ours] is transparent exactly where the colour of [colors] (the
+/// 8-bit gray or RGB samples pdfimages decodes) lies inside every
+/// `[min max]` pair of the image's `/Mask` array, and opaque elsewhere.
+String? _colorKeyAlpha(_Rgba ours, _Rgba colors, List<int> mask) {
+  final n = mask.length ~/ 2;
+  var wrong = 0;
+  int? first;
+  for (var i = 0; i < ours.pixels.length; i += 4) {
+    var inside = true;
+    for (var c = 0; c < n; c++) {
+      final v = colors.pixels[i + c];
+      if (v < mask[2 * c] || v > mask[2 * c + 1]) inside = false;
+    }
+    if (ours.pixels[i + 3] != (inside ? 0 : 255)) {
+      wrong++;
+      first ??= i;
+    }
+  }
+  if (wrong == 0) return null;
+  return 'alpha is wrong on $wrong of ${ours.width * ours.height} pixels, '
+      'first at index ${first! ~/ 4}: alpha ${ours.pixels[first + 3]}, '
+      'colour ${colors.pixels.sublist(first, first + 3).join(',')}';
+}
+
 // ── Cases ──
 
 Future<void> _extract(Ctx ctx, Uint8List bytes) async {
   final file = ctx.output('in.pdf', bytes);
-  final listed = await _list(file);
-  if (listed == null) {
-    ctx.expect('pdfimages-list', false, 'pdfimages could not list the file');
+  final listed = await pdfimagesList(file);
+  final objects = await _imageObjects(file);
+  if (listed == null || objects == null) {
+    ctx.expect(
+      'outside-read',
+      false,
+      'pdfimages or qpdf could not read the file',
+    );
     return;
   }
   // extractImages documents that it skips images narrower or shorter than 8
   // pixels.
   final theirs = listed
-      .where((r) => r.drawn && r.width >= 8 && r.height >= 8)
+      .where((r) => _drawn(r) && r.width >= 8 && r.height >= 8)
       .toList();
-  final skipped = listed.where((r) => r.drawn).length - theirs.length;
+  final skipped = listed.where(_drawn).length - theirs.length;
   if (skipped > 0) {
     ctx.notes.add('$skipped drawn image(s) under 8 pixels are not expected');
   }
@@ -408,10 +395,10 @@ Future<void> _extract(Ctx ctx, Uint8List bytes) async {
     final b = theirs[i];
     if (a.width != b.width ||
         a.height != b.height ||
-        a.bitsPerComponent != b.bpc) {
+        a.bitsPerComponent != b.bitsPerComponent) {
       shape.add(
         '#$i ${a.width}x${a.height}x${a.bitsPerComponent} vs '
-        '${b.width}x${b.height}x${b.bpc}',
+        '${b.width}x${b.height}x${b.bitsPerComponent}',
       );
     }
   }
@@ -440,7 +427,7 @@ Future<void> _extract(Ctx ctx, Uint8List bytes) async {
   );
   final bad = <String>[];
   for (final i in lossless) {
-    String path(_Row row) =>
+    String path(ImageRow row) =>
         '${ctx.dir}/pi-${row.index.toString().padLeft(3, '0')}.png';
     final row = theirs[i];
     if (!File(path(row)).existsSync()) {
@@ -466,8 +453,30 @@ Future<void> _extract(Ctx ctx, Uint8List bytes) async {
           base.pixels[p + 3] = soft.pixels[p];
         }
       }
+      // pdfimages does not apply a colour-key /Mask, so the colours are
+      // compared alone and the alpha is judged against the mask itself.
+      final mask = objects[row.object]?.dict['/Mask'];
+      if (mask is List) {
+        final space = objects[row.object]!.dict['/ColorSpace'];
+        final components = switch (space) {
+          '/DeviceGray' => 1,
+          '/DeviceRGB' => 3,
+          _ => 0,
+        };
+        if (components == 0 ||
+            row.bitsPerComponent != 8 ||
+            mask.length != components * 2) {
+          bad.add('#$i: colour-key mask on $space is not judged here');
+          continue;
+        }
+        final diff = _pixelDiff(ours, base, alpha: false);
+        if (diff != null) bad.add('#$i (${row.type}): $diff');
+        final alpha = _colorKeyAlpha(ours, base, mask.cast<int>());
+        if (alpha != null) bad.add('#$i (${row.type}): $alpha');
+        continue;
+      }
       final diff = _pixelDiff(ours, base);
-      if (diff != null) bad.add('#$i (${theirs[i].type}): $diff');
+      if (diff != null) bad.add('#$i (${row.type}): $diff');
     } on Object catch (e) {
       bad.add('#$i: ${e.runtimeType}: $e');
     }
@@ -476,15 +485,15 @@ Future<void> _extract(Ctx ctx, Uint8List bytes) async {
 }
 
 Future<void> _reduce(Ctx ctx, Uint8List bytes, PdfImagePolicy policy) async {
-  final before = await _list(ctx.output('in.pdf', bytes));
-  final beforeLengths = await _lengths('${ctx.dir}/in.pdf');
+  final before = await pdfimagesList(ctx.output('in.pdf', bytes));
+  final beforeLengths = await _imageObjects('${ctx.dir}/in.pdf');
   late PdfImageReport report;
   final out = await rewrite(ctx, bytes, (e) async {
     report = await e.reduceImages(policy);
   });
   final file = await ctx.checked('out.pdf', out);
-  final after = await _list(file);
-  final afterLengths = await _lengths(file);
+  final after = await pdfimagesList(file);
+  final afterLengths = await _imageObjects(file);
   if (before == null ||
       after == null ||
       beforeLengths == null ||
@@ -497,8 +506,8 @@ Future<void> _reduce(Ctx ctx, Uint8List bytes, PdfImagePolicy policy) async {
     return;
   }
   ctx.notes.add(report.toString());
-  final drawnBefore = before.where((r) => r.drawn).toList();
-  final drawnAfter = after.where((r) => r.drawn).toList();
+  final drawnBefore = before.where(_drawn).toList();
+  final drawnAfter = after.where(_drawn).toList();
   ctx.expect(
     'image-count',
     drawnBefore.length == drawnAfter.length,
@@ -526,8 +535,8 @@ Future<void> _reduce(Ctx ctx, Uint8List bytes, PdfImagePolicy policy) async {
   final notSmaller = <String>[];
   final byId = {for (final o in report.images) o.objectId: o};
   for (var i = 0; i < idsBefore.length; i++) {
-    final was = beforeLengths[idsBefore[i]];
-    final now = afterLengths[idsAfter[i]];
+    final was = beforeLengths[idsBefore[i]]?.length;
+    final now = afterLengths[idsAfter[i]]?.length;
     if (was == null || now == null) {
       grew.add('object ${idsBefore[i]}: no length in qpdf');
       continue;
@@ -555,7 +564,7 @@ Future<void> _placements(Ctx ctx, Uint8List bytes) async {
   final file = ctx.output('in.pdf', bytes);
   final info = await pdfinfo(file);
   final pages = pageCount(info.out) ?? 0;
-  final listed = await _list(file);
+  final listed = await pdfimagesList(file);
   if (listed == null) {
     ctx.expect('pdfimages-list', false, 'pdfimages could not list the file');
     return;
@@ -568,7 +577,7 @@ Future<void> _placements(Ctx ctx, Uint8List bytes) async {
   });
   final bad = <String>[];
   for (var p = 0; p < pages; p++) {
-    final theirs = listed.where((r) => r.drawn && r.page == p + 1).length;
+    final theirs = listed.where((r) => _drawn(r) && r.page == p + 1).length;
     if (ours[p] != theirs) {
       bad.add('page ${p + 1}: ${ours[p]} placements, pdfimages lists $theirs');
     }

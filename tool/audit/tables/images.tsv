@@ -9,7 +9,7 @@ extract-imageInFormPdf	pass
 extract-rampImagePdf	pass
 extract-sharedImagePdf	pass
 extract-separationImagePdf	hollow
-extract-colorKeyMaskPdf	hollow
+extract-colorKeyMaskPdf	pass
 extract-stencilImageMaskPdf	hollow
 extract-bilevelRawPdf	pass
 extract-gray16RawPdf	pass

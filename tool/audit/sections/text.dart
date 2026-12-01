@@ -3,7 +3,6 @@
 // found as often and on the same pages.
 
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import '../../../test/fixtures/generated/fixtures.dart';
@@ -63,20 +62,6 @@ final _cases = [
     Case('text-${e.key}', (ctx) => _text(ctx, e.value)),
 ];
 
-/// pdftotext's UTF-8 text of [file], or of page [page] (1-based) alone. The
-/// shared `pdftotext` wrapper decodes latin-1, which would garble every
-/// non-ASCII word.
-Future<String> utf8Text(String file, {int? page}) async {
-  final r = await Process.run('pdftotext', [
-    '-enc',
-    'UTF-8',
-    if (page != null) ...['-f', '$page', '-l', '$page'],
-    file,
-    '-',
-  ], stdoutEncoding: const Utf8Codec(allowMalformed: true));
-  return r.stdout as String;
-}
-
 List<String> _words(String text) =>
     text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
 
@@ -109,7 +94,7 @@ Future<void> _text(Ctx ctx, Uint8List bytes) async {
   final file = ctx.output('in.pdf', bytes);
   final info = await pdfinfo(file);
   final pages = pageCount(info.out) ?? 0;
-  final theirs = await utf8Text(file);
+  final theirs = (await pdftotext(file, encoding: utf8)).out;
   final theirWords = _words(theirs);
   final distinct = <String>[];
   for (final w in theirWords) {
@@ -123,7 +108,8 @@ Future<void> _text(Ctx ctx, Uint8List bytes) async {
           'last': distinct.last,
         };
   final perPage = <int, String>{
-    for (var p = 1; p <= pages; p++) p: await utf8Text(file, page: p),
+    for (var p = 1; p <= pages; p++)
+      p: (await pdftotext(file, page: p, encoding: utf8)).out,
   };
 
   late String ours;

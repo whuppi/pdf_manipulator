@@ -339,7 +339,15 @@ Future<List<String>?> unusedPageFonts(String file) async {
 
 /// One image row of `pdfimages -list`.
 class ImageRow {
-  const ImageRow(this.page, this.type, this.width, this.height);
+  const ImageRow(
+    this.page,
+    this.type,
+    this.width,
+    this.height,
+    this.index,
+    this.bitsPerComponent,
+    this.object,
+  );
 
   /// One-based page number.
   final int page;
@@ -348,21 +356,36 @@ class ImageRow {
   final String type;
   final int width;
   final int height;
+
+  /// The `num` column: the row's place in the whole listing, which names the
+  /// file `pdfimages -png` writes for it.
+  final int index;
+
+  /// The `bpc` column.
+  final int bitsPerComponent;
+
+  /// The object number of the image XObject.
+  final int object;
 }
 
 /// The rows of `pdfimages -list <file>`; null when pdfimages failed.
 Future<List<ImageRow>?> pdfimagesList(String file) async {
   final r = await runTool('pdfimages', ['-list', file]);
   if (r.exitCode != 0) return null;
-  final row = RegExp(r'^\s*(\d+)\s+\d+\s+(\w+)\s+(\d+)\s+(\d+)\s');
+  final row = RegExp(
+    r'^\s*(\d+)\s+(\d+)\s+(\w+)\s+(\d+)\s+(\d+)\s+\S+\s+\d+\s+(\d+)\s+\S+\s+\S+\s+(\d+)\s',
+  );
   return [
     for (final line in r.out.split('\n').skip(2))
       if (row.firstMatch(line) case final m?)
         ImageRow(
           int.parse(m.group(1)!),
-          m.group(2)!,
-          int.parse(m.group(3)!),
+          m.group(3)!,
           int.parse(m.group(4)!),
+          int.parse(m.group(5)!),
+          int.parse(m.group(2)!),
+          int.parse(m.group(6)!),
+          int.parse(m.group(7)!),
         ),
   ];
 }

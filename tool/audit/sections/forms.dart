@@ -3,7 +3,6 @@
 // pdftotext draws from it.
 
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart';
@@ -12,7 +11,6 @@ import '../../../test/fixtures/generated/fixtures.dart';
 import '../../../test/fixtures/handwritten.dart';
 import '../gate.dart';
 import '../support.dart';
-import 'text.dart' show utf8Text;
 
 const _table = 'tool/audit/tables/forms.tsv';
 
@@ -166,13 +164,13 @@ class _Form {
 }
 
 Future<Object?> _qpdfJson(String file, String key) async {
-  final r = await Process.run('qpdf', [
+  final r = await runTool('qpdf', [
     '--json=2',
     '--json-key=$key',
     file,
-  ], stdoutEncoding: utf8);
+  ], encoding: utf8);
   try {
-    return jsonDecode(r.stdout as String);
+    return jsonDecode(r.out);
   } on FormatException {
     return null;
   }
@@ -300,8 +298,6 @@ void _compare(
   ctx.expect('field-values', values.isEmpty, _list(values));
 }
 
-String _squash(String s) => s.replaceAll(RegExp(r'\s+'), ' ');
-
 // ── Cases ──
 
 Future<void> _read(Ctx ctx, Uint8List bytes) async {
@@ -360,7 +356,7 @@ Future<void> _fill(
     );
   }
   if (showsText) {
-    final text = _squash(await utf8Text(file));
+    final text = squash((await pdftotext(file, encoding: utf8)).out);
     ctx.expect(
       'pdftotext-shows-value',
       text.contains(expected),
@@ -408,7 +404,7 @@ Future<void> _flatten(
           e.value.$1 == 'listBox')
         ...(fill[e.key] ?? e.value.$2).split(',').where((v) => v.isNotEmpty),
   ];
-  final text = _squash(await utf8Text(file));
+  final text = squash((await pdftotext(file, encoding: utf8)).out);
   final lost = held.where((v) => !text.contains(v)).toList();
   ctx.expect(
     'pdftotext-shows-values',
