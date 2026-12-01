@@ -257,7 +257,8 @@ abstract base class PdfReads {
     return _run((handle) => handle.classifyDocument());
   }
 
-  /// Reads every AcroForm field of the document.
+  /// Reads every AcroForm field of the document. A field that groups other
+  /// fields is listed too, with its full name.
   PdfTask<List<PdfFormField>> formFields() =>
       _run((handle) => handle.formFields());
 
