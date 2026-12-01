@@ -351,30 +351,37 @@ test-ops: fixtures test-ops-native test-ops-web
 
 # veraPDF is installed once into target/verapdf (Java needed). On CI the
 # installer runs by itself; a dev machine gets the exact command instead of a
-# surprise download.
+# surprise download. A shell fragment: it ends in a semicolon.
 define ensure_verapdf
-	@. tool/versions.env; [ -x "target/verapdf/$$VERAPDF_VERSION/verapdf" ] || { \
-		if [ -n "$$CI" ]; then bash tool/audit/install_verapdf.sh; \
-		else echo "Error: veraPDF $$VERAPDF_VERSION not found. Run: bash tool/audit/install_verapdf.sh"; exit 1; fi; }
+. tool/versions.env; [ -x "target/verapdf/$$VERAPDF_VERSION/verapdf" ] || { \
+	if [ -n "$$CI" ]; then bash tool/audit/install_verapdf.sh; \
+	else echo "Error: veraPDF $$VERAPDF_VERSION not found. Run: bash tool/audit/install_verapdf.sh"; exit 1; fi; };
+endef
+
+# The tools the gate's selected sections declare, in the shell variable
+# $$needs (one per line): each is checked on PATH, and CI installs what is
+# missing. veraPDF is not on PATH and has its own fragment.
+define ensure_audit_tools
+for tool in $$needs; do \
+	[ "$$tool" = verapdf ] && continue; \
+	if ! command -v $$tool >/dev/null 2>&1; then \
+		if [ -n "$$CI" ]; then bash tool/audit/install_tools.sh; \
+		else echo "Error: $$tool not found. Run: bash tool/audit/install_tools.sh"; exit 1; fi; \
+	fi; \
+done;
 endef
 
 # make test-audit [ONLY=redact,pdfa]
 #                   Outside checks (qpdf, poppler-utils, openssl, veraPDF) over
 #                   every case the tables in tool/audit/tables list, in
-#                   sections. ONLY runs the named sections; the pdfa section
-#                   (veraPDF, pinned in tool/versions.env) needs Java.
-define ensure_audit_tools
-	@for tool in qpdf pdftotext pdfinfo pdfimages pdfdetach pdfsig openssl; do \
-		if ! command -v $$tool >/dev/null 2>&1; then \
-			if [ -n "$$CI" ]; then bash tool/audit/install_tools.sh; \
-			else echo "Error: $$tool not found. Run: bash tool/audit/install_tools.sh"; exit 1; fi; \
-		fi; \
-	done
-endef
-
+#                   sections. ONLY runs the named sections. The gate says which
+#                   tools the selected sections need (`gate.dart --needs`); a
+#                   section that needs verapdf (pinned in tool/versions.env)
+#                   needs Java.
 test-audit: fixtures
-	$(ensure_audit_tools)
-	$(if $(or $(if $(ONLY),,x),$(findstring pdfa,$(ONLY))),$(ensure_verapdf))
+	@needs=$$($(DART) run tool/audit/gate.dart --needs $(if $(ONLY),--only $(ONLY))) || exit 1; \
+	$(ensure_audit_tools) \
+	case " $$(echo $$needs) " in *" verapdf "*) $(ensure_verapdf) esac; \
 	. tool/versions.env; VERAPDF="$(CURDIR)/target/verapdf/$$VERAPDF_VERSION/verapdf" $(DART) run tool/audit/gate.dart $(if $(ONLY),--only $(ONLY))
 
 # Memory wall probe (tool/memprobe): release only — debug builds hold
