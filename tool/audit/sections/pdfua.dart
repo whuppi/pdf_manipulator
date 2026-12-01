@@ -18,7 +18,7 @@ const _table = 'tool/audit/tables/pdfua.tsv';
 
 final pdfuaSection = Section(
   name: 'pdfua',
-  tools: const [],
+  tools: const ['verapdf'],
   table: _table,
   run: (r) => runCaseTable(r, _table, _cases),
 );

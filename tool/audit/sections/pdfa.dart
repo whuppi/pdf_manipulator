@@ -36,7 +36,7 @@ const _table = 'tool/audit/tables/pdfa.tsv';
 
 final pdfaSection = Section(
   name: 'pdfa',
-  tools: const [],
+  tools: const ['verapdf'],
   table: _table,
   run: _run,
 );
