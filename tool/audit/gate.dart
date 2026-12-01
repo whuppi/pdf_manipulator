@@ -27,12 +27,15 @@ import 'dart:io';
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 
 import 'sections/encrypt.dart';
+import 'sections/forms.dart';
+import 'sections/images.dart';
 import 'sections/pages.dart';
 import 'sections/pdfa.dart';
 import 'sections/redact.dart';
 import 'sections/sanitize.dart';
 import 'sections/save.dart';
 import 'sections/sign.dart';
+import 'sections/text.dart';
 import 'support.dart';
 
 /// What a section is handed when it runs.
@@ -90,6 +93,9 @@ final List<Section> _sections = [
   pagesSection,
   saveSection,
   pdfaSection,
+  formsSection,
+  textSection,
+  imagesSection,
 ];
 
 Future<void> main(List<String> args) async {

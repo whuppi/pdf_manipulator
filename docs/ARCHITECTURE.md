@@ -1550,6 +1550,9 @@ state.
   engine is listed in `shared_state.txt` with its class, and the `executor` class
   holds only the pointer to the installed caches and the allocator's counters.
 - **`tool/audit/sections/pdfa.dart`** (`make test-audit ONLY=pdfa`) — veraPDF, pinned in `tool/versions.env`, judges the conversion of every gate fixture at a1, a2 and a3: an output is marked as PDF/A only when veraPDF passes it, and `validatePdfA` never passes a file veraPDF fails.
+- **`tool/audit/sections/forms.dart`** (`make test-audit ONLY=forms`) — qpdf's `acroform` JSON and pdftotext judge reading, filling, flattening, exporting (FDF and XFDF) and removing form fields: names, kinds, values, widgets and the regenerated appearance text.
+- **`tool/audit/sections/text.dart`** (`make test-audit ONLY=text`) — pdftotext judges `text` and `search`: the same words in the same order, and for three words per fixture the same hit count on the same pages.
+- **`tool/audit/sections/images.dart`** (`make test-audit ONLY=images`) — pdfimages and qpdf judge `extractImages` (count, size, bits and decoded pixels against `pdfimages -png`), `reduceImages` (qpdf check, image count, stream sizes) and `pageImages` (count per page).
 
 Adding a Dart op without a Rust handler → test fails. Adding a decision to a
 lease adapter → test fails. Adding state that outlives an executor without a
