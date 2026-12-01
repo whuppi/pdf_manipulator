@@ -210,52 +210,60 @@ const _pdfDocHigh = [
   0x153, 0x161, 0x17e,
 ];
 
-/// The codes PDFDocEncoding leaves undefined that can sit inside UTF-8.
-const _pdfDocUndefined = [0x9f, 0xad];
-
-/// The PDFDocEncoding byte of [c], or null when it has none.
-int? _pdfDocByte(int c) {
-  if (c < 0x18 || (c >= 0x20 && c < 0x7f) || (c >= 0xa1 && c <= 0xff)) {
-    return c == 0xad ? null : c;
-  }
-  if (c == 0x20ac) return 0xa0;
-  final low = _pdfDocLow.indexOf(c);
-  if (low >= 0) return 0x18 + low;
-  final high = _pdfDocHigh.indexOf(c);
-  return high >= 0 ? 0x80 + high : null;
+/// The character of PDFDocEncoding code [b]; U+FFFD for an undefined one.
+int _pdfDocChar(int b) {
+  if (b >= 0x18 && b <= 0x1f) return _pdfDocLow[b - 0x18];
+  if (b >= 0x80 && b <= 0x9e) return _pdfDocHigh[b - 0x80];
+  if (b == 0x7f || b == 0x9f || b == 0xad) return 0xfffd;
+  return b == 0xa0 ? 0x20ac : b;
 }
 
-/// The name this package must read. The user's ruling: a name with no
+/// A name's text from its bytes. The user's ruling: a name with no
 /// byte-order mark whose bytes are valid multi-byte UTF-8 is read as UTF-8;
-/// every other name is PDFDocEncoding, as qpdf reads it. qpdf prints an
-/// undefined code as U+FFFD without saying which, so each one is tried as
-/// every undefined code.
-String _expectedName(String qpdfName) {
-  final bytes = <int?>[];
-  for (final c in qpdfName.runes) {
-    final b = c == 0xfffd ? null : _pdfDocByte(c);
-    if (b == null && c != 0xfffd) return qpdfName;
-    bytes.add(b);
-  }
-  final unknown = [
-    for (var i = 0; i < bytes.length; i++)
-      if (bytes[i] == null) i,
-  ];
-  if (unknown.length > 8 || bytes.every((b) => b != null && b < 0x80)) {
-    return qpdfName;
-  }
-  for (var pick = 0; pick < 1 << unknown.length; pick++) {
-    final candidate = [for (final b in bytes) b ?? 0];
-    for (var k = 0; k < unknown.length; k++) {
-      candidate[unknown[k]] = _pdfDocUndefined[pick >> k & 1];
-    }
+/// every other one is PDFDocEncoding, with U+FFFD for an undefined code.
+String _nameText(List<int> b) {
+  final marked =
+      (b.length >= 2 && b[0] == 0xfe && b[1] == 0xff) ||
+      (b.length >= 3 && b[0] == 0xef && b[1] == 0xbb && b[2] == 0xbf);
+  if (marked) return _pdfText(b);
+  if (b.any((x) => x >= 0x80)) {
     try {
-      return utf8.decode(candidate);
+      return utf8.decode(b);
     } on FormatException {
-      continue;
+      // Not UTF-8: PDFDocEncoding below.
     }
   }
-  return qpdfName;
+  return String.fromCharCodes([for (final x in b) _pdfDocChar(x)]);
+}
+
+/// The name this package must read for the qpdf field at [ref]: the `/T`
+/// bytes of the node and its parents, which qpdf's JSON only gives as text
+/// (a code PDFDocEncoding leaves undefined is already U+FFFD there), read
+/// with `--show-object`. A name that is all ASCII needs none of it.
+Future<String> _fieldName(
+  String file,
+  Map<String, Object?> objects,
+  Object? ref,
+  String qpdfName,
+) async {
+  if (qpdfName.runes.every((c) => c < 0x80)) return qpdfName;
+  final parts = <String>[];
+  var node = ref;
+  for (var depth = 0; node is String && depth < 64; depth++) {
+    final dict = _resolve(objects, node);
+    if (dict is! Map) break;
+    if (dict['/T'] != null) {
+      final shown = await qpdf([
+        '--show-object=${node.split(' ').first}',
+        file,
+      ]);
+      final at = RegExp(r'/T\s*(?=[(<])').firstMatch(shown.out);
+      if (at == null) return qpdfName;
+      parts.add(_nameText(_pdfStringBytes(shown.out.codeUnits, at.end).$1));
+    }
+    node = dict['/Parent'];
+  }
+  return parts.reversed.join('.');
 }
 
 String _qpdfValue(String kind, Object? v) {
@@ -299,9 +307,16 @@ Future<_Form?> _qpdfForm(String file) async {
   final fields = <String, (String, String)>{};
   final states = <String, String>{};
   final entries = <String, int>{};
+  final qpdfObjects = ((objects['qpdf'] as List)[1] as Map)
+      .cast<String, Object?>();
   for (final raw in (form['acroform'] as Map)['fields'] as List) {
     final f = (raw as Map).cast<String, Object?>();
-    final name = _expectedName(_qpdfRaw(f['fullname']));
+    final name = await _fieldName(
+      file,
+      qpdfObjects,
+      f['object'],
+      _qpdfRaw(f['fullname']),
+    );
     entries[name] = (entries[name] ?? 0) + 1;
     if (fields.containsKey(name)) continue;
     final kind = _qpdfKind(f);
@@ -606,61 +621,68 @@ String _pdfText(List<int> b) {
       at = after;
     }
   }
-  if (c == 0x28) {
-    final bytes = <int>[];
-    var depth = 1;
-    at++;
-    while (depth > 0) {
-      var b = s[at++];
-      if (b == 0x5c) {
-        b = s[at++];
-        b = switch (b) {
-          0x6e => 10,
-          0x72 => 13,
-          0x74 => 9,
-          0x62 => 8,
-          0x66 => 12,
-          _ when b >= 0x30 && b <= 0x37 => () {
-            var v = b - 0x30;
-            for (var i = 0; i < 2 && s[at] >= 0x30 && s[at] <= 0x37; i++) {
-              v = v * 8 + s[at++] - 0x30;
-            }
-            return v & 0xff;
-          }(),
-          _ => b,
-        };
-        bytes.add(b);
-      } else if (b == 0x28) {
-        depth++;
-        bytes.add(b);
-      } else if (b == 0x29) {
-        depth--;
-        if (depth > 0) bytes.add(b);
-      } else {
-        bytes.add(b);
-      }
-    }
-    return (_pdfText(bytes), at);
-  }
-  if (c == 0x3c) {
-    final end = s.indexOf(0x3e, at);
-    final hex = String.fromCharCodes(
-      s.sublist(at + 1, end),
-    ).replaceAll(RegExp(r'\s'), '');
-    final padded = hex.length.isOdd ? '${hex}0' : hex;
-    return (
-      _pdfText([
-        for (var i = 0; i < padded.length; i += 2)
-          int.parse(padded.substring(i, i + 2), radix: 16),
-      ]),
-      end + 1,
-    );
+  if (c == 0x28 || c == 0x3c) {
+    final (bytes, after) = _pdfStringBytes(s, at);
+    return (_pdfText(bytes), after);
   }
   var end = at + 1;
   while (end < s.length && !space(s[end]) && !delimiter(s[end])) {
     end++;
   }
   return (String.fromCharCodes(s.sublist(at, end)), end);
+}
+
+/// The bytes of the literal `(...)` or hex `<...>` string that starts at
+/// [at], and the offset after it.
+(List<int>, int) _pdfStringBytes(List<int> s, int at) {
+  if (s[at] == 0x3c) {
+    final end = s.indexOf(0x3e, at);
+    final hex = String.fromCharCodes(
+      s.sublist(at + 1, end),
+    ).replaceAll(RegExp(r'\s'), '');
+    final padded = hex.length.isOdd ? '${hex}0' : hex;
+    return (
+      [
+        for (var i = 0; i < padded.length; i += 2)
+          int.parse(padded.substring(i, i + 2), radix: 16),
+      ],
+      end + 1,
+    );
+  }
+  final bytes = <int>[];
+  var depth = 1;
+  at++;
+  while (depth > 0) {
+    var b = s[at++];
+    if (b == 0x5c) {
+      b = s[at++];
+      b = switch (b) {
+        0x6e => 10,
+        0x72 => 13,
+        0x74 => 9,
+        0x62 => 8,
+        0x66 => 12,
+        _ when b >= 0x30 && b <= 0x37 => () {
+          var v = b - 0x30;
+          for (var i = 0; i < 2 && s[at] >= 0x30 && s[at] <= 0x37; i++) {
+            v = v * 8 + s[at++] - 0x30;
+          }
+          return v & 0xff;
+        }(),
+        _ => b,
+      };
+      bytes.add(b);
+    } else if (b == 0x28) {
+      depth++;
+      bytes.add(b);
+    } else if (b == 0x29) {
+      depth--;
+      if (depth > 0) bytes.add(b);
+    } else {
+      bytes.add(b);
+    }
+  }
+  return (bytes, at);
 }
 
 /// The name-to-value map of an FDF export: every `/T` joined down the
