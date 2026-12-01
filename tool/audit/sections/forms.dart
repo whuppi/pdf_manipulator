@@ -1,0 +1,670 @@
+// The forms section: reading, filling, flattening, exporting and removing
+// AcroForm fields must agree with what qpdf reads from the file and what
+// pdftotext draws from it.
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:pdf_manipulator/pdf_manipulator.dart';
+
+import '../../../test/fixtures/generated/fixtures.dart';
+import '../../../test/fixtures/handwritten.dart';
+import '../gate.dart';
+import '../support.dart';
+
+const _table = 'tool/audit/tables/forms.tsv';
+
+final formsSection = Section(
+  name: 'forms',
+  tools: const ['qpdf', 'pdftotext'],
+  table: _table,
+  run: (r) => runCaseTable(r, _table, _cases),
+);
+
+/// Every fixture with a form: text, button, radio and choice fields, values
+/// set and unset, inherited attributes, names in three encodings and widgets
+/// reached through an indirect `/Annots`.
+final Map<String, Uint8List> _readFixtures = {
+  'fFormFields': fFormFields,
+  'fFormFieldsDe': fFormFieldsDe,
+  'fFormFieldsProps': fFormFieldsProps,
+  'choiceFormPdf': choiceFormPdf,
+  'emptyApTextForm': emptyApTextForm,
+  'uncheckedButtonForm': uncheckedButtonForm,
+  'yesNoRadioForm': yesNoRadioForm,
+  'inheritedFieldAttrsForm': inheritedFieldAttrsForm,
+  'formPdfdocNamePdf': formPdfdocNamePdf,
+  'formUtf16NamePdf': formUtf16NamePdf,
+  'formUtf8NamePdf': formUtf8NamePdf,
+  'indirectAnnotsForm': indirectAnnotsForm,
+  'widgetWithAppearancePdf': widgetWithAppearancePdf,
+};
+
+final _cases = [
+  for (final e in _readFixtures.entries)
+    Case('read-${e.key}', (ctx) => _read(ctx, e.value)),
+  Case(
+    'fill-text',
+    (ctx) => _fill(
+      ctx,
+      fFormFields,
+      'fullname',
+      const PdfFormFieldValue.text('Alice Example'),
+      'Alice Example',
+      showsText: true,
+    ),
+  ),
+  Case(
+    'fill-text-unicode',
+    (ctx) => _fill(
+      ctx,
+      fFormFieldsDe,
+      'Prüfstraße und Hausnr',
+      const PdfFormFieldValue.text('Grüner Weg 7, Köln'),
+      'Grüner Weg 7, Köln',
+      showsText: true,
+    ),
+  ),
+  Case(
+    'fill-text-empty-field',
+    (ctx) => _fill(
+      ctx,
+      fFormFieldsProps,
+      'city',
+      const PdfFormFieldValue.text('Berlin'),
+      'Berlin',
+      showsText: true,
+    ),
+  ),
+  Case(
+    'fill-checkbox-on',
+    (ctx) => _fill(
+      ctx,
+      uncheckedButtonForm,
+      'agree',
+      const PdfFormFieldValue.checked(true),
+      'on',
+    ),
+  ),
+  Case(
+    'fill-checkbox-off',
+    (ctx) => _fill(
+      ctx,
+      fFormFields,
+      'agree',
+      const PdfFormFieldValue.checked(false),
+      'off',
+    ),
+  ),
+  Case(
+    'fill-choice-combo',
+    (ctx) => _fill(
+      ctx,
+      choiceFormPdf,
+      'combo',
+      const PdfFormFieldValue.choice('blue'),
+      'blue',
+    ),
+  ),
+  Case(
+    'fill-choice-list',
+    (ctx) => _fill(
+      ctx,
+      choiceFormPdf,
+      'list',
+      const PdfFormFieldValue.choice('green'),
+      'green',
+    ),
+  ),
+  Case('flatten-text', (ctx) => _flatten(ctx, fFormFields)),
+  Case('flatten-unicode', (ctx) => _flatten(ctx, fFormFieldsDe)),
+  Case('flatten-choice', (ctx) => _flatten(ctx, choiceFormPdf)),
+  Case('flatten-buttons', (ctx) => _flatten(ctx, uncheckedButtonForm)),
+  Case(
+    'flatten-filled',
+    (ctx) => _flatten(
+      ctx,
+      fFormFieldsProps,
+      fill: {'city': 'Berlin', 'notes': 'Second floor, left door'},
+    ),
+  ),
+  for (final format in PdfFormDataFormat.values)
+    for (final fixture in {
+      'fFormFields': fFormFields,
+      'fFormFieldsDe': fFormFieldsDe,
+      'choiceFormPdf': choiceFormPdf,
+    }.entries)
+      Case(
+        'export-${format.wire}-${fixture.key}',
+        (ctx) => _export(ctx, fixture.value, format),
+      ),
+  Case('remove-text', (ctx) => _remove(ctx, fFormFieldsProps, 'city')),
+  Case('remove-checkbox', (ctx) => _remove(ctx, fFormFields, 'agree')),
+  Case('remove-radio', (ctx) => _remove(ctx, uncheckedButtonForm, 'color')),
+];
+
+// ── What qpdf says about a form ──
+
+/// A form as qpdf reads it: one entry per fully qualified name, the way a
+/// reader groups the widgets of a radio group.
+class _Form {
+  _Form(this.fields, this.states, this.entries, this.widgets);
+
+  /// Name to (kind, value), spelled as [_ours] spells them.
+  final Map<String, (String, String)> fields;
+
+  /// Name to the first widget's `/AS`.
+  final Map<String, String> states;
+
+  /// Name to the number of qpdf entries (widgets) under it.
+  final Map<String, int> entries;
+
+  /// Widget annotations reachable from the pages' `/Annots`.
+  final int widgets;
+}
+
+Future<Object?> _qpdfJson(String file, String key) async {
+  final r = await runTool('qpdf', [
+    '--json=2',
+    '--json-key=$key',
+    file,
+  ], encoding: utf8);
+  try {
+    return jsonDecode(r.out);
+  } on FormatException {
+    return null;
+  }
+}
+
+String _qpdfKind(Map<String, Object?> f) {
+  final flags = f['fieldflags'] as int;
+  return switch (f['fieldtype']) {
+    '/Tx' => 'text',
+    '/Btn' =>
+      flags & (1 << 16) != 0
+          ? 'button'
+          : flags & (1 << 15) != 0
+          ? 'radioGroup'
+          : 'checkbox',
+    '/Ch' => flags & (1 << 17) != 0 ? 'comboBox' : 'listBox',
+    '/Sig' => 'signature',
+    _ => 'unknown',
+  };
+}
+
+/// qpdf's spelling of a value, without its type prefix.
+String _qpdfRaw(Object? v) => switch (v) {
+  null => '',
+  List() => v.map(_qpdfRaw).join(','),
+  String() when v.startsWith('u:') || v.startsWith('b:') => v.substring(2),
+  String() when v.startsWith('/') => v.substring(1),
+  _ => '$v',
+};
+
+String _qpdfValue(String kind, Object? v) {
+  final raw = _qpdfRaw(v);
+  return switch (kind) {
+    'checkbox' => raw.isEmpty || raw == 'Off' ? 'off' : 'on',
+    'radioGroup' => raw == 'Off' ? '' : raw,
+    _ => raw,
+  };
+}
+
+Object? _resolve(Map<String, Object?> objects, Object? v) {
+  if (v is String && RegExp(r'^\d+ \d+ R$').hasMatch(v)) {
+    final o = objects['obj:$v'];
+    return o is Map ? o['value'] : null;
+  }
+  return v;
+}
+
+int _widgetCount(Object? qpdfJson) {
+  final all = (qpdfJson as Map)['qpdf'] as List;
+  final objects = (all[1] as Map).cast<String, Object?>();
+  var count = 0;
+  for (final o in objects.values) {
+    final dict = o is Map ? o['value'] : null;
+    if (dict is! Map || dict['/Type'] != '/Page') continue;
+    final annots = _resolve(objects, dict['/Annots']);
+    if (annots is! List) continue;
+    for (final a in annots) {
+      final annot = _resolve(objects, a);
+      if (annot is Map && annot['/Subtype'] == '/Widget') count++;
+    }
+  }
+  return count;
+}
+
+Future<_Form?> _qpdfForm(String file) async {
+  final form = await _qpdfJson(file, 'acroform');
+  final objects = await _qpdfJson(file, 'qpdf');
+  if (form is! Map || objects is! Map) return null;
+  final fields = <String, (String, String)>{};
+  final states = <String, String>{};
+  final entries = <String, int>{};
+  for (final raw in (form['acroform'] as Map)['fields'] as List) {
+    final f = (raw as Map).cast<String, Object?>();
+    final name = _qpdfRaw(f['fullname']);
+    entries[name] = (entries[name] ?? 0) + 1;
+    if (fields.containsKey(name)) continue;
+    final kind = _qpdfKind(f);
+    fields[name] = (kind, _qpdfValue(kind, f['value']));
+    states[name] = (f['annotation'] as Map)['appearancestate'] as String;
+  }
+  return _Form(fields, states, entries, _widgetCount(objects));
+}
+
+// ── What the package says about a form ──
+
+String _ourValue(PdfFormFieldValue v) => switch (v) {
+  PdfTextValue(:final text) => text,
+  PdfCheckedValue(:final isChecked) => isChecked ? 'on' : 'off',
+  PdfChoiceValue(:final choice) => choice,
+  PdfMultiChoiceValue(:final choices) => choices.join(','),
+  PdfNoValue() => '',
+};
+
+Map<String, (String, String)> _ours(List<PdfFormField> fields) => {
+  for (final f in fields.reversed) f.name: (f.kind.wire, _ourValue(f.value)),
+};
+
+String _list(Iterable<String> names) => names.take(5).join(', ');
+
+/// Records whether [ours] and [theirs] hold the same names, kinds and values.
+void _compare(
+  Ctx ctx,
+  Map<String, (String, String)> ours,
+  Map<String, (String, String)> theirs,
+) {
+  final onlyOurs = ours.keys.where((k) => !theirs.containsKey(k));
+  final onlyTheirs = theirs.keys.where((k) => !ours.containsKey(k));
+  ctx.expect(
+    'field-names',
+    onlyOurs.isEmpty && onlyTheirs.isEmpty,
+    'only ours: ${_list(onlyOurs)}; only qpdf: ${_list(onlyTheirs)}',
+  );
+  final shared = ours.keys.where(theirs.containsKey);
+  final kinds = [
+    for (final k in shared)
+      if (ours[k]!.$1 != theirs[k]!.$1)
+        '$k: ${ours[k]!.$1} vs qpdf ${theirs[k]!.$1}',
+  ];
+  ctx.expect('field-kinds', kinds.isEmpty, _list(kinds));
+  final values = [
+    for (final k in shared)
+      if (ours[k]!.$2 != theirs[k]!.$2)
+        '$k: "${ours[k]!.$2}" vs qpdf "${theirs[k]!.$2}"',
+  ];
+  ctx.expect('field-values', values.isEmpty, _list(values));
+}
+
+// ── Cases ──
+
+Future<void> _read(Ctx ctx, Uint8List bytes) async {
+  final file = ctx.output('in.pdf', bytes);
+  final theirs = await _qpdfForm(file);
+  if (theirs == null) {
+    ctx.expect('qpdf-json', false, 'qpdf printed no JSON');
+    return;
+  }
+  final fields = await ctx.pdf.read(input(bytes), (doc) => doc.formFields());
+  _compare(ctx, _ours(fields), theirs.fields);
+}
+
+Future<void> _fill(
+  Ctx ctx,
+  Uint8List bytes,
+  String name,
+  PdfFormFieldValue value,
+  String expected, {
+  bool showsText = false,
+}) async {
+  final before = await _qpdfForm(ctx.output('in.pdf', bytes));
+  final out = await rewrite(ctx, bytes, (e) async {
+    await e.field(name).setValue(value);
+  });
+  final file = await ctx.checked('out.pdf', out);
+  final after = await _qpdfForm(file);
+  if (before == null || after == null) {
+    ctx.expect('qpdf-json', false, 'qpdf printed no JSON');
+    return;
+  }
+  ctx.expect(
+    'qpdf-value',
+    after.fields[name]?.$2 == expected,
+    'qpdf reads "${after.fields[name]?.$2}", wanted "$expected"',
+  );
+  final changed = [
+    for (final e in before.fields.entries)
+      if (e.key != name && after.fields[e.key] != e.value) e.key,
+  ];
+  ctx.expect(
+    'other-fields-intact',
+    changed.isEmpty &&
+        after.fields.length == before.fields.length &&
+        after.widgets == before.widgets,
+    'changed: ${_list(changed)}; fields ${before.fields.length} to '
+        '${after.fields.length}; widgets ${before.widgets} to ${after.widgets}',
+  );
+  final kind = after.fields[name]?.$1;
+  if (kind == 'checkbox') {
+    final state = after.states[name];
+    ctx.expect(
+      'appearance-state',
+      expected == 'on' ? state != '/Off' && state != '' : state == '/Off',
+      '/AS is "$state" for a checkbox that is $expected',
+    );
+  }
+  if (showsText) {
+    final text = squash((await pdftotext(file, encoding: utf8)).out);
+    ctx.expect(
+      'pdftotext-shows-value',
+      text.contains(expected),
+      'pdftotext of the page: "${oneLine(text)}"',
+    );
+  }
+}
+
+Future<void> _flatten(
+  Ctx ctx,
+  Uint8List bytes, {
+  Map<String, String> fill = const {},
+}) async {
+  final before = await _qpdfForm(ctx.output('in.pdf', bytes));
+  if (before == null) {
+    ctx.expect('qpdf-json', false, 'qpdf printed no JSON');
+    return;
+  }
+  final out = await rewrite(ctx, bytes, (e) async {
+    for (final f in fill.entries) {
+      await e.field(f.key).setValue(PdfFormFieldValue.text(f.value));
+    }
+    await e.flattenForms();
+  });
+  final file = await ctx.checked('out.pdf', out);
+  final after = await _qpdfForm(file);
+  if (after == null) {
+    ctx.expect('qpdf-json', false, 'qpdf printed no JSON');
+    return;
+  }
+  ctx.expect(
+    'no-fields',
+    after.fields.isEmpty,
+    'qpdf still lists: ${_list(after.fields.keys)}',
+  );
+  ctx.expect(
+    'no-widgets',
+    after.widgets == 0,
+    '${after.widgets} widget annotations remain on the pages',
+  );
+  final held = [
+    for (final e in before.fields.entries)
+      if (e.value.$1 == 'text' ||
+          e.value.$1 == 'comboBox' ||
+          e.value.$1 == 'listBox')
+        ...(fill[e.key] ?? e.value.$2).split(',').where((v) => v.isNotEmpty),
+  ];
+  final text = squash((await pdftotext(file, encoding: utf8)).out);
+  final lost = held.where((v) => !text.contains(v)).toList();
+  ctx.expect(
+    'pdftotext-shows-values',
+    lost.isEmpty,
+    'not in the text: ${_list(lost)}; text: "${oneLine(text)}"',
+  );
+}
+
+/// The name-to-value map of an XFDF export; a field with several values
+/// joins them with a comma.
+Map<String, String> _parseXfdf(String xml) {
+  String unescape(String s) => s
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&apos;', "'")
+      .replaceAll('&amp;', '&');
+  final tag = RegExp(
+    r'<field\s+name="([^"]*)"\s*(/?)>|</field>|<value>(.*?)</value>',
+    dotAll: true,
+  );
+  final out = <String, String>{};
+  final names = <String>[];
+  final filled = <bool>[];
+  for (final m in tag.allMatches(xml)) {
+    if (m.group(1) != null) {
+      if (filled.isNotEmpty) filled[filled.length - 1] = true;
+      names.add(unescape(m.group(1)!));
+      filled.add(false);
+      if (m.group(2) == '/') {
+        out[names.join('.')] = '';
+        names.removeLast();
+        filled.removeLast();
+      }
+    } else if (m.group(3) != null) {
+      final name = names.join('.');
+      final value = unescape(m.group(3)!);
+      out[name] = out.containsKey(name) && filled.last
+          ? '${out[name]},$value'
+          : value;
+      filled[filled.length - 1] = true;
+    } else {
+      if (!filled.removeLast()) out[names.join('.')] = '';
+      names.removeLast();
+    }
+  }
+  return out;
+}
+
+/// A PDF text string: UTF-16BE after a byte-order mark, UTF-8 after the
+/// UTF-8 one, PDFDocEncoding (read as Latin-1) otherwise.
+String _pdfText(List<int> b) {
+  if (b.length >= 2 && b[0] == 0xfe && b[1] == 0xff) {
+    return String.fromCharCodes([
+      for (var i = 2; i + 1 < b.length; i += 2) b[i] << 8 | b[i + 1],
+    ]);
+  }
+  if (b.length >= 3 && b[0] == 0xef && b[1] == 0xbb && b[2] == 0xbf) {
+    return utf8.decode(b.sublist(3));
+  }
+  return latin1.decode(b);
+}
+
+/// Reads one PDF object from [s] at [at]: a dictionary becomes a map, an
+/// array a list, a string its text, a name its characters with a leading
+/// slash, anything else its token. Returns the object and the next offset.
+(Object?, int) _pdfObject(List<int> s, int at) {
+  bool space(int c) => c == 32 || c == 10 || c == 13 || c == 9 || c == 12;
+  bool delimiter(int c) => '()<>[]{}/%'.codeUnits.contains(c);
+  while (at < s.length && space(s[at])) {
+    at++;
+  }
+  final c = s[at];
+  if (c == 0x3c && s[at + 1] == 0x3c) {
+    final dict = <String, Object?>{};
+    at += 2;
+    while (true) {
+      while (space(s[at])) {
+        at++;
+      }
+      if (s[at] == 0x3e) return (dict, at + 2);
+      final (key, afterKey) = _pdfObject(s, at);
+      final (value, afterValue) = _pdfObject(s, afterKey);
+      dict['$key'] = value;
+      at = afterValue;
+    }
+  }
+  if (c == 0x5b) {
+    final list = <Object?>[];
+    at++;
+    while (true) {
+      while (space(s[at])) {
+        at++;
+      }
+      if (s[at] == 0x5d) return (list, at + 1);
+      final (value, after) = _pdfObject(s, at);
+      list.add(value);
+      at = after;
+    }
+  }
+  if (c == 0x28) {
+    final bytes = <int>[];
+    var depth = 1;
+    at++;
+    while (depth > 0) {
+      var b = s[at++];
+      if (b == 0x5c) {
+        b = s[at++];
+        b = switch (b) {
+          0x6e => 10,
+          0x72 => 13,
+          0x74 => 9,
+          0x62 => 8,
+          0x66 => 12,
+          _ when b >= 0x30 && b <= 0x37 => () {
+            var v = b - 0x30;
+            for (var i = 0; i < 2 && s[at] >= 0x30 && s[at] <= 0x37; i++) {
+              v = v * 8 + s[at++] - 0x30;
+            }
+            return v & 0xff;
+          }(),
+          _ => b,
+        };
+        bytes.add(b);
+      } else if (b == 0x28) {
+        depth++;
+        bytes.add(b);
+      } else if (b == 0x29) {
+        depth--;
+        if (depth > 0) bytes.add(b);
+      } else {
+        bytes.add(b);
+      }
+    }
+    return (_pdfText(bytes), at);
+  }
+  if (c == 0x3c) {
+    final end = s.indexOf(0x3e, at);
+    final hex = String.fromCharCodes(
+      s.sublist(at + 1, end),
+    ).replaceAll(RegExp(r'\s'), '');
+    final padded = hex.length.isOdd ? '${hex}0' : hex;
+    return (
+      _pdfText([
+        for (var i = 0; i < padded.length; i += 2)
+          int.parse(padded.substring(i, i + 2), radix: 16),
+      ]),
+      end + 1,
+    );
+  }
+  var end = at + 1;
+  while (end < s.length && !space(s[end]) && !delimiter(s[end])) {
+    end++;
+  }
+  return (String.fromCharCodes(s.sublist(at, end)), end);
+}
+
+/// The name-to-value map of an FDF export: every `/T` joined down the
+/// `/Kids`, its `/V` as text (a name without its slash); several values join
+/// with a comma.
+Map<String, String> _parseFdf(Uint8List bytes) {
+  final out = <String, String>{};
+  void walk(Object? field, String prefix) {
+    if (field is! Map) return;
+    final partial = field['/T'];
+    final name = partial is String
+        ? (prefix.isEmpty ? partial : '$prefix.$partial')
+        : prefix;
+    final kids = field['/Kids'];
+    if (kids is List) {
+      for (final k in kids) {
+        walk(k, name);
+      }
+      return;
+    }
+    final v = field['/V'];
+    out[name] = switch (v) {
+      null => '',
+      List() => v.map((e) => '$e'.replaceFirst(RegExp('^/'), '')).join(','),
+      String() when v.startsWith('/') => v.substring(1),
+      _ => '$v',
+    };
+  }
+
+  final at = latin1.decode(bytes).indexOf('/Fields');
+  final (fields, _) = _pdfObject(bytes, at + '/Fields'.length);
+  for (final f in fields as List) {
+    walk(f, '');
+  }
+  return out;
+}
+
+Future<void> _export(Ctx ctx, Uint8List bytes, PdfFormDataFormat format) async {
+  final theirs = await _qpdfForm(ctx.output('in.pdf', bytes));
+  if (theirs == null) {
+    ctx.expect('qpdf-json', false, 'qpdf printed no JSON');
+    return;
+  }
+  final sink = MemorySink();
+  await ctx.pdf.read(
+    input(bytes),
+    (doc) => doc.exportFormData(sink, format: format),
+  );
+  final exported = sink.takeBytes();
+  ctx.output('export.${format.wire}', exported);
+  final ours = format == PdfFormDataFormat.xfdf
+      ? _parseXfdf(utf8.decode(exported))
+      : _parseFdf(exported);
+  final want = {
+    for (final e in theirs.fields.entries)
+      e.key: switch (e.value.$1) {
+        'checkbox' =>
+          e.value.$2 == 'on' ? theirs.states[e.key]!.substring(1) : 'Off',
+        _ => e.value.$2,
+      },
+  };
+  final onlyOurs = ours.keys.where((k) => !want.containsKey(k));
+  final onlyTheirs = want.keys.where((k) => !ours.containsKey(k));
+  ctx.expect(
+    'export-names',
+    onlyOurs.isEmpty && onlyTheirs.isEmpty,
+    'only in the export: ${_list(onlyOurs)}; only in qpdf: ${_list(onlyTheirs)}',
+  );
+  final values = [
+    for (final k in ours.keys.where(want.containsKey))
+      if (ours[k] != want[k]) '$k: "${ours[k]}" vs qpdf "${want[k]}"',
+  ];
+  ctx.expect('export-values', values.isEmpty, _list(values));
+}
+
+Future<void> _remove(Ctx ctx, Uint8List bytes, String name) async {
+  final before = await _qpdfForm(ctx.output('in.pdf', bytes));
+  final out = await rewrite(ctx, bytes, (e) async {
+    await e.field(name).remove();
+  });
+  final file = await ctx.checked('out.pdf', out);
+  final after = await _qpdfForm(file);
+  if (before == null || after == null) {
+    ctx.expect('qpdf-json', false, 'qpdf printed no JSON');
+    return;
+  }
+  ctx.expect(
+    'field-gone',
+    !after.fields.containsKey(name),
+    'qpdf still lists $name',
+  );
+  final widgets = before.widgets - (before.entries[name] ?? 0);
+  ctx.expect(
+    'widget-gone',
+    after.widgets == widgets,
+    '${after.widgets} widgets remain, wanted $widgets',
+  );
+  final changed = [
+    for (final e in before.fields.entries)
+      if (e.key != name && after.fields[e.key] != e.value) e.key,
+  ];
+  ctx.expect(
+    'other-fields-intact',
+    changed.isEmpty && after.fields.length == before.fields.length - 1,
+    'changed: ${_list(changed)}; fields ${before.fields.length} to '
+        '${after.fields.length}',
+  );
+}
