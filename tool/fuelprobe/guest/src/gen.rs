@@ -421,6 +421,66 @@ pub fn annotations(n: usize) -> Shell {
     shell
 }
 
+/// `n` annotations, 100 to a page, with scripts, an embedded file per page, and document-level scripts and metadata.
+pub fn scripted(n: usize) -> Shell {
+    let mut shell = Shell::new();
+    let mut made = 0;
+    while made < n {
+        let count = 100.min(n - made);
+        let ids: Vec<u32> = (0..count).map(|_| shell.pdf.reserve()).collect();
+        let page_id = shell.next_page_id();
+        for (k, id) in ids.iter().enumerate() {
+            let (x, y) = (20 + (k % 10) * 50, 20 + (k / 10) * 50);
+            if k == count - 1 {
+                let embedded = shell.pdf.add_stream("/Type /EmbeddedFile", b"attached");
+                let spec = shell.pdf.add(format!(
+                    "<< /Type /Filespec /F (a.txt) /UF (a.txt) /EF << /F {embedded} 0 R >> >>"
+                ));
+                shell.pdf.set(
+                    *id,
+                    format!(
+                        "<< /Type /Annot /Subtype /FileAttachment /Rect [{x} {y} {} {}] /P {page_id} 0 R \
+                         /F 4 /FS {spec} 0 R >>",
+                        x + 20,
+                        y + 20
+                    ),
+                );
+            } else {
+                shell.pdf.set(
+                    *id,
+                    format!(
+                        "<< /Type /Annot /Subtype /Link /Rect [{x} {y} {} {}] /P {page_id} 0 R /F 4 \
+                         /A << /S /JavaScript /JS (app.alert(1)) >> \
+                         /AA << /E << /S /JavaScript /JS (x) >> >> >>",
+                        x + 20,
+                        y + 20
+                    ),
+                );
+            }
+        }
+        let refs: Vec<String> = ids.iter().map(|id| format!("{id} 0 R")).collect();
+        shell.page(
+            (612, 792),
+            b"0 0 m 1 1 l S\n",
+            "",
+            &format!(
+                "/Annots [{}] /AA << /O << /S /JavaScript /JS (p) >> >>",
+                refs.join(" ")
+            ),
+        );
+        made += count;
+    }
+    let metadata = shell.pdf.add_stream(
+        "/Type /Metadata /Subtype /XML",
+        b"<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"></x:xmpmeta>",
+    );
+    shell.catalog_extra = format!(
+        "/Names << /JavaScript << /Names [(a) << /S /JavaScript /JS (d) >>] >> >> \
+         /OpenAction << /S /JavaScript /JS (o) >> /Metadata {metadata} 0 R"
+    );
+    shell
+}
+
 /// `n` text fields with a value and an appearance stream, 100 to a page.
 pub fn form(n: usize) -> Shell {
     let mut shell = Shell::new();
