@@ -374,7 +374,7 @@ endef
 
 test-audit: fixtures
 	$(ensure_audit_tools)
-	$(if $(or $(if $(ONLY),,x),$(findstring pdfa,$(ONLY))),$(ensure_verapdf))
+	$(if $(or $(if $(ONLY),,x),$(findstring pdfa,$(ONLY)),$(findstring pdfua,$(ONLY))),$(ensure_verapdf))
 	. tool/versions.env; VERAPDF="$(CURDIR)/target/verapdf/$$VERAPDF_VERSION/verapdf" $(DART) run tool/audit/gate.dart $(if $(ONLY),--only $(ONLY))
 
 # Memory wall probe (tool/memprobe): release only — debug builds hold

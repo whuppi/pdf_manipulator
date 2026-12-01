@@ -48,19 +48,6 @@ const _levels = [PdfALevel.a1, PdfALevel.a2, PdfALevel.a3];
 /// The veraPDF profile flavour of each level.
 const _flavour = {PdfALevel.a1: '1b', PdfALevel.a2: '2b', PdfALevel.a3: '3b'};
 
-/// One veraPDF verdict: whether the file passes and the clauses of the rules
-/// it failed.
-class _Verdict {
-  const _Verdict(this.compliant, this.clauses);
-
-  final bool compliant;
-  final Set<String> clauses;
-
-  @override
-  String toString() =>
-      compliant ? 'pass' : 'fail:${(clauses.toList()..sort()).join(',')}';
-}
-
 class _Row {
   const _Row(this.fixture, this.level, this.expect, this.maxGrowth);
 
@@ -89,14 +76,7 @@ Future<SectionResult> _run(SectionRun r) async {
   final survey = r.survey;
   final out = '${r.out}/pdfa';
 
-  final launcher = Platform.environment['VERAPDF'];
-  if (launcher == null || !File(launcher).existsSync()) {
-    stderr.writeln(
-      'VERAPDF must name the veraPDF launcher '
-      '(bash tool/audit/install_verapdf.sh installs it).',
-    );
-    exit(2);
-  }
+  final launcher = veraLauncher();
 
   final List<_Row> rows = survey ? const [] : _readTable(_table);
   const levels = _levels;
@@ -127,7 +107,7 @@ Future<SectionResult> _run(SectionRun r) async {
   }
   await pdf.dispose();
 
-  final verdicts = <String, _Verdict>{};
+  final verdicts = <String, VeraVerdict>{};
   for (final level in levels) {
     final files = <String>[];
     for (final run in runs.where((r) => r.level == level)) {
@@ -137,7 +117,10 @@ Future<SectionResult> _run(SectionRun r) async {
       }
     }
     final unique = files.toSet().toList();
-    verdicts.addAll(_veraPdf(launcher, _flavour[level]!, unique, level));
+    final byStem = veraPdf(launcher, _flavour[level]!, unique);
+    for (final e in byStem.entries) {
+      verdicts['${e.key}/${level.wire}'] = e.value;
+    }
   }
 
   if (survey) {
@@ -299,59 +282,4 @@ List<_Row> _readTable(String path) {
     exit(2);
   }
   return rows;
-}
-
-/// Runs veraPDF once for [flavour] over [files]; the result is keyed by
-/// `<file stem>/<level>`.
-Map<String, _Verdict> _veraPdf(
-  String launcher,
-  String flavour,
-  List<String> files,
-  PdfALevel level,
-) {
-  final result = Process.runSync(launcher, [
-    '--format',
-    'mrr',
-    '-f',
-    flavour,
-    ...files,
-  ], stdoutEncoding: utf8);
-  if (result.exitCode > 1) {
-    stderr.writeln('veraPDF failed (${result.exitCode}): ${result.stderr}');
-    exit(2);
-  }
-  final report = result.stdout as String;
-  final verdicts = <String, _Verdict>{};
-  for (final file in files) {
-    final name = file.split('/').last;
-    final stem = name.substring(0, name.length - '.pdf'.length);
-    verdicts['$stem/${level.wire}'] = _parseJob(report, name);
-  }
-  return verdicts;
-}
-
-final RegExp _job = RegExp(r'<job>(.*?)</job>', dotAll: true);
-final RegExp _jobName = RegExp(r'<name>([^<]*)</name>');
-final RegExp _isCompliant = RegExp(
-  r'<validationReport [^>]*\bisCompliant="(true|false)"',
-);
-final RegExp _failedRule = RegExp(
-  r'<rule [^>]*\bclause="([^"]+)"[^>]*\bstatus="failed"',
-);
-
-/// The verdict for the job whose file is named [name]; a job that did not
-/// produce a validation report counts as a failure under the clause `no-report`.
-_Verdict _parseJob(String report, String name) {
-  for (final job in _job.allMatches(report)) {
-    final body = job.group(1)!;
-    final file = _jobName.firstMatch(body)?.group(1) ?? '';
-    if (!file.endsWith('/$name')) continue;
-    final compliant = _isCompliant.firstMatch(body)?.group(1);
-    if (compliant == null) return const _Verdict(false, {'no-report'});
-    return _Verdict(compliant == 'true', {
-      for (final m in _failedRule.allMatches(body)) m.group(1)!,
-    });
-  }
-  stderr.writeln('veraPDF printed no job for $name');
-  exit(2);
 }

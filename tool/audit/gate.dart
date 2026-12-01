@@ -26,9 +26,12 @@ import 'dart:io';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 
+import 'sections/build.dart';
+import 'sections/decorate.dart';
 import 'sections/encrypt.dart';
 import 'sections/pages.dart';
 import 'sections/pdfa.dart';
+import 'sections/pdfua.dart';
 import 'sections/redact.dart';
 import 'sections/sanitize.dart';
 import 'sections/save.dart';
@@ -90,6 +93,9 @@ final List<Section> _sections = [
   pagesSection,
   saveSection,
   pdfaSection,
+  buildSection,
+  decorateSection,
+  pdfuaSection,
 ];
 
 Future<void> main(List<String> args) async {
