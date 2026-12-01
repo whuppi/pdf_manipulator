@@ -43,10 +43,10 @@ class SectionRun {
   final String out;
 
   final bool survey;
-
-  /// The number of table rows the section judged; the section sets it.
-  int rows = 0;
 }
+
+/// What a section reports: the table rows it judged and how many failed.
+typedef SectionResult = ({int rows, int failed});
 
 class Section {
   const Section({
@@ -64,8 +64,8 @@ class Section {
   /// The section's expectations table.
   final String table;
 
-  /// Runs the section, prints its rows and returns the number that failed.
-  final Future<int> Function(SectionRun r) run;
+  /// Runs the section, prints its rows and returns its counts.
+  final Future<SectionResult> Function(SectionRun r) run;
 }
 
 class Case {
@@ -124,12 +124,13 @@ Future<void> main(List<String> args) async {
   var rows = 0;
   var failed = 0;
   for (final section in selected) {
-    final run = SectionRun(out: out, survey: survey);
-    final failures = await section.run(run);
-    rows += run.rows;
-    failed += failures;
+    final result = await section.run(SectionRun(out: out, survey: survey));
+    rows += result.rows;
+    failed += result.failed;
     if (!survey) {
-      stdout.writeln('${section.name}: ${run.rows} rows, $failures failed');
+      stdout.writeln(
+        '${section.name}: ${result.rows} rows, ${result.failed} failed',
+      );
     }
   }
   if (!survey) stdout.writeln('total: $rows rows, $failed failed');
@@ -141,8 +142,9 @@ String? optionOf(List<String> args, String name) {
   return i >= 0 && i + 1 < args.length ? args[i + 1] : null;
 }
 
-/// Runs [cases] against the table at [tablePath]; returns the failed rows.
-Future<int> runCaseTable(
+/// Runs [cases] against the table at [tablePath]; returns the row and failed
+/// counts.
+Future<SectionResult> runCaseTable(
   SectionRun r,
   String tablePath,
   List<Case> cases,
@@ -158,10 +160,9 @@ Future<int> runCaseTable(
       }
     }
     await pdf.dispose();
-    return 0;
+    return (rows: 0, failed: 0);
   }
   final rows = _readTable(tablePath, cases.map((c) => c.name).toList());
-  r.rows = rows.length;
   for (final c in cases) {
     final row = rows.firstWhere((r) => r.name == c.name);
     final ctx = await _runCase(c, r.out, pdf);
@@ -191,7 +192,7 @@ Future<int> runCaseTable(
     }
   }
   await pdf.dispose();
-  return failures;
+  return (rows: rows.length, failed: failures);
 }
 
 Future<Ctx> _runCase(Case c, String out, Pdf pdf) async {

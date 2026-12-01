@@ -85,7 +85,7 @@ class _Run {
   bool? marked;
 }
 
-Future<int> _run(SectionRun r) async {
+Future<SectionResult> _run(SectionRun r) async {
   final survey = r.survey;
   final out = '${r.out}/pdfa';
 
@@ -154,7 +154,7 @@ Future<int> _run(SectionRun r) async {
         'bytes=${run.output?.length ?? 'none'}',
       );
     }
-    return 0;
+    return (rows: 0, failed: 0);
   }
 
   var failures = 0;
@@ -208,8 +208,7 @@ Future<int> _run(SectionRun r) async {
       '${ok ? 'ok' : 'FAIL ${problems.join('; ')}'}',
     );
   }
-  r.rows = rows.length;
-  return failures;
+  return (rows: rows.length, failed: failures);
 }
 
 String _word(bool? compliant) => switch (compliant) {
