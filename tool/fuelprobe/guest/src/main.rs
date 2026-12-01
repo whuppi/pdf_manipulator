@@ -44,6 +44,7 @@ const CASES: &[(&str, &str)] = &[
     ("applyRedactions", "regions"),
     ("redact", "text"),
     ("redact", "form"),
+    ("sanitize", "scripted"),
     ("setImageBounds", "long"),
     ("convert", "long"),
     ("flattenForms", "form"),
@@ -97,6 +98,8 @@ mod size {
     pub const REGION_PAGES: usize = 300;
     pub const FORM: usize = 4_000;
     pub const ANNOTATIONS: usize = 10_000;
+    /// Annotations of the sanitize case, each carrying a script or an embedded file the pass strips.
+    pub const SANITIZE_ANNOTATIONS: usize = 10_000;
     pub const OUTLINE: usize = 500;
     /// A stamp costs a page parse and a staged annotation each.
     pub const STAMP_PAGES: usize = 1_000;
@@ -293,6 +296,13 @@ fn run(op: &str, fixture: &str) -> Result<(), Failure> {
                 .map_err(fail("addRedaction"))?;
             mark();
             dispatch::edit_apply_redactions(&mut editor, &cancel).map_err(fail("applyRedactions"))?;
+            save(&mut editor, &cancel)?;
+            mark();
+        },
+        ("sanitize", "scripted") => {
+            let mut editor = editor(gen::scripted(size::SANITIZE_ANNOTATIONS).finish())?;
+            mark();
+            dispatch::edit_sanitize(&mut editor, true, true, true, &cancel).map_err(fail("sanitize"))?;
             save(&mut editor, &cancel)?;
             mark();
         },
