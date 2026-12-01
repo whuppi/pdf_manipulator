@@ -1,0 +1,11 @@
+case	expect
+decorate-stamp	pass
+decorate-watermark	pass
+decorate-image-stamp	pass
+decorate-attachment-add	pass
+decorate-attachment-extract	pass
+decorate-metadata-set	pass
+decorate-metadata-read	pass
+decorate-crop-box	pass
+decorate-crop-margins	pass
+decorate-rotate	pass

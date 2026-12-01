@@ -5,6 +5,7 @@
 // the engine.
 //
 //   dart run tool/audit/gate.dart [--only s1,s2] [--survey] [--out <dir>]
+//   dart run tool/audit/gate.dart --needs [--only s1,s2]
 //
 // The gate is a list of sections (tool/audit/sections), each with its own
 // table under tool/audit/tables. A section reports `<section>: N rows,
@@ -21,16 +22,24 @@
 // Dev tool: dart:io is at home here, never in tests. Exit 0 = every row ok,
 // 1 = a row failed, 2 = bad setup (an unknown section in --only, a tool
 // missing, a bad table).
+//
+// `--needs` prints the tools of the selected sections, one per line, sorted
+// and unique, and runs nothing else: the Makefile installs and checks what
+// it names. A tool is an executable on PATH, except `verapdf`, which is the
+// launcher the VERAPDF variable names.
 
 import 'dart:io';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 
+import 'sections/build.dart';
+import 'sections/decorate.dart';
 import 'sections/encrypt.dart';
 import 'sections/forms.dart';
 import 'sections/images.dart';
 import 'sections/pages.dart';
 import 'sections/pdfa.dart';
+import 'sections/pdfua.dart';
 import 'sections/redact.dart';
 import 'sections/sanitize.dart';
 import 'sections/save.dart';
@@ -61,7 +70,8 @@ class Section {
 
   final String name;
 
-  /// The executables the section needs on PATH.
+  /// The executables the section needs on PATH; `verapdf` stands for the
+  /// launcher the VERAPDF variable names.
   final List<String> tools;
 
   /// The section's expectations table.
@@ -96,6 +106,9 @@ final List<Section> _sections = [
   formsSection,
   textSection,
   imagesSection,
+  buildSection,
+  decorateSection,
+  pdfuaSection,
 ];
 
 Future<void> main(List<String> args) async {
@@ -115,14 +128,30 @@ Future<void> main(List<String> args) async {
   final selected = _sections.where((s) => wanted.contains(s.name)).toList();
 
   final tools = {for (final s in selected) ...s.tools};
+  if (args.contains('--needs')) {
+    for (final tool in tools.toList()..sort()) {
+      stdout.writeln(tool);
+    }
+    return;
+  }
   final missing = <String>[];
   for (final tool in tools) {
-    if ((await Process.run('which', [tool])).exitCode != 0) missing.add(tool);
+    if (tool == 'verapdf') {
+      final launcher = Platform.environment['VERAPDF'];
+      final ok =
+          launcher != null &&
+          File(launcher).existsSync() &&
+          (File(launcher).statSync().mode & 0x49) != 0;
+      if (!ok) missing.add(tool);
+    } else if ((await Process.run('which', [tool])).exitCode != 0) {
+      missing.add(tool);
+    }
   }
   if (missing.isNotEmpty) {
     stderr.writeln(
       'tools not found: ${missing.join(', ')} '
-      '(bash tool/audit/install_tools.sh installs them).',
+      '(bash tool/audit/install_tools.sh installs them; verapdf is '
+      'installed by bash tool/audit/install_verapdf.sh and named by VERAPDF).',
     );
     exit(2);
   }
