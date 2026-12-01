@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Installs the pinned veraPDF (tool/versions.env) for `make test-pdfa`.
+# Installs the pinned veraPDF (tool/versions.env) for `make test-audit`.
 # Needs Java. The installer is fetched through fetch_verified.sh, so a byte that
 # differs from the pinned sha256 is refused.
-# Usage:  bash tool/pdfa/install_verapdf.sh
+# Usage:  bash tool/audit/install_verapdf.sh
 # Result: ${VERAPDF_HOME:-<repo>/target/verapdf}/<version>/verapdf
 set -euo pipefail
 

@@ -1,0 +1,6 @@
+case	expect
+remove-pages	pass
+keep-pages	pass
+reorder	pass
+split-every-2	pass
+merge	pass

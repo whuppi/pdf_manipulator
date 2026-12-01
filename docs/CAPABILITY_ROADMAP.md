@@ -64,7 +64,7 @@ returns, unless the Dart column says it is a field read at open.
 | Extract images | `extract_images_streamed` | `extractImages` | DONE |
 | Get signatures | `get_signatures` | `signatures` | DONE |
 | Verify signatures | `verify_signatures` | `verifySignatures` | DONE — digest over the ByteRange and signer key; no trust chain or revocation |
-| Validate PDF/A | `validate_pdf_a` | `validatePdfA` | DONE — a subset of the standard's rules at `a2` and `a3`, not compliant for every file at `a1`; never passes a file veraPDF fails on the corpus of `make test-pdfa` |
+| Validate PDF/A | `validate_pdf_a` | `validatePdfA` | DONE — a subset of the standard's rules at `a2` and `a3`, not compliant for every file at `a1`; never passes a file veraPDF fails on the corpus of `make test-audit ONLY=pdfa` |
 | Validate PDF/UA | `validate_pdf_ua` | `validatePdfUa` | DONE |
 | Classify pages | `classify_page` | `classifyPages` | DONE |
 | Classify document | `classify_document` | `classifyDocument` | DONE |
@@ -100,7 +100,7 @@ changes one.
 | Add image stamp | `edit_add_image_stamp` | `addImageStamp` | DONE — the pages share one copy of the image |
 | Flatten forms | `edit_flatten_forms` | `flattenForms` | DONE — no `pages` flattens every page; flattening page 0 of a two-page form bakes page 0's field text into content while page 1's field stays an unflattened annotation |
 | Flatten annotations | `edit_flatten_annotations` | `flattenAnnotations` | DONE — same page-scoping proof as `flattenForms`, on stamped pages |
-| Convert to PDF/A | `edit_convert_to_pdf_a` | `convertToPdfA` | DONE — `a2` (the default) and `a3`; embeds a substitute for non-embedded Helvetica, Times and Courier and marks the file only when it fixed every problem it found; changes nothing at `a1`; veraPDF checks every fixture of `tool/pdfa/expectations.tsv` at all three levels |
+| Convert to PDF/A | `edit_convert_to_pdf_a` | `convertToPdfA` | DONE — `a2` (the default) and `a3`; embeds a substitute for non-embedded Helvetica, Times and Courier and marks the file only when it fixed every problem it found; changes nothing at `a1`; veraPDF checks every fixture of `tool/audit/tables/pdfa.tsv` at all three levels |
 | Redact now | `edit_redact` | `redact` | DONE — removes the content under the regions for good, draws a `PdfRedactionOverlay` (a black box by default; `.none()` draws none) and returns a `PdfRedactionReport`; marks queued earlier stay queued. It is also the erase of a region: `redact(page, regions, overlay: const PdfRedactionOverlay.none())` |
 | Reduce images by policy | `edit_reduce_images` | `reduceImages` | DONE — presets `screen`/`ebook`/`print`/`lossless`; typed `PdfImageReport`, one row per image XObject |
 | Reduce images inside annotation appearances, patterns and inline images | — | — | PLANNED — `reduceImages` visits page content and Form XObjects only; appearance streams, pattern content and `BI … EI` images are left as stored |
