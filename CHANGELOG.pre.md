@@ -133,6 +133,14 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.4-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed `formFields` reading a checkbox with no value as having no value; it now reads as unchecked
+- Fixed `remove` on a radio group leaving its buttons on the page; the group and every button of it are gone from the form and from the pages
+- Fixed an FDF export writing a field name or value with accents or other non-ASCII letters as raw bytes that readers misread; it is now written the way a PDF stores such text
+- Fixed a radio group made with the builder being written as unconnected parts; the buttons now belong to one named field, so readers and `formFields` see one group
+
 ## 6.0.3-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)

@@ -201,6 +201,47 @@ String _qpdfRaw(Object? v) => switch (v) {
   _ => '$v',
 };
 
+/// PDFDocEncoding's codes 0x18-0x1F and 0x80-0x9E, as code points.
+const _pdfDocLow = [0x2d8, 0x2c7, 0x2c6, 0x2d9, 0x2dd, 0x2db, 0x2da, 0x2dc];
+const _pdfDocHigh = [
+  0x2022, 0x2020, 0x2021, 0x2026, 0x2014, 0x2013, 0x192, 0x2044, 0x2039, //
+  0x203a, 0x2212, 0x2030, 0x201e, 0x201c, 0x201d, 0x2018, 0x2019, 0x201a, //
+  0x2122, 0xfb01, 0xfb02, 0x141, 0x152, 0x160, 0x178, 0x17d, 0x131, 0x142, //
+  0x153, 0x161, 0x17e,
+];
+
+/// The PDFDocEncoding byte of [c], or null when it has none. qpdf prints an
+/// undefined code as U+FFFD, which is taken as 0x9F, the one a name can use.
+int? _pdfDocByte(int c) {
+  if (c < 0x18 || (c >= 0x20 && c < 0x7f) || (c >= 0xa1 && c <= 0xff)) {
+    return c == 0xad ? null : c;
+  }
+  if (c == 0xfffd) return 0x9f;
+  if (c == 0x20ac) return 0xa0;
+  final low = _pdfDocLow.indexOf(c);
+  if (low >= 0) return 0x18 + low;
+  final high = _pdfDocHigh.indexOf(c);
+  return high >= 0 ? 0x80 + high : null;
+}
+
+/// The name this package must read. The user's ruling: a name with no
+/// byte-order mark whose bytes are valid multi-byte UTF-8 is read as UTF-8;
+/// every other name is PDFDocEncoding, as qpdf reads it.
+String _expectedName(String qpdfName) {
+  final bytes = <int>[];
+  for (final c in qpdfName.runes) {
+    final b = _pdfDocByte(c);
+    if (b == null) return qpdfName;
+    bytes.add(b);
+  }
+  if (bytes.every((b) => b < 0x80)) return qpdfName;
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    return qpdfName;
+  }
+}
+
 String _qpdfValue(String kind, Object? v) {
   final raw = _qpdfRaw(v);
   return switch (kind) {
@@ -244,7 +285,7 @@ Future<_Form?> _qpdfForm(String file) async {
   final entries = <String, int>{};
   for (final raw in (form['acroform'] as Map)['fields'] as List) {
     final f = (raw as Map).cast<String, Object?>();
-    final name = _qpdfRaw(f['fullname']);
+    final name = _expectedName(_qpdfRaw(f['fullname']));
     entries[name] = (entries[name] ?? 0) + 1;
     if (fields.containsKey(name)) continue;
     final kind = _qpdfKind(f);
