@@ -1,12 +1,14 @@
-// The PDF/A conformance gate (`make test-pdfa`): converts the fixtures to
-// PDF/A, has veraPDF judge each result, and holds the engine's own validator to
-// what veraPDF says.
+// The PDF/A section: converts the fixtures to PDF/A, has veraPDF judge each
+// result, and holds the engine's own validator to what veraPDF says.
 //
-//   VERAPDF=<launcher> dart run tool/pdfa/gate.dart [--survey] [--out <dir>]
-//                                                   [--table <file>]
+//   VERAPDF=<launcher> dart run tool/audit/gate.dart --only pdfa
 //
-// Table mode (default) reads tool/pdfa/expectations.tsv, which holds one row
-// for every fixture at every level, and applies, per row:
+// This section keeps its own runner instead of the case-table runner of the
+// gate: veraPDF judges a batch of files in one Java run per level, so the
+// verdicts exist only after every conversion is done.
+//
+// The table tool/audit/tables/pdfa.tsv holds one row for every fixture at
+// every level, and the section applies, per row:
 //   1. conformant: the output is marked as PDF/A and veraPDF passes it.
 //   2. unmarked: the output is not marked, veraPDF fails it and validatePdfA
 //      does not pass it.
@@ -19,8 +21,7 @@
 // deflate, no object streams), holds `pdfaid:part`.
 // `--survey` has no table: every fixture at a1, a2 and a3, printed only.
 //
-// Dev tool: dart:io is at home here, never in tests. Exit 0 = every row ok,
-// 1 = a row failed, 2 = bad setup.
+// A bad setup (no launcher, a bad table, veraPDF failing) exits 2.
 
 import 'dart:convert';
 import 'dart:io';
@@ -28,30 +29,19 @@ import 'dart:typed_data';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 
-import '../../test/fixtures/generated/fixtures.dart';
-import '../../test/fixtures/handwritten.dart';
+import '../gate.dart';
+import '../support.dart';
 
-final Map<String, Uint8List> _registry = {
-  'minimalPdf': minimalPdf,
-  'letterPdf': letterPdf,
-  'leakProbePdf': leakProbePdf,
-  'dashTextThreePagePdf': dashTextThreePagePdf,
-  'imageAndFontPdf': imageAndFontPdf,
-  'formPdfdocNamePdf': formPdfdocNamePdf,
-  'splitRangeCmapsPdf': splitRangeCmapsPdf,
-  'openActionJavaScriptPdf': openActionJavaScriptPdf,
-  'attachmentPdf': attachmentPdf,
-  'fileIdPdf': fileIdPdf,
-  'standard14TextPdf': standard14TextPdf,
-  'standardEncodingQuotesPdf': standardEncodingQuotesPdf,
-  'differencesPdf': differencesPdf,
-  'symbolFontPdf': symbolFontPdf,
-  'fFormFields': fFormFields,
-  'fUnicode': fUnicode,
-  'fType0Heading': fType0Heading,
-  'fImages': fImages,
-  'fAnnotations': fAnnotations,
-};
+const _table = 'tool/audit/tables/pdfa.tsv';
+
+final pdfaSection = Section(
+  name: 'pdfa',
+  tools: const [],
+  table: _table,
+  run: _run,
+);
+
+final Map<String, Uint8List> _registry = gateFixtures;
 
 const _levels = [PdfALevel.a1, PdfALevel.a2, PdfALevel.a3];
 
@@ -95,21 +85,20 @@ class _Run {
   bool? marked;
 }
 
-Future<void> main(List<String> args) async {
-  final survey = args.contains('--survey');
-  final out = _option(args, '--out') ?? 'target/pdfa/out';
-  final tablePath = _option(args, '--table') ?? 'tool/pdfa/expectations.tsv';
+Future<SectionResult> _run(SectionRun r) async {
+  final survey = r.survey;
+  final out = '${r.out}/pdfa';
 
   final launcher = Platform.environment['VERAPDF'];
   if (launcher == null || !File(launcher).existsSync()) {
     stderr.writeln(
       'VERAPDF must name the veraPDF launcher '
-      '(bash tool/pdfa/install_verapdf.sh installs it).',
+      '(bash tool/audit/install_verapdf.sh installs it).',
     );
     exit(2);
   }
 
-  final List<_Row> rows = survey ? const [] : _readTable(tablePath);
+  final List<_Row> rows = survey ? const [] : _readTable(_table);
   const levels = _levels;
 
   Directory(out).createSync(recursive: true);
@@ -165,7 +154,7 @@ Future<void> main(List<String> args) async {
         'bytes=${run.output?.length ?? 'none'}',
       );
     }
-    return;
+    return (rows: 0, failed: 0);
   }
 
   var failures = 0;
@@ -219,13 +208,7 @@ Future<void> main(List<String> args) async {
       '${ok ? 'ok' : 'FAIL ${problems.join('; ')}'}',
     );
   }
-  stdout.writeln('${rows.length} rows, $failures failed');
-  if (failures > 0) exit(1);
-}
-
-String? _option(List<String> args, String name) {
-  final i = args.indexOf(name);
-  return i >= 0 && i + 1 < args.length ? args[i + 1] : null;
+  return (rows: rows.length, failed: failures);
 }
 
 String _word(bool? compliant) => switch (compliant) {

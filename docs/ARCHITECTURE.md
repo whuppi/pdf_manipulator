@@ -1549,7 +1549,7 @@ state.
 - **`engine_proofs/shared_state.rs`** — every static and thread-local of the
   engine is listed in `shared_state.txt` with its class, and the `executor` class
   holds only the pointer to the installed caches and the allocator's counters.
-- **`tool/pdfa/gate.dart`** (`make test-pdfa`) — veraPDF, pinned in `tool/versions.env`, judges the conversion of every gate fixture at a1, a2 and a3: an output is marked as PDF/A only when veraPDF passes it, and `validatePdfA` never passes a file veraPDF fails.
+- **`tool/audit/sections/pdfa.dart`** (`make test-audit ONLY=pdfa`) — veraPDF, pinned in `tool/versions.env`, judges the conversion of every gate fixture at a1, a2 and a3: an output is marked as PDF/A only when veraPDF passes it, and `validatePdfA` never passes a file veraPDF fails.
 
 Adding a Dart op without a Rust handler → test fails. Adding a decision to a
 lease adapter → test fails. Adding state that outlives an executor without a

@@ -1,7 +1,7 @@
 .PHONY: ci-setup check analyze check-keep-sets check-bindings analyze-floor platforms lint-shell format fixtures test-guards bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm compile-natives \
-       test test-pkg-native test-unit test-pdfa test-audit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
+       test test-pkg-native test-unit test-audit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
        example-web-setup test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
        test-example test-example-matrix test-example-macos test-example-trimmed test-example-linux test-example-windows \
        test-example-android test-example-ios test-example-device \
@@ -31,7 +31,7 @@ VERBOSE := $(if $(CI),--verbose,)
 #
 # make check    Full local gate before PR.
 
-check: lint-shell analyze check-keep-sets check-bindings analyze-floor platforms verify-tarball test-guards test test-pdfa test-audit test-example
+check: lint-shell analyze check-keep-sets check-bindings analyze-floor platforms verify-tarball test-guards test test-audit test-example
 
 # make hooks    Activate the repo's git hooks (commit-msg, pre-commit).
 #               Run once after cloning — they stay dormant otherwise.
@@ -354,18 +354,15 @@ test-ops: fixtures test-ops-native test-ops-web
 # surprise download.
 define ensure_verapdf
 	@. tool/versions.env; [ -x "target/verapdf/$$VERAPDF_VERSION/verapdf" ] || { \
-		if [ -n "$$CI" ]; then bash tool/pdfa/install_verapdf.sh; \
-		else echo "Error: veraPDF $$VERAPDF_VERSION not found. Run: bash tool/pdfa/install_verapdf.sh"; exit 1; fi; }
+		if [ -n "$$CI" ]; then bash tool/audit/install_verapdf.sh; \
+		else echo "Error: veraPDF $$VERAPDF_VERSION not found. Run: bash tool/audit/install_verapdf.sh"; exit 1; fi; }
 endef
 
-# make test-pdfa   veraPDF (pinned in tool/versions.env) over every conversion
-#                  tool/pdfa/expectations.tsv lists. Needs Java.
-test-pdfa: fixtures
-	$(ensure_verapdf)
-	. tool/versions.env; VERAPDF="$(CURDIR)/target/verapdf/$$VERAPDF_VERSION/verapdf" $(DART) run tool/pdfa/gate.dart
-
-# make test-audit   Outside checks (qpdf, poppler-utils, openssl) over every
-#                   case tool/audit/expectations.tsv lists. No Java needed.
+# make test-audit [ONLY=redact,pdfa]
+#                   Outside checks (qpdf, poppler-utils, openssl, veraPDF) over
+#                   every case the tables in tool/audit/tables list, in
+#                   sections. ONLY runs the named sections; the pdfa section
+#                   (veraPDF, pinned in tool/versions.env) needs Java.
 define ensure_audit_tools
 	@for tool in qpdf pdftotext pdfinfo pdfimages pdfdetach pdfsig openssl; do \
 		if ! command -v $$tool >/dev/null 2>&1; then \
@@ -377,7 +374,8 @@ endef
 
 test-audit: fixtures
 	$(ensure_audit_tools)
-	$(DART) run tool/audit/gate.dart
+	$(if $(or $(if $(ONLY),,x),$(findstring pdfa,$(ONLY))),$(ensure_verapdf))
+	. tool/versions.env; VERAPDF="$(CURDIR)/target/verapdf/$$VERAPDF_VERSION/verapdf" $(DART) run tool/audit/gate.dart $(if $(ONLY),--only $(ONLY))
 
 # Memory wall probe (tool/memprobe): release only — debug builds hold
 # far more and would measure the profiler, not the engine. The probe's own
