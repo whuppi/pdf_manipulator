@@ -210,13 +210,14 @@ const _pdfDocHigh = [
   0x153, 0x161, 0x17e,
 ];
 
-/// The PDFDocEncoding byte of [c], or null when it has none. qpdf prints an
-/// undefined code as U+FFFD, which is taken as 0x9F, the one a name can use.
+/// The codes PDFDocEncoding leaves undefined that can sit inside UTF-8.
+const _pdfDocUndefined = [0x9f, 0xad];
+
+/// The PDFDocEncoding byte of [c], or null when it has none.
 int? _pdfDocByte(int c) {
   if (c < 0x18 || (c >= 0x20 && c < 0x7f) || (c >= 0xa1 && c <= 0xff)) {
     return c == 0xad ? null : c;
   }
-  if (c == 0xfffd) return 0x9f;
   if (c == 0x20ac) return 0xa0;
   final low = _pdfDocLow.indexOf(c);
   if (low >= 0) return 0x18 + low;
@@ -226,20 +227,35 @@ int? _pdfDocByte(int c) {
 
 /// The name this package must read. The user's ruling: a name with no
 /// byte-order mark whose bytes are valid multi-byte UTF-8 is read as UTF-8;
-/// every other name is PDFDocEncoding, as qpdf reads it.
+/// every other name is PDFDocEncoding, as qpdf reads it. qpdf prints an
+/// undefined code as U+FFFD without saying which, so each one is tried as
+/// every undefined code.
 String _expectedName(String qpdfName) {
-  final bytes = <int>[];
+  final bytes = <int?>[];
   for (final c in qpdfName.runes) {
-    final b = _pdfDocByte(c);
-    if (b == null) return qpdfName;
+    final b = c == 0xfffd ? null : _pdfDocByte(c);
+    if (b == null && c != 0xfffd) return qpdfName;
     bytes.add(b);
   }
-  if (bytes.every((b) => b < 0x80)) return qpdfName;
-  try {
-    return utf8.decode(bytes);
-  } on FormatException {
+  final unknown = [
+    for (var i = 0; i < bytes.length; i++)
+      if (bytes[i] == null) i,
+  ];
+  if (unknown.length > 8 || bytes.every((b) => b != null && b < 0x80)) {
     return qpdfName;
   }
+  for (var pick = 0; pick < 1 << unknown.length; pick++) {
+    final candidate = [for (final b in bytes) b ?? 0];
+    for (var k = 0; k < unknown.length; k++) {
+      candidate[unknown[k]] = _pdfDocUndefined[pick >> k & 1];
+    }
+    try {
+      return utf8.decode(candidate);
+    } on FormatException {
+      continue;
+    }
+  }
+  return qpdfName;
 }
 
 String _qpdfValue(String kind, Object? v) {
@@ -295,6 +311,45 @@ Future<_Form?> _qpdfForm(String file) async {
   return _Form(fields, states, entries, _widgetCount(objects));
 }
 
+/// Every fully qualified name in the field tree, walked from the catalog's
+/// `/AcroForm /Fields` through `/Kids` over qpdf's objects, parents included.
+Future<Set<String>> _fieldTree(String file) async {
+  final json = await _qpdfJson(file, 'qpdf');
+  if (json is! Map) return {};
+  final objects = ((json['qpdf'] as List)[1] as Map).cast<String, Object?>();
+  final names = <String>{};
+  final seen = <Object?>{};
+  void walk(Object? node, String prefix) {
+    if (node is String && !seen.add(node)) return;
+    final field = _resolve(objects, node);
+    if (field is! Map) return;
+    final partial = field['/T'];
+    final name = partial is String
+        ? (prefix.isEmpty ? _qpdfRaw(partial) : '$prefix.${_qpdfRaw(partial)}')
+        : prefix;
+    if (name.isNotEmpty) names.add(name);
+    final kids = _resolve(objects, field['/Kids']);
+    if (kids is List) {
+      for (final k in kids) {
+        walk(k, name);
+      }
+    }
+  }
+
+  for (final o in objects.values) {
+    final catalog = o is Map ? o['value'] : null;
+    if (catalog is! Map || catalog['/Type'] != '/Catalog') continue;
+    final form = _resolve(objects, catalog['/AcroForm']);
+    final fields = form is Map ? _resolve(objects, form['/Fields']) : null;
+    if (fields is List) {
+      for (final f in fields) {
+        walk(f, '');
+      }
+    }
+  }
+  return names;
+}
+
 // ── What the package says about a form ──
 
 String _ourValue(PdfFormFieldValue v) => switch (v) {
@@ -316,8 +371,13 @@ void _compare(
   Ctx ctx,
   Map<String, (String, String)> ours,
   Map<String, (String, String)> theirs,
+  Set<String> tree,
 ) {
-  final onlyOurs = ours.keys.where((k) => !theirs.containsKey(k));
+  // qpdf's form view lists only widget-backed fields; a parent field is
+  // judged by the field tree instead.
+  final onlyOurs = ours.keys.where(
+    (k) => !theirs.containsKey(k) && !tree.contains(k),
+  );
   final onlyTheirs = theirs.keys.where((k) => !ours.containsKey(k));
   ctx.expect(
     'field-names',
@@ -349,7 +409,7 @@ Future<void> _read(Ctx ctx, Uint8List bytes) async {
     return;
   }
   final fields = await ctx.pdf.read(input(bytes), (doc) => doc.formFields());
-  _compare(ctx, _ours(fields), theirs.fields);
+  _compare(ctx, _ours(fields), theirs.fields, await _fieldTree(file));
 }
 
 Future<void> _fill(

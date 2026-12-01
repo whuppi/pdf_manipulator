@@ -6,7 +6,7 @@ read-choiceFormPdf	pass
 read-emptyApTextForm	pass
 read-uncheckedButtonForm	pass
 read-yesNoRadioForm	pass
-read-inheritedFieldAttrsForm	hollow
+read-inheritedFieldAttrsForm	pass
 read-formPdfdocNamePdf	pass
 read-formUtf16NamePdf	pass
 read-formUtf8NamePdf	pass
