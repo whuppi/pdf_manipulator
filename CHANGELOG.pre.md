@@ -133,6 +133,13 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.4-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed `extractImages` writing a stencil mask with its painted and unpainted pixels swapped — a painted pixel is now the white one, as `pdfimages` writes it
+- Fixed `extractImages` writing a Separation image as its raw gray samples, so a tint that runs from white to ink came out inverted — each pixel now takes the colour the tint transform gives it
+- Fixed `extractImages` failing the whole call with "unexpected end of input" when one image, such as a truncated JBIG2 image, cannot be decoded — the call now leaves that image out and extracts the rest
+
 ## 6.0.3-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
