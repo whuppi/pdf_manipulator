@@ -138,13 +138,9 @@ Future<void> _attachmentAdd(Ctx ctx) async {
     firstLines(list.out + list.err, 3),
   );
   final saved = '${ctx.dir}/saved.bin';
-  final r = await runTool('pdfdetach', [
-    '-savefile',
-    'audit.bin',
-    '-o',
-    saved,
-    file,
-  ]);
+  // By index, after -list showed index 1 is audit.bin: an older poppler's
+  // -savefile compares the raw /UF bytes, so a UTF-16 name never matches.
+  final r = await runTool('pdfdetach', ['-save', '1', '-o', saved, file]);
   ctx.expect(
     'pdfdetach-save-bytes-equal',
     r.exitCode == 0 &&
@@ -157,16 +153,13 @@ Future<void> _attachmentAdd(Ctx ctx) async {
 Future<void> _attachmentExtract(Ctx ctx) async {
   final source = ctx.output('source.pdf', attachmentPdf);
   final saved = '${ctx.dir}/outside.bin';
-  final r = await runTool('pdfdetach', [
-    '-savefile',
-    'notes.txt',
-    '-o',
-    saved,
-    source,
-  ]);
+  final list = await runTool('pdfdetach', ['-list', source]);
+  final r = await runTool('pdfdetach', ['-save', '1', '-o', saved, source]);
   ctx.expect(
     'pdfdetach-saves-notes.txt',
-    r.exitCode == 0 && File(saved).existsSync(),
+    RegExp(r'^1:\s+notes\.txt\s*$', multiLine: true).hasMatch(list.out) &&
+        r.exitCode == 0 &&
+        File(saved).existsSync(),
     'exit ${r.exitCode}: ${firstLines(r.err, 2)}',
   );
   if (!File(saved).existsSync()) return;
