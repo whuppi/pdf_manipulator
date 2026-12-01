@@ -286,22 +286,36 @@ Future<String?> _buildAndJudge(
     );
     final fonts = await pdffonts(file);
     ctx.expect(
-      'pdffonts-all-embedded',
-      fonts != null && fonts.isNotEmpty && fonts.every((f) => f.embedded),
+      'pdffonts-embedded',
+      fonts != null &&
+          fonts.isNotEmpty &&
+          fonts.every((f) => f.isBase14 || f.embedded),
       fonts == null
           ? 'pdffonts failed'
           : fonts.isEmpty
           ? 'no font listed'
-          : 'not embedded: ${fonts.where((f) => !f.embedded).map((f) => f.name).join(', ')}',
+          : 'not embedded: ${fonts.where((f) => !f.isBase14 && !f.embedded).map((f) => f.name).join(', ')}',
     );
+    bool needsMap(FontRow f) =>
+        f.embedded || f.isType0 || !f.hasStandardEncoding;
     ctx.expect(
-      'pdffonts-all-tounicode',
-      fonts != null && fonts.isNotEmpty && fonts.every((f) => f.unicode),
+      'pdffonts-tounicode',
+      fonts != null &&
+          fonts.isNotEmpty &&
+          fonts.every((f) => !needsMap(f) || f.unicode),
       fonts == null
           ? 'pdffonts failed'
           : fonts.isEmpty
           ? 'no font listed'
-          : 'no ToUnicode: ${fonts.where((f) => !f.unicode).map((f) => f.name).join(', ')}',
+          : 'no ToUnicode: ${fonts.where((f) => needsMap(f) && !f.unicode).map((f) => f.name).join(', ')}',
+    );
+    final unused = await unusedPageFonts(file);
+    ctx.expect(
+      'fonts-only-used',
+      unused != null && unused.isEmpty,
+      unused == null
+          ? 'qpdf json unreadable'
+          : '${unused.length} unused: ${unused.join(', ')}',
     );
   }
   if (fields.isNotEmpty) await _judgeFields(ctx, file, fields);

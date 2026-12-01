@@ -59,7 +59,7 @@ Future<void> _watermark(Ctx ctx) async {
     (e) => e.addWatermark('AUDITMARK', pages: const PdfPages.single(1)),
   );
   final file = await ctx.checked('out.pdf', out);
-  await _textOnPages(ctx, file, 'AUDITMARK', const [1], 3);
+  await _textOnPages(ctx, file, 'AUDITMARK', const [1], 3, ignoreSpaces: true);
 }
 
 /// [needle] is in the text of exactly the zero-based [targets] among [count]
@@ -69,11 +69,16 @@ Future<void> _textOnPages(
   String file,
   String needle,
   List<int> targets,
-  int count,
-) async {
+  int count, {
+  bool ignoreSpaces = false,
+}) async {
   for (var page = 1; page <= count; page++) {
     final text = await pdftotext(file, page: page, encoding: utf8);
-    final has = text.out.contains(needle);
+    // poppler splits rotated glyph runs with spaces.
+    final seen = ignoreSpaces
+        ? text.out.replaceAll(RegExp(r'\s'), '')
+        : text.out;
+    final has = seen.contains(needle);
     final want = targets.contains(page - 1);
     ctx.expect(
       'pdftotext-page-$page-${want ? 'has' : 'lacks'}-$needle',

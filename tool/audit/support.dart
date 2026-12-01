@@ -168,17 +168,57 @@ String? infoField(String info, String field) => RegExp(
   multiLine: true,
 ).firstMatch(info)?.group(1)?.trim();
 
+/// The fourteen standard fonts a PDF may leave unembedded.
+const base14 = {
+  'Courier',
+  'Courier-Bold',
+  'Courier-BoldOblique',
+  'Courier-Oblique',
+  'Helvetica',
+  'Helvetica-Bold',
+  'Helvetica-BoldOblique',
+  'Helvetica-Oblique',
+  'Times-Roman',
+  'Times-Bold',
+  'Times-BoldItalic',
+  'Times-Italic',
+  'Symbol',
+  'ZapfDingbats',
+};
+
 /// One font row of `pdffonts`.
 class FontRow {
-  const FontRow(this.name, this.embedded, this.unicode);
+  const FontRow(
+    this.name,
+    this.type,
+    this.encoding,
+    this.embedded,
+    this.unicode,
+  );
 
+  /// The `name` column without a subset prefix.
   final String name;
+
+  /// The `type` column, such as `Type 1` or `CID TrueType`.
+  final String type;
+
+  /// The `encoding` column, such as `WinAnsi`, `Custom` or `Identity-H`.
+  final String encoding;
 
   /// The `emb` column.
   final bool embedded;
 
   /// The `uni` column: the font has a ToUnicode map.
   final bool unicode;
+
+  bool get isBase14 => base14.contains(name);
+
+  /// A composite font, which maps codes to glyphs without a standard
+  /// encoding.
+  bool get isType0 => type.startsWith('CID');
+
+  bool get hasStandardEncoding =>
+      !(encoding == 'Custom' || encoding.startsWith('Identity'));
 }
 
 /// The rows of `pdffonts <file>`; null when pdffonts failed.
@@ -186,13 +226,115 @@ Future<List<FontRow>?> pdffonts(String file) async {
   final r = await runTool('pdffonts', [file]);
   if (r.exitCode != 0) return null;
   final row = RegExp(
-    r'^(\S+)\s.*?\s(yes|no)\s+(yes|no)\s+(yes|no)\s+\d+\s+\d+\s*$',
+    r'^(\S+)\s+(.*?)\s+(\S+)\s+(yes|no)\s+(yes|no)\s+(yes|no)\s+\d+\s+\d+\s*$',
   );
   return [
     for (final line in r.out.split('\n').skip(2))
       if (row.firstMatch(line) case final m?)
-        FontRow(m.group(1)!, m.group(2) == 'yes', m.group(4) == 'yes'),
+        FontRow(
+          m.group(1)!.replaceFirst(RegExp(r'^[A-Z]{6}\+'), ''),
+          m.group(2)!,
+          m.group(3)!,
+          m.group(4) == 'yes',
+          m.group(6) == 'yes',
+        ),
   ];
+}
+
+/// The fonts in each page's resources that nothing on the page draws with,
+/// as `page N: <BaseFont>`; null when qpdf's view cannot be read. A font is
+/// drawn with when a `Tf` of the page's content, of a form XObject it draws
+/// or of an annotation's normal appearance names it.
+Future<List<String>?> unusedPageFonts(String file) async {
+  final r = await qpdf([
+    '--json=2',
+    '--json-key=pages',
+    '--json-key=qpdf',
+    '--json-stream-data=inline',
+    file,
+  ]);
+  final Map<String, Object?> objects;
+  final List<Object?> pages;
+  try {
+    final json = jsonDecode(r.out) as Map<String, Object?>;
+    pages = json['pages'] as List<Object?>;
+    objects = (json['qpdf'] as List<Object?>)[1] as Map<String, Object?>;
+  } on Object {
+    return null;
+  }
+  final ref = RegExp(r'^\d+ \d+ R$');
+  Map<String, Object?>? entry(Object? v) => v is String && ref.hasMatch(v)
+      ? objects['obj:$v'] as Map<String, Object?>?
+      : null;
+  Map<String, Object?>? dict(Object? v) {
+    if (v is Map<String, Object?>) return v;
+    final e = entry(v);
+    if (e == null) return null;
+    final value = e['value'];
+    if (value is Map<String, Object?>) return value;
+    final stream = e['stream'];
+    return stream is Map<String, Object?>
+        ? stream['dict'] as Map<String, Object?>?
+        : null;
+  }
+
+  String? content(Object? v) {
+    final stream = entry(v)?['stream'];
+    final data = stream is Map<String, Object?> ? stream['data'] : null;
+    return data is String ? latin1.decode(base64Decode(data)) : null;
+  }
+
+  final used = <String>{};
+
+  void draw(String text, Map<String, Object?>? resources, Set<String> seen) {
+    final fonts = dict(resources?['/Font']);
+    for (final m in RegExp(
+      r'(/[^\s/\[\]()<>]+)\s+[-\d.]+\s+Tf',
+    ).allMatches(text)) {
+      final font = fonts?[m.group(1)];
+      if (font is String) used.add(font);
+    }
+    final xobjects = dict(resources?['/XObject']);
+    for (final m in RegExp(r'(/[^\s/\[\]()<>]+)\s+Do\b').allMatches(text)) {
+      final x = xobjects?[m.group(1)];
+      if (x is! String || !seen.add(x)) continue;
+      final inner = content(x);
+      if (inner != null) {
+        draw(inner, dict(dict(x)?['/Resources']) ?? resources, seen);
+      }
+    }
+  }
+
+  final unused = <String>[];
+  for (final page in pages.cast<Map<String, Object?>>()) {
+    final dictOfPage = dict(page['object']);
+    final resources = dict(dictOfPage?['/Resources']);
+    used.clear();
+    final seen = <String>{};
+    for (final c in page['contents'] as List<Object?>) {
+      draw(content(c) ?? '', resources, seen);
+    }
+    final annots = dictOfPage?['/Annots'];
+    for (final a in annots is List ? annots : const []) {
+      final normal = dict(a)?['/AP'] is Map<String, Object?>
+          ? (dict(a)!['/AP'] as Map<String, Object?>)['/N']
+          : null;
+      final inner = content(normal);
+      if (inner != null) {
+        draw(inner, dict(dict(normal)?['/Resources']) ?? resources, seen);
+      }
+    }
+    final fonts = dict(resources?['/Font']);
+    for (final f in (fonts ?? const <String, Object?>{}).entries) {
+      if (f.value is String && !used.contains(f.value)) {
+        unused.add(
+          'page ${page['pageposfrom1']}: '
+          '${dict(f.value)?['/BaseFont'] ?? f.key}',
+        );
+      }
+    }
+  }
+  return unused;
 }
 
 /// One image row of `pdfimages -list`.

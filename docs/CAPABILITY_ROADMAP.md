@@ -65,7 +65,7 @@ returns, unless the Dart column says it is a field read at open.
 | Get signatures | `get_signatures` | `signatures` | DONE |
 | Verify signatures | `verify_signatures` | `verifySignatures` | DONE — digest over the ByteRange and signer key; no trust chain or revocation |
 | Validate PDF/A | `validate_pdf_a` | `validatePdfA` | DONE — a subset of the standard's rules at `a2` and `a3`, not compliant for every file at `a1`; never passes a file veraPDF fails on the corpus of `make test-audit ONLY=pdfa` |
-| Validate PDF/UA | `validate_pdf_ua` | `validatePdfUa` | DONE; checked against veraPDF's PDF/UA-1 profile in `make test-audit ONLY=pdfua`: `validatePdfUa` never passes a file veraPDF fails; every fixture of the gate fails both, so the corpus holds no conforming file |
+| Validate PDF/UA | `validate_pdf_ua` | `validatePdfUa` | DONE; checked against veraPDF's PDF/UA-1 profile in `make test-audit ONLY=pdfua`: `validatePdfUa` never passes a file veraPDF fails; every fixture of the gate fails both, so the corpus has no conforming file |
 | Classify pages | `classify_page` | `classifyPages` | DONE |
 | Classify document | `classify_document` | `classifyDocument` | DONE |
 | Page range of each bookmark | `plan_split_by_bookmarks` | `bookmarkRanges` | DONE |
@@ -95,7 +95,7 @@ changes one.
 | Keep pages | `edit_select_pages` | `keepPages` | DONE — keeps the pages in document order; an out-of-range page throws `PdfPageOutOfRange` |
 | Reorder pages | `edit_select_pages` | `reorderPages` | DONE — a `PdfPageOrder` keeps the order given; the pages it leaves out are removed |
 | Move page | `edit_move_page` | `movePage` | DONE |
-| Add watermark | `edit_watermark` | `addWatermark` | DONE; checked by `pdftotext` in `make test-audit ONLY=decorate`; hollow: on the target page `pdftotext` reads the text split into `AU D IT M AR K`, so the string is not found |
+| Add watermark | `edit_watermark` | `addWatermark` | DONE; checked by `pdftotext` in `make test-audit ONLY=decorate`; the text is one rotated string in the watermark annotation, and `pdftotext` splits it with spaces, so the check ignores white space |
 | Add stamp | `edit_add_stamp` | `addStamp` | DONE — a `PdfStamp` in `bounds` at an `opacity`; checked by `pdftotext` per page in `make test-audit ONLY=decorate` |
 | Add image stamp | `edit_add_image_stamp` | `addImageStamp` | DONE — the pages share one copy of the image; checked by `pdfimages -list` per page in `make test-audit ONLY=decorate` |
 | Flatten forms | `edit_flatten_forms` | `flattenForms` | DONE — no `pages` flattens every page; flattening page 0 of a two-page form bakes page 0's field text into content while page 1's field stays an unflattened annotation |
@@ -185,27 +185,27 @@ Each row reaches the engine as a `PageOp` applied by `apply_page_op`.
 | Move the cursor | `PageOp::At` | `moveTo` | DONE — takes a `PdfPoint` |
 | Text | `PageOp::Text`, `PageOp::StyledText` | `text` | DONE — with a `PdfTextStyle`, and a `PdfLink` or `PdfMarkup` for the text |
 | Append text | `PageOp::Inline`, `PageOp::StyledText` | `appendText` | DONE — same arguments as `text` |
-| Heading | `PageOp::Heading` | `heading` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: `pdffonts` lists base-14 fonts, none embedded and none with a ToUnicode map |
-| Paragraph | `PageOp::Paragraph` | `paragraph` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: `pdffonts` lists base-14 fonts, none embedded and none with a ToUnicode map |
+| Heading | `PageOp::Heading` | `heading` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
+| Paragraph | `PageOp::Paragraph` | `paragraph` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
 | Space | `PageOp::Space` | `space` | DONE |
 | Newline | `PageOp::Newline` | `newline` | DONE |
-| Horizontal rule | `PageOp::HorizontalRule` | `horizontalRule` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: `pdffonts` lists base-14 fonts, none embedded and none with a ToUnicode map |
+| Horizontal rule | `PageOp::HorizontalRule` | `horizontalRule` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
 | Text in a box | `PageOp::TextInRect` | `textIn` | DONE |
-| Image | `PageOp::Image`, `PageOp::ImageArtifact` | `image` | DONE — with `altText` the image is a figure that carries it; without, an artifact; checked by `pdfimages -list`, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: `pdffonts` lists base-14 fonts, none embedded and none with a ToUnicode map |
+| Image | `PageOp::Image`, `PageOp::ImageArtifact` | `image` | DONE — with `altText` the image is a figure that carries it; without, an artifact; checked by `pdfimages -list`, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
 | Rectangle | `PageOp::FilledRect`, `PageOp::StrokeRect` | `rect` | DONE — filled, stroked or both |
 | Line | `PageOp::StrokeLine` | `line` | DONE |
 | Watermark | `PageOp::Watermark` | `watermark` | DONE |
 | Stamp | `PageOp::Stamp` | `stamp` | DONE |
 | Sticky note | `PageOp::StickyNote` | `stickyNote` | DONE |
 | Free text | `PageOp::FreeText` | `freeText` | DONE |
-| Footnote | `PageOp::Footnote` | `footnote` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: `pdffonts` lists base-14 fonts, none embedded and none with a ToUnicode map |
-| Columns | `PageOp::Columns` | `columns` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: `pdffonts` lists base-14 fonts, none embedded and none with a ToUnicode map |
+| Footnote | `PageOp::Footnote` | `footnote` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
+| Columns | `PageOp::Columns` | `columns` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
 | Table | `PageOp::StreamingTableBlock` | `table` | DONE — a malformed table throws `ArgumentError` before any I/O |
 | Text field | `PageOp::TextField` | `textField` | DONE — `value` and `PdfFieldScripts` |
-| Checkbox | `PageOp::Checkbox` | `checkbox` | DONE; checked by `qpdf --json` acroform, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: `pdffonts` lists base-14 fonts, none embedded and none with a ToUnicode map |
-| Combo box | `PageOp::ComboBox` | `comboBox` | DONE; checked by `qpdf --json` acroform, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: `pdffonts` lists base-14 fonts, none embedded and none with a ToUnicode map |
-| Radio group | `PageOp::RadioGroup` | `radioGroup` | DONE; checked by `qpdf --json` acroform, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: `pdffonts` lists base-14 fonts, none embedded and none with a ToUnicode map; hollow: qpdf lists the group's widgets with an empty name and no field named `size`, since the group has no `/Kids` and its widgets no `/Parent` |
-| Push button | `PageOp::PushButton` | `pushButton` | DONE; checked by `qpdf --json` acroform, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: `pdffonts` lists base-14 fonts, none embedded and none with a ToUnicode map |
+| Checkbox | `PageOp::Checkbox` | `checkbox` | DONE; checked by `qpdf --json` acroform, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
+| Combo box | `PageOp::ComboBox` | `comboBox` | DONE; checked by `qpdf --json` acroform, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
+| Radio group | `PageOp::RadioGroup` | `radioGroup` | DONE; checked by `qpdf --json` acroform, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass; hollow: qpdf lists the group's widgets with an empty name and no field named `size`, since the group has no `/Kids` and its widgets no `/Parent` |
+| Push button | `PageOp::PushButton` | `pushButton` | DONE; checked by `qpdf --json` acroform, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
 | Signature field | `PageOp::SignatureField` | `signatureField` | DONE |
 | Page open action | `PageOp::OnOpen` | `onOpen` | DONE |
 | Page close action | `PageOp::OnClose` | `onClose` | DONE |
@@ -236,7 +236,7 @@ Each row is a member of `Pdf`.
 | Convert PDF to Office (DOCX/PPTX/XLSX) | `convert_to_format_writer` | `convertToOffice` | DONE |
 | Convert Office to PDF | `convert_from_format_writer` | `convertFromOffice` | DONE |
 | Convert XFA to AcroForm | `convert_xfa_to_acroform` | `convertXfaToAcroForm` | DONE — converting `xfaFormPdf` yields a document that opens with a page and whose `formFields` lists `given` and `agree`; a document without XFA throws `PdfEngineFailed` |
-| Register a fallback font | `register_fallback_font` | `registerFallbackFont` | DONE — a CJK or emoji face, read whole, for baking form values the field's font cannot render; checked through a built page in `make test-audit ONLY=build`; hollow: `pdftotext` reads CJK builder text as `?`, and the page fonts are not embedded |
+| Register a fallback font | `register_fallback_font` | `registerFallbackFont` | DONE — a CJK or emoji face, read whole, for baking form values the field's font cannot render; checked through a built page in `make test-audit ONLY=build`; hollow: a builder page written with the registered face reads back from `pdftotext` as `????????` for `東京都渋谷区やあ`, so the face does not reach builder text |
 
 ---
 

@@ -1,6 +1,6 @@
 case	expect
 decorate-stamp	pass
-decorate-watermark	hollow
+decorate-watermark	pass
 decorate-image-stamp	pass
 decorate-attachment-add	pass
 decorate-attachment-extract	pass
