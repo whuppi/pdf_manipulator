@@ -138,6 +138,9 @@ CONTENT RULES (never change)
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
 - Fixed `sanitize` leaving JavaScript, attachments and metadata in every place but the document catalog — the `/AA` actions and JavaScript of pages, fields and links, file attachment annotations with their embedded files, and the XMP of images are removed too
 - Fixed a save after `redact` or `applyRedactions` writing a partly covered image without its stream length, which readers had to repair
+- Fixed `search` finding nothing in form fields although `text` returned their values; it now reads the same text, and `text` shows the options of a list box like other readers do
+- Fixed `search` taking its query as a pattern, so `One.` also matched `One ` — the query is now the literal text
+- Fixed a StandardEncoding left quote (code 0x60) reading as a grave accent, and a `ﬁ` ligature reading as one character in `text` and `search`; both now give `‘` and `fi`
 
 ## 6.0.2-dev.0
 
