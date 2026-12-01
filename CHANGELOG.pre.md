@@ -136,9 +136,8 @@ CONTENT RULES (never change)
 ## 6.0.4-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
-- Fixed `extractImages` writing a stencil mask with its painted and unpainted pixels swapped — a painted pixel is now the white one, as `pdfimages` writes it
-- Fixed `extractImages` writing a Separation image as its raw gray samples, so a tint that runs from white to ink came out inverted — each pixel now takes the colour the tint transform gives it
-- Fixed `extractImages` failing the whole call with "unexpected end of input" when one image, such as a truncated JBIG2 image, cannot be decoded — the call now leaves that image out and extracts the rest
+- Fixed `extractImages` writing a Separation image as its raw gray samples, so a tint that runs from white to ink came out inverted — each pixel now takes the colour the tint transform gives it, and an Indexed image over a Separation or DeviceN colour space takes the colour of each palette entry's tint; a `/None` colorant is written clear
+- Fixed `extractImages` failing the whole call with "unexpected end of input" when one image, such as a truncated JBIG2 image, cannot be decoded — the call now leaves out an image whose data yields no row, whatever its codec, and extracts the rest
 
 ## 6.0.3-dev.0
 

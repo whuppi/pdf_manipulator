@@ -376,8 +376,8 @@ Future<void> _extract(Ctx ctx, Uint8List bytes) async {
     );
     return;
   }
-  // extractImages documents that it skips images narrower or shorter than 8
-  // pixels.
+  // The extractImages doc (lib/src/ops/pdf_reads.dart) says: "Images narrower
+  // or shorter than 8 pixels ... are not listed."
   final candidates = listed
       .where((r) => _drawn(r) && r.width >= 8 && r.height >= 8)
       .toList();
@@ -385,9 +385,11 @@ Future<void> _extract(Ctx ctx, Uint8List bytes) async {
   if (skipped > 0) {
     ctx.notes.add('$skipped drawn image(s) under 8 pixels are not expected');
   }
-  // extractImages documents that it leaves out an image whose data cannot be
-  // decoded; what qpdf reads of the stream says which those are, since
-  // pdfimages paints missing JBIG2 data white instead of failing.
+  // The extractImages doc (lib/src/ops/pdf_reads.dart) says: "An image whose
+  // data cannot be decoded is left out". An embedded JBIG2 stream needs at
+  // least one segment header, 11 bytes (ISO/IEC 14492, 7.2); qpdf's read of
+  // the stream says which images lack it, since pdfimages paints missing
+  // JBIG2 data white instead of failing.
   final theirs = <ImageRow>[];
   for (final row in candidates) {
     final object = objects[row.object];
@@ -509,6 +511,21 @@ Future<void> _extract(Ctx ctx, Uint8List bytes) async {
         if (alpha != null) bad.add('#$i (${row.type}): $alpha');
         continue;
       }
+      if (row.type == 'stencil') {
+        // ISO 32000-1, 8.9.6.2: a stencil's sample paints at 0, or at 1 under
+        // /Decode [1 0]; extractImages writes black where it paints. pdfimages
+        // writes the sample bits inverted and never reads /Decode, so its
+        // pixels are inverted to compare, and once more under /Decode [1 0].
+        final decode = objects[row.object]?.dict['/Decode'];
+        final reversed = decode is List && decode.isNotEmpty && decode.first == 1;
+        if (!reversed) {
+          for (var p = 0; p < base.pixels.length; p += 4) {
+            for (var c = 0; c < 3; c++) {
+              base.pixels[p + c] = 255 - base.pixels[p + c];
+            }
+          }
+        }
+      }
       final diff = _pixelDiff(ours, base);
       if (diff != null) bad.add('#$i (${row.type}): $diff');
     } on Object catch (e) {
@@ -598,9 +615,10 @@ Future<void> _placements(Ctx ctx, Uint8List bytes) async {
   final file = ctx.output('in.pdf', bytes);
   final info = await pdfinfo(file);
   final pages = pageCount(info.out) ?? 0;
-  // pageImages documents only the images the page's own content draws (the
-  // ones setImageBounds can edit), so pdfimages, which also walks forms, is
-  // not the judge; qpdf's reading of the page's content is.
+  // The pageImages doc (lib/src/ops/pdf_editor.dart) says: "An image that a
+  // form XObject draws is not listed: only the images the page's own content
+  // draws are". pdfimages, which also walks forms, is not the judge; qpdf's
+  // reading of the page's content is.
   final drawn = await _ownImageDraws(file);
   if (drawn == null || drawn.length != pages) {
     ctx.expect('qpdf-read', false, 'qpdf could not read the page contents');

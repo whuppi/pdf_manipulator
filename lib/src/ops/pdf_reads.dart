@@ -183,13 +183,21 @@ abstract base class PdfReads {
   ///   image with an `/SMask`, a `/Mask` stream or a `/Mask` colour-key
   ///   array is written as 8-bit RGBA, the mask as its alpha, because the
   ///   picture alone would show pixels the page never shows. Samples of 16
-  ///   bits are written at 8. A stencil's painted pixels are the white ones,
-  ///   as `pdfimages` writes them.
+  ///   bits are written at 8. A stencil is written black where it paints,
+  ///   which its `/Decode` decides.
+  ///
+  /// It covers the images the page's content draws: those drawn by a form
+  /// XObject, at any depth, and inline `BI … EI` images too.
   ///
   /// Images narrower or shorter than 8 pixels, and images stored with a
   /// filter the engine does not know, are not listed. An image whose data
   /// cannot be decoded is left out as well: the call extracts every image it
-  /// can and does not fail for the one it cannot.
+  /// can and does not fail for the one it cannot, and the images after it
+  /// are numbered as if it had not been there. An image whose data decodes
+  /// to some rows is written whole, the rows it lacks padded; one that
+  /// decodes to no row at all is left out, whatever its codec. Only a
+  /// failure of the image's own data leaves an image out: a read error, a
+  /// cancel, a size limit or a decryption failure fails the call.
   ///
   /// ```dart
   /// final images = await doc.extractImages(
