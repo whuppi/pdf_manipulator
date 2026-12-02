@@ -1,0 +1,4 @@
+case	expect
+sign-pkcs12	pass
+sign-pem	pass
+sign-tampered	pass

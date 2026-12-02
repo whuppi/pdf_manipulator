@@ -52,29 +52,29 @@ returns, unless the Dart column says it is a field read at open.
 |---|---|---|---|
 | Page count | `open_document` | `pageCount` | DONE — read at open |
 | Version | `open_document` | `version` | DONE — read at open |
-| Metadata (title, author, subject, keywords, creator, producer, dates) | `open_document` | `metadata` | DONE — a `PdfMetadata`; `creationDate` is a UTC `DateTime?` |
+| Metadata (title, author, subject, keywords, creator, producer, dates) | `open_document` | `metadata` | DONE — a `PdfMetadata`; `creationDate` is a UTC `DateTime?`; checked against `pdfinfo` in `make test-audit ONLY=decorate` |
 | Encryption info | `open_document` | `encryption` | DONE — a `PdfEncryptionInfo` (`algorithm`, `permissions`, `requiresPassword`); `null` when the document is not encrypted |
 | Is tagged | `open_document` | `isTagged` | DONE |
 | Page list (size, crop box, rotation, label) | `page_info` | `pageInfo` | DONE — `label` is `null` when the document has no `/PageLabels`; `cropBox` is `null` when the page has none |
-| Extract text to a sink | `extract_text_framed` | `extractText` | DONE — page by page, the library never holds the document's text whole |
-| Extract text as a string | `extract_text_framed` | `text` | DONE — `extractText` into a `MemorySink` |
-| Search text | `search_text` | `search` | DONE |
+| Extract text to a sink | `extract_text_framed` | `extractText` | DONE — page by page, the library never holds the document's text whole; checked by pdftotext in `make test-audit ONLY=text`: on 31 fixtures the words match as a multiset and in order on 29. Hollow: `choiceFormPdf` has the right words but reads the right-hand list box before the combo box under the left-hand one, where pdftotext reads each column top to bottom, the left column first; on `fFormFields` it adds `[x]` for a checked checkbox, a string the engine invents. A list box shows its options, `‘` is the StandardEncoding quote at code 0x60, `ﬁ` is `fi`, and a ToUnicode CMap maps with `bfchar` and `bfrange` only, never `notdefrange`. The check compares code points as stored, not NFC: Dart's SDK has no normaliser |
+| Extract text as a string | `extract_text_framed` | `text` | DONE — `extractText` into a `MemorySink`; checked by pdftotext in `make test-audit ONLY=text`, with the same hollow rows as `extractText` |
+| Search text | `search_text` | `search` | DONE — checked by pdftotext in `make test-audit ONLY=text`: for the first, a middle and the last distinct word of each fixture the hit count and the pages match pdftotext's occurrence count and pages (the query is a regular expression, matched case-sensitively, as its doc says; the audit counts the same pattern in pdftotext's text with Dart's `RegExp`, which agrees with Rust's `regex` on the plain words of the fixtures). An empty query has no hits. The search reads the same text as `text`: form widget values, list box options, `‘` and `fi` included. The one fixture with a different reading order, `choiceFormPdf`, is hollow in `text` alone |
 | Render pages | `render_pages_streamed` | `render` | DONE |
 | Render one page to bytes | `render_pages_streamed` | `bitmap` | DONE — `render` of one page into a `MemorySink` |
-| Extract images | `extract_images_streamed` | `extractImages` | DONE |
+| Extract images | `extract_images_streamed` | `extractImages` | DONE — checked by pdfimages in `make test-audit ONLY=images` on 19 fixtures: the count (images under 8 pixels excepted, as documented), width, height and bits per component match `pdfimages -list`, and every lossless image equals `pdfimages -png` after conversion to RGBA8 (DCT images: dimensions only; an image with a colour-key `/Mask`: colours only, and its alpha must be 0 exactly where the colour lies inside the mask, since pdfimages does not apply that mask). Hollow: `separationImagePdf` decodes to black where pdfimages gives white; `stencilImageMaskPdf` has the opposite polarity to pdfimages; on `jbig2StubPdf` the whole extraction throws `PdfEngineFailed: JBIG2 decode error` |
 | Get signatures | `get_signatures` | `signatures` | DONE |
 | Verify signatures | `verify_signatures` | `verifySignatures` | DONE — digest over the ByteRange and signer key; no trust chain or revocation |
-| Validate PDF/A | `validate_pdf_a` | `validatePdfA` | DONE — a subset of the standard's rules at `a2` and `a3`, not compliant for every file at `a1`; never passes a file veraPDF fails on the corpus of `make test-pdfa` |
-| Validate PDF/UA | `validate_pdf_ua` | `validatePdfUa` | DONE |
+| Validate PDF/A | `validate_pdf_a` | `validatePdfA` | DONE — a subset of the standard's rules at `a2` and `a3`, not compliant for every file at `a1`; never passes a file veraPDF fails on the corpus of `make test-audit ONLY=pdfa` |
+| Validate PDF/UA | `validate_pdf_ua` | `validatePdfUa` | DONE; checked against veraPDF's PDF/UA-1 profile in `make test-audit ONLY=pdfua`: `validatePdfUa` never passes a file veraPDF fails; every fixture of the gate fails both, so the corpus has no conforming file |
 | Classify pages | `classify_page` | `classifyPages` | DONE |
 | Classify document | `classify_document` | `classifyDocument` | DONE |
 | Page range of each bookmark | `plan_split_by_bookmarks` | `bookmarkRanges` | DONE |
 | Analyze XFA | `doc_xfa` | `xfa` | DONE — `null` on `minimalPdf`; on `xfaFormPdf` `fieldCount` is 2, `pageCount` 1 and `fieldTypes` `['Checkbox', 'Text']`, the analyzer's own names |
 | List attachments | `doc_attachments` | `attachments` | DONE — on `attachmentPdf` one entry with name, description, mime `text/plain` and declared size 11; empty on `minimalPdf` |
-| Extract one attachment | `doc_extract_attachment` | `extractAttachment` | DONE — the bytes written equal `hello notes`; an unknown name throws `PdfNotFound` and writes nothing |
+| Extract one attachment | `doc_extract_attachment` | `extractAttachment` | DONE — the bytes written equal `hello notes`; an unknown name throws `PdfNotFound` and writes nothing; checked against `pdfdetach -savefile` in `make test-audit ONLY=decorate` |
 | List annotations of a page | `doc_annotations` | `annotations` | DONE — the batteries assert "gone after flatten" and the subtype of each link, stamp and free text |
-| Get form fields | `doc_form_fields` | `formFields` | DONE — on `fFormFields` the field names and the text field's default value match the fixture truths; on `fFormFieldsProps` `maxLength`/`tooltip` match. A field by name is a search of this list |
-| Export form data | `doc_export_form_data` | `exportFormData` | DONE — `FdfWriter::from_fields` for `PdfFormDataFormat.fdf` and `XfdfWriter::from_fields` for `xfdf`; `fullname` filled with `'Ada'`, saved, reopened and exported, then `/T (fullname) /V (Ada)` is parsed from the decoded FDF text and the `<field name="fullname"><value>Ada</value></field>` pair out of the XML, not substring-matched |
+| Get form fields | `doc_form_fields` | `formFields` | DONE — on `fFormFields` the field names and the text field's default value match the fixture truths; on `fFormFieldsProps` `maxLength`/`tooltip` match. A field by name is a search of this list; checked by qpdf in `make test-audit ONLY=forms` on 13 fixtures (names, kinds, values). It lists every field node, parents included: a node with a `/T` is a field, and `field('group')` sets it; qpdf's form view lists only widget-backed fields, so a name qpdf lacks is judged against the field tree walked from `/AcroForm /Fields` (`inheritedFieldAttrsForm`). A checkbox with no `/V` reads as off. A field name with no byte-order mark whose bytes are valid multi-byte UTF-8 is read as UTF-8, any other as PDFDocEncoding, with an undefined code as U+FFFD (`formUtf8NamePdf`) |
+| Export form data | `doc_export_form_data` | `exportFormData` | DONE — `FdfWriter::from_fields` for `PdfFormDataFormat.fdf` and `XfdfWriter::from_fields` for `xfdf`; `fullname` filled with `'Ada'`, saved, reopened and exported, then `/T (fullname) /V (Ada)` is parsed from the decoded FDF text and the `<field name="fullname"><value>Ada</value></field>` pair out of the XML, not substring-matched; checked by qpdf in `make test-audit ONLY=forms`: the exported names and values equal qpdf's on `fFormFields`, `fFormFieldsDe` and `choiceFormPdf` in both formats. The FDF writes a text string with a non-ASCII character as a hex string, in PDFDocEncoding when every character has a code there, else UTF-16BE with a byte-order mark. |
 
 ---
 
@@ -86,27 +86,27 @@ changes one.
 
 | Capability | Rust | Dart | Status |
 |---|---|---|---|
-| Set metadata | `edit_set_metadata` | `setMetadata` | DONE — replaces the standard info fields: a field left `null` is removed, so `setMetadata(await editor.metadata())` changes nothing |
-| Rotate pages | `edit_rotate_pages` | `rotatePages` | DONE — relative to the current rotation |
+| Set metadata | `edit_set_metadata` | `setMetadata` | DONE — replaces the standard info fields: a field left `null` is removed, so `setMetadata(await editor.metadata())` changes nothing; checked by `pdfinfo`, non-ASCII included, in `make test-audit ONLY=decorate` |
+| Rotate pages | `edit_rotate_pages` | `rotatePages` | DONE — relative to the current rotation; checked by `pdfinfo -box` in `make test-audit ONLY=decorate` |
 | Set rotation | `edit_set_rotation` | `setRotation` | DONE — absolute (unlike `rotatePages`): setting 90 twice leaves the page at 90, not 180 |
 | Set media box | `edit_set_media_box` | `setMediaBox` | DONE — round-tripped through save and `pageInfo` |
-| Set crop box | `edit_set_crop_box` | `setCropBox` | DONE — round-tripped through save and `pageInfo`; `null` removes the crop box |
+| Set crop box | `edit_set_crop_box` | `setCropBox` | DONE — round-tripped through save and `pageInfo`; `null` removes the crop box; checked by `pdfinfo -box` in `make test-audit ONLY=decorate` |
 | Remove pages | `edit_delete_pages` | `removePages` | DONE — removing every page throws `PdfEngineFailed` |
 | Keep pages | `edit_select_pages` | `keepPages` | DONE — keeps the pages in document order; an out-of-range page throws `PdfPageOutOfRange` |
 | Reorder pages | `edit_select_pages` | `reorderPages` | DONE — a `PdfPageOrder` keeps the order given; the pages it leaves out are removed |
 | Move page | `edit_move_page` | `movePage` | DONE |
-| Add watermark | `edit_watermark` | `addWatermark` | DONE |
-| Add stamp | `edit_add_stamp` | `addStamp` | DONE — a `PdfStamp` in `bounds` at an `opacity` |
-| Add image stamp | `edit_add_image_stamp` | `addImageStamp` | DONE — the pages share one copy of the image |
-| Flatten forms | `edit_flatten_forms` | `flattenForms` | DONE — no `pages` flattens every page; flattening page 0 of a two-page form bakes page 0's field text into content while page 1's field stays an unflattened annotation |
+| Add watermark | `edit_watermark` | `addWatermark` | DONE; checked by `pdftotext` in `make test-audit ONLY=decorate`; the text is one rotated string in the watermark annotation, and `pdftotext` splits it with spaces, so the check ignores white space |
+| Add stamp | `edit_add_stamp` | `addStamp` | DONE — a `PdfStamp` in `bounds` at an `opacity`; checked by `pdftotext` per page in `make test-audit ONLY=decorate` |
+| Add image stamp | `edit_add_image_stamp` | `addImageStamp` | DONE — the pages share one copy of the image; checked by `pdfimages -list` per page in `make test-audit ONLY=decorate` |
+| Flatten forms | `edit_flatten_forms` | `flattenForms` | DONE — no `pages` flattens every page; flattening page 0 of a two-page form bakes page 0's field text into content while page 1's field stays an unflattened annotation; checked by qpdf and pdftotext in `make test-audit ONLY=forms`: after a flatten qpdf lists no field and no widget on any page and pdftotext shows every text and choice value, on text, Unicode, choice and button forms and on values filled just before |
 | Flatten annotations | `edit_flatten_annotations` | `flattenAnnotations` | DONE — same page-scoping proof as `flattenForms`, on stamped pages |
-| Convert to PDF/A | `edit_convert_to_pdf_a` | `convertToPdfA` | DONE — `a2` (the default) and `a3`; embeds a substitute for non-embedded Helvetica, Times and Courier and marks the file only when it fixed every problem it found; changes nothing at `a1`; veraPDF checks every fixture of `tool/pdfa/expectations.tsv` at all three levels |
+| Convert to PDF/A | `edit_convert_to_pdf_a` | `convertToPdfA` | DONE — `a2` (the default) and `a3`; embeds a substitute for non-embedded Helvetica, Times and Courier and marks the file only when it fixed every problem it found; changes nothing at `a1`; veraPDF checks every fixture of `tool/audit/tables/pdfa.tsv` at all three levels |
 | Redact now | `edit_redact` | `redact` | DONE — removes the content under the regions for good, draws a `PdfRedactionOverlay` (a black box by default; `.none()` draws none) and returns a `PdfRedactionReport`; marks queued earlier stay queued. It is also the erase of a region: `redact(page, regions, overlay: const PdfRedactionOverlay.none())` |
-| Reduce images by policy | `edit_reduce_images` | `reduceImages` | DONE — presets `screen`/`ebook`/`print`/`lossless`; typed `PdfImageReport`, one row per image XObject |
+| Reduce images by policy | `edit_reduce_images` | `reduceImages` | DONE — presets `screen`/`ebook`/`print`/`lossless`; typed `PdfImageReport`, one row per image XObject; checked by qpdf and pdfimages in `make test-audit ONLY=images` with `screen` and `lossless` on three fixtures: `qpdf --check` passes, the image count and the report's objects equal pdfimages', no image stream is larger and every image the report says changed is smaller |
 | Reduce images inside annotation appearances, patterns and inline images | — | — | PLANNED — `reduceImages` visits page content and Form XObjects only; appearance streams, pattern content and `BI … EI` images are left as stored |
 | Unembed standard fonts | `edit_unembed_standard_fonts` | `unembedStandardFonts` | DONE |
-| Add attachment | `edit_embed_file` | `addAttachment` | DONE — after save, `attachments` reads back the name, the description, the mime type and the declared size, and `extractAttachment` returns its bytes |
-| Crop margins | `edit_crop_margins` | `cropMargins` | DONE |
+| Add attachment | `edit_embed_file` | `addAttachment` | DONE — after save, `attachments` reads back the name, the description, the mime type and the declared size, and `extractAttachment` returns its bytes; checked by `pdfdetach -list` and `-save` in `make test-audit ONLY=decorate` |
+| Crop margins | `edit_crop_margins` | `cropMargins` | DONE; checked by `pdfinfo -box` in `make test-audit ONLY=decorate` |
 | Set image bounds | `edit_set_image_bounds` | `setImageBounds` | DONE — `pageImages` supplies the XObject name and the same `PdfRect`; an unknown name throws `PdfNotFound`; verified through `pageImages` after save |
 | Sanitize document | `edit_sanitize` | `sanitize` | DONE — `stripMetadata`, `stripJavaScript` and `stripAttachments`; the scrub of the metadata alone is `sanitize(stripJavaScript: false)` |
 
@@ -124,7 +124,7 @@ queues redactions and edits form fields. The handle saves and disposes.
 | Is modified | `edit_is_modified` | `isModified` | DONE |
 | Metadata | `edit_get_metadata` | `metadata` | DONE |
 | Page facts (size, crop box, rotation, label) | `edit_page_info` | `pageInfo` | DONE — the handwritten `croppedPagePdf` truth (x 72, y 72, w 468, h 648) proves `cropBox` is the page's own and not the inherited MediaBox; `null` when the page has no `/CropBox` |
-| List images on a page | `edit_page_images` | `pageImages` | DONE — name, placement bounds and the full transform per image XObject on a page |
+| List images on a page | `edit_page_images` | `pageImages` | DONE — name, placement bounds and the full transform per image XObject on a page; checked by pdfimages in `make test-audit ONLY=images`: the count per page equals `pdfimages -list` on seven of eight fixtures. Hollow: an image drawn through a form XObject is not listed (`imageInFormPdf`: 0, pdfimages 1) |
 | Append pages of another PDF | `merge_document` | `appendPages` | DONE — the appended document's `/AcroForm /Fields` come with its pages, so `formFields` lists `fullname` and `agree` after appending a form to `minimalPdf`; appending page `[1]` of `fThreePageMarkers` to `minimalPdf` gives 2 pages whose page 1 extracts `MARKER-TWO` and neither other marker; an out-of-range index throws `PdfEngineFailed` |
 | Mark a redaction | `edit_add_redaction` | `markRedaction` | DONE — queues one mark per region |
 | Count queued marks of a page | `edit_redaction_count` | `redactionCount` | DONE |
@@ -140,12 +140,12 @@ queues redactions and edits form fields. The handle saves and disposes.
 
 | Capability | Rust | Dart | Status |
 |---|---|---|---|
-| Set a text value | `edit_set_form_field_value` | `setValue(PdfFormFieldValue.text(...))` | DONE |
-| Set a checkbox | `edit_set_checkbox_field_value` | `setValue(PdfFormFieldValue.checked(...))` | DONE |
-| Set a choice | `edit_set_form_field_choice` | `setValue(PdfFormFieldValue.choice(...))` | DONE — a choice that is not an option of the field throws `PdfEngineFailed` and changes nothing |
+| Set a text value | `edit_set_form_field_value` | `setValue(PdfFormFieldValue.text(...))` | DONE — checked by qpdf and pdftotext in `make test-audit ONLY=forms`: `qpdf --check` passes, qpdf reads the new `/V`, the other fields are untouched and pdftotext shows the new text (appearance regenerated) |
+| Set a checkbox | `edit_set_checkbox_field_value` | `setValue(PdfFormFieldValue.checked(...))` | DONE — checked by qpdf in `make test-audit ONLY=forms`: qpdf reads the new `/V` and a matching `/AS`, on and off |
+| Set a choice | `edit_set_form_field_choice` | `setValue(PdfFormFieldValue.choice(...))` | DONE — a choice that is not an option of the field throws `PdfEngineFailed` and changes nothing; checked by qpdf in `make test-audit ONLY=forms`: qpdf reads the new `/V` of a combo box and of a list box |
 | Set several choices | `edit_set_form_field_choices` | `setValue(PdfFormFieldValue.choices(...))` | DONE — a multi-select list box |
 | Clear the value | `edit_clear_form_field_value` | `setValue(PdfFormFieldValue.none())` | DONE |
-| Remove the field | `edit_remove_form_field` | `remove` | DONE — removed from `/AcroForm /Fields` and every page's `/Annots` on save; `formFields` no longer lists it on reopen, the other fields stay listed |
+| Remove the field | `edit_remove_form_field` | `remove` | DONE — removed from `/AcroForm /Fields` and every page's `/Annots` on save; `formFields` no longer lists it on reopen, the other fields stay listed; checked by qpdf in `make test-audit ONLY=forms`: the field and its widget are gone and the other fields intact for a text field, a checkbox and a radio group (the group, its kids and every widget of it go). |
 | Set read-only | `edit_set_form_field_readonly` | `setReadOnly` | DONE — `isReadOnly` reads back `true` after save + reopen |
 | Set required | `edit_set_form_field_required` | `setRequired` | DONE — `isRequired` reads back `true` after save + reopen |
 | Set tooltip | `edit_set_form_field_tooltip` | `setTooltip` | DONE — `tooltip` reads back the new `/TU` after save + reopen; `null` removes it |
@@ -185,27 +185,27 @@ Each row reaches the engine as a `PageOp` applied by `apply_page_op`.
 | Move the cursor | `PageOp::At` | `moveTo` | DONE — takes a `PdfPoint` |
 | Text | `PageOp::Text`, `PageOp::StyledText` | `text` | DONE — with a `PdfTextStyle`, and a `PdfLink` or `PdfMarkup` for the text |
 | Append text | `PageOp::Inline`, `PageOp::StyledText` | `appendText` | DONE — same arguments as `text` |
-| Heading | `PageOp::Heading` | `heading` | DONE |
-| Paragraph | `PageOp::Paragraph` | `paragraph` | DONE |
+| Heading | `PageOp::Heading` | `heading` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
+| Paragraph | `PageOp::Paragraph` | `paragraph` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
 | Space | `PageOp::Space` | `space` | DONE |
 | Newline | `PageOp::Newline` | `newline` | DONE |
-| Horizontal rule | `PageOp::HorizontalRule` | `horizontalRule` | DONE |
+| Horizontal rule | `PageOp::HorizontalRule` | `horizontalRule` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
 | Text in a box | `PageOp::TextInRect` | `textIn` | DONE |
-| Image | `PageOp::Image`, `PageOp::ImageArtifact` | `image` | DONE — with `altText` the image is a figure that carries it; without, an artifact |
+| Image | `PageOp::Image`, `PageOp::ImageArtifact` | `image` | DONE — with `altText` the image is a figure that carries it; without, an artifact; checked by `pdfimages -list`, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
 | Rectangle | `PageOp::FilledRect`, `PageOp::StrokeRect` | `rect` | DONE — filled, stroked or both |
 | Line | `PageOp::StrokeLine` | `line` | DONE |
 | Watermark | `PageOp::Watermark` | `watermark` | DONE |
 | Stamp | `PageOp::Stamp` | `stamp` | DONE |
 | Sticky note | `PageOp::StickyNote` | `stickyNote` | DONE |
 | Free text | `PageOp::FreeText` | `freeText` | DONE |
-| Footnote | `PageOp::Footnote` | `footnote` | DONE |
-| Columns | `PageOp::Columns` | `columns` | DONE |
+| Footnote | `PageOp::Footnote` | `footnote` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
+| Columns | `PageOp::Columns` | `columns` | DONE; checked by `pdftotext`, `pdffonts` and `qpdf --check` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
 | Table | `PageOp::StreamingTableBlock` | `table` | DONE — a malformed table throws `ArgumentError` before any I/O |
 | Text field | `PageOp::TextField` | `textField` | DONE — `value` and `PdfFieldScripts` |
-| Checkbox | `PageOp::Checkbox` | `checkbox` | DONE |
-| Combo box | `PageOp::ComboBox` | `comboBox` | DONE |
-| Radio group | `PageOp::RadioGroup` | `radioGroup` | DONE |
-| Push button | `PageOp::PushButton` | `pushButton` | DONE |
+| Checkbox | `PageOp::Checkbox` | `checkbox` | DONE; checked by `qpdf --json` acroform, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
+| Combo box | `PageOp::ComboBox` | `comboBox` | DONE; checked by `qpdf --json` acroform, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
+| Radio group | `PageOp::RadioGroup` | `radioGroup` | DONE; checked by `qpdf --json` acroform, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass; hollow: qpdf lists the group's widgets with an empty name and no field named `size`, since the group has no `/Kids` and its widgets no `/Parent` |
+| Push button | `PageOp::PushButton` | `pushButton` | DONE; checked by `qpdf --json` acroform, `pdftotext` and `pdffonts` in `make test-audit ONLY=build`; hollow: every page's resources list all twelve base-14 text fonts (Symbol and ZapfDingbats are not listed) although the page draws with one, so the others are unused (`fonts-only-used`); embedding and ToUnicode checks pass |
 | Signature field | `PageOp::SignatureField` | `signatureField` | DONE |
 | Page open action | `PageOp::OnOpen` | `onOpen` | DONE |
 | Page close action | `PageOp::OnClose` | `onClose` | DONE |
@@ -231,12 +231,12 @@ Each row is a member of `Pdf`.
 | Merge | `merge_document` | `merge` | DONE — the first input is the base and the others are appended whole |
 | Split | `handle_editor_extract_pages` | `split` | DONE — `PdfSplitRule.every`, `.maxBytes` and `.bookmarks`; each part has a sink from `sinkFor`, and the parts delivered before a failure stand |
 | Compress | `edit_reduce_images`, `edit_save_with_options` | `compress` | DONE — `PdfImagePolicy.lossless` unless you pass another; never makes a file larger |
-| Images to PDF | `handle_builder_add_image_page` | `imagesToPdf` | DONE — one image per page, through `buildTo` |
+| Images to PDF | `handle_builder_add_image_page` | `imagesToPdf` | DONE — one image per page, through `buildTo`; checked by `pdfinfo` and `pdfimages -list` in `make test-audit ONLY=build` |
 | Sign (PKCS12 / PEM) | `handle_sign` | `sign` | DONE — keeps the catalog and earlier signatures; update section in the source's xref style; an encrypted input throws `PdfUnsupported` |
 | Convert PDF to Office (DOCX/PPTX/XLSX) | `convert_to_format_writer` | `convertToOffice` | DONE |
 | Convert Office to PDF | `convert_from_format_writer` | `convertFromOffice` | DONE |
 | Convert XFA to AcroForm | `convert_xfa_to_acroform` | `convertXfaToAcroForm` | DONE — converting `xfaFormPdf` yields a document that opens with a page and whose `formFields` lists `given` and `agree`; a document without XFA throws `PdfEngineFailed` |
-| Register a fallback font | `register_fallback_font` | `registerFallbackFont` | DONE — a CJK or emoji face, read whole, for baking form values the field's font cannot render |
+| Register a fallback font | `register_fallback_font` | `registerFallbackFont` | DONE — a CJK or emoji face, read whole, for baking form values the field's font cannot render; checked through a built page in `make test-audit ONLY=build`; hollow: a builder page written with the registered face reads back from `pdftotext` as `????????` for `東京都渋谷区やあ`, so the face does not reach builder text |
 
 ---
 

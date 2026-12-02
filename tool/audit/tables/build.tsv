@@ -1,0 +1,13 @@
+case	expect
+build-paragraph	hollow
+build-heading	hollow
+build-columns	hollow
+build-footnote	hollow
+build-horizontal-rule	hollow
+build-image	hollow
+build-images-to-pdf	pass
+build-checkbox	hollow
+build-combo-box	hollow
+build-push-button	hollow
+build-radio-group	hollow
+build-fallback-font	hollow

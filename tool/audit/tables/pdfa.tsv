@@ -1,4 +1,4 @@
-# The conversions `make test-pdfa` checks with veraPDF (tool/pdfa/gate.dart).
+# The conversions `make test-audit ONLY=pdfa` checks with veraPDF (tool/audit/sections/pdfa.dart).
 # One row for every fixture of the gate's registry at every level (a1, a2, a3).
 # Columns, tab separated:
 #   fixture     a fixture of the gate's registry
