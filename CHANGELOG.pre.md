@@ -133,6 +133,11 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.5-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed a built page listing all twelve standard text fonts in its resources although its content uses one or none, so readers walked fonts nothing drew; each page now lists only the fonts it draws, and a one-line page is 234 bytes smaller
+
 ## 6.0.4-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
