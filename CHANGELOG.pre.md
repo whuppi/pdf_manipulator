@@ -140,6 +140,7 @@ CONTENT RULES (never change)
 - Fixed PDF text with the accent codes 0x18–0x1F or the Euro sign (code 0xA0) reading as control characters or a no-break space, and the Euro sign being written as UTF-16 instead of one byte; every title, field name, label and description now reads and writes through one table that follows the PDF specification
 - Fixed a built page listing all twelve standard text fonts in its resources although its content uses one or none, so readers walked fonts nothing drew; each page now lists only the fonts it draws, and a one-line page is 234 bytes smaller
 - Fixed form fields in `text`, `search`, Markdown, HTML and Office output showing text the page never draws (`[x]` for a checked box, `********` for a password, commas between selected values, a value cut short); they now give what the field's appearance draws, and a checked box adds no `[x]`, so use `formFields` for its state
+- Fixed the engine's object cache charging a dictionary with few entries less memory than it holds, so a document whose pages carry small dictionaries could take an operation past its memory bound; the cache now counts every slot of the table
 
 ## 6.0.4-dev.0
 
