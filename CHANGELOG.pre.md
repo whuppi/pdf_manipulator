@@ -133,6 +133,12 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.5-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed an added attachment's name being stored in a form that older readers, such as poppler 24.02's `pdfdetach -savefile`, could not match; a name that fits the PDF text encoding is now stored as plain text, and other names stay UTF-16
+- Fixed PDF text with the accent codes 0x18–0x1F or the Euro sign (code 0xA0) reading as control characters or a no-break space, and the Euro sign being written as UTF-16 instead of one byte; every title, field name, label and description now reads and writes through one table that follows the PDF specification
+
 ## 6.0.4-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
