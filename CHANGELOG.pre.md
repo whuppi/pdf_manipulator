@@ -133,6 +133,11 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.5-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed form fields in `text`, `search`, Markdown, HTML and Office output showing text the page never draws (`[x]` for a checked box, `********` for a password, commas between selected values, a value cut short); they now give what the field's appearance draws, and a checked box adds no `[x]`, so use `formFields` for its state
+
 ## 6.0.4-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)

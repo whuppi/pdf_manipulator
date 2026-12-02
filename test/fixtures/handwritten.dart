@@ -656,6 +656,98 @@ String _choiceWidget(String name, int flags, String rect) =>
     '/Opt [(red) (green) (blue) (amber)] /Rect [$rect] /F 4 /P 3 0 R '
     '/DA (/Helv 12 Tf 0 g) >>';
 
+/// One page holding the widget [widget] (object 6) and the objects
+/// [appearances] (numbered from 7); [acroForm] is added to the form's own
+/// dictionary. Objects 4 and 5 are the fonts `/Helv` and `/ZaDb` that an
+/// appearance draws with.
+Uint8List _widgetPage(
+  String widget,
+  List<String> appearances, {
+  String acroForm = '',
+}) => _offsetPdf([
+  // 1: catalog with the one field
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] /DA (/Helv 12 Tf 0 g) $acroForm >> >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page, with no content of its own
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [6 0 R] >>',
+  // 4: Helvetica
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  // 5: ZapfDingbats
+  '<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>',
+  // 6: the field, merged with its widget
+  widget,
+  // 7..: the appearance streams
+  ...appearances,
+]);
+
+const String _widgetBase =
+    '/Type /Annot /Subtype /Widget /F 4 /P 3 0 R /Rect [20 250 120 270] '
+    '/DA (/Helv 12 Tf 0 g)';
+
+/// An appearance stream (a form XObject) over a box [height] high that draws
+/// [content] with `/Helv` and `/ZaDb`.
+String _widgetAppearance(String content, {int height = 20}) => _streamBody(
+  '/Type /XObject /Subtype /Form /BBox [0 0 100 $height] '
+  '/Resources << /Font << /Helv 4 0 R /ZaDb 5 0 R >> >>',
+  content,
+);
+
+/// A checked box whose `/AP /N` is a dictionary of states: `/Yes` (object 7)
+/// draws the ZapfDingbats check glyph (code `4`, a heavy check mark), `/Off`
+/// (object 8) draws nothing. The widget's `/AS` selects `/Yes`.
+final Uint8List zapfCheckFormPdf = _widgetPage(
+  '<< $_widgetBase /FT /Btn /T (agree) /V /Yes /AS /Yes '
+  '/AP << /N << /Yes 7 0 R /Off 8 0 R >> >> >>',
+  [
+    _widgetAppearance('q BT /ZaDb 14 Tf 3 5 Td (4) Tj ET Q'),
+    _widgetAppearance('q Q'),
+  ],
+);
+
+/// A password field whose value is `secret` and whose appearance draws six
+/// bullets (octal 267 in the standard encoding), as a viewer's own
+/// appearance does.
+final Uint8List passwordFormPdf = _widgetPage(
+  '<< $_widgetBase /FT /Tx /Ff 8192 /T (pw) /V (secret) /AP << /N 7 0 R >> >>',
+  [
+    _widgetAppearance(
+      '/Tx BMC q BT /Helv 12 Tf 2 5 Td (\\267\\267\\267\\267\\267\\267) Tj ET Q EMC',
+    ),
+  ],
+);
+
+/// A multi-select list box over `red green blue amber` holding `red` and
+/// `blue`, with an appearance that draws the four options one to a line.
+final Uint8List multiSelectAppearanceFormPdf = _widgetPage(
+  '<< /Type /Annot /Subtype /Widget /F 4 /P 3 0 R /Rect [20 150 120 230] '
+  '/DA (/Helv 12 Tf 0 g) /FT /Ch /Ff ${1 << 21} /T (multi) '
+  '/V [(red) (blue)] /I [0 2] /Opt [(red) (green) (blue) (amber)] '
+  '/AP << /N 7 0 R >> >>',
+  [
+    _widgetAppearance(
+      '/Tx BMC q BT /Helv 12 Tf 2 66 Td (red) Tj 0 -14 Td (green) Tj '
+      '0 -14 Td (blue) Tj 0 -14 Td (amber) Tj ET Q EMC',
+      height: 80,
+    ),
+  ],
+);
+
+/// A text field whose value is `word` sixty times, in a box that holds three
+/// of them; its appearance draws `word word word`.
+final Uint8List overlongValueFormPdf = _widgetPage(
+  '<< $_widgetBase /FT /Tx /T (note) /V (${'word ' * 60}) /AP << /N 7 0 R >> >>',
+  [_widgetAppearance('/Tx BMC q BT /Helv 12 Tf 2 5 Td (word word word) Tj ET Q EMC')],
+);
+
+/// A text field with the value `hello world` and no appearance, in a form
+/// that sets `/NeedAppearances`, so a viewer draws the value itself.
+final Uint8List needAppearancesFormPdf = _widgetPage(
+  '<< $_widgetBase /FT /Tx /T (note) /V (hello world) >>',
+  const [],
+  acroForm: '/NeedAppearances true',
+);
+
 /// One page that draws an image XObject (`/Im1`, 2×2 DeviceGray) and a
 /// Form XObject (`/Fx1`, a filled square) with `/Resources` inherited from
 /// the `Pages` node. `pageImages` must list `/Im1` alone: a `Do` is not an
