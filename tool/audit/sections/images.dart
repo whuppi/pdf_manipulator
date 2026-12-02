@@ -394,8 +394,10 @@ Future<void> _extract(Ctx ctx, Uint8List bytes) async {
   for (final row in candidates) {
     final object = objects[row.object];
     if (object != null && await _jbig2LacksSegment(file, row, object)) {
-      ctx.notes.add('image of object ${row.object} has no JBIG2 segment: '
-          'not expected');
+      ctx.notes.add(
+        'image of object ${row.object} has no JBIG2 segment: '
+        'not expected',
+      );
     } else {
       theirs.add(row);
     }
@@ -517,7 +519,8 @@ Future<void> _extract(Ctx ctx, Uint8List bytes) async {
         // writes the sample bits inverted and never reads /Decode, so its
         // pixels are inverted to compare, and once more under /Decode [1 0].
         final decode = objects[row.object]?.dict['/Decode'];
-        final reversed = decode is List && decode.isNotEmpty && decode.first == 1;
+        final reversed =
+            decode is List && decode.isNotEmpty && decode.first == 1;
         if (!reversed) {
           for (var p = 0; p < base.pixels.length; p += 4) {
             for (var c = 0; c < 3; c++) {
