@@ -358,12 +358,21 @@ define ensure_verapdf
 	else echo "Error: veraPDF $$VERAPDF_VERSION not found. Run: bash tool/audit/install_verapdf.sh"; exit 1; fi; };
 endef
 
+# The PDFium witness is a virtualenv under target/pdfium (pypdfium2 pinned in
+# tool/versions.env), installed by tool/audit/install_tools.sh like veraPDF.
+define ensure_pdfium
+. tool/versions.env; [ -x "target/pdfium/$$PYPDFIUM2_VERSION/bin/python" ] || { \
+	if [ -n "$$CI" ]; then bash tool/audit/install_tools.sh; \
+	else echo "Error: pypdfium2 $$PYPDFIUM2_VERSION not found. Run: bash tool/audit/install_tools.sh"; exit 1; fi; };
+endef
+
 # The tools the gate's selected sections declare, in the shell variable
 # $$needs (one per line): each is checked on PATH, and CI installs what is
-# missing. veraPDF is not on PATH and has its own fragment.
+# missing. veraPDF and PDFium are not on PATH and have their own fragments.
 define ensure_audit_tools
 for tool in $$needs; do \
 	[ "$$tool" = verapdf ] && continue; \
+	[ "$$tool" = pdfium ] && continue; \
 	if ! command -v $$tool >/dev/null 2>&1; then \
 		if [ -n "$$CI" ]; then bash tool/audit/install_tools.sh; \
 		else echo "Error: $$tool not found. Run: bash tool/audit/install_tools.sh"; exit 1; fi; \
@@ -372,7 +381,8 @@ done;
 endef
 
 # make test-audit [ONLY=redact,pdfa]
-#                   Outside checks (qpdf, poppler-utils, openssl, veraPDF) over
+#                   Outside checks (qpdf, poppler-utils, openssl, veraPDF,
+#                   PDFium through pypdfium2 in target/pdfium) over
 #                   every case the tables in tool/audit/tables list, in
 #                   sections. ONLY runs the named sections. The gate says which
 #                   tools the selected sections need (`gate.dart --needs`); a
@@ -382,7 +392,8 @@ test-audit: fixtures
 	@needs=$$($(DART) run tool/audit/gate.dart --needs $(if $(ONLY),--only $(ONLY))) || exit 1; \
 	$(ensure_audit_tools) \
 	case " $$(echo $$needs) " in *" verapdf "*) $(ensure_verapdf) esac; \
-	. tool/versions.env; VERAPDF="$(CURDIR)/target/verapdf/$$VERAPDF_VERSION/verapdf" $(DART) run tool/audit/gate.dart $(if $(ONLY),--only $(ONLY))
+	case " $$(echo $$needs) " in *" pdfium "*) $(ensure_pdfium) esac; \
+	. tool/versions.env; VERAPDF="$(CURDIR)/target/verapdf/$$VERAPDF_VERSION/verapdf" PDFIUM_PYTHON="$(CURDIR)/target/pdfium/$$PYPDFIUM2_VERSION/bin/python" $(DART) run tool/audit/gate.dart $(if $(ONLY),--only $(ONLY))
 
 # Memory wall probe (tool/memprobe): release only — debug builds hold
 # far more and would measure the profiler, not the engine. The probe's own

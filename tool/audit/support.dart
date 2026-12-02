@@ -12,6 +12,7 @@ import 'package:pdf_manipulator/pdf_manipulator.dart';
 
 import '../../test/fixtures/generated/fixtures.dart';
 import '../../test/fixtures/handwritten.dart';
+import '../../test/fixtures/third_party/tp_image_kinds.dart';
 
 /// The fixtures the PDF/A section converts and the save section rewrites.
 final Map<String, Uint8List> gateFixtures = {
@@ -558,4 +559,192 @@ Future<Uint8List> rewrite(
     save: save,
   );
   return sink.takeBytes();
+}
+
+// ── Image fixtures and PNG to RGBA8 ──
+
+/// Every fixture that draws an image, over the ways one is stored: Flate
+/// gray, RGB, indexed and 16-bit, bilevel and CCITT, DCT in RGB and CMYK,
+/// stencil, soft and colour-key masks, a Separation space, a JBIG2 stub and
+/// an image reached through a form XObject.
+final Map<String, Uint8List> imageFixtures = {
+  'fImages': fImages,
+  'fImagesSmask': fImagesSmask,
+  'fImagesJpeg': fImagesJpeg,
+  'fImagesHires': fImagesHires,
+  'imageAndFontPdf': imageAndFontPdf,
+  'imageAndFormPdf': imageAndFormPdf,
+  'imageInFormPdf': imageInFormPdf,
+  'rampImagePdf': rampImagePdf,
+  'sharedImagePdf': sharedImagePdf,
+  'separationImagePdf': separationImagePdf,
+  'colorKeyMaskPdf': colorKeyMaskPdf,
+  'stencilImageMaskPdf': stencilImageMaskPdf,
+  'bilevelRawPdf': bilevelRawPdf,
+  'gray16RawPdf': gray16RawPdf,
+  'jbig2StubPdf': jbig2StubPdf,
+  'tpKindGray': tpKindGray,
+  'tpKindCmykJpeg': tpKindCmykJpeg,
+  'tpKindIndexed': tpKindIndexed,
+  'tpKindBilevelG4': tpKindBilevelG4,
+};
+
+/// A decoded image: [pixels] holds four bytes a pixel, row by row.
+class Rgba {
+  Rgba(this.width, this.height, this.pixels);
+
+  final int width;
+  final int height;
+  final Uint8List pixels;
+}
+
+/// Decodes a non-interlaced PNG of any colour type and depth to RGBA8; 16-bit
+/// samples keep their high byte.
+Rgba decodePng(Uint8List bytes) {
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  for (var i = 0; i < 8; i++) {
+    if (bytes[i] != signature[i]) throw const FormatException('not a PNG');
+  }
+  final data = ByteData.sublistView(bytes);
+  var width = 0;
+  var height = 0;
+  var depth = 0;
+  var type = 0;
+  var interlace = 0;
+  Uint8List? palette;
+  Uint8List? transparency;
+  final idat = BytesBuilder();
+  var at = 8;
+  while (at + 8 <= bytes.length) {
+    final length = data.getUint32(at);
+    final name = String.fromCharCodes(bytes.sublist(at + 4, at + 8));
+    final body = Uint8List.sublistView(bytes, at + 8, at + 8 + length);
+    switch (name) {
+      case 'IHDR':
+        width = ByteData.sublistView(body).getUint32(0);
+        height = ByteData.sublistView(body).getUint32(4);
+        depth = body[8];
+        type = body[9];
+        interlace = body[12];
+      case 'PLTE':
+        palette = body;
+      case 'tRNS':
+        transparency = body;
+      case 'IDAT':
+        idat.add(body);
+    }
+    at += 12 + length;
+  }
+  if (interlace != 0) throw const FormatException('interlaced PNG');
+  final channels = switch (type) {
+    0 => 1,
+    2 => 3,
+    3 => 1,
+    4 => 2,
+    6 => 4,
+    _ => throw FormatException('PNG colour type $type'),
+  };
+  final bits = channels * depth;
+  final stride = (width * bits + 7) ~/ 8;
+  final step = (bits + 7) ~/ 8;
+  final raw = Uint8List.fromList(ZLibDecoder().convert(idat.takeBytes()));
+  final rows = Uint8List(stride * height);
+  for (var y = 0; y < height; y++) {
+    final filter = raw[y * (stride + 1)];
+    final src = y * (stride + 1) + 1;
+    for (var i = 0; i < stride; i++) {
+      final left = i >= step ? rows[y * stride + i - step] : 0;
+      final up = y > 0 ? rows[(y - 1) * stride + i] : 0;
+      final upLeft = y > 0 && i >= step ? rows[(y - 1) * stride + i - step] : 0;
+      final x = raw[src + i];
+      final value = switch (filter) {
+        0 => x,
+        1 => x + left,
+        2 => x + up,
+        3 => x + ((left + up) >> 1),
+        4 => x + _paeth(left, up, upLeft),
+        _ => throw FormatException('PNG filter $filter'),
+      };
+      rows[y * stride + i] = value & 0xff;
+    }
+  }
+  int sample(int y, int x, int c) {
+    final n = x * channels + c;
+    final base = y * stride;
+    return switch (depth) {
+      16 => (rows[base + n * 2] << 8) | rows[base + n * 2 + 1],
+      8 => rows[base + n],
+      _ =>
+        (rows[base + (n * depth) ~/ 8] >> (8 - depth - (n * depth) % 8)) &
+            ((1 << depth) - 1),
+    };
+  }
+
+  int to8(int v) => switch (depth) {
+    16 => v >> 8,
+    8 => v,
+    _ => v * 255 ~/ ((1 << depth) - 1),
+  };
+  final out = Uint8List(width * height * 4);
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      final o = (y * width + x) * 4;
+      var r = 0;
+      var g = 0;
+      var b = 0;
+      var a = 255;
+      switch (type) {
+        case 0:
+          final v = sample(y, x, 0);
+          r = g = b = to8(v);
+          if (transparency != null &&
+              transparency.length >= 2 &&
+              v == (transparency[0] << 8 | transparency[1])) {
+            a = 0;
+          }
+        case 2:
+          final s = [sample(y, x, 0), sample(y, x, 1), sample(y, x, 2)];
+          r = to8(s[0]);
+          g = to8(s[1]);
+          b = to8(s[2]);
+          if (transparency != null &&
+              transparency.length >= 6 &&
+              s[0] == (transparency[0] << 8 | transparency[1]) &&
+              s[1] == (transparency[2] << 8 | transparency[3]) &&
+              s[2] == (transparency[4] << 8 | transparency[5])) {
+            a = 0;
+          }
+        case 3:
+          final i = sample(y, x, 0);
+          r = palette![i * 3];
+          g = palette[i * 3 + 1];
+          b = palette[i * 3 + 2];
+          if (transparency != null && i < transparency.length) {
+            a = transparency[i];
+          }
+        case 4:
+          r = g = b = to8(sample(y, x, 0));
+          a = to8(sample(y, x, 1));
+        case 6:
+          r = to8(sample(y, x, 0));
+          g = to8(sample(y, x, 1));
+          b = to8(sample(y, x, 2));
+          a = to8(sample(y, x, 3));
+      }
+      out[o] = r;
+      out[o + 1] = g;
+      out[o + 2] = b;
+      out[o + 3] = a;
+    }
+  }
+  return Rgba(width, height, out);
+}
+
+int _paeth(int a, int b, int c) {
+  final p = a + b - c;
+  final pa = (p - a).abs();
+  final pb = (p - b).abs();
+  final pc = (p - c).abs();
+  if (pa <= pb && pa <= pc) return a;
+  return pb <= pc ? b : c;
 }
