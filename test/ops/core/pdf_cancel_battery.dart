@@ -82,6 +82,7 @@ void registerCancelTests(
             ),
           ),
         );
+        addTearDown(doc.dispose);
         expect(doc.pageCount, _pageCount);
 
         opened = reads;
@@ -95,7 +96,6 @@ void registerCancelTests(
               "fixture no longer exceeds the engine's read cache",
         );
         await expectLater(task, throwsA(isA<PdfCancelled>()));
-        await doc.dispose();
       },
       timeout: t(5),
       skip: skipExtract,
@@ -105,6 +105,7 @@ void registerCancelTests(
       final pdf = createPdf();
       final bytes = await pages200(pdf);
       final doc = await pdf.open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
 
       var written = 0;
       onEngineFrame = () => written++;
@@ -154,7 +155,6 @@ void registerCancelTests(
         0,
         reason: 'a cancel stops the writes: the first page got no data',
       );
-      await doc.dispose();
     }, timeout: t(5));
   });
 }
