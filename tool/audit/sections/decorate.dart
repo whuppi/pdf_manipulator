@@ -159,10 +159,7 @@ Future<void> _attachmentAdd(Ctx ctx) async {
   ctx.expect(
     'qpdf-uf-is-a-plain-string',
     q.out.contains('/UF (audit.bin)'),
-    firstLines(
-      q.out.split('\n').where((l) => l.contains('/UF')).join('\n'),
-      3,
-    ),
+    firstLines(q.out.split('\n').where((l) => l.contains('/UF')).join('\n'), 3),
   );
 }
 

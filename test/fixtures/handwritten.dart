@@ -737,7 +737,11 @@ final Uint8List multiSelectAppearanceFormPdf = _widgetPage(
 /// of them; its appearance draws `word word word`.
 final Uint8List overlongValueFormPdf = _widgetPage(
   '<< $_widgetBase /FT /Tx /T (note) /V (${'word ' * 60}) /AP << /N 7 0 R >> >>',
-  [_widgetAppearance('/Tx BMC q BT /Helv 12 Tf 2 5 Td (word word word) Tj ET Q EMC')],
+  [
+    _widgetAppearance(
+      '/Tx BMC q BT /Helv 12 Tf 2 5 Td (word word word) Tj ET Q EMC',
+    ),
+  ],
 );
 
 /// A text field with the value `hello world` and no appearance, in a form
