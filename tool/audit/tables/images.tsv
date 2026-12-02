@@ -9,6 +9,10 @@ extract-imageInFormPdf	pass
 extract-rampImagePdf	pass
 extract-sharedImagePdf	pass
 extract-separationImagePdf	pass
+extract-devicenTwoInkImagePdf	pass
+extract-devicenThreeInkImagePdf	pass
+extract-dctSeparationImagePdf	pass
+extract-jpxSeparationImagePdf	pass
 extract-colorKeyMaskPdf	pass
 extract-stencilImageMaskPdf	pass
 extract-bilevelRawPdf	pass
