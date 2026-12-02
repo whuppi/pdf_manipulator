@@ -207,7 +207,7 @@ String _qpdfRaw(Object? v) => switch (v) {
 };
 
 /// PDFDocEncoding's codes 0x18-0x1F and 0x80-0x9E, as code points (ISO
-/// 32000-1, Annex D.2).
+/// 32000-1, Annex D.3).
 const _pdfDocLow = [0x2d8, 0x2c7, 0x2c6, 0x2d9, 0x2dd, 0x2db, 0x2da, 0x2dc];
 const _pdfDocHigh = [
   0x2022, 0x2020, 0x2021, 0x2026, 0x2014, 0x2013, 0x192, 0x2044, 0x2039, //
@@ -217,7 +217,7 @@ const _pdfDocHigh = [
 ];
 
 /// The character of PDFDocEncoding code [b]; U+FFFD for an undefined one
-/// (ISO 32000-1, Annex D.2; qpdf prints an undefined code the same way).
+/// (ISO 32000-1, Annex D.3; qpdf prints an undefined code the same way).
 int _pdfDocChar(int b) {
   if (b >= 0x18 && b <= 0x1f) return _pdfDocLow[b - 0x18];
   if (b >= 0x80 && b <= 0x9e) return _pdfDocHigh[b - 0x80];
@@ -716,8 +716,10 @@ String _pdfText(List<int> b) {
 }
 
 /// The name-to-value map of an FDF export: every `/T` joined down the
-/// `/Kids`, its `/V` as text (a name without its slash); several values join
-/// with a comma (ISO 32000-1, 12.7.7.3, FDF field dictionaries).
+/// `/Kids`, its `/V` as text (a name without its slash) (ISO 32000-1,
+/// 12.7.7.3.2, FDF fields). An array `/V` (a multi-select list box,
+/// 12.7.4.4) is joined with a comma: this check's own form for comparing, not
+/// the spec's.
 Map<String, String> _parseFdf(Uint8List bytes) {
   final out = <String, String>{};
   void walk(Object? field, String prefix) {
@@ -767,7 +769,7 @@ Future<void> _export(Ctx ctx, Uint8List bytes, PdfFormDataFormat format) async {
       ? _parseXfdf(utf8.decode(exported))
       : _parseFdf(exported);
   // An exported checkbox value is its on state's name, or `/Off` (ISO
-  // 32000-1, 12.7.4.2.3 and 12.7.7.3); qpdf's `/AS` names the state.
+  // 32000-1, 12.7.4.2.3 and 12.7.7.3.2); qpdf's `/AS` names the state.
   final want = {
     for (final e in theirs.fields.entries)
       e.key: switch (e.value.$1) {
