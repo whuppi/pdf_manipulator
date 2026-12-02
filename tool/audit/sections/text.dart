@@ -73,14 +73,19 @@ final Map<String, Uint8List> _fixtures = {
   'imageAndFontPdf': imageAndFontPdf,
   'indirectAnnotsForm': indirectAnnotsForm,
   'leakProbePdf': leakProbePdf,
+  'multiSelectAppearanceFormPdf': multiSelectAppearanceFormPdf,
+  'needAppearancesFormPdf': needAppearancesFormPdf,
+  'overlongValueFormPdf': overlongValueFormPdf,
   'pageMarkersFivePdf': pageMarkersFivePdf,
   'pagePrunePdf': pagePrunePdf,
+  'passwordFormPdf': passwordFormPdf,
   'splitRangeCmapsPdf': splitRangeCmapsPdf,
   'standard14TextPdf': standard14TextPdf,
   'standardEncodingQuotesPdf': standardEncodingQuotesPdf,
   'structTreePdf': structTreePdf,
   'symbolFontPdf': symbolFontPdf,
   'tpPagePruneObjStm': tpPagePruneObjStm,
+  'zapfCheckFormPdf': zapfCheckFormPdf,
 };
 
 final _cases = [

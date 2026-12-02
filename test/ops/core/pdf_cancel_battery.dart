@@ -11,6 +11,7 @@ import 'package:pdf_manipulator/src/bridge/shared_bridge.dart'
     show onEngineFrame;
 import 'package:test/test.dart';
 
+import '../../harness/cancel_pages.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
 
@@ -41,21 +42,19 @@ class _ClosesCounted implements DataSink {
   }
 }
 
-Future<Uint8List> _buildPages(Pdf pdf) async {
-  final builder = await pdf.build();
-  for (var i = 0; i < _pageCount; i++) {
-    final page = await builder.addPage(PdfPageSize.points(612, 792));
-    await page.text('cancel battery page $i');
-  }
-  final sink = TestSink();
-  await builder.save(sink);
-  await builder.dispose();
-  return sink.takeBytes();
-}
+Future<Uint8List> _buildPages(Pdf pdf) =>
+    buildTextPages(pdf, count: _pageCount, label: 'cancel battery');
 
 /// [skipExtract] is a reason when the runner's engine makes no source read
 /// after open to mark that an op started (OPFS pre-copies its sources).
-void registerCancelTests(Pdf Function() createPdf, {String? skipExtract}) {
+/// [skipEngineFrames] is a reason when the engine's frames reach the consumer
+/// only after the op ended, so no count of them can show a cancel stopping the
+/// engine (OPFS spools the output and delivers it once the engine returned).
+void registerCancelTests(
+  Pdf Function() createPdf, {
+  String? skipExtract,
+  String? skipEngineFrames,
+}) {
   group('cancel mid-loop', () {
     Uint8List? built;
 
@@ -68,26 +67,35 @@ void registerCancelTests(Pdf Function() createPdf, {String? skipExtract}) {
         final pdf = createPdf();
         final bytes = await pages200(pdf);
 
-        var armed = false;
-        final started = Completer<void>();
+        var reads = 0;
+        var opened = -1;
+        late final PdfTask<void> task;
         final doc = await pdf.open(
           PdfInput(
             TestSource(
               bytes,
               onRead: (_, _) {
-                if (armed && !started.isCompleted) started.complete();
+                // The engine waits on this read's answer, and cancel() sets
+                // the job's flag before it returns: the op's next poll sees it.
+                if (++reads > opened && opened >= 0) task.cancel();
               },
             ),
           ),
         );
+        addTearDown(doc.dispose);
         expect(doc.pageCount, _pageCount);
 
-        armed = true;
-        final task = doc.extractText(MemorySink(), pages: const PdfPages.all());
-        await started.future; // the engine is genuinely mid-op
-        task.cancel();
+        opened = reads;
+        task = doc.extractText(MemorySink(), pages: const PdfPages.all());
+        await task.then<void>((_) {}, onError: (_) {});
+        expect(
+          reads,
+          greaterThan(opened),
+          reason:
+              'extractText made no source read after the open: the '
+              "fixture no longer exceeds the engine's read cache",
+        );
         await expectLater(task, throwsA(isA<PdfCancelled>()));
-        await doc.dispose();
       },
       timeout: t(5),
       skip: skipExtract,
@@ -97,6 +105,7 @@ void registerCancelTests(Pdf Function() createPdf, {String? skipExtract}) {
       final pdf = createPdf();
       final bytes = await pages200(pdf);
       final doc = await pdf.open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
 
       var written = 0;
       onEngineFrame = () => written++;
@@ -127,13 +136,15 @@ void registerCancelTests(Pdf Function() createPdf, {String? skipExtract}) {
       await doc.extractText(MemorySink(), pages: const PdfPages.single(0));
 
       expect(opened, lessThanOrEqualTo(2));
-      expect(
-        written - writtenAtCancel,
-        lessThanOrEqualTo(_framesAfterCancelBound),
-        reason:
-            'frames the engine wrote after the cancel: '
-            '${written - writtenAtCancel} of $_pageCount pages',
-      );
+      if (skipEngineFrames == null) {
+        expect(
+          written - writtenAtCancel,
+          lessThanOrEqualTo(_framesAfterCancelBound),
+          reason:
+              'frames the engine wrote after the cancel: '
+              '${written - writtenAtCancel} of $_pageCount pages',
+        );
+      }
       expect(
         sinks.map((s) => s.closes),
         everyElement(1),
@@ -144,7 +155,6 @@ void registerCancelTests(Pdf Function() createPdf, {String? skipExtract}) {
         0,
         reason: 'a cancel stops the writes: the first page got no data',
       );
-      await doc.dispose();
     }, timeout: t(5));
   });
 }
