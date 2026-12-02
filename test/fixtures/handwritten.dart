@@ -10094,7 +10094,7 @@ String _toUnicodeCmap(String body, {String eol = '\n'}) => [
 /// |---|---|---|---|---|
 /// | 1 | `/F1` | bfrange, every line ends in a bare CR | `!"` | `HI` |
 /// | 2 | `/F2` | three bfrange entries on one line | `!"#` | `HIJ` |
-/// | 3 | `/F3` | notdefrange, every line ends in a bare CR | codes 1, 2 | `AB` |
+/// | 3 | `/F3` | notdefrange alone, every line ends in a bare CR | codes 1, 2 | nothing: a notdefrange maps to a CID, never to Unicode |
 /// | 4 | `/F4` | bfrange whose array holds one element per line | `!"#` | `HIJ` |
 final Uint8List splitRangeCmapsPdf = _offsetPdf([
   // 1: catalog

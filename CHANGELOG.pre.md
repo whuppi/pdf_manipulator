@@ -133,6 +133,24 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.4-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed `formFields` reading a checkbox with no value as having no value; it now reads as unchecked
+- Fixed a field name or other PDF text with a byte the text encoding leaves undefined losing that byte, so two different names could read the same; the byte now reads as the replacement character, as other readers show it
+- Fixed `remove` on a radio group leaving its buttons on the page; the group and every button of it are gone from the form and from the pages
+- Fixed an FDF export writing a field name or value with accents or other non-ASCII letters as raw bytes that readers misread; it is now written the way a PDF stores such text
+- Fixed a radio group made with the builder being written as unconnected parts; the buttons now belong to one named field, so readers and `formFields` see one group
+- Fixed `search` finding nothing in form fields although `text` returned their values; it now reads the same text, and `text` shows the options of a list box like other readers do
+- Fixed `search` returning a hit at every position for an empty query; it now has no hits
+- Fixed `search` blaming the PDF ("Invalid PDF") when its query is not a valid regular expression; the error now names the pattern
+- Fixed a StandardEncoding left quote (code 0x60) reading as a grave accent, and a `ﬁ` ligature reading as one character in `text` and `search`; both now give `‘` and `fi`
+- Fixed `text` reading a ToUnicode CMap's `notdefrange` as Unicode text, so codes it covers gave letters such as `AB`; only `bfchar` and `bfrange` map there, as in other readers
+- Fixed `extractImages` writing a Separation image as its raw gray samples, so a tint that runs from white to ink came out inverted — each pixel now takes the colour the tint transform gives it, and an Indexed image over a Separation or DeviceN colour space takes the colour of each palette entry's tint; a `/None` colorant is written clear
+- Fixed `extractImages` failing the whole call with "unexpected end of input" when one image, such as a truncated JBIG2 image, cannot be decoded — the call now leaves out an image whose data yields no row, whatever its codec, and extracts the rest
+- Fixed `render` drawing a Separation image inverted when its tint runs from white to ink; it now draws the colour the tint transform gives, as other renderers do
+- Fixed a redaction writing the codes a font's ToUnicode `notdefrange` covers back into the font as real letters, so other readers showed text such as `AB` that the original never displayed
+
 ## 6.0.3-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
