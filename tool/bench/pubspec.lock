@@ -253,10 +253,10 @@ packages:
     dependency: transitive
     description:
       name: pdf_cos
-      sha256: "9014cef777a7149992c18255a8fef978c2d052b903556bf2f59b910f166bed96"
+      sha256: "0596ce01a9a873f4fc3976ffb13edc9b18201fd2858895c95f12bfbd43ae37f3"
       url: "https://pub.dev"
     source: hosted
-    version: "16.2.0"
+    version: "16.3.0"
   pdf_document:
     dependency: "direct main"
     description:
