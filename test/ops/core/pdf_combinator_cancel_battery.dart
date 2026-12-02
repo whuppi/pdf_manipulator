@@ -12,22 +12,14 @@ import 'package:test/test.dart';
 
 import '../../fixtures/generated/fixtures.dart';
 import '../../fixtures/handwritten.dart';
+import '../../harness/cancel_pages.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
 
 const _pageCount = 200;
 
-Future<Uint8List> _buildPages(Pdf pdf) async {
-  final builder = await pdf.build();
-  for (var i = 0; i < _pageCount; i++) {
-    final page = await builder.addPage(PdfPageSize.points(612, 792));
-    await page.text('combinator cancel page $i');
-  }
-  final sink = TestSink();
-  await builder.save(sink);
-  await builder.dispose();
-  return sink.takeBytes();
-}
+Future<Uint8List> _buildPages(Pdf pdf) =>
+    buildTextPages(pdf, count: _pageCount, label: 'combinator cancel');
 
 /// How many source reads opening [bytes] makes: every read past it belongs to
 /// the op that follows the open.
@@ -112,26 +104,34 @@ void registerCombinatorCancelTests(
       () async {
         final pdf = createPdf();
         final bytes = await pages200(pdf);
-        var armed = false;
-        final started = Completer<void>();
+        final opened = await _readsAtOpen(pdf, bytes);
+        var reads = 0;
         late PdfDocument kept;
-        final task = pdf.read(
+        late final PdfTask<void> task;
+        task = pdf.read(
           PdfInput(
             TestSource(
               bytes,
               onRead: (_, _) {
-                if (armed && !started.isCompleted) started.complete();
+                // The engine waits on this read's answer, and cancel() sets
+                // the job's flag before it returns: the op's next poll sees it.
+                if (++reads == opened + 1) task.cancel();
               },
             ),
           ),
           (doc) {
             kept = doc;
-            armed = true;
             return doc.extractText(MemorySink(), pages: const PdfPages.all());
           },
         );
-        await started.future; // the engine is genuinely mid-op
-        task.cancel();
+        await task.then<void>((_) {}, onError: (_) {});
+        expect(
+          reads,
+          greaterThan(opened),
+          reason:
+              'extractText made no source read after the open: the '
+              "fixture no longer exceeds the engine's read cache",
+        );
         await expectLater(task, throwsA(isA<PdfCancelled>()));
         expect(
           () => kept.extractText(MemorySink(), pages: const PdfPages.all()),
@@ -256,8 +256,15 @@ void registerCombinatorCancelTests(
               ),
             )
             .search('combinator', pages: const PdfPages.all());
+        await task.then<void>((_) {}, onError: (_) {});
+        expect(
+          reads,
+          greaterThan(opened),
+          reason:
+              'the search made no source read after the open: the '
+              "fixture no longer exceeds the engine's read cache",
+        );
         await expectLater(task, throwsA(isA<PdfCancelled>()));
-        expect(reads, greaterThan(opened), reason: 'the op had started');
       },
       timeout: t(5),
       skip: skipExtract,
@@ -284,8 +291,15 @@ void registerCombinatorCancelTests(
               TestSink(),
             )
             .rotatePages(by: PdfRotation.r90, pages: PdfPages.single(0));
+        await task.then<void>((_) {}, onError: (_) {});
+        expect(
+          reads,
+          greaterThan(opened),
+          reason:
+              'the edit made no source read after the open: the '
+              "fixture no longer exceeds the engine's read cache",
+        );
         await expectLater(task, throwsA(isA<PdfCancelled>()));
-        expect(reads, greaterThan(opened), reason: 'the edit had started');
       },
       timeout: t(5),
       skip: skipExtract,
