@@ -121,7 +121,10 @@ base class PdfEditor extends PdfEdits {
   /// [PdfImagePlacement.name], its placement [PdfImagePlacement.bounds] in points
   /// and the full [PdfImagePlacement.transform]. The name is what
   /// [PdfEdits.setImageBounds] takes. A page with no images returns an empty
-  /// list; a page index out of range throws [PdfPageOutOfRange].
+  /// list; a page index out of range throws [PdfPageOutOfRange]. An image
+  /// that a form XObject draws is not listed: only the images the page's own
+  /// content draws are, since those are the ones [PdfEdits.setImageBounds] can
+  /// move.
   PdfTask<List<PdfImagePlacement>> pageImages(int page) {
     _check();
     return _handle.pageImages(page);

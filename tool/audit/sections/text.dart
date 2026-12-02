@@ -1,6 +1,32 @@
 // The text section: extraction and search must say what pdftotext says about
 // the same file: the same words, in the same order, and each searched word
 // found as often and on the same pages.
+//
+// pdftotext is the witness; the authority for each convention below is a
+// clause or a doc line, never the tool alone:
+//
+// - Words are the whitespace-separated tokens of the text, compared as a
+//   multiset and in order: `PdfDocument.text` returns "the text of the pages
+//   named as a string" (lib/src/ops/pdf_reads.dart), and a reader's word
+//   order is the page's reading order.
+// - A ligature glyph reads as its letters (`fi`, not U+FB01): ISO 32000-1
+//   9.10.3 gives a ToUnicode entry that maps a ligature code to the Unicode
+//   values of its letters (U+0066 U+0069 for `fi`).
+// - Code 0x60 of StandardEncoding reads as U+2018, and 0x27 as U+2019: ISO
+//   32000-1 Annex D.2 gives the names quoteleft (STD code 140 octal) and
+//   quoteright.
+// - A `/ToUnicode` CMap maps with bfchar and bfrange only: ISO 32000-1 9.10.3.
+//   A notdefrange maps to a CID, never to Unicode (9.7.5.3), so the codes it
+//   covers read as no text.
+// - A list box shows its options, a combo box its value alone: ISO 32000-1
+//   12.7.4.4 (Table 230, the Combo flag).
+// - `search` takes a regular expression, matched case-sensitively (the doc of
+//   `search`, lib/src/ops/pdf_reads.dart). The audit counts the matches of
+//   the same pattern in pdftotext's text with Dart's RegExp. The probe words
+//   are plain words, and on those the syntax of Dart's RegExp and Rust's
+//   `regex` crate agree; `dotAll` is set because pdftotext ends a line with
+//   a newline where the search text has a space, and Rust's `.` matches a
+//   space.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -79,16 +105,10 @@ List<String> _surplus(Map<String, int> a, Map<String, int> b) => [
     for (var i = 0; i < e.value - (b[e.key] ?? 0); i++) e.key,
 ];
 
-int _occurrences(String text, String word) {
-  var count = 0;
-  var from = 0;
-  while (true) {
-    final at = text.indexOf(word, from);
-    if (at < 0) return count;
-    count++;
-    from = at + word.length;
-  }
-}
+/// The matches of the pattern [word] in [text], as `search` counts them: a
+/// case-sensitive regular expression whose `.` crosses a line end.
+int _occurrences(String text, String word) =>
+    RegExp(word, dotAll: true).allMatches(text).length;
 
 Future<void> _text(Ctx ctx, Uint8List bytes) async {
   final file = ctx.output('in.pdf', bytes);

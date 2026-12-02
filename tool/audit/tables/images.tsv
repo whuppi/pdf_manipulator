@@ -8,12 +8,12 @@ extract-imageAndFormPdf	pass
 extract-imageInFormPdf	pass
 extract-rampImagePdf	pass
 extract-sharedImagePdf	pass
-extract-separationImagePdf	hollow
+extract-separationImagePdf	pass
 extract-colorKeyMaskPdf	pass
-extract-stencilImageMaskPdf	hollow
+extract-stencilImageMaskPdf	pass
 extract-bilevelRawPdf	pass
 extract-gray16RawPdf	pass
-extract-jbig2StubPdf	hollow
+extract-jbig2StubPdf	pass
 extract-tpKindGray	pass
 extract-tpKindCmykJpeg	pass
 extract-tpKindIndexed	pass
@@ -29,6 +29,6 @@ placements-fImagesJpeg	pass
 placements-fImagesSmask	pass
 placements-imageAndFontPdf	pass
 placements-imageAndFormPdf	pass
-placements-imageInFormPdf	hollow
+placements-imageInFormPdf	pass
 placements-sharedImagePdf	pass
 placements-stencilImageMaskPdf	pass

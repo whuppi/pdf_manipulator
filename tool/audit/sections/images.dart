@@ -128,6 +128,27 @@ Future<Map<int, _ImageObject>?> _imageObjects(String file) async {
   return images;
 }
 
+/// Whether [row]'s stream is a JBIG2 image whose stored bytes, after any
+/// filter that never grows data, are fewer than the 11 bytes of one segment
+/// header (ISO/IEC 14492, 7.2): no decoder can read an image from it.
+Future<bool> _jbig2LacksSegment(
+  String file,
+  ImageRow row,
+  _ImageObject object,
+) async {
+  final filter = object.dict['/Filter'];
+  final names = filter is List ? filter : [filter];
+  if (names.isEmpty || names.last != '/JBIG2Decode') return false;
+  const shrinking = {'/ASCIIHexDecode', '/ASCII85Decode'};
+  if (!names.take(names.length - 1).every(shrinking.contains)) return false;
+  final raw = await runTool('qpdf', [
+    '--show-object=${row.object}',
+    '--raw-stream-data',
+    file,
+  ]);
+  return (raw.exitCode == 0 || raw.exitCode == 3) && raw.out.length < 11;
+}
+
 // ── PNG to RGBA8 ──
 
 class _Rgba {
@@ -355,14 +376,31 @@ Future<void> _extract(Ctx ctx, Uint8List bytes) async {
     );
     return;
   }
-  // extractImages documents that it skips images narrower or shorter than 8
-  // pixels.
-  final theirs = listed
+  // The extractImages doc (lib/src/ops/pdf_reads.dart) says: "Images narrower
+  // or shorter than 8 pixels ... are not listed."
+  final candidates = listed
       .where((r) => _drawn(r) && r.width >= 8 && r.height >= 8)
       .toList();
-  final skipped = listed.where(_drawn).length - theirs.length;
+  final skipped = listed.where(_drawn).length - candidates.length;
   if (skipped > 0) {
     ctx.notes.add('$skipped drawn image(s) under 8 pixels are not expected');
+  }
+  // The extractImages doc (lib/src/ops/pdf_reads.dart) says: "An image whose
+  // data cannot be decoded is left out". An embedded JBIG2 stream needs at
+  // least one segment header, 11 bytes (ISO/IEC 14492, 7.2); qpdf's read of
+  // the stream says which images lack it, since pdfimages paints missing
+  // JBIG2 data white instead of failing.
+  final theirs = <ImageRow>[];
+  for (final row in candidates) {
+    final object = objects[row.object];
+    if (object != null && await _jbig2LacksSegment(file, row, object)) {
+      ctx.notes.add(
+        'image of object ${row.object} has no JBIG2 segment: '
+        'not expected',
+      );
+    } else {
+      theirs.add(row);
+    }
   }
   final sinks = <MemorySink>[];
   final infos = await ctx.pdf.read(
@@ -475,6 +513,22 @@ Future<void> _extract(Ctx ctx, Uint8List bytes) async {
         if (alpha != null) bad.add('#$i (${row.type}): $alpha');
         continue;
       }
+      if (row.type == 'stencil') {
+        // ISO 32000-1, 8.9.6.2: a stencil's sample paints at 0, or at 1 under
+        // /Decode [1 0]; extractImages writes black where it paints. pdfimages
+        // writes the sample bits inverted and never reads /Decode, so its
+        // pixels are inverted to compare, and once more under /Decode [1 0].
+        final decode = objects[row.object]?.dict['/Decode'];
+        final reversed =
+            decode is List && decode.isNotEmpty && decode.first == 1;
+        if (!reversed) {
+          for (var p = 0; p < base.pixels.length; p += 4) {
+            for (var c = 0; c < 3; c++) {
+              base.pixels[p + c] = 255 - base.pixels[p + c];
+            }
+          }
+        }
+      }
       final diff = _pixelDiff(ours, base);
       if (diff != null) bad.add('#$i (${row.type}): $diff');
     } on Object catch (e) {
@@ -564,9 +618,13 @@ Future<void> _placements(Ctx ctx, Uint8List bytes) async {
   final file = ctx.output('in.pdf', bytes);
   final info = await pdfinfo(file);
   final pages = pageCount(info.out) ?? 0;
-  final listed = await pdfimagesList(file);
-  if (listed == null) {
-    ctx.expect('pdfimages-list', false, 'pdfimages could not list the file');
+  // The pageImages doc (lib/src/ops/pdf_editor.dart) says: "An image that a
+  // form XObject draws is not listed: only the images the page's own content
+  // draws are". pdfimages, which also walks forms, is not the judge; qpdf's
+  // reading of the page's content is.
+  final drawn = await _ownImageDraws(file);
+  if (drawn == null || drawn.length != pages) {
+    ctx.expect('qpdf-read', false, 'qpdf could not read the page contents');
     return;
   }
   final ours = <int>[];
@@ -577,10 +635,78 @@ Future<void> _placements(Ctx ctx, Uint8List bytes) async {
   });
   final bad = <String>[];
   for (var p = 0; p < pages; p++) {
-    final theirs = listed.where((r) => _drawn(r) && r.page == p + 1).length;
-    if (ours[p] != theirs) {
-      bad.add('page ${p + 1}: ${ours[p]} placements, pdfimages lists $theirs');
+    if (ours[p] != drawn[p]) {
+      bad.add('page ${p + 1}: ${ours[p]} placements, qpdf reads ${drawn[p]}');
     }
   }
   ctx.expect('page-image-counts', bad.isEmpty, bad.take(4).join('; '));
+}
+
+/// Per page, how many `Do` operators in the page's own content streams name
+/// one of the image XObjects of its own resources, as qpdf reads them; null
+/// when qpdf cannot read the file.
+Future<List<int>?> _ownImageDraws(String file) async {
+  final r = await runTool('qpdf', [
+    '--json=2',
+    '--json-key=pages',
+    '--json-key=qpdf',
+    file,
+  ], encoding: utf8);
+  final Object? json;
+  try {
+    json = jsonDecode(r.out);
+  } on FormatException {
+    return null;
+  }
+  final objects = (((json as Map)['qpdf'] as List)[1] as Map)
+      .cast<String, Object?>();
+  // The dictionary of an object, or of a stream; a reference is followed.
+  Map<Object?, Object?>? dictOf(Object? value) {
+    if (value is String && value.endsWith(' R')) {
+      final target = objects['obj:$value'];
+      if (target is! Map) return null;
+      final stream = target['stream'];
+      final body = stream is Map ? stream['dict'] : target['value'];
+      return body is Map ? body : null;
+    }
+    return value is Map ? value : null;
+  }
+
+  final counts = <int>[];
+  for (final page in json['pages'] as List) {
+    // /Resources is inheritable: the nearest page tree node that has one.
+    Object? resources;
+    for (
+      var node = dictOf((page as Map)['object']);
+      node != null && resources == null;
+      node = dictOf(node['/Parent'])
+    ) {
+      resources = node['/Resources'];
+    }
+    final xobjects = dictOf(dictOf(resources)?['/XObject']) ?? const {};
+    final images = {
+      for (final e in xobjects.entries)
+        if (dictOf(e.value)?['/Subtype'] == '/Image') e.key as String,
+    };
+    final content = StringBuffer();
+    for (final part in page['contents'] as List) {
+      final id = (part as String).split(' ').first;
+      final data = await runTool('qpdf', [
+        '--show-object=$id',
+        '--filtered-stream-data',
+        file,
+      ]);
+      if (data.exitCode != 0 && data.exitCode != 3) return null;
+      content
+        ..write(data.out)
+        ..write('\n');
+    }
+    counts.add(
+      RegExp(r'(/[^\s/<>\[\]()%]+)\s+Do(?![^\s/<>\[\]()%])')
+          .allMatches(content.toString())
+          .where((m) => images.contains(m.group(1)))
+          .length,
+    );
+  }
+  return counts;
 }

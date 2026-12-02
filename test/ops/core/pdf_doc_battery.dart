@@ -483,7 +483,12 @@ void registerDocTests(Pdf Function() createPdf) {
           .map((line) => line.trim())
           .where((line) => line.isNotEmpty)
           .toList();
-      expect(lines, ['HI', 'HIJ', 'AB', 'HIJ']);
+      expect(lines, ['HI', 'HIJ', 'HIJ']);
+      // Line 3 yields nothing at all: no U+FFFD and no control character.
+      expect(
+        text.runes.where((r) => r == 0xFFFD || (r < 0x20 && r != 0x0A)),
+        isEmpty,
+      );
       await doc.dispose();
     }, timeout: t(1));
 

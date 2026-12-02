@@ -81,6 +81,11 @@ abstract base class PdfReads {
 
   /// Searches for [query] in the text of the pages named; every page by
   /// default.
+  ///
+  /// [query] is a regular expression in the syntax of Rust's `regex` crate,
+  /// matched case-sensitively: escape `.`, `(`, `$`, `+` and the like to
+  /// search for them as they are. An empty [query] has no hits. A [query]
+  /// that is not a valid expression fails with an error that names it.
   PdfTask<List<PdfSearchHit>> search(
     String query, {
     PdfPages pages = const PdfPages.all(),
@@ -183,10 +188,21 @@ abstract base class PdfReads {
   ///   image with an `/SMask`, a `/Mask` stream or a `/Mask` colour-key
   ///   array is written as 8-bit RGBA, the mask as its alpha, because the
   ///   picture alone would show pixels the page never shows. Samples of 16
-  ///   bits are written at 8.
+  ///   bits are written at 8. A stencil is written black where it paints,
+  ///   which its `/Decode` decides.
+  ///
+  /// It covers the images the page's content draws: those drawn by a form
+  /// XObject, at any depth, and inline `BI … EI` images too.
   ///
   /// Images narrower or shorter than 8 pixels, and images stored with a
-  /// filter the engine does not know, are not listed.
+  /// filter the engine does not know, are not listed. An image whose data
+  /// cannot be decoded is left out as well: the call extracts every image it
+  /// can and does not fail for the one it cannot, and the images after it
+  /// are numbered as if it had not been there. An image whose data decodes
+  /// to some rows is written whole, the rows it lacks padded; one that
+  /// decodes to no row at all is left out, whatever its codec. Only a
+  /// failure of the image's own data leaves an image out: a read error, a
+  /// cancel, a size limit or a decryption failure fails the call.
   ///
   /// ```dart
   /// final images = await doc.extractImages(
@@ -257,7 +273,8 @@ abstract base class PdfReads {
     return _run((handle) => handle.classifyDocument());
   }
 
-  /// Reads every AcroForm field of the document.
+  /// Reads every AcroForm field of the document. A field that groups other
+  /// fields is listed too, with its full name.
   PdfTask<List<PdfFormField>> formFields() =>
       _run((handle) => handle.formFields());
 

@@ -146,7 +146,8 @@ final _cases = [
 // ── What qpdf says about a form ──
 
 /// A form as qpdf reads it: one entry per fully qualified name, the way a
-/// reader groups the widgets of a radio group.
+/// reader groups the widgets of a radio group (ISO 32000-1, 12.7.3.2 and
+/// 12.7.4.2.4; the tool is `qpdf --json --json-key=acroform`).
 class _Form {
   _Form(this.fields, this.states, this.entries, this.widgets);
 
@@ -176,6 +177,8 @@ Future<Object?> _qpdfJson(String file, String key) async {
   }
 }
 
+/// The kind of a qpdf field, from `/FT` and `/Ff` (ISO 32000-1, 12.7.4.2.1:
+/// bit 16 radio, bit 17 push button; 12.7.4.4: bit 18 combo box).
 String _qpdfKind(Map<String, Object?> f) {
   final flags = f['fieldflags'] as int;
   return switch (f['fieldtype']) {
@@ -192,7 +195,9 @@ String _qpdfKind(Map<String, Object?> f) {
   };
 }
 
-/// qpdf's spelling of a value, without its type prefix.
+/// qpdf's spelling of a value, without its type prefix: a string is `u:` or
+/// `b:` text and a name starts with a slash (qpdf manual, JSON format,
+/// version 2).
 String _qpdfRaw(Object? v) => switch (v) {
   null => '',
   List() => v.map(_qpdfRaw).join(','),
@@ -201,6 +206,84 @@ String _qpdfRaw(Object? v) => switch (v) {
   _ => '$v',
 };
 
+/// PDFDocEncoding's codes 0x18-0x1F and 0x80-0x9E, as code points (ISO
+/// 32000-1, Annex D.3).
+const _pdfDocLow = [0x2d8, 0x2c7, 0x2c6, 0x2d9, 0x2dd, 0x2db, 0x2da, 0x2dc];
+const _pdfDocHigh = [
+  0x2022, 0x2020, 0x2021, 0x2026, 0x2014, 0x2013, 0x192, 0x2044, 0x2039, //
+  0x203a, 0x2212, 0x2030, 0x201e, 0x201c, 0x201d, 0x2018, 0x2019, 0x201a, //
+  0x2122, 0xfb01, 0xfb02, 0x141, 0x152, 0x160, 0x178, 0x17d, 0x131, 0x142, //
+  0x153, 0x161, 0x17e,
+];
+
+/// The character of PDFDocEncoding code [b]; U+FFFD for an undefined one
+/// (ISO 32000-1, Annex D.3; qpdf prints an undefined code the same way).
+int _pdfDocChar(int b) {
+  if (b >= 0x18 && b <= 0x1f) return _pdfDocLow[b - 0x18];
+  if (b >= 0x80 && b <= 0x9e) return _pdfDocHigh[b - 0x80];
+  if (b == 0x7f || b == 0x9f || b == 0xad) return 0xfffd;
+  return b == 0xa0 ? 0x20ac : b;
+}
+
+/// A name's text from its bytes: a text string is UTF-16BE after a BOM,
+/// UTF-8 after the UTF-8 BOM, PDFDocEncoding otherwise (ISO 32000-1, 7.9.2.2;
+/// the UTF-8 BOM is ISO 32000-2, 7.9.2.2). The user's ruling is the one
+/// exception: a name with no BOM whose bytes are valid multi-byte UTF-8 is
+/// read as UTF-8, and any other is PDFDocEncoding, U+FFFD for an undefined
+/// code.
+String _nameText(List<int> b) {
+  final marked =
+      (b.length >= 2 && b[0] == 0xfe && b[1] == 0xff) ||
+      (b.length >= 3 && b[0] == 0xef && b[1] == 0xbb && b[2] == 0xbf);
+  if (marked) return _pdfText(b);
+  if (b.any((x) => x >= 0x80)) {
+    try {
+      return utf8.decode(b);
+    } on FormatException {
+      // Not UTF-8: PDFDocEncoding below.
+    }
+  }
+  return String.fromCharCodes([for (final x in b) _pdfDocChar(x)]);
+}
+
+/// The partial name of the field object [ref], decoded by [_nameText] from
+/// its own `/T` bytes. qpdf's JSON gives the name only as text, so the bytes
+/// come from `qpdf --show-object`; an all-ASCII name needs no second look.
+Future<String> _partialName(
+  String file,
+  String ref,
+  Object? qpdfPartial,
+) async {
+  final text = _qpdfRaw(qpdfPartial);
+  if (text.runes.every((c) => c < 0x80)) return text;
+  final shown = await qpdf(['--show-object=${ref.split(' ').first}', file]);
+  final at = RegExp(r'/T\s*(?=[(<])').firstMatch(shown.out);
+  if (at == null) return text;
+  return _nameText(_pdfStringBytes(shown.out.codeUnits, at.end).$1);
+}
+
+/// The fully qualified name of the qpdf field at [ref]: the partial names of
+/// the node and its parents joined with periods (ISO 32000-1, 12.7.3.2).
+Future<String> _fieldName(
+  String file,
+  Map<String, Object?> objects,
+  Object? ref,
+) async {
+  final parts = <String>[];
+  var node = ref;
+  for (var depth = 0; node is String && depth < 64; depth++) {
+    final dict = _resolve(objects, node);
+    if (dict is! Map) break;
+    if (dict['/T'] != null) {
+      parts.add(await _partialName(file, node, dict['/T']));
+    }
+    node = dict['/Parent'];
+  }
+  return parts.reversed.join('.');
+}
+
+/// A checkbox is off with no `/V` or `/V /Off`, and a radio group with
+/// `/V /Off` has no selection (ISO 32000-1, 12.7.4.2.3 and 12.7.4.2.4).
 String _qpdfValue(String kind, Object? v) {
   final raw = _qpdfRaw(v);
   return switch (kind) {
@@ -218,6 +301,8 @@ Object? _resolve(Map<String, Object?> objects, Object? v) {
   return v;
 }
 
+/// The widget annotations in the pages' `/Annots` (ISO 32000-1, 12.5.2 and
+/// 12.5.6.19), counted over qpdf's objects.
 int _widgetCount(Object? qpdfJson) {
   final all = (qpdfJson as Map)['qpdf'] as List;
   final objects = (all[1] as Map).cast<String, Object?>();
@@ -242,9 +327,11 @@ Future<_Form?> _qpdfForm(String file) async {
   final fields = <String, (String, String)>{};
   final states = <String, String>{};
   final entries = <String, int>{};
+  final qpdfObjects = ((objects['qpdf'] as List)[1] as Map)
+      .cast<String, Object?>();
   for (final raw in (form['acroform'] as Map)['fields'] as List) {
     final f = (raw as Map).cast<String, Object?>();
-    final name = _qpdfRaw(f['fullname']);
+    final name = await _fieldName(file, qpdfObjects, f['object']);
     entries[name] = (entries[name] ?? 0) + 1;
     if (fields.containsKey(name)) continue;
     final kind = _qpdfKind(f);
@@ -252,6 +339,50 @@ Future<_Form?> _qpdfForm(String file) async {
     states[name] = (f['annotation'] as Map)['appearancestate'] as String;
   }
   return _Form(fields, states, entries, _widgetCount(objects));
+}
+
+/// Every fully qualified name in the field tree: the nodes reached from the
+/// catalog's `/AcroForm /Fields` through `/Kids`, non-terminal ones too, each
+/// named by its partial names joined with periods (ISO 32000-1, 12.7.3.1 and
+/// 12.7.3.2). qpdf's form view lists only widget-backed fields, so its own
+/// objects are the witness for the rest.
+Future<Set<String>> _fieldTree(String file) async {
+  final json = await _qpdfJson(file, 'qpdf');
+  if (json is! Map) return {};
+  final objects = ((json['qpdf'] as List)[1] as Map).cast<String, Object?>();
+  final names = <String>{};
+  final seen = <Object?>{};
+  Future<void> walk(Object? node, String prefix) async {
+    if (node is! String || !seen.add(node)) return;
+    final field = _resolve(objects, node);
+    if (field is! Map) return;
+    final partial = field['/T'];
+    final name = partial == null
+        ? prefix
+        : prefix.isEmpty
+        ? await _partialName(file, node, partial)
+        : '$prefix.${await _partialName(file, node, partial)}';
+    if (name.isNotEmpty) names.add(name);
+    final kids = _resolve(objects, field['/Kids']);
+    if (kids is List) {
+      for (final k in kids) {
+        await walk(k, name);
+      }
+    }
+  }
+
+  for (final o in objects.values) {
+    final catalog = o is Map ? o['value'] : null;
+    if (catalog is! Map || catalog['/Type'] != '/Catalog') continue;
+    final form = _resolve(objects, catalog['/AcroForm']);
+    final fields = form is Map ? _resolve(objects, form['/Fields']) : null;
+    if (fields is List) {
+      for (final f in fields) {
+        await walk(f, '');
+      }
+    }
+  }
+  return names;
 }
 
 // ── What the package says about a form ──
@@ -264,6 +395,9 @@ String _ourValue(PdfFormFieldValue v) => switch (v) {
   PdfNoValue() => '',
 };
 
+/// Of equal names the first is compared, as [_qpdfForm] keeps the first
+/// qpdf entry (the widgets of one field share its name, ISO 32000-1,
+/// 12.7.3.2).
 Map<String, (String, String)> _ours(List<PdfFormField> fields) => {
   for (final f in fields.reversed) f.name: (f.kind.wire, _ourValue(f.value)),
 };
@@ -275,9 +409,17 @@ void _compare(
   Ctx ctx,
   Map<String, (String, String)> ours,
   Map<String, (String, String)> theirs,
+  Set<String> tree,
 ) {
-  final onlyOurs = ours.keys.where((k) => !theirs.containsKey(k));
-  final onlyTheirs = theirs.keys.where((k) => !ours.containsKey(k));
+  // Every field node is a field (ISO 32000-1, 12.7.3.1), and `formFields`
+  // lists them all (its Dart doc), so the names of ours and of the field
+  // tree must be the same set; qpdf's own list, which holds only
+  // widget-backed fields, must lie inside both.
+  final onlyOurs = ours.keys.where((k) => !tree.contains(k));
+  final onlyTheirs = {
+    ...tree,
+    ...theirs.keys,
+  }.where((k) => !ours.containsKey(k));
   ctx.expect(
     'field-names',
     onlyOurs.isEmpty && onlyTheirs.isEmpty,
@@ -308,7 +450,7 @@ Future<void> _read(Ctx ctx, Uint8List bytes) async {
     return;
   }
   final fields = await ctx.pdf.read(input(bytes), (doc) => doc.formFields());
-  _compare(ctx, _ours(fields), theirs.fields);
+  _compare(ctx, _ours(fields), theirs.fields, await _fieldTree(file));
 }
 
 Future<void> _fill(
@@ -348,6 +490,8 @@ Future<void> _fill(
   );
   final kind = after.fields[name]?.$1;
   if (kind == 'checkbox') {
+    // A checkbox shows its on state in `/AS`, and `/Off` when off (ISO
+    // 32000-1, 12.7.4.2.3), as qpdf reads it.
     final state = after.states[name];
     ctx.expect(
       'appearance-state',
@@ -414,7 +558,8 @@ Future<void> _flatten(
 }
 
 /// The name-to-value map of an XFDF export; a field with several values
-/// joins them with a comma.
+/// joins them with a comma (Adobe's XFDF specification, `field` and `value`
+/// elements).
 Map<String, String> _parseXfdf(String xml) {
   String unescape(String s) => s
       .replaceAll('&lt;', '<')
@@ -455,7 +600,8 @@ Map<String, String> _parseXfdf(String xml) {
 }
 
 /// A PDF text string: UTF-16BE after a byte-order mark, UTF-8 after the
-/// UTF-8 one, PDFDocEncoding (read as Latin-1) otherwise.
+/// UTF-8 one, PDFDocEncoding (read as Latin-1) otherwise (ISO 32000-1,
+/// 7.9.2.2; the FDF names in the export are compared as written).
 String _pdfText(List<int> b) {
   if (b.length >= 2 && b[0] == 0xfe && b[1] == 0xff) {
     return String.fromCharCodes([
@@ -505,55 +651,9 @@ String _pdfText(List<int> b) {
       at = after;
     }
   }
-  if (c == 0x28) {
-    final bytes = <int>[];
-    var depth = 1;
-    at++;
-    while (depth > 0) {
-      var b = s[at++];
-      if (b == 0x5c) {
-        b = s[at++];
-        b = switch (b) {
-          0x6e => 10,
-          0x72 => 13,
-          0x74 => 9,
-          0x62 => 8,
-          0x66 => 12,
-          _ when b >= 0x30 && b <= 0x37 => () {
-            var v = b - 0x30;
-            for (var i = 0; i < 2 && s[at] >= 0x30 && s[at] <= 0x37; i++) {
-              v = v * 8 + s[at++] - 0x30;
-            }
-            return v & 0xff;
-          }(),
-          _ => b,
-        };
-        bytes.add(b);
-      } else if (b == 0x28) {
-        depth++;
-        bytes.add(b);
-      } else if (b == 0x29) {
-        depth--;
-        if (depth > 0) bytes.add(b);
-      } else {
-        bytes.add(b);
-      }
-    }
-    return (_pdfText(bytes), at);
-  }
-  if (c == 0x3c) {
-    final end = s.indexOf(0x3e, at);
-    final hex = String.fromCharCodes(
-      s.sublist(at + 1, end),
-    ).replaceAll(RegExp(r'\s'), '');
-    final padded = hex.length.isOdd ? '${hex}0' : hex;
-    return (
-      _pdfText([
-        for (var i = 0; i < padded.length; i += 2)
-          int.parse(padded.substring(i, i + 2), radix: 16),
-      ]),
-      end + 1,
-    );
+  if (c == 0x28 || c == 0x3c) {
+    final (bytes, after) = _pdfStringBytes(s, at);
+    return (_pdfText(bytes), after);
   }
   var end = at + 1;
   while (end < s.length && !space(s[end]) && !delimiter(s[end])) {
@@ -562,9 +662,64 @@ String _pdfText(List<int> b) {
   return (String.fromCharCodes(s.sublist(at, end)), end);
 }
 
+/// The bytes of the literal `(...)` or hex `<...>` string that starts at
+/// [at], and the offset after it.
+(List<int>, int) _pdfStringBytes(List<int> s, int at) {
+  if (s[at] == 0x3c) {
+    final end = s.indexOf(0x3e, at);
+    final hex = String.fromCharCodes(
+      s.sublist(at + 1, end),
+    ).replaceAll(RegExp(r'\s'), '');
+    final padded = hex.length.isOdd ? '${hex}0' : hex;
+    return (
+      [
+        for (var i = 0; i < padded.length; i += 2)
+          int.parse(padded.substring(i, i + 2), radix: 16),
+      ],
+      end + 1,
+    );
+  }
+  final bytes = <int>[];
+  var depth = 1;
+  at++;
+  while (depth > 0) {
+    var b = s[at++];
+    if (b == 0x5c) {
+      b = s[at++];
+      b = switch (b) {
+        0x6e => 10,
+        0x72 => 13,
+        0x74 => 9,
+        0x62 => 8,
+        0x66 => 12,
+        _ when b >= 0x30 && b <= 0x37 => () {
+          var v = b - 0x30;
+          for (var i = 0; i < 2 && s[at] >= 0x30 && s[at] <= 0x37; i++) {
+            v = v * 8 + s[at++] - 0x30;
+          }
+          return v & 0xff;
+        }(),
+        _ => b,
+      };
+      bytes.add(b);
+    } else if (b == 0x28) {
+      depth++;
+      bytes.add(b);
+    } else if (b == 0x29) {
+      depth--;
+      if (depth > 0) bytes.add(b);
+    } else {
+      bytes.add(b);
+    }
+  }
+  return (bytes, at);
+}
+
 /// The name-to-value map of an FDF export: every `/T` joined down the
-/// `/Kids`, its `/V` as text (a name without its slash); several values join
-/// with a comma.
+/// `/Kids`, its `/V` as text (a name without its slash) (ISO 32000-1,
+/// 12.7.7.3.2, FDF fields). An array `/V` (a multi-select list box,
+/// 12.7.4.4) is joined with a comma: this check's own form for comparing, not
+/// the spec's.
 Map<String, String> _parseFdf(Uint8List bytes) {
   final out = <String, String>{};
   void walk(Object? field, String prefix) {
@@ -613,6 +768,8 @@ Future<void> _export(Ctx ctx, Uint8List bytes, PdfFormDataFormat format) async {
   final ours = format == PdfFormDataFormat.xfdf
       ? _parseXfdf(utf8.decode(exported))
       : _parseFdf(exported);
+  // An exported checkbox value is its on state's name, or `/Off` (ISO
+  // 32000-1, 12.7.4.2.3 and 12.7.7.3.2); qpdf's `/AS` names the state.
   final want = {
     for (final e in theirs.fields.entries)
       e.key: switch (e.value.$1) {
