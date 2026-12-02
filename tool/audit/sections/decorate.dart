@@ -148,6 +148,22 @@ Future<void> _attachmentAdd(Ctx ctx) async {
         _same(File(saved).readAsBytesSync(), _payload),
     'exit ${r.exitCode}: ${firstLines(r.err, 2)}',
   );
+  // The name is a plain PDFDocEncoding string, so a reader that compares the
+  // raw bytes (poppler's -savefile) finds it.
+  final q = await runTool('qpdf', [
+    '--qdf',
+    '--object-streams=disable',
+    file,
+    '-',
+  ]);
+  ctx.expect(
+    'qpdf-uf-is-a-plain-string',
+    q.out.contains('/UF (audit.bin)'),
+    firstLines(
+      q.out.split('\n').where((l) => l.contains('/UF')).join('\n'),
+      3,
+    ),
+  );
 }
 
 Future<void> _attachmentExtract(Ctx ctx) async {

@@ -3,7 +3,7 @@ text-bookmarkedPdf	pass
 text-choiceFormPdf	hollow
 text-dashTextThreePagePdf	pass
 text-differencesPdf	pass
-text-fFormFields	hollow
+text-fFormFields	pass
 text-fFormFieldsDe	pass
 text-fFormFieldsProps	pass
 text-fHundredPage	pass
@@ -22,11 +22,16 @@ text-formPdfdocNamePdf	pass
 text-imageAndFontPdf	pass
 text-indirectAnnotsForm	pass
 text-leakProbePdf	pass
+text-multiSelectAppearanceFormPdf	pass
+text-needAppearancesFormPdf	pass
+text-overlongValueFormPdf	pass
 text-pageMarkersFivePdf	pass
 text-pagePrunePdf	pass
+text-passwordFormPdf	pass
 text-splitRangeCmapsPdf	pass
 text-standard14TextPdf	pass
 text-standardEncodingQuotesPdf	pass
 text-structTreePdf	pass
 text-symbolFontPdf	pass
 text-tpPagePruneObjStm	pass
+text-zapfCheckFormPdf	pass

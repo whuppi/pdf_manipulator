@@ -11,6 +11,7 @@ import 'package:pdf_manipulator/src/bridge/shared_bridge.dart'
     show onEngineFrame;
 import 'package:test/test.dart';
 
+import '../../harness/cancel_pages.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
 
@@ -41,17 +42,8 @@ class _ClosesCounted implements DataSink {
   }
 }
 
-Future<Uint8List> _buildPages(Pdf pdf) async {
-  final builder = await pdf.build();
-  for (var i = 0; i < _pageCount; i++) {
-    final page = await builder.addPage(PdfPageSize.points(612, 792));
-    await page.text('cancel battery page $i');
-  }
-  final sink = TestSink();
-  await builder.save(sink);
-  await builder.dispose();
-  return sink.takeBytes();
-}
+Future<Uint8List> _buildPages(Pdf pdf) =>
+    buildTextPages(pdf, count: _pageCount, label: 'cancel battery');
 
 /// [skipExtract] is a reason when the runner's engine makes no source read
 /// after open to mark that an op started (OPFS pre-copies its sources).
@@ -68,24 +60,33 @@ void registerCancelTests(Pdf Function() createPdf, {String? skipExtract}) {
         final pdf = createPdf();
         final bytes = await pages200(pdf);
 
-        var armed = false;
-        final started = Completer<void>();
+        var reads = 0;
+        var opened = -1;
+        late final PdfTask<void> task;
         final doc = await pdf.open(
           PdfInput(
             TestSource(
               bytes,
               onRead: (_, _) {
-                if (armed && !started.isCompleted) started.complete();
+                // The engine waits on this read's answer, and cancel() sets
+                // the job's flag before it returns: the op's next poll sees it.
+                if (++reads > opened && opened >= 0) task.cancel();
               },
             ),
           ),
         );
         expect(doc.pageCount, _pageCount);
 
-        armed = true;
-        final task = doc.extractText(MemorySink(), pages: const PdfPages.all());
-        await started.future; // the engine is genuinely mid-op
-        task.cancel();
+        opened = reads;
+        task = doc.extractText(MemorySink(), pages: const PdfPages.all());
+        await task.then<void>((_) {}, onError: (_) {});
+        expect(
+          reads,
+          greaterThan(opened),
+          reason:
+              'extractText made no source read after the open: the '
+              "fixture no longer exceeds the engine's read cache",
+        );
         await expectLater(task, throwsA(isA<PdfCancelled>()));
         await doc.dispose();
       },
