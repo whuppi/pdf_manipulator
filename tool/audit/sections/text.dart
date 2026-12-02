@@ -76,11 +76,15 @@ final Map<String, Uint8List> _fixtures = {
   'pageMarkersFivePdf': pageMarkersFivePdf,
   'pagePrunePdf': pagePrunePdf,
   'splitRangeCmapsPdf': splitRangeCmapsPdf,
+  'splitWordsPdf': splitWordsPdf,
   'standard14TextPdf': standard14TextPdf,
   'standardEncodingQuotesPdf': standardEncodingQuotesPdf,
   'structTreePdf': structTreePdf,
   'symbolFontPdf': symbolFontPdf,
   'tpPagePruneObjStm': tpPagePruneObjStm,
+  'twoColumnTextPdf': twoColumnTextPdf,
+  'headedTwoColumnTextPdf': headedTwoColumnTextPdf,
+  'threeColumnTextPdf': threeColumnTextPdf,
 };
 
 final _cases = [

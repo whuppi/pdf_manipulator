@@ -133,6 +133,11 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.6-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed `text` reading two boxes of text that stand side by side, such as the options of two list boxes, line by line across both, so their words mixed; it now reads the left box to its end, then the box under it, then the box to the right, as other readers do
+
 ## 6.0.4-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)

@@ -656,6 +656,98 @@ String _choiceWidget(String name, int flags, String rect) =>
     '/Opt [(red) (green) (blue) (amber)] /Rect [$rect] /F 4 /P 3 0 R '
     '/DA (/Helv 12 Tf 0 g) >>';
 
+const _columnWords = [
+  'river', 'stone', 'garden', 'window', 'copper', 'morning', 'planet',
+  'ladder', 'violet', 'harbor', 'candle', 'meadow', 'thunder', 'pocket',
+  'silver', 'orchard', 'bridge', 'lantern', 'canyon', 'feather', 'marble',
+  'island', 'compass', 'blanket', 'forest', 'whistle', 'anchor', 'velvet',
+];
+
+/// The text of line [line] of a column drawn by [_columnsPdf]: [words] words,
+/// each followed by the column letter and the line number, so every word of
+/// the page is different and a reader's order is checkable word by word.
+String _columnLine(String column, int line, int words) => [
+  for (var w = 0; w < words; w++)
+    '${_columnWords[(line * 7 + w * 3 + column.codeUnitAt(0)) % _columnWords.length]}$column$line',
+].join(' ');
+
+/// A page of body text in columns of [lines] lines of [words] words each, at
+/// the left edges [columnX], drawn in Helvetica 10 on a 612×792 page. The
+/// content stream draws the page line by line across the columns, so the
+/// stream order is not a reading order. [heading] is a full-width line over
+/// the columns.
+Uint8List _columnsPdf(
+  List<double> columnX,
+  int lines,
+  int words, {
+  String? heading,
+}) {
+  final content = StringBuffer();
+  if (heading != null) {
+    content.writeln('BT /F1 18 Tf 50 740 Td ($heading) Tj ET');
+  }
+  for (var line = 0; line < lines; line++) {
+    for (var c = 0; c < columnX.length; c++) {
+      final column = String.fromCharCode(65 + c);
+      content.writeln(
+        'BT /F1 10 Tf ${columnX[c]} ${700 - 14 * line} Td '
+        '(${_columnLine(column, line, words)}) Tj ET',
+      );
+    }
+  }
+  return _offsetPdf([
+    // 1: catalog
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    // 2: page tree
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    // 3: page
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    // 4: Helvetica
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    // 5: the lines
+    _streamBody('', content.toString()),
+  ]);
+}
+
+/// One page of three lines, each a single word drawn in pieces that touch:
+/// `Hello` as two `Tj` in one text object, `World` as one `TJ` array with a
+/// kerning adjustment between its strings, and `Again` as two text objects
+/// where the second starts where the first ends (Helvetica 12: `Ag` is 14.676
+/// wide). Text and search must both read three whole words.
+final Uint8List splitWordsPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+  // 4: Helvetica
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  // 5: the three words
+  _streamBody(
+    '',
+    'BT /F1 12 Tf 40 250 Td (Hel) Tj (lo) Tj ET\n'
+        'BT /F1 12 Tf 40 220 Td [(Wor) -20 (ld)] TJ ET\n'
+        'BT /F1 12 Tf 40 190 Td (Ag) Tj ET\n'
+        'BT /F1 12 Tf 54.676 190 Td (ain) Tj ET\n',
+  ),
+]);
+
+/// One page of body text in two columns of twenty lines, drawn row by row
+/// across the columns: a reader reads the left column down, then the right.
+final Uint8List twoColumnTextPdf = _columnsPdf([50, 330], 20, 5);
+
+/// One page with a full-width heading over two columns of twenty lines.
+final Uint8List headedTwoColumnTextPdf = _columnsPdf(
+  [50, 330],
+  20,
+  5,
+  heading: 'Annual report of the harbor committee',
+);
+
+/// One page of body text in three columns of twenty lines.
+final Uint8List threeColumnTextPdf = _columnsPdf([40, 230, 420], 20, 3);
+
 /// One page that draws an image XObject (`/Im1`, 2×2 DeviceGray) and a
 /// Form XObject (`/Fx1`, a filled square) with `/Resources` inherited from
 /// the `Pages` node. `pageImages` must list `/Im1` alone: a `Do` is not an
