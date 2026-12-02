@@ -47,7 +47,14 @@ Future<Uint8List> _buildPages(Pdf pdf) =>
 
 /// [skipExtract] is a reason when the runner's engine makes no source read
 /// after open to mark that an op started (OPFS pre-copies its sources).
-void registerCancelTests(Pdf Function() createPdf, {String? skipExtract}) {
+/// [skipEngineFrames] is a reason when the engine's frames reach the consumer
+/// only after the op ended, so no count of them can show a cancel stopping the
+/// engine (OPFS spools the output and delivers it once the engine returned).
+void registerCancelTests(
+  Pdf Function() createPdf, {
+  String? skipExtract,
+  String? skipEngineFrames,
+}) {
   group('cancel mid-loop', () {
     Uint8List? built;
 
@@ -128,13 +135,15 @@ void registerCancelTests(Pdf Function() createPdf, {String? skipExtract}) {
       await doc.extractText(MemorySink(), pages: const PdfPages.single(0));
 
       expect(opened, lessThanOrEqualTo(2));
-      expect(
-        written - writtenAtCancel,
-        lessThanOrEqualTo(_framesAfterCancelBound),
-        reason:
-            'frames the engine wrote after the cancel: '
-            '${written - writtenAtCancel} of $_pageCount pages',
-      );
+      if (skipEngineFrames == null) {
+        expect(
+          written - writtenAtCancel,
+          lessThanOrEqualTo(_framesAfterCancelBound),
+          reason:
+              'frames the engine wrote after the cancel: '
+              '${written - writtenAtCancel} of $_pageCount pages',
+        );
+      }
       expect(
         sinks.map((s) => s.closes),
         everyElement(1),
