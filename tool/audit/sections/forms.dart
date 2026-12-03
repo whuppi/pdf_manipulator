@@ -465,7 +465,7 @@ Future<void> _fill(
   final out = await rewrite(ctx, bytes, (e) async {
     await e.field(name).setValue(value);
   });
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked('out.pdf', out, sources: [CheckSource(bytes)]);
   final after = await _qpdfForm(file);
   if (before == null || after == null) {
     ctx.expect('qpdf-json', false, 'qpdf printed no JSON');
@@ -525,7 +525,7 @@ Future<void> _flatten(
     }
     await e.flattenForms();
   });
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked('out.pdf', out, sources: [CheckSource(bytes)]);
   final after = await _qpdfForm(file);
   if (after == null) {
     ctx.expect('qpdf-json', false, 'qpdf printed no JSON');
@@ -797,7 +797,7 @@ Future<void> _remove(Ctx ctx, Uint8List bytes, String name) async {
   final out = await rewrite(ctx, bytes, (e) async {
     await e.field(name).remove();
   });
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked('out.pdf', out, sources: [CheckSource(bytes)]);
   final after = await _qpdfForm(file);
   if (before == null || after == null) {
     ctx.expect('qpdf-json', false, 'qpdf printed no JSON');

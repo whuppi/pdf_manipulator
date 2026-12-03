@@ -133,6 +133,13 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.6-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed `text` reading two boxes of text that stand side by side, such as the options of two list boxes, line by line across both, so their words mixed; it now reads the left box to its end, then the box under it, then the box to the right, as other readers do
+- Fixed `extractImages` and `render` showing a DeviceN image (one with no palette) as if its samples were CMYK, or leaving it out when it has two inks; each pixel now takes the colour the tint transform gives its inks, with a colour-key mask still clearing its pixels
+- Fixed `render` drawing a JPEG or JPEG 2000 image in a Separation colour space as its raw gray samples, so a tint that runs from white to ink came out inverted; it now draws the colour the tint transform gives, as for other Separation images
+
 ## 6.0.5-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)

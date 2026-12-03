@@ -752,6 +752,122 @@ final Uint8List needAppearancesFormPdf = _widgetPage(
   acroForm: '/NeedAppearances true',
 );
 
+const _columnWords = [
+  'river',
+  'stone',
+  'garden',
+  'window',
+  'copper',
+  'morning',
+  'planet',
+  'ladder',
+  'violet',
+  'harbor',
+  'candle',
+  'meadow',
+  'thunder',
+  'pocket',
+  'silver',
+  'orchard',
+  'bridge',
+  'lantern',
+  'canyon',
+  'feather',
+  'marble',
+  'island',
+  'compass',
+  'blanket',
+  'forest',
+  'whistle',
+  'anchor',
+  'velvet',
+];
+
+/// The text of line [line] of a column drawn by [_columnsPdf]: [words] words,
+/// each followed by the column letter and the line number, so every word of
+/// the page is different and a reader's order is checkable word by word.
+String _columnLine(String column, int line, int words) => [
+  for (var w = 0; w < words; w++)
+    '${_columnWords[(line * 7 + w * 3 + column.codeUnitAt(0)) % _columnWords.length]}$column$line',
+].join(' ');
+
+/// A page of body text in columns of [lines] lines of [words] words each, at
+/// the left edges [columnX], drawn in Helvetica 10 on a 612×792 page. The
+/// content stream draws the page line by line across the columns, so the
+/// stream order is not a reading order. [heading] is a full-width line over
+/// the columns.
+Uint8List _columnsPdf(
+  List<double> columnX,
+  int lines,
+  int words, {
+  String? heading,
+}) {
+  final content = StringBuffer();
+  if (heading != null) {
+    content.writeln('BT /F1 18 Tf 50 740 Td ($heading) Tj ET');
+  }
+  for (var line = 0; line < lines; line++) {
+    for (var c = 0; c < columnX.length; c++) {
+      final column = String.fromCharCode(65 + c);
+      content.writeln(
+        'BT /F1 10 Tf ${columnX[c]} ${700 - 14 * line} Td '
+        '(${_columnLine(column, line, words)}) Tj ET',
+      );
+    }
+  }
+  return _offsetPdf([
+    // 1: catalog
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    // 2: page tree
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    // 3: page
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    // 4: Helvetica
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    // 5: the lines
+    _streamBody('', content.toString()),
+  ]);
+}
+
+/// One page of three lines, each a single word drawn in pieces that touch:
+/// `Hello` as two `Tj` in one text object, `World` as one `TJ` array with a
+/// kerning adjustment between its strings, and `Again` as two text objects
+/// where the second starts where the first ends (Helvetica 12: `Ag` is 14.676
+/// wide). Text and search must both read three whole words.
+final Uint8List splitWordsPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+  // 4: Helvetica
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  // 5: the three words
+  _streamBody(
+    '',
+    'BT /F1 12 Tf 40 250 Td (Hel) Tj (lo) Tj ET\n'
+        'BT /F1 12 Tf 40 220 Td [(Wor) -20 (ld)] TJ ET\n'
+        'BT /F1 12 Tf 40 190 Td (Ag) Tj ET\n'
+        'BT /F1 12 Tf 54.676 190 Td (ain) Tj ET\n',
+  ),
+]);
+
+/// One page of body text in two columns of twenty lines, drawn row by row
+/// across the columns: a reader reads the left column down, then the right.
+final Uint8List twoColumnTextPdf = _columnsPdf([50, 330], 20, 5);
+
+/// One page with a full-width heading over two columns of twenty lines.
+final Uint8List headedTwoColumnTextPdf = _columnsPdf(
+  [50, 330],
+  20,
+  5,
+  heading: 'Annual report of the harbor committee',
+);
+
+/// One page of body text in three columns of twenty lines.
+final Uint8List threeColumnTextPdf = _columnsPdf([40, 230, 420], 20, 3);
+
 /// One page that draws an image XObject (`/Im1`, 2×2 DeviceGray) and a
 /// Form XObject (`/Fx1`, a filled square) with `/Resources` inherited from
 /// the `Pages` node. `pageImages` must list `/Im1` alone: a `Do` is not an
@@ -916,6 +1032,137 @@ final Uint8List separationImagePdf = _offsetPdf([
   // 5: page content — placed at 8 pt (288 ppi)
   _streamBody('', 'q 8 0 0 8 50 50 cm /Im1 Do Q\n'),
 ]);
+
+/// [inks] samples a pixel, each a gradient of `x + y` shifted by its
+/// position among the inks, as `width*height*inks` two-digit hex bytes
+/// ending with `>`: the data of a DeviceN image.
+String _inkGradientHex(int width, int height, int inks) {
+  final buf = StringBuffer();
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      for (var k = 0; k < inks; k++) {
+        final v =
+            (((x + y) * (k + 1) * 255 / (width + height - 2)).round() % 256);
+        buf.write(v.toRadixString(16).padLeft(2, '0'));
+      }
+    }
+  }
+  buf.write('>');
+  return buf.toString();
+}
+
+/// Two inks a pixel whose sum is always even, so that a tint transform that
+/// averages them gives a whole number of levels and no reader's rounding
+/// can differ from another's: ink A is `4x`, ink B is `4x + 2y`. Returned as
+/// hex bytes ending with `>`.
+String _evenPairHex(int width, int height) {
+  final buf = StringBuffer();
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      for (final v in [4 * x, 4 * x + 2 * y]) {
+        buf.write(v.toRadixString(16).padLeft(2, '0'));
+      }
+    }
+  }
+  buf.write('>');
+  return buf.toString();
+}
+
+/// A page that draws the image object 4 (and its tint function, object 5,
+/// when [function] is given) at 8 pt (288 ppi).
+Uint8List _imagePage(String imageBody, {String? function}) => _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im1 4 0 R >> >> /Contents 6 0 R >>',
+  // 4: the image
+  imageBody,
+  // 5: the tint function, or a placeholder dictionary nothing reads
+  function ?? '<< >>',
+  // 6: page content — placed at 8 pt (288 ppi)
+  _streamBody('', 'q 8 0 0 8 50 50 cm /Im1 Do Q\n'),
+]);
+
+/// A two-ink DeviceN image over DeviceGray, 8 bpc, no palette, whose tint
+/// transform averages the inks and inverts the result. Two inks fit no pixel format, so a reader that
+/// ignores the tint transform has no colour to give it at all.
+final Uint8List devicenTwoInkImagePdf = _imagePage(
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 32 /Height 32 '
+    '/ColorSpace [/DeviceN [/A /B] /DeviceGray 5 0 R] '
+    '/BitsPerComponent 8 /Filter /ASCIIHexDecode',
+    _evenPairHex(32, 32),
+  ),
+  function: _streamBody(
+    '/FunctionType 4 /Domain [0 1 0 1] /Range [0 1]',
+    '{ add 2 div 1 exch sub }',
+  ),
+);
+
+/// A three-ink DeviceN image over DeviceRGB, 8 bpc, whose type 4
+/// (PostScript) tint transform inverts each ink into one channel. Read as
+/// RGB samples, as a reader that ignores the tint transform does, every
+/// colour is inverted.
+final Uint8List devicenThreeInkImagePdf = _imagePage(
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 32 /Height 32 '
+    '/ColorSpace [/DeviceN [/A /B /C] /DeviceRGB 5 0 R] '
+    '/BitsPerComponent 8 /Filter /ASCIIHexDecode',
+    _inkGradientHex(32, 32, 3),
+  ),
+  function: _streamBody(
+    '/FunctionType 4 /Domain [0 1 0 1 0 1] /Range [0 1 0 1 0 1]',
+    '{ 1 exch sub 3 1 roll 1 exch sub 3 1 roll 1 exch sub 3 1 roll }',
+  ),
+);
+
+/// A gray JPEG image (32×32, a diagonal gradient) in a Separation space whose
+/// tint runs from white to ink, so its ink coverage is the opposite of how
+/// bright its samples are.
+final Uint8List dctSeparationImagePdf = _imagePage(
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 32 /Height 32 '
+        '/ColorSpace [/Separation /Spot /DeviceGray '
+        '<< /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>] '
+        '/BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode]',
+    'FFD8FFE000104A46494600010100000100010000FFDB0043000302020302020303030304'
+        '030304050805050404050A070706080C0A0C0C0B0A0B0B0D0E12100D0E110E0B0B101610'
+        '1113141515150C0F171816141812141514FFC0000B080020002001011100FFC4001F0000'
+        '010501010101010100000000000000000102030405060708090A0BFFC400B51000020103'
+        '03020403050504040000017D01020300041105122131410613516107227114328191A108'
+        '2342B1C11552D1F02433627282090A161718191A25262728292A3435363738393A434445'
+        '464748494A535455565758595A636465666768696A737475767778797A83848586878889'
+        '8A92939495969798999AA2A3A4A5A6A7A8A9AAB2B3B4B5B6B7B8B9BAC2C3C4C5C6C7C8C9'
+        'CAD2D3D4D5D6D7D8D9DAE1E2E3E4E5E6E7E8E9EAF1F2F3F4F5F6F7F8F9FAFFDA00080101'
+        '00003F00FCF6F0D786B1B3E4AF58F0CF8671B3E4AF58F0CF867EE7C95EB1E19F0CFDCF92'
+        'BE4FF0CF8671B3E4AF58F0CF867EE7C95EB1E19F0CFDCF92BD63C33E19FB9F257C9FE19F'
+        '0CFDCF92BD63C33E19FB9F257AC7867C33F73E4AF57F0CF8673B3E4AF943C33E19FB9F25'
+        '7AC7867C33F73E4AF57F0CF8673B3E4AF58F0D786B3B3E4AFFD9>',
+  ),
+);
+
+/// The same gradient as a JPEG 2000 (JP2) image in the same Separation space.
+final Uint8List jpxSeparationImagePdf = _imagePage(
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 32 /Height 32 '
+        '/ColorSpace [/Separation /Spot /DeviceGray '
+        '<< /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>] '
+        '/BitsPerComponent 8 /Filter [/ASCIIHexDecode /JPXDecode]',
+    '0000000C6A5020200D0A870A00000014667479706A703220000000006A7032200000002D'
+        '6A703268000000166968647200000020000000200001070700000000000F636F6C720100'
+        '00000000110000013F6A703263FF4FFF5100290000000000200000002000000000000000'
+        '00000000200000002000000000000000000001070101FF52000C00000001000504040001'
+        'FF5C00134040484850484850484850484850484850FF6400250001437265617465642062'
+        '79204F70656E4A5045472076657273696F6E20322E352E34FF90000A0000000000BE0001'
+        'FF93C7D404087BC7DA051F6810043F043FC3EA0487D40900220D01FE3F0B3D8177037FC1'
+        'F38883E70F0074602219FF737F92430C037FF1911332AB19C20A35363FC0F90640F90640'
+        '0A8036A199E4CA87804250793F033DA6340EE08E4D30ACFDE8DF1F5103F67C5C1607C07C'
+        '2C407C2D400AD05FA7C78638DDBB2753356A4DB1BDA2478B4F0E1BFD652CBF9DAC293EF7'
+        '9DFDCDA2C8FBB197A0FCD9C7D557033AA977108813246E44398D5EE6115DA6D7A9C2FFD9>',
+  ),
+);
 
 /// A DeviceRGB image with a colour-key mask (`/Mask [0 0 0 0 0 0]`) — a
 /// masking scheme distinct from a soft mask or a stencil, and one the

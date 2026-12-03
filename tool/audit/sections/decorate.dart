@@ -48,7 +48,11 @@ Future<void> _stamp(Ctx ctx) async {
       pages: PdfPages.list(_targets),
     ),
   );
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(fThreePageMarkers)],
+  );
   await _textOnPages(ctx, file, 'DRAFT', _targets, 3);
 }
 
@@ -58,7 +62,11 @@ Future<void> _watermark(Ctx ctx) async {
     fThreePageMarkers,
     (e) => e.addWatermark('AUDITMARK', pages: const PdfPages.single(1)),
   );
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(fThreePageMarkers)],
+  );
   await _textOnPages(ctx, file, 'AUDITMARK', const [1], 3, ignoreSpaces: true);
 }
 
@@ -100,7 +108,11 @@ Future<void> _imageStamp(Ctx ctx) async {
       pages: PdfPages.list(_targets),
     ),
   );
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(fImages)],
+  );
   final after = await pdfimagesList(file);
   int onPage(List<ImageRow>? rows, int page) =>
       rows?.where((i) => i.page == page && i.type == 'image').length ?? -1;
@@ -130,7 +142,11 @@ Future<void> _attachmentAdd(Ctx ctx) async {
       mimeType: 'application/octet-stream',
     ),
   );
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(minimalPdf)],
+  );
   final list = await runTool('pdfdetach', ['-list', file]);
   ctx.expect(
     'pdfdetach-lists-audit.bin',
@@ -206,7 +222,11 @@ const _written = PdfMetadata(
 
 Future<void> _metadataSet(Ctx ctx) async {
   final out = await rewrite(ctx, minimalPdf, (e) => e.setMetadata(_written));
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(minimalPdf)],
+  );
   final info = await pdfinfo(file, encoding: utf8);
   void field(String name, String? want) => ctx.expect(
     'pdfinfo-$name',
@@ -287,7 +307,11 @@ Future<void> _cropBox(Ctx ctx) async {
       pages: PdfPages.list(_targets),
     ),
   );
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(fThreePageMarkers)],
+  );
   await _expectBox(ctx, file, 1, 'CropBox', [50, 60, 350, 460]);
   await _expectBox(ctx, file, 2, 'CropBox', [0, 0, 612, 792]);
   await _expectBox(ctx, file, 3, 'CropBox', [50, 60, 350, 460]);
@@ -299,7 +323,11 @@ Future<void> _cropMargins(Ctx ctx) async {
     fThreePageMarkers,
     (e) => e.cropMargins(left: 10, right: 20, top: 30, bottom: 40),
   );
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(fThreePageMarkers)],
+  );
   for (var page = 1; page <= 3; page++) {
     await _expectBox(ctx, file, page, 'CropBox', [10, 40, 592, 762]);
   }
@@ -311,7 +339,11 @@ Future<void> _rotate(Ctx ctx) async {
     fRotated,
     (e) => e.rotatePages(by: PdfRotation.r90, pages: const PdfPages.single(1)),
   );
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(fRotated)],
+  );
   final info = await pdfinfo(file, options: ['-box', '-f', '1', '-l', '2']);
   for (final (page, want) in [(1, 90.0), (2, 270.0)]) {
     final got = pageNumbers(info.out, page, 'rot');

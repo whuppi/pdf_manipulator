@@ -87,3 +87,11 @@ render-tpKindIndexed-p1-72	pass
 render-tpKindIndexed-p1-150	hollow
 render-tpKindBilevelG4-p1-72	hollow
 render-tpKindBilevelG4-p1-150	pass
+render-devicenTwoInkImagePdf-p1-72	pass
+render-devicenTwoInkImagePdf-p1-150	pass
+render-devicenThreeInkImagePdf-p1-72	pass
+render-devicenThreeInkImagePdf-p1-150	pass
+render-dctSeparationImagePdf-p1-72	pass
+render-dctSeparationImagePdf-p1-150	pass
+render-jpxSeparationImagePdf-p1-72	pass
+render-jpxSeparationImagePdf-p1-150	pass
