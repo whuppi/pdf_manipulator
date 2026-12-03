@@ -355,7 +355,7 @@ Future<void> _reduce(Ctx ctx, Uint8List bytes, PdfImagePolicy policy) async {
   final out = await rewrite(ctx, bytes, (e) async {
     report = await e.reduceImages(policy);
   });
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked('out.pdf', out, sources: [CheckSource(bytes)]);
   final after = await pdfimagesList(file);
   final afterLengths = await _imageObjects(file);
   if (before == null ||

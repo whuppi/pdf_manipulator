@@ -43,7 +43,11 @@ Future<void> _redactCounts(Ctx ctx, {required bool editor}) async {
       await e.redact(1, [_countsBox]);
     }
   });
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(redactionCountsPdf)],
+  );
   final text = await pdftotext(file);
   ctx.expect('pdftotext-no-SECRET', !text.out.contains('SECRET'));
   final decoded = await dump(file);
@@ -66,7 +70,11 @@ Future<void> _redactMarker(Ctx ctx) async {
     leakProbePdf,
     (e) => e.redact(0, [_markerBox]),
   );
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(leakProbePdf)],
+  );
   final text = await pdftotext(file);
   ctx.expect('pdftotext-no-marker', !text.out.contains(leakProbeMarker));
   final decoded = await dump(file);
@@ -90,7 +98,11 @@ Future<void> _redactIncremental(Ctx ctx) async {
     ctx.expect('save-refused-or-clean', true);
     return;
   }
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(leakProbePdf)],
+  );
   ctx.expect(
     'raw-bytes-no-marker',
     !latin1.decode(out).contains(leakProbeMarker),

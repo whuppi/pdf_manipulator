@@ -70,10 +70,16 @@ class Ctx {
   }
 
   /// [output] plus the `qpdf --check` verdict, recorded as `qpdf-check:<file>`.
+  ///
+  /// With [sources], qpdf judges only what the output adds: a save's job is
+  /// not to repair its sources, so a warning any of them already carries (path,
+  /// object stream and offset ignored) does not fail the output. Without any
+  /// the check is strict. An error always fails.
   Future<String> checked(
     String file,
     Uint8List bytes, {
     String? password,
+    List<CheckSource> sources = const [],
   }) async {
     final path = output(file, bytes);
     final r = await qpdf([
@@ -81,17 +87,58 @@ class Ctx {
       if (password != null) '--password=$password',
       path,
     ]);
-    final ok =
-        r.exitCode == 0 &&
-        r.out.contains('No syntax or stream encoding errors found');
-    expect(
-      'qpdf-check:$file',
-      ok,
-      'exit ${r.exitCode}: ${problems(r.out + r.err)}',
+    final syntaxOk = r.out.contains(
+      'No syntax or stream encoding errors found',
     );
+    var ok = r.exitCode == 0 && syntaxOk;
+    var reason = 'exit ${r.exitCode}: ${problems(r.out + r.err)}';
+    if (!ok && r.exitCode == 3 && sources.isNotEmpty) {
+      final known = <String>{};
+      for (var i = 0; i < sources.length; i++) {
+        final name = i == 0 ? 'source.pdf' : 'source-${i + 1}.pdf';
+        final sourcePath = '$dir/$name';
+        if (i > 0 || !File(sourcePath).existsSync()) {
+          output(name, sources[i].bytes);
+        }
+        final pw = sources[i].password;
+        final before = await qpdf([
+          '--check',
+          if (pw != null) '--password=$pw',
+          sourcePath,
+        ]);
+        known.addAll(_warnings(before.out + before.err));
+      }
+      final added = _warnings(
+        r.out + r.err,
+      ).where((w) => !known.contains(w)).toList();
+      ok = added.isEmpty;
+      reason = 'warnings the save added: ${oneLine(added.join('; '))}';
+    }
+    expect('qpdf-check:$file', ok, reason);
     return path;
   }
 }
+
+/// An input of a case's output: its bytes and the password that opens it.
+class CheckSource {
+  const CheckSource(this.bytes, {this.password});
+
+  final Uint8List bytes;
+  final String? password;
+}
+
+/// The WARNING lines of a qpdf report with the file path and the
+/// `object stream N,` / `at offset N` parts removed, so the same warning in
+/// two files compares equal.
+List<String> _warnings(String report) => [
+  for (final line in report.split('\n'))
+    if (line.startsWith('WARNING'))
+      line
+          .replaceFirst(RegExp(r'^WARNING: \S+'), 'WARNING:')
+          .replaceAll(RegExp(r'object stream \d+,\s*'), '')
+          .replaceAll(RegExp(r'(?:at )?offset \d+'), 'offset')
+          .trim(),
+];
 
 class Tool {
   const Tool(this.exitCode, this.out, this.err);

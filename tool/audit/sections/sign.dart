@@ -113,7 +113,11 @@ int _derLength(Uint8List der) {
 
 Future<void> _sign(Ctx ctx, {required bool pkcs12}) async {
   final out = await _signed(ctx, pkcs12: pkcs12);
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(leakProbePdf)],
+  );
   final sig = await runTool('pdfsig', [file]);
   ctx.expect(
     'pdfsig-valid',
