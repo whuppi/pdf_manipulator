@@ -1,6 +1,6 @@
 case	expect
 text-bookmarkedPdf	pass
-text-choiceFormPdf	hollow
+text-choiceFormPdf	pass
 text-dashTextThreePagePdf	pass
 text-differencesPdf	pass
 text-fFormFields	pass
@@ -19,6 +19,7 @@ text-fTwoPageMarkers	pass
 text-fType0Heading	pass
 text-fUnicode	pass
 text-formPdfdocNamePdf	pass
+text-headedTwoColumnTextPdf	pass
 text-imageAndFontPdf	pass
 text-indirectAnnotsForm	pass
 text-leakProbePdf	pass
@@ -29,9 +30,12 @@ text-pageMarkersFivePdf	pass
 text-pagePrunePdf	pass
 text-passwordFormPdf	pass
 text-splitRangeCmapsPdf	pass
+text-splitWordsPdf	pass
 text-standard14TextPdf	pass
 text-standardEncodingQuotesPdf	pass
 text-structTreePdf	pass
 text-symbolFontPdf	pass
+text-threeColumnTextPdf	pass
 text-tpPagePruneObjStm	pass
 text-zapfCheckFormPdf	pass
+text-twoColumnTextPdf	pass

@@ -80,12 +80,16 @@ final Map<String, Uint8List> _fixtures = {
   'pagePrunePdf': pagePrunePdf,
   'passwordFormPdf': passwordFormPdf,
   'splitRangeCmapsPdf': splitRangeCmapsPdf,
+  'splitWordsPdf': splitWordsPdf,
   'standard14TextPdf': standard14TextPdf,
   'standardEncodingQuotesPdf': standardEncodingQuotesPdf,
   'structTreePdf': structTreePdf,
   'symbolFontPdf': symbolFontPdf,
   'tpPagePruneObjStm': tpPagePruneObjStm,
   'zapfCheckFormPdf': zapfCheckFormPdf,
+  'twoColumnTextPdf': twoColumnTextPdf,
+  'headedTwoColumnTextPdf': headedTwoColumnTextPdf,
+  'threeColumnTextPdf': threeColumnTextPdf,
 };
 
 final _cases = [
