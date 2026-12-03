@@ -78,7 +78,11 @@ Future<void> _pages(
   required List<int> expectMarkers,
 }) async {
   final out = await rewrite(ctx, pageMarkersFivePdf, edit);
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(pageMarkersFivePdf)],
+  );
   await _checkPages(ctx, file, expectMarkers);
 }
 
@@ -97,7 +101,11 @@ Future<void> _splitEvery2(Ctx ctx) async {
   ];
   for (var k = 0; k < parts.length && k < wanted.length; k++) {
     final bytes = sinks[parts[k].index]!.takeBytes();
-    final file = await ctx.checked('part-${k + 1}.pdf', bytes);
+    final file = await ctx.checked(
+      'part-${k + 1}.pdf',
+      bytes,
+      sources: [CheckSource(pageMarkersFivePdf)],
+    );
     await _checkPages(ctx, file, wanted[k]);
   }
 }
@@ -105,7 +113,11 @@ Future<void> _splitEvery2(Ctx ctx) async {
 Future<void> _merge(Ctx ctx) async {
   final sink = MemorySink();
   await ctx.pdf.merge([input(pageMarkersFivePdf), input(leakProbePdf)], sink);
-  final file = await ctx.checked('out.pdf', sink.takeBytes());
+  final file = await ctx.checked(
+    'out.pdf',
+    sink.takeBytes(),
+    sources: [CheckSource(pageMarkersFivePdf), CheckSource(leakProbePdf)],
+  );
   final info = await pdfinfo(file);
   ctx.expect(
     'pdfinfo-pages',

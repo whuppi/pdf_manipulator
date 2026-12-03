@@ -64,7 +64,11 @@ Future<void> _sanitize(
       stripAttachments: attachments,
     ),
   );
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(sanitizeEverythingPdf)],
+  );
   final json = await qpdf(['--json=1', '--json-key=objects', file]);
   Object? objects;
   try {

@@ -1,0 +1,97 @@
+# The pages `make test-audit ONLY=render` renders with render() and compares with pdftoppm and PDFium (tool/audit/sections/render.dart).
+# One row for every page (the first five of a document) of every fixture at 72 dpi, and page 1 of each at 150 dpi.
+# Columns, tab separated:
+#   case    render-<fixture>-p<page>-<dpi>
+#   expect  pass:   the sizes match and ours is within max(2 * spread, 3.0) mad and max(2 * spread, 0.02) bad of the nearer witness
+#           hollow: at least one check fails today; the row must change to pass when it stops failing
+# Hollow rows today:
+#   tpKindCmykJpeg at 72 and 150 dpi: an inverted Adobe CMYK JPEG; ours is nearly black, both witnesses draw a light gray gradient
+#   tpKindGray and tpKindIndexed at 150 dpi: ours smooths an image that sets no Interpolate key; both witnesses keep its pixels crisp
+#   tpKindBilevelG4 at 72 dpi: a 64x64 bilevel image on a 4x4 pixel page; ours downscales with a different filter, up to 18 levels off a pixel
+case	expect
+render-minimalPdf-p1-72	pass
+render-minimalPdf-p1-150	pass
+render-letterPdf-p1-72	pass
+render-letterPdf-p1-150	pass
+render-leakProbePdf-p1-72	pass
+render-leakProbePdf-p1-150	pass
+render-dashTextThreePagePdf-p1-72	pass
+render-dashTextThreePagePdf-p2-72	pass
+render-dashTextThreePagePdf-p3-72	pass
+render-dashTextThreePagePdf-p1-150	pass
+render-imageAndFontPdf-p1-72	pass
+render-imageAndFontPdf-p1-150	pass
+render-formPdfdocNamePdf-p1-72	pass
+render-formPdfdocNamePdf-p1-150	pass
+render-splitRangeCmapsPdf-p1-72	pass
+render-splitRangeCmapsPdf-p1-150	pass
+render-openActionJavaScriptPdf-p1-72	pass
+render-openActionJavaScriptPdf-p1-150	pass
+render-attachmentPdf-p1-72	pass
+render-attachmentPdf-p1-150	pass
+render-fileIdPdf-p1-72	pass
+render-fileIdPdf-p1-150	pass
+render-standard14TextPdf-p1-72	pass
+render-standard14TextPdf-p1-150	pass
+render-standardEncodingQuotesPdf-p1-72	pass
+render-standardEncodingQuotesPdf-p1-150	pass
+render-differencesPdf-p1-72	pass
+render-differencesPdf-p1-150	pass
+render-symbolFontPdf-p1-72	pass
+render-symbolFontPdf-p1-150	pass
+render-fFormFields-p1-72	pass
+render-fFormFields-p1-150	pass
+render-fUnicode-p1-72	pass
+render-fUnicode-p1-150	pass
+render-fType0Heading-p1-72	pass
+render-fType0Heading-p1-150	pass
+render-fImages-p1-72	pass
+render-fImages-p2-72	pass
+render-fImages-p3-72	pass
+render-fImages-p1-150	pass
+render-fAnnotations-p1-72	pass
+render-fAnnotations-p1-150	pass
+render-fImagesSmask-p1-72	pass
+render-fImagesSmask-p1-150	pass
+render-fImagesJpeg-p1-72	pass
+render-fImagesJpeg-p2-72	pass
+render-fImagesJpeg-p1-150	pass
+render-fImagesHires-p1-72	pass
+render-fImagesHires-p1-150	pass
+render-imageAndFormPdf-p1-72	pass
+render-imageAndFormPdf-p1-150	pass
+render-imageInFormPdf-p1-72	pass
+render-imageInFormPdf-p1-150	pass
+render-rampImagePdf-p1-72	pass
+render-rampImagePdf-p1-150	pass
+render-sharedImagePdf-p1-72	pass
+render-sharedImagePdf-p2-72	pass
+render-sharedImagePdf-p1-150	pass
+render-separationImagePdf-p1-72	pass
+render-separationImagePdf-p1-150	pass
+render-colorKeyMaskPdf-p1-72	pass
+render-colorKeyMaskPdf-p1-150	pass
+render-stencilImageMaskPdf-p1-72	pass
+render-stencilImageMaskPdf-p1-150	pass
+render-bilevelRawPdf-p1-72	pass
+render-bilevelRawPdf-p1-150	pass
+render-gray16RawPdf-p1-72	pass
+render-gray16RawPdf-p1-150	pass
+render-jbig2StubPdf-p1-72	pass
+render-jbig2StubPdf-p1-150	pass
+render-tpKindGray-p1-72	pass
+render-tpKindGray-p1-150	hollow
+render-tpKindCmykJpeg-p1-72	hollow
+render-tpKindCmykJpeg-p1-150	hollow
+render-tpKindIndexed-p1-72	pass
+render-tpKindIndexed-p1-150	hollow
+render-tpKindBilevelG4-p1-72	hollow
+render-tpKindBilevelG4-p1-150	pass
+render-devicenTwoInkImagePdf-p1-72	pass
+render-devicenTwoInkImagePdf-p1-150	pass
+render-devicenThreeInkImagePdf-p1-72	pass
+render-devicenThreeInkImagePdf-p1-150	pass
+render-dctSeparationImagePdf-p1-72	pass
+render-dctSeparationImagePdf-p1-150	pass
+render-jpxSeparationImagePdf-p1-72	pass
+render-jpxSeparationImagePdf-p1-150	pass

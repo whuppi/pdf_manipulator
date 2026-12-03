@@ -404,9 +404,10 @@ jobs:
           cache-backend: ghcr
           cache-save: ${{ github.event_name == 'push' }}
 
-  # Outside checks (tool/audit): qpdf, poppler-utils, openssl and veraPDF
-  # (pinned in tool/versions.env) judge every case the tables in
-  # tool/audit/tables list. veraPDF needs Java.
+  # Outside checks (tool/audit): qpdf, poppler-utils, openssl, veraPDF and
+  # PDFium through pypdfium2 (both pinned in tool/versions.env) judge every
+  # case the tables in tool/audit/tables list. veraPDF needs Java; the
+  # Makefile installs pypdfium2 through tool/audit/install_tools.sh.
   audit:
     name: Outside checks
     needs: [inputs, changes]

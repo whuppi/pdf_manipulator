@@ -66,7 +66,11 @@ Future<void> _save(Ctx ctx, String fixture, String kind) async {
       return;
     }
   }
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(source)],
+  );
   final before = await pdftotext(sourceFile, layout: true);
   if (before.exitCode != 0) {
     ctx.notes.add('source-unreadable: pdftotext exit ${before.exitCode}');

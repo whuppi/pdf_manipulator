@@ -26,7 +26,8 @@
 // `--needs` prints the tools of the selected sections, one per line, sorted
 // and unique, and runs nothing else: the Makefile installs and checks what
 // it names. A tool is an executable on PATH, except `verapdf`, which is the
-// launcher the VERAPDF variable names.
+// launcher the VERAPDF variable names, and `pdfium`, which is the python the
+// PDFIUM_PYTHON variable names, one that imports pypdfium2.
 
 import 'dart:io';
 
@@ -41,6 +42,7 @@ import 'sections/pages.dart';
 import 'sections/pdfa.dart';
 import 'sections/pdfua.dart';
 import 'sections/redact.dart';
+import 'sections/render.dart';
 import 'sections/sanitize.dart';
 import 'sections/save.dart';
 import 'sections/sign.dart';
@@ -71,7 +73,8 @@ class Section {
   final String name;
 
   /// The executables the section needs on PATH; `verapdf` stands for the
-  /// launcher the VERAPDF variable names.
+  /// launcher the VERAPDF variable names and `pdfium` for the python the
+  /// PDFIUM_PYTHON variable names, one that imports pypdfium2.
   final List<String> tools;
 
   /// The section's expectations table.
@@ -109,6 +112,7 @@ final List<Section> _sections = [
   buildSection,
   decorateSection,
   pdfuaSection,
+  renderSection,
 ];
 
 Future<void> main(List<String> args) async {
@@ -143,6 +147,13 @@ Future<void> main(List<String> args) async {
           File(launcher).existsSync() &&
           (File(launcher).statSync().mode & 0x49) != 0;
       if (!ok) missing.add(tool);
+    } else if (tool == 'pdfium') {
+      final python = Platform.environment['PDFIUM_PYTHON'];
+      final ok =
+          python != null &&
+          File(python).existsSync() &&
+          (await Process.run(python, ['-c', 'import pypdfium2'])).exitCode == 0;
+      if (!ok) missing.add(tool);
     } else if ((await Process.run('which', [tool])).exitCode != 0) {
       missing.add(tool);
     }
@@ -151,7 +162,9 @@ Future<void> main(List<String> args) async {
     stderr.writeln(
       'tools not found: ${missing.join(', ')} '
       '(bash tool/audit/install_tools.sh installs them; verapdf is '
-      'installed by bash tool/audit/install_verapdf.sh and named by VERAPDF).',
+      'installed by bash tool/audit/install_verapdf.sh and named by VERAPDF; '
+      'pdfium is installed by bash tool/audit/install_tools.sh and named by '
+      'PDFIUM_PYTHON).',
     );
     exit(2);
   }

@@ -55,7 +55,12 @@ Future<void> _encryptPrintOnly(Ctx ctx) async {
       ),
     ),
   );
-  final file = await ctx.checked('out.pdf', out, password: _userPassword);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    password: _userPassword,
+    sources: [CheckSource(leakProbePdf)],
+  );
   final req = await qpdf(['--requires-password', file]);
   ctx.expect('requires-password', req.exitCode == 0, 'exit ${req.exitCode}');
   final asUser = await qpdf([
@@ -130,7 +135,11 @@ Future<void> _encryptEmptyUser(Ctx ctx) async {
       ),
     ),
   );
-  final file = await ctx.checked('out.pdf', out);
+  final file = await ctx.checked(
+    'out.pdf',
+    out,
+    sources: [CheckSource(leakProbePdf)],
+  );
   final req = await qpdf(['--requires-password', file]);
   ctx.expect('requires-password-no', req.exitCode == 3, 'exit ${req.exitCode}');
   final asUser = await qpdf(['--show-encryption', file]);
@@ -178,13 +187,22 @@ Future<void> _reopenEncrypted(Ctx ctx, {required bool remove}) async {
     password: password,
   );
   if (remove) {
-    final file = await ctx.checked('out.pdf', out);
+    final file = await ctx.checked(
+      'out.pdf',
+      out,
+      sources: [CheckSource(tpEncrypted, password: password)],
+    );
     final enc = await qpdf(['--is-encrypted', file]);
     ctx.expect('not-encrypted', enc.exitCode == 2, 'exit ${enc.exitCode}');
     final text = await pdftotext(file);
     ctx.expect('text-equals-source', text.out == expected.out);
   } else {
-    final file = await ctx.checked('out.pdf', out, password: password);
+    final file = await ctx.checked(
+      'out.pdf',
+      out,
+      password: password,
+      sources: [CheckSource(tpEncrypted, password: password)],
+    );
     final req = await qpdf(['--requires-password', file]);
     ctx.expect('requires-password', req.exitCode == 0, 'exit ${req.exitCode}');
     final text = await pdftotext(file, password: password);

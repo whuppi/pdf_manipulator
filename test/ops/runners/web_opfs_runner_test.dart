@@ -97,6 +97,8 @@ void main() {
   registerCancelTests(
     () => pdf,
     skipExtract: 'OPFS pre-copies its sources: no source read marks the start',
+    skipEngineFrames:
+        'OPFS spools the output and delivers it after the engine returned',
   );
   registerCombinatorCancelTests(
     () => pdf,
