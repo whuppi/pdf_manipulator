@@ -44,7 +44,7 @@ make check
 
 Runs `analyze` (format + Dart + Rust warnings) + `test-guards`
 (mechanical test-suite rules) + `test` (unit + native + 4 web modes)
-+ `test-audit` (outside checks with qpdf, poppler-utils, openssl and veraPDF over the PDF/A conversions; needs `bash tool/audit/install_tools.sh` and, for PDF/A, Java and `bash tool/audit/install_verapdf.sh`; `make test-audit ONLY=pdfa` runs one section)
++ `test-audit` (outside checks with qpdf, poppler-utils, openssl and veraPDF over the PDF/A conversions; needs `bash tool/audit/install_tools.sh` (only what is missing), for the render section `bash tool/audit/install_pdfium.sh` and, for PDF/A, Java and `bash tool/audit/install_verapdf.sh`; `make test-audit ONLY=pdfa` runs one section)
 + `test-example` (macOS + 3 web modes). Must pass. Don't suppress
 with `// ignore:` — fix the underlying issue (`make analyze` fails
 on any ignore comment).
