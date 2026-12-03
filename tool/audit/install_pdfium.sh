@@ -14,6 +14,10 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
 DEST="${PDFIUM_HOME:-$ROOT/target/pdfium}/$PYPDFIUM2_VERSION"
 if [[ ! -x "$DEST/bin/python" ]]; then
+  # Debian and Ubuntu ship venv in a package of its own; macOS python has it.
+  if [[ "$(uname -s)" != "Darwin" ]] && ! python3 -c 'import venv, ensurepip' >/dev/null 2>&1; then
+    sudo apt-get install -y --no-install-recommends python3-venv
+  fi
   python3 -m venv "$DEST"
   "$DEST/bin/python" -m pip install --quiet "pypdfium2==$PYPDFIUM2_VERSION"
 fi
