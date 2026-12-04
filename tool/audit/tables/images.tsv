@@ -11,6 +11,7 @@ extract-sharedImagePdf	pass
 extract-separationImagePdf	pass
 extract-devicenTwoInkImagePdf	pass
 extract-devicenThreeInkImagePdf	pass
+extract-devicenNoneInkImagePdf	pass
 extract-dctSeparationImagePdf	pass
 extract-jpxSeparationImagePdf	pass
 extract-colorKeyMaskPdf	pass

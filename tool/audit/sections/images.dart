@@ -258,13 +258,54 @@ Future<void> _extract(Ctx ctx, Uint8List bytes) async {
           infos[i].encoding != PdfImageEncoding.jpx)
         i,
   ];
+  final dct = [
+    for (var i = 0; i < infos.length; i++)
+      if (infos[i].encoding == PdfImageEncoding.jpeg) i,
+  ];
   for (var i = 0; i < infos.length; i++) {
-    if (!lossless.contains(i)) {
+    if (!lossless.contains(i) && !dct.contains(i)) {
       ctx.notes.add(
         'image #$i is ${infos[i].encoding.name}: dimensions only, pixels '
         'not compared',
       );
     }
+  }
+  if (dct.isNotEmpty) {
+    // pdfimages -j writes a DCT stream's bytes unchanged, as the doc says
+    // extractImages does; the same bytes decode to the same pixels, whatever
+    // the colour model (an Adobe CMYK JPEG included).
+    final jpg = await runTool('pdfimages', ['-j', file, '${ctx.dir}/pj']);
+    ctx.expect(
+      'pdfimages-jpeg',
+      jpg.exitCode == 0,
+      'exit ${jpg.exitCode}: ${firstLines(jpg.err, 2)}',
+    );
+    final differing = <String>[];
+    for (final i in dct) {
+      final row = theirs[i];
+      final path = '${ctx.dir}/pj-${row.index.toString().padLeft(3, '0')}.jpg';
+      if (!File(path).existsSync()) {
+        differing.add('#$i: pdfimages wrote no jpg');
+        continue;
+      }
+      final ours = File(files[i]).readAsBytesSync();
+      final base = File(path).readAsBytesSync();
+      if (ours.length != base.length) {
+        differing.add('#$i: ${ours.length} bytes, pdfimages ${base.length}');
+      } else {
+        for (var p = 0; p < ours.length; p++) {
+          if (ours[p] != base[p]) {
+            differing.add('#$i: first differing byte at $p');
+            break;
+          }
+        }
+      }
+    }
+    ctx.expect(
+      'image-jpeg-bytes',
+      differing.isEmpty,
+      differing.take(4).join('; '),
+    );
   }
   if (lossless.isEmpty) return;
   final png = await runTool('pdfimages', ['-png', file, '${ctx.dir}/pi']);

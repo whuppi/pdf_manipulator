@@ -37,6 +37,15 @@ final _cases = [
   ],
 ];
 
+/// The WARNING lines of `qpdf --check` on [path].
+Future<List<String>> _qpdfWarnings(String path) async {
+  final r = await qpdf(['--check', path]);
+  return [
+    for (final line in (r.out + r.err).split('\n'))
+      if (line.startsWith('WARNING')) line.trim(),
+  ];
+}
+
 Future<void> _save(Ctx ctx, String fixture, String kind) async {
   final source = _fixtures[fixture]!;
   final sourceFile = ctx.output('source.pdf', source);
@@ -71,6 +80,22 @@ Future<void> _save(Ctx ctx, String fixture, String kind) async {
     out,
     sources: [CheckSource(source)],
   );
+  if (kind == 'full' || kind == 'packed') {
+    // A full save repairs this one defect: a page with no /Resources, which
+    // qpdf repairs with a warning, leaves a full save with an empty one.
+    // `compress` is left out: its doc says "when the result is not smaller
+    // than [input], [output] receives the bytes of [input] unchanged", and
+    // the empty dictionary makes a page-sized fixture a few bytes larger.
+    final sourceWarnings = await _qpdfWarnings(sourceFile);
+    if (sourceWarnings.every((w) => w.contains('Resources is missing'))) {
+      final outWarnings = await _qpdfWarnings(file);
+      ctx.expect(
+        'qpdf-no-warning-after-full-save',
+        outWarnings.isEmpty,
+        outWarnings.join('; '),
+      );
+    }
+  }
   final before = await pdftotext(sourceFile, layout: true);
   if (before.exitCode != 0) {
     ctx.notes.add('source-unreadable: pdftotext exit ${before.exitCode}');
