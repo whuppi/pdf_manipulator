@@ -163,11 +163,13 @@ Future<void> main(List<String> args) async {
       'tools not found: ${missing.join(', ')} '
       '(bash tool/audit/install_tools.sh installs them; verapdf is '
       'installed by bash tool/audit/install_verapdf.sh and named by VERAPDF; '
-      'pdfium is installed by bash tool/audit/install_tools.sh and named by '
+      'pdfium is installed by bash tool/audit/install_pdfium.sh and named by '
       'PDFIUM_PYTHON).',
     );
     exit(2);
   }
+
+  if (!survey) await _printWitnesses(tools.toList()..sort());
 
   var rows = 0;
   var failed = 0;
@@ -183,6 +185,40 @@ Future<void> main(List<String> args) async {
   }
   if (!survey) stdout.writeln('total: $rows rows, $failed failed');
   if (failed > 0) exit(1);
+}
+
+/// Prints one line per witness the selected sections use, with its version, so
+/// a witness that changed between machines or runs is visible in the log.
+Future<void> _printWitnesses(List<String> tools) async {
+  for (final tool in tools) {
+    final String command;
+    final List<String> args;
+    switch (tool) {
+      case 'verapdf':
+        command = Platform.environment['VERAPDF']!;
+        args = ['--version'];
+      case 'pdfium':
+        command = Platform.environment['PDFIUM_PYTHON']!;
+        args = [
+          '-c',
+          'import pypdfium2; print("pypdfium2", pypdfium2.version.PYPDFIUM_INFO)',
+        ];
+      case 'qpdf':
+        command = tool;
+        args = ['--version'];
+      case 'openssl':
+        command = tool;
+        args = ['version'];
+      default:
+        // The poppler tools print their version on stderr with -v.
+        command = tool;
+        args = ['-v'];
+    }
+    final result = await Process.run(command, args);
+    final text = '${result.stdout}${result.stderr}'.trim();
+    final line = text.isEmpty ? 'version unknown' : text.split('\n').first;
+    stdout.writeln('witness $tool: $line');
+  }
 }
 
 String? optionOf(List<String> args, String name) {
