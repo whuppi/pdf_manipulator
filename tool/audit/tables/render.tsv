@@ -90,6 +90,8 @@ render-devicenTwoInkImagePdf-p1-72	pass
 render-devicenTwoInkImagePdf-p1-150	pass
 render-devicenThreeInkImagePdf-p1-72	pass
 render-devicenThreeInkImagePdf-p1-150	pass
+render-devicenNoneInkImagePdf-p1-72	pass
+render-devicenNoneInkImagePdf-p1-150	pass
 render-dctSeparationImagePdf-p1-72	pass
 render-dctSeparationImagePdf-p1-150	pass
 render-jpxSeparationImagePdf-p1-72	pass
