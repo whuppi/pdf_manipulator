@@ -133,6 +133,12 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.7-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed `render` drawing a CMYK JPEG that carries a `/Decode [1 0 1 0 1 0 1 0]` array, as Adobe tools write them, nearly black; the array is now applied to the decoded samples, so the image shows the light colours other readers show
+- Fixed a full save (and `compress`) passing on a page with no `/Resources`, which the PDF standard requires, so qpdf warned and repaired it; the save now writes an empty `/Resources` on such a page, and a page that inherits its resources from the page tree keeps inheriting them
+
 ## 6.0.6-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)

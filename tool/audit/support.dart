@@ -627,6 +627,7 @@ final Map<String, Uint8List> imageFixtures = {
   'separationImagePdf': separationImagePdf,
   'devicenTwoInkImagePdf': devicenTwoInkImagePdf,
   'devicenThreeInkImagePdf': devicenThreeInkImagePdf,
+  'devicenNoneInkImagePdf': devicenNoneInkImagePdf,
   'dctSeparationImagePdf': dctSeparationImagePdf,
   'jpxSeparationImagePdf': jpxSeparationImagePdf,
   'colorKeyMaskPdf': colorKeyMaskPdf,
