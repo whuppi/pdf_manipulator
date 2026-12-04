@@ -517,10 +517,16 @@ void registerWebPlatformTests({
         'retried', () {
       // The browser sometimes leaves createSyncAccessHandle on a fresh file
       // unanswered; the worker then sets the file aside or retries on a new
-      // one, and the suite still passes. Only these counts show it.
+      // one, and the suite still passes. Only these counts show it, so a
+      // green run prints them too. A note of a worker a test provoked says so.
       for (final note in WebExecutorBooter.setAsideNotes) {
-        printOnFailure('set-aside note: $note');
+        print('set-aside note: $note');
       }
+      print(
+        'set-aside summary: ${WebExecutorBooter.setAsideNotes.length} '
+        'notes, ${WebExecutorBooter.setAsideRetirements} workers retired, '
+        '${WebExecutorBooter.retriedCreates} creates retried',
+      );
       expect(
         WebExecutorBooter.setAsideRetirements,
         0,
