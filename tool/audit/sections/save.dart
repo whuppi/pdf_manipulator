@@ -83,8 +83,9 @@ Future<void> _save(Ctx ctx, String fixture, String kind) async {
   if (kind == 'full' || kind == 'packed') {
     // A full save repairs this one defect: a page with no /Resources, which
     // qpdf repairs with a warning, leaves a full save with an empty one.
-    // `compress` is left out: it hands back the source unchanged when its
-    // full save is not smaller, which a page-sized fixture never is.
+    // `compress` is left out: its doc says "when the result is not smaller
+    // than [input], [output] receives the bytes of [input] unchanged", and
+    // the empty dictionary makes a page-sized fixture a few bytes larger.
     final sourceWarnings = await _qpdfWarnings(sourceFile);
     if (sourceWarnings.every((w) => w.contains('Resources is missing'))) {
       final outWarnings = await _qpdfWarnings(file);
