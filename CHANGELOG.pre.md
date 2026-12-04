@@ -133,6 +133,11 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.7-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed `render` drawing a CMYK JPEG that carries a `/Decode [1 0 1 0 1 0 1 0]` array, as Adobe tools write them, nearly black; the array is now applied to the decoded samples, so the image shows the light colours other readers show
+
 ## 6.0.6-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
