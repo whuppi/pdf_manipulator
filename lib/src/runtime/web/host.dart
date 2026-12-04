@@ -233,8 +233,9 @@ class WebExecutorBooter implements ExecutorBooter {
   static final List<String> _setAsideNotes = [];
 
   /// The last set-aside reports of every worker, oldest first
-  /// (`worker directory: file: why and what became of it`). A diagnostic:
-  /// tests print it when a set-aside or residue check fails.
+  /// (`worker directory: file: why and what became of it`; a worker a test
+  /// marked [WebExecutor.provoked] says so after its directory). A
+  /// diagnostic: the runtime battery prints it at the end of every run.
   static List<String> get setAsideNotes => List.unmodifiable(_setAsideNotes);
 
   static void _noteSetAsides(String worker, List<String> lines) {
