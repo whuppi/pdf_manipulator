@@ -133,6 +133,12 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.8-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed `render` drawing an image that is shrunk to a size that is not a whole number of pixels one pixel short, so a line of page showed along its right and bottom edges; the image now covers every pixel its edges touch, as other readers draw it
+- Fixed `render` shrinking an image with a filter that blurs more than the average of the area each pixel covers; a 64 by 64 pixel image on a 4 by 4 pixel page now matches the pixels other readers give, and an image enlarged four times or more with no `/Interpolate true` keeps its own pixels instead of being smoothed
+
 ## 6.0.7-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
