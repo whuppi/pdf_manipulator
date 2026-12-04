@@ -26,6 +26,7 @@ src/editor/document_editor.rs::embed_fallback_text_appearance#1  # bounded: the 
 src/editor/document_editor.rs::write_image_mods_content#1  # bounded: no host op reaches it; no call chain by function name from src/host/ops, dispatch or bridge_api
 src/editor/dom.rs::to_svg#1  # bounded: no host op reaches it; no call chain by function name from src/host/ops, dispatch or bridge_api
 src/editor/resource_manager.rs::register_font#1  # bounded: the fonts, entries or samples of one resource dictionary or one function, not of the document
+src/host/appearance_fill.rs::embed_fonts#1  # bounded: the fonts of one generated appearance's resource dictionary, each standard font embedded once per document
 src/host/dispatch.rs::edit_rotate_pages#1  # bounded: all or nothing: a field store per page of a list check_pages already walked under a poll, and a cancel between two stores would leave the editor half edited
 src/host/dispatch.rs::edit_set_crop_box#1  # bounded: all or nothing: a field store per page of a list check_pages already walked under a poll, and a cancel between two stores would leave the editor half edited
 src/host/dispatch.rs::edit_set_media_box#1  # bounded: all or nothing: a field store per page of a list check_pages already walked under a poll, and a cancel between two stores would leave the editor half edited
