@@ -283,8 +283,7 @@ Future<void> _extract(Ctx ctx, Uint8List bytes) async {
     final differing = <String>[];
     for (final i in dct) {
       final row = theirs[i];
-      final path =
-          '${ctx.dir}/pj-${row.index.toString().padLeft(3, '0')}.jpg';
+      final path = '${ctx.dir}/pj-${row.index.toString().padLeft(3, '0')}.jpg';
       if (!File(path).existsSync()) {
         differing.add('#$i: pdfimages wrote no jpg');
         continue;
@@ -302,7 +301,11 @@ Future<void> _extract(Ctx ctx, Uint8List bytes) async {
         }
       }
     }
-    ctx.expect('image-jpeg-bytes', differing.isEmpty, differing.take(4).join('; '));
+    ctx.expect(
+      'image-jpeg-bytes',
+      differing.isEmpty,
+      differing.take(4).join('; '),
+    );
   }
   if (lossless.isEmpty) return;
   final png = await runTool('pdfimages', ['-png', file, '${ctx.dir}/pi']);
