@@ -138,6 +138,7 @@ CONTENT RULES (never change)
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
 - Fixed `render` drawing a CMYK JPEG that carries a `/Decode [1 0 1 0 1 0 1 0]` array, as Adobe tools write them, nearly black; the array is now applied to the decoded samples, so the image shows the light colours other readers show
 - Fixed a full save (and `compress`) passing on a page with no `/Resources`, which the PDF standard requires, so qpdf warned and repaired it; the save now writes an empty `/Resources` on such a page, and a page that inherits its resources from the page tree keeps inheriting them
+- Fixed `convertToPdfA` at level 2 and 3 leaving a file unmarked whenever a form field or annotation had no appearance; a field now gets the appearance its value gives, with its font embedded, a checkbox or radio button gets one for its current state, and any other annotation gets an empty one that draws nothing, so veraPDF passes the result
 
 ## 6.0.6-dev.0
 
