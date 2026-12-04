@@ -5,8 +5,7 @@
 #   expect  pass:   the sizes match and ours is within max(2 * spread, 3.0) mad and max(2 * spread, 0.02) bad of the nearer witness
 #           hollow: at least one check fails today; the row must change to pass when it stops failing
 # Hollow rows today:
-#   tpKindCmykJpeg at 72 and 150 dpi: an inverted Adobe CMYK JPEG; ours is nearly black, both witnesses draw a light gray gradient
-#   tpKindGray and tpKindIndexed at 150 dpi: ours smooths an image that sets no Interpolate key; both witnesses keep its pixels crisp
+#   tpKindGray, tpKindCmykJpeg and tpKindIndexed at 150 dpi: ours smooths an image that sets no Interpolate key; both witnesses keep its pixels crisp
 #   tpKindBilevelG4 at 72 dpi: a 64x64 bilevel image on a 4x4 pixel page; ours downscales with a different filter, up to 18 levels off a pixel
 case	expect
 render-minimalPdf-p1-72	pass
@@ -81,7 +80,7 @@ render-jbig2StubPdf-p1-72	pass
 render-jbig2StubPdf-p1-150	pass
 render-tpKindGray-p1-72	pass
 render-tpKindGray-p1-150	hollow
-render-tpKindCmykJpeg-p1-72	hollow
+render-tpKindCmykJpeg-p1-72	pass
 render-tpKindCmykJpeg-p1-150	hollow
 render-tpKindIndexed-p1-72	pass
 render-tpKindIndexed-p1-150	hollow
@@ -91,6 +90,8 @@ render-devicenTwoInkImagePdf-p1-72	pass
 render-devicenTwoInkImagePdf-p1-150	pass
 render-devicenThreeInkImagePdf-p1-72	pass
 render-devicenThreeInkImagePdf-p1-150	pass
+render-devicenNoneInkImagePdf-p1-72	pass
+render-devicenNoneInkImagePdf-p1-150	pass
 render-dctSeparationImagePdf-p1-72	pass
 render-dctSeparationImagePdf-p1-150	pass
 render-jpxSeparationImagePdf-p1-72	pass

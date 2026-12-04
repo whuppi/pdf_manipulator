@@ -1118,6 +1118,46 @@ final Uint8List devicenThreeInkImagePdf = _imagePage(
   ),
 );
 
+/// Three samples a pixel for inks `[/A /B /None]`: A is `8x`, B is `8y`, and
+/// the `/None` sample is 150 plus the 0 to 2 that makes the three sum to a
+/// multiple of 3, so that a tint transform that averages them gives a whole
+/// number of levels and no reader's rounding can differ from another's.
+/// Returned as hex bytes ending with `>`.
+String _noneInkHex(int width, int height) {
+  final buf = StringBuffer();
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      final a = 8 * x;
+      final b = 8 * y;
+      for (final v in [a, b, 150 + (3 - (a + b) % 3) % 3]) {
+        buf.write(v.toRadixString(16).padLeft(2, '0'));
+      }
+    }
+  }
+  buf.write('>');
+  return buf.toString();
+}
+
+/// A DeviceN image over DeviceGray with the colorants `[/A /B /None]`, whose
+/// tint transform averages the three components and inverts the result.
+/// ISO 32000-1, 8.6.6.5: "when the DeviceN colour space reverts to its
+/// alternate colour space, those components shall be passed to the tint
+/// transformation function, which may use them as desired", so the `/None`
+/// sample darkens the pixel as an ink's does; a reader that dropped it would
+/// draw every pixel lighter.
+final Uint8List devicenNoneInkImagePdf = _imagePage(
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 32 /Height 32 '
+    '/ColorSpace [/DeviceN [/A /B /None] /DeviceGray 5 0 R] '
+    '/BitsPerComponent 8 /Filter /ASCIIHexDecode',
+    _noneInkHex(32, 32),
+  ),
+  function: _streamBody(
+    '/FunctionType 4 /Domain [0 1 0 1 0 1] /Range [0 1]',
+    '{ add add 3 div 1 exch sub }',
+  ),
+);
+
 /// A gray JPEG image (32×32, a diagonal gradient) in a Separation space whose
 /// tint runs from white to ink, so its ink coverage is the opposite of how
 /// bright its samples are.

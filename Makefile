@@ -359,11 +359,11 @@ define ensure_verapdf
 endef
 
 # The PDFium witness is a virtualenv under target/pdfium (pypdfium2 pinned in
-# tool/versions.env), installed by tool/audit/install_tools.sh like veraPDF.
+# tool/versions.env), installed by tool/audit/install_pdfium.sh like veraPDF.
 define ensure_pdfium
 . tool/versions.env; [ -x "target/pdfium/$$PYPDFIUM2_VERSION/bin/python" ] || { \
-	if [ -n "$$CI" ]; then bash tool/audit/install_tools.sh; \
-	else echo "Error: pypdfium2 $$PYPDFIUM2_VERSION not found. Run: bash tool/audit/install_tools.sh"; exit 1; fi; };
+	if [ -n "$$CI" ]; then bash tool/audit/install_pdfium.sh; \
+	else echo "Error: pypdfium2 $$PYPDFIUM2_VERSION not found. Run: bash tool/audit/install_pdfium.sh"; exit 1; fi; };
 endef
 
 # The tools the gate's selected sections declare, in the shell variable
