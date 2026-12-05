@@ -4,6 +4,8 @@
 #   - a bullet is one change in one sentence: at most 60 words (80 for a
 #     **Breaking** bullet, whose migration is inline), no trailing period,
 #     no PR link (the release tooling appends the commit list);
+#   - an issue is named only as its link, ([#N](issue url)), and a reporter
+#     only as "reported by [@user](profile url)";
 #   - no `###` subsection and no GitHub alert block: bullet order and the
 #     bold tags carry the categories;
 #   - in each entry the **Action:** bullets come first, then **Breaking:**,
@@ -49,6 +51,34 @@ check_bullet() {
   # credit, since no commit list here reaches it.
   if printf '%s' "$body" | grep -qE "\[PR #[0-9]+\]|github\.com/$repo/pull/[0-9]+"; then
     echo "$file:$line_no: links a PR of this repository; the release tooling appends the commit list: ${body:0:80}…"
+    bad=1
+  fi
+  # The issue credit: an issue is named only as a link to itself, a reporter
+  # only as a link to their profile, and "reported by" is followed by one.
+  # Code spans are not prose, so `#232F` inside one is not an issue.
+  local credit
+  credit=$(printf '%s' "$body" | REPO="$repo" perl -ne '
+    my $repo = $ENV{REPO};
+    s/`[^`]*`//g;
+    for my $at (/reported by(?!\s+\[@)/g) { print "\"reported by\" is not followed by [\@user](https://github.com/user)\n" }
+    while (/\[([^\]]*)\]\(([^)]*)\)/g) {
+      my ($text, $url) = ($1, $2);
+      if ($text =~ /^#(\d+)$/) {
+        my $n = $1;
+        if ($url =~ m{^https://github\.com/([^/]+/[^/]+)/issues/(\d+)$} && $2 eq $n && $1 ne $repo) { print "[#$n] is an issue of $1; name it [$1#$n]\n" }
+        elsif ($url ne "https://github.com/$repo/issues/$n") { print "[#$n] links $url, not its issue https://github.com/$repo/issues/$n\n" }
+      }
+      if ($text =~ /^@(\S+)$/ && $url ne "https://github.com/$1") { print "[\@$1] links $url, not https://github.com/$1\n" }
+    }
+    s/\[[^\]]*\]\([^)]*\)//g;
+    while (/(?<![\w.\/-])([\w.-]+\/[\w.-]+)#(\d+)\b/g) { print "$1#$2 is named outside a link; write [$1#$2](https://github.com/$1/issues/$2)\n" }
+    s/[\w.-]+\/[\w.-]+#\d+//g;
+    while (/(?<![\w\/&])#(\d+)\b/g) { print "#$1 is named outside a link; write ([#$1](https://github.com/$repo/issues/$1)), with \" reported by [\@user](https://github.com/user)\" when someone else opened it\n" }
+  ')
+  if [ -n "$credit" ]; then
+    while IFS= read -r why; do
+      echo "$file:$line_no: $why: ${body:0:80}…"
+    done <<< "$credit"
     bad=1
   fi
 }
