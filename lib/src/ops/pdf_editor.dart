@@ -14,10 +14,16 @@ part of 'pdf.dart';
 base class PdfEditor extends PdfEdits {
   /// Internal constructor — use [Pdf.edit] to create instances.
   @internal
-  PdfEditor.internal(this._pdf, this._handle) : super._();
+  PdfEditor.internal(Pdf pdf, BridgeEditorHandle handle)
+    : this._internal(pdf, handle, _AppendedSources());
+
+  PdfEditor._internal(this._pdf, this._handle, this._appended) : super._();
 
   final Pdf _pdf;
   final BridgeEditorHandle _handle;
+
+  /// The sources of the inputs appended to this editor that it owns.
+  final _AppendedSources _appended;
   bool _disposed = false;
 
   @override
@@ -75,6 +81,10 @@ base class PdfEditor extends PdfEdits {
   /// document order). [PdfInput.password] opens an encrypted [from]; a
   /// missing or wrong one throws the typed password error. A page past the
   /// other document's last page fails with [PdfEngineFailed].
+  ///
+  /// The save reads [from] again, so its source stays open until the editor
+  /// is disposed: a source [from] owns is closed then, and a borrowed one
+  /// must stay readable until then.
   PdfTask<void> appendPages(
     PdfInput from, {
     PdfPages pages = const PdfPages.all(),
@@ -82,18 +92,17 @@ base class PdfEditor extends PdfEdits {
     _check();
     return PdfTask.group((hook) async {
       final opened = await from.opened;
-      try {
-        final selection = await _resolveFrom(hook, opened.source, from, pages);
-        await hook.guard(
-          _handle.appendPages(
-            opened.source,
-            pages: selection,
-            password: from.password,
-          ),
-        );
-      } finally {
-        await opened.close();
-      }
+      // Closed with the editor on every path: once the engine has the source,
+      // it may hold it even when the append fails or is cancelled.
+      await _appended.add(opened);
+      final selection = await _resolveFrom(hook, opened.source, from, pages);
+      await hook.guard(
+        _handle.appendPages(
+          opened.source,
+          pages: selection,
+          password: from.password,
+        ),
+      );
     });
   }
 
@@ -199,11 +208,18 @@ final class PdfEditorHandle extends PdfEditor implements _Handle {
   /// Internal constructor — use [Pdf.edit] to create instances.
   @internal
   PdfEditorHandle.internal(
-    super.pdf,
-    super.handle, {
+    Pdf pdf,
+    BridgeEditorHandle handle, {
     required Future<void> Function() release,
-  }) : _close = _closing(handle.dispose, release),
-       super.internal() {
+  }) : this._(pdf, handle, release, _AppendedSources());
+
+  PdfEditorHandle._(
+    super.pdf,
+    super.handle,
+    Future<void> Function() release,
+    super.appended,
+  ) : _close = _closing(handle.dispose, _closing(release, appended.closeAll)),
+      super._internal() {
     HandleBackstop.attach(this, 'PdfEditorHandle', _close);
   }
 
@@ -220,8 +236,8 @@ final class PdfEditorHandle extends PdfEditor implements _Handle {
     return _handle.save(output, save: save);
   }
 
-  /// Releases the editor, and the source when the input owns it.
-  /// Idempotent.
+  /// Releases the editor, then the sources it owns: its input's and those of
+  /// the inputs [appendPages] took. Idempotent.
   @override
   Future<void> dispose() async {
     if (_disposed) return;
@@ -321,4 +337,37 @@ extension type PdfFormFieldEditor._(({PdfEditor editor, String name}) _field) {
 
   /// Removes the field and its widget from the document.
   PdfTask<void> remove() => _handle.removeFormField(_name);
+}
+
+/// The sources an editor's [PdfEditor.appendPages] opened from inputs that
+/// own them. The engine reads an appended document again when it saves, so
+/// each one is closed after the editor is released, never when its append
+/// returns.
+final class _AppendedSources {
+  final _sources = <OpenedPdfInput>[];
+  bool _closed = false;
+
+  /// Keeps [source] until [closeAll]; closes it at once when that has run.
+  Future<void> add(OpenedPdfInput source) async {
+    if (_closed) return source.close();
+    _sources.add(source);
+  }
+
+  /// Closes every source, in the order they were added, even when one
+  /// throws; the first error is rethrown after the last close.
+  Future<void> closeAll() async {
+    _closed = true;
+    Object? failure;
+    StackTrace? trace;
+    for (final source in _sources) {
+      try {
+        await source.close();
+      } catch (error, stack) {
+        failure ??= error;
+        trace ??= stack;
+      }
+    }
+    _sources.clear();
+    if (failure != null) Error.throwWithStackTrace(failure, trace!);
+  }
 }
