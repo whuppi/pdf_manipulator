@@ -281,7 +281,7 @@ jobs:
     steps:
       - name: Check filter
         id: filter
-        uses: whuppi/ci/actions/matrix-filter@v2.10.0
+        uses: whuppi/ci/actions/matrix-filter@v2.11.0
         with:
           name: ${{ matrix.name }}
           filter: ${{ needs.inputs.outputs.filter }}
@@ -328,7 +328,7 @@ jobs:
           simulator: ${{ matrix.simulator || 'false' }}
       - name: Hold for SSH (debug only)
         if: always() && steps.filter.outputs.match == 'true' && (inputs.ssh == 'setup' || inputs.ssh == 'after')
-        uses: whuppi/ci/actions/debug-ssh@v2.10.0
+        uses: whuppi/ci/actions/debug-ssh@v2.11.0
         with:
           hold-minutes: '240'
       - name: Upload test results
