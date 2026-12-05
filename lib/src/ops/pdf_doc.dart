@@ -77,8 +77,7 @@ final class PdfDocumentHandle extends PdfDocument implements _Handle {
     required super.isTagged,
     required super.metadata,
     required super.encryption,
-    required Future<void> Function() release,
-  }) : _close = _closing(handle.dispose, release),
+  }) : _close = handle.dispose,
        super.internal() {
     HandleBackstop.attach(this, 'PdfDocumentHandle', _close);
   }

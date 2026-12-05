@@ -17,11 +17,15 @@ class _SharedDocHandle extends BridgeDocHandle {
     this._handleId,
     this._openResult,
     this._resourceId,
+    this._input,
   );
   final SharedBridge _bridge;
   final int _handleId;
   final Map<String, Object?> _openResult;
   final int? _resourceId;
+
+  /// The input the handle was opened on; closed when the handle is disposed.
+  final OpenedPdfInput _input;
 
   int get _pageCount => _openResult['pageCount'] as int? ?? 0;
 
@@ -292,9 +296,16 @@ class _SharedDocHandle extends BridgeDocHandle {
 
   @override
   Future<void> dispose() async {
-    await _bridge._exec(EngineOp.docDispose, {'handleId': _handleId});
-    if (_resourceId != null) {
-      await _bridge._transport.releaseSource(_resourceId);
+    try {
+      await _bridge._exec(EngineOp.docDispose, {'handleId': _handleId});
+    } finally {
+      try {
+        if (_resourceId != null) {
+          await _bridge._transport.releaseSource(_resourceId);
+        }
+      } finally {
+        await _input.close();
+      }
     }
   }
 }

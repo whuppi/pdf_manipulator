@@ -14,16 +14,9 @@ part of 'pdf.dart';
 base class PdfEditor extends PdfEdits {
   /// Internal constructor — use [Pdf.edit] to create instances.
   @internal
-  PdfEditor.internal(Pdf pdf, BridgeEditorHandle handle)
-    : this._internal(pdf, handle, _AppendedSources());
+  PdfEditor.internal(this._handle) : super._();
 
-  PdfEditor._internal(this._pdf, this._handle, this._appended) : super._();
-
-  final Pdf _pdf;
   final BridgeEditorHandle _handle;
-
-  /// The sources of the inputs appended to this editor that it owns.
-  final _AppendedSources _appended;
   bool _disposed = false;
 
   @override
@@ -92,38 +85,8 @@ base class PdfEditor extends PdfEdits {
     _check();
     return PdfTask.group((hook) async {
       final opened = await from.opened;
-      // Closed with the editor on every path: once the engine has the source,
-      // it may hold it even when the append fails or is cancelled.
-      await _appended.add(opened);
-      final selection = await _resolveFrom(hook, opened.source, from, pages);
-      await hook.guard(
-        _handle.appendPages(
-          opened.source,
-          pages: selection,
-          password: from.password,
-        ),
-      );
+      await hook.guard(_handle.appendPages(opened, pages: pages));
     });
-  }
-
-  /// A selection from a page to the last needs the page count of the
-  /// document being appended, which is read by opening it once.
-  Future<PdfPages> _resolveFrom(
-    CancelHook hook,
-    DataSource source,
-    PdfInput from,
-    PdfPages pages,
-  ) async {
-    if (pages is! PdfPagesFrom) return pages;
-    final count = await hook.guard(
-      _own(
-        _pdf.open(PdfInput(source, password: from.password)),
-        (doc, _) async => doc.pageCount,
-      ),
-    );
-    return pages.start < count
-        ? PdfPagesRange(pages.start, count)
-        : PdfPagesSingle(pages.start);
   }
 
   /// Lists the images placed on [page] (0-based): each one's resource
@@ -207,19 +170,9 @@ base class PdfEditor extends PdfEdits {
 final class PdfEditorHandle extends PdfEditor implements _Handle {
   /// Internal constructor — use [Pdf.edit] to create instances.
   @internal
-  PdfEditorHandle.internal(
-    Pdf pdf,
-    BridgeEditorHandle handle, {
-    required Future<void> Function() release,
-  }) : this._(pdf, handle, release, _AppendedSources());
-
-  PdfEditorHandle._(
-    super.pdf,
-    super.handle,
-    Future<void> Function() release,
-    super.appended,
-  ) : _close = _closing(handle.dispose, _closing(release, appended.closeAll)),
-      super._internal() {
+  PdfEditorHandle.internal(super.handle)
+    : _close = handle.dispose,
+      super.internal() {
     HandleBackstop.attach(this, 'PdfEditorHandle', _close);
   }
 
@@ -337,37 +290,4 @@ extension type PdfFormFieldEditor._(({PdfEditor editor, String name}) _field) {
 
   /// Removes the field and its widget from the document.
   PdfTask<void> remove() => _handle.removeFormField(_name);
-}
-
-/// The sources an editor's [PdfEditor.appendPages] opened from inputs that
-/// own them. The engine reads an appended document again when it saves, so
-/// each one is closed after the editor is released, never when its append
-/// returns.
-final class _AppendedSources {
-  final _sources = <OpenedPdfInput>[];
-  bool _closed = false;
-
-  /// Keeps [source] until [closeAll]; closes it at once when that has run.
-  Future<void> add(OpenedPdfInput source) async {
-    if (_closed) return source.close();
-    _sources.add(source);
-  }
-
-  /// Closes every source, in the order they were added, even when one
-  /// throws; the first error is rethrown after the last close.
-  Future<void> closeAll() async {
-    _closed = true;
-    Object? failure;
-    StackTrace? trace;
-    for (final source in _sources) {
-      try {
-        await source.close();
-      } catch (error, stack) {
-        failure ??= error;
-        trace ??= stack;
-      }
-    }
-    _sources.clear();
-    if (failure != null) Error.throwWithStackTrace(failure, trace!);
-  }
 }

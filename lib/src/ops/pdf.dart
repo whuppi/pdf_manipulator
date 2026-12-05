@@ -195,27 +195,19 @@ class Pdf {
     _check();
     return PdfTask.group((hook) async {
       final opened = await input.opened;
+      final handle = await hook.guard(_bridge.open(opened));
       try {
-        final handle = await hook.guard(
-          _bridge.open(opened.source, password: input.password),
+        final map = handle.openResult;
+        return PdfDocumentHandle.internal(
+          handle,
+          pageCount: map['pageCount'] as int? ?? 0,
+          version: map['version'] as String? ?? '1.0',
+          isTagged: map['isTagged'] as bool? ?? false,
+          metadata: codec.decodeMetadata(map),
+          encryption: codec.decodeEncryptionInfo(map),
         );
-        try {
-          final map = handle.openResult;
-          return PdfDocumentHandle.internal(
-            handle,
-            pageCount: map['pageCount'] as int? ?? 0,
-            version: map['version'] as String? ?? '1.0',
-            isTagged: map['isTagged'] as bool? ?? false,
-            metadata: codec.decodeMetadata(map),
-            encryption: codec.decodeEncryptionInfo(map),
-            release: opened.close,
-          );
-        } catch (_) {
-          await handle.dispose();
-          rethrow;
-        }
       } catch (_) {
-        await opened.close();
+        await handle.dispose();
         rethrow;
       }
     });
@@ -233,15 +225,8 @@ class Pdf {
     _check();
     return PdfTask.group((hook) async {
       final opened = await input.opened;
-      try {
-        final handle = await hook.guard(
-          _bridge.openEditor(opened.source, password: input.password),
-        );
-        return PdfEditorHandle.internal(this, handle, release: opened.close);
-      } catch (_) {
-        await opened.close();
-        rethrow;
-      }
+      final handle = await hook.guard(_bridge.openEditor(opened));
+      return PdfEditorHandle.internal(handle);
     });
   }
 
