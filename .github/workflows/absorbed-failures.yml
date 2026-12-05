@@ -16,7 +16,7 @@ jobs:
     permissions:
       actions: read   # the runs and their first attempts' jobs
       issues: write   # the one ledger issue and its comments
-    uses: whuppi/ci/.github/workflows/absorbed-failures.yml@v2.10.0
+    uses: whuppi/ci/.github/workflows/absorbed-failures.yml@v2.11.0
     with:
       workflows: "CI,Full Test"
       days: 7
