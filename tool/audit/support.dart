@@ -612,7 +612,7 @@ Future<Uint8List> rewrite(
 
 /// Every fixture that draws an image, over the ways one is stored: Flate
 /// gray, RGB, indexed and 16-bit, bilevel and CCITT, DCT in RGB and CMYK,
-/// stencil, soft and colour-key masks, a Separation space, a JBIG2 stub and
+/// stencil (alone and enlarged), soft and colour-key masks, a Separation space, a JBIG2 stub and
 /// an image reached through a form XObject.
 final Map<String, Uint8List> imageFixtures = {
   'fImages': fImages,
@@ -632,6 +632,8 @@ final Map<String, Uint8List> imageFixtures = {
   'jpxSeparationImagePdf': jpxSeparationImagePdf,
   'colorKeyMaskPdf': colorKeyMaskPdf,
   'stencilImageMaskPdf': stencilImageMaskPdf,
+  'stencilEnlarged2xPdf': enlargedStencilPdf(2),
+  'stencilEnlarged80xPdf': enlargedStencilPdf(80),
   'bilevelRawPdf': bilevelRawPdf,
   'gray16RawPdf': gray16RawPdf,
   'jbig2StubPdf': jbig2StubPdf,

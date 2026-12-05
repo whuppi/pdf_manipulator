@@ -69,6 +69,7 @@ void main() {
     'jpxSeparationImagePdf': jpxSeparationImagePdf,
     'colorKeyMaskPdf': colorKeyMaskPdf,
     'stencilImageMaskPdf': stencilImageMaskPdf,
+    'enlargedStencilPdf(2)': enlargedStencilPdf(2),
     'jbig2StubPdf': jbig2StubPdf,
     'bilevelRawPdf': bilevelRawPdf,
     'gray16RawPdf': gray16RawPdf,

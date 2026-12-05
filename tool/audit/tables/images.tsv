@@ -16,6 +16,8 @@ extract-dctSeparationImagePdf	pass
 extract-jpxSeparationImagePdf	pass
 extract-colorKeyMaskPdf	pass
 extract-stencilImageMaskPdf	pass
+extract-stencilEnlarged2xPdf	pass
+extract-stencilEnlarged80xPdf	pass
 extract-bilevelRawPdf	pass
 extract-gray16RawPdf	pass
 extract-jbig2StubPdf	pass

@@ -70,6 +70,10 @@ render-colorKeyMaskPdf-p1-72	pass
 render-colorKeyMaskPdf-p1-150	pass
 render-stencilImageMaskPdf-p1-72	pass
 render-stencilImageMaskPdf-p1-150	pass
+render-stencilEnlarged2xPdf-p1-72	pass
+render-stencilEnlarged2xPdf-p1-150	pass
+render-stencilEnlarged80xPdf-p1-72	pass
+render-stencilEnlarged80xPdf-p1-150	pass
 render-bilevelRawPdf-p1-72	pass
 render-bilevelRawPdf-p1-150	pass
 render-gray16RawPdf-p1-72	pass
