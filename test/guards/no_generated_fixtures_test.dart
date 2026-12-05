@@ -104,8 +104,11 @@ void main() {
           (p) => files[p],
         ),
         [
-          '/r/test/guards/a_test.dart -> /r/test/ops/battery.dart -> '
-              '/r/test/fixtures/generated/fixtures.dart',
+          [
+            '/r/test/guards/a_test.dart',
+            '/r/test/ops/battery.dart',
+            '/r/test/fixtures/generated/fixtures.dart',
+          ].join(' -> '),
         ],
       );
     });
