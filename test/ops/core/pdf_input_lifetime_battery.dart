@@ -14,6 +14,7 @@ import '../../fixtures/handwritten.dart';
 import '../../harness/cancel_pages.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
+import 'input_lifetime_doors.dart';
 
 /// How long the engine reads a door's source.
 enum _Lifetime {
@@ -198,9 +199,6 @@ final _rows = <_Row>[
   }),
 ];
 
-/// The doors the battery has a row for.
-final inputLifetimeRowNames = {for (final row in _rows) row.name};
-
 Future<void> _readAgain(Object? handle) => switch (handle) {
   PdfDocumentHandle() => handle.extractText(MemorySink()),
   PdfEditorHandle() => handle.save(TestSink()),
@@ -215,6 +213,10 @@ Future<void> _dispose(Object? handle) => switch (handle) {
 
 void registerInputLifetimeTests(Pdf Function() createPdf) {
   group('input lifetime', () {
+    test('has one row per door of the guard', () {
+      expect({for (final row in _rows) row.name}, inputLifetimeDoors);
+    });
+
     for (final row in _rows) {
       group(row.name, () {
         late Pdf pdf;

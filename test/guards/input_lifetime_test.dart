@@ -21,7 +21,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-import '../ops/core/pdf_input_lifetime_battery.dart' show inputLifetimeRowNames;
+import '../ops/core/input_lifetime_doors.dart';
 import 'open_value_test.dart' show doors;
 import 'source_scan.dart';
 
@@ -92,8 +92,8 @@ void main() {
     }
   });
 
-  test('the lifetime battery has one row per door', () {
-    expect(inputLifetimeRowNames, doors);
+  test('the doors of the lifetime battery are the doors that open a PDF', () {
+    expect(inputLifetimeDoors, doors);
   });
 
   group('the wall sees a violation', () {
