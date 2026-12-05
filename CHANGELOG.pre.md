@@ -50,6 +50,25 @@ ADDING A VERSION
   Versions, commit lists, tags, publishing — the release tooling owns all
   of it; you only write the human summary.
 
+WHAT CUTS A RELEASE — a merge that ADDS a heading
+  A push to the lane's branch starts the release only when it adds a
+  version heading to the lane's file. Bullets added under the open
+  heading release nothing. So work that lands over many pull requests
+  keeps the ONE open heading, and each pull request adds its bullets to
+  it; never open a second heading for the next piece of the same
+  release. The pull request that first brings a heading starts that
+  release when it merges (the tag and the GitHub release are made at
+  once; the publish waits for approval).
+  To bring a heading before its release should start, put the
+  HTML-comment directive `release: hold` on a line of its own under it,
+  written like the `release: no-tag` directive. A held heading starts
+  nothing, on a merge or on a run by hand, and the pull request that
+  removes the line starts the release. The repo must pin whuppi/ci
+  2.11.0 or newer: an older pin ignores the line.
+  To release a heading that is already merged, has no tag and is not
+  held, run the Release workflow by hand: docs/UPDATING.md, "Release
+  mechanics".
+
 ENTRY SHAPE
   ## X.Y.Z-dev.0
   <one prose lead paragraph — to frame a big release or signal "no
