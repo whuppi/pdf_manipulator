@@ -152,6 +152,14 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.9
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed `convertToPdfA` at level 2 and 3 leaving a file unmarked whenever a form field or annotation had no appearance; a field now gets the appearance its value gives, with its font embedded, a checkbox or radio button gets one for its current state, and any other annotation gets an empty one that draws nothing, so veraPDF passes the result
+- Fixed `render` drawing an image that is shrunk to a size that is not a whole number of pixels one pixel short, so a line of page showed along its right and bottom edges; the image now covers every pixel its edges touch, as other readers draw it
+- Fixed `render` shrinking an image with a filter that blurs more than the average of the area each pixel covers; a 64 by 64 pixel image on a 4 by 4 pixel page now matches the pixels other readers give, and an image enlarged four times or more with no `/Interpolate true` keeps its own pixels instead of being smoothed
+- Fixed `merge` and `appendPages` closing a source that a `PdfInput.owning` input opened as soon as its pages were appended, while the save still had to read it, so a merge of large files could fail with "host read failed"; the source of an appended input is now closed when the editor is disposed, after the save ([#333](https://github.com/whuppi/pdf_manipulator/issues/333) reported by [@PaperAct](https://github.com/PaperAct))
+
 ## 6.0.7
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
