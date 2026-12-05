@@ -29,19 +29,6 @@ PdfTask<void> _withInput(
   }
 });
 
-/// A handle closer: [dispose] then [release], in that order, even when
-/// [dispose] throws.
-Future<void> Function() _closing(
-  Future<void> Function() dispose,
-  Future<void> Function() release,
-) => () async {
-  try {
-    await dispose();
-  } finally {
-    await release();
-  }
-};
-
 PdfTask<void> _merge(
   Pdf pdf,
   List<PdfInput> inputs,
@@ -134,53 +121,39 @@ PdfTask<void> _compress(
   PdfImagePolicy images,
 ) {
   KeepRecord.op('render');
-  return PdfTask.group((hook) async {
-    try {
-      final opened = await input.opened;
-      try {
-        final source = opened.source;
-        await hook.guard(
-          _own(pdf.edit(PdfInput(source, password: input.password)), (
-            editor,
-            ownHook,
-          ) async {
-            await ownHook.guard(editor.reduceImages(images));
-            const save = PdfSave.full(
-              mergeDuplicates: true,
-              pruneResources: true,
-            );
-            if (source.length <= _compressInMemoryLimit) {
-              final result = MemorySink();
-              await ownHook.guard(editor.save(result, save: save));
-              final bytes = result.takeBytes();
-              if (bytes.length < source.length) {
-                for (var at = 0; at < bytes.length; at += _compressChunk) {
-                  final end = min(at + _compressChunk, bytes.length);
-                  await output.write(Uint8List.sublistView(bytes, at, end));
-                }
-              } else {
-                await _copyUnchanged(source, output);
-              }
-            } else {
-              final size = await ownHook.guard(
-                editor._handle.measureSave(save: save),
-              );
-              if (size < source.length) {
-                await ownHook.guard(editor.save(output, save: save));
-              } else {
-                await _copyUnchanged(source, output);
-              }
-            }
-          }, output: output),
+  return _withInput(
+    input,
+    output,
+    (source) => _own(pdf.edit(PdfInput(source, password: input.password)), (
+      editor,
+      ownHook,
+    ) async {
+      await ownHook.guard(editor.reduceImages(images));
+      const save = PdfSave.full(mergeDuplicates: true, pruneResources: true);
+      if (source.length <= _compressInMemoryLimit) {
+        final result = MemorySink();
+        await ownHook.guard(editor.save(result, save: save));
+        final bytes = result.takeBytes();
+        if (bytes.length < source.length) {
+          for (var at = 0; at < bytes.length; at += _compressChunk) {
+            final end = min(at + _compressChunk, bytes.length);
+            await output.write(Uint8List.sublistView(bytes, at, end));
+          }
+        } else {
+          await _copyUnchanged(source, output);
+        }
+      } else {
+        final size = await ownHook.guard(
+          editor._handle.measureSave(save: save),
         );
-      } finally {
-        await opened.close();
+        if (size < source.length) {
+          await ownHook.guard(editor.save(output, save: save));
+        } else {
+          await _copyUnchanged(source, output);
+        }
       }
-    } catch (error) {
-      await hook.abortSinks([output], error);
-      rethrow;
-    }
-  });
+    }, output: output),
+  );
 }
 
 /// A source up to this size is compressed into memory and compared with the

@@ -4,9 +4,7 @@
 #   case    render-<fixture>-p<page>-<dpi>
 #   expect  pass:   the sizes match and ours is within max(2 * spread, 3.0) mad and max(2 * spread, 0.02) bad of the nearer witness
 #           hollow: at least one check fails today; the row must change to pass when it stops failing
-# Hollow rows today:
-#   tpKindGray, tpKindCmykJpeg and tpKindIndexed at 150 dpi: ours smooths an image that sets no Interpolate key; both witnesses keep its pixels crisp
-#   tpKindBilevelG4 at 72 dpi: a 64x64 bilevel image on a 4x4 pixel page; ours downscales with a different filter, up to 18 levels off a pixel
+# No row is hollow today.
 case	expect
 render-minimalPdf-p1-72	pass
 render-minimalPdf-p1-150	pass
@@ -79,12 +77,12 @@ render-gray16RawPdf-p1-150	pass
 render-jbig2StubPdf-p1-72	pass
 render-jbig2StubPdf-p1-150	pass
 render-tpKindGray-p1-72	pass
-render-tpKindGray-p1-150	hollow
+render-tpKindGray-p1-150	pass
 render-tpKindCmykJpeg-p1-72	pass
-render-tpKindCmykJpeg-p1-150	hollow
+render-tpKindCmykJpeg-p1-150	pass
 render-tpKindIndexed-p1-72	pass
-render-tpKindIndexed-p1-150	hollow
-render-tpKindBilevelG4-p1-72	hollow
+render-tpKindIndexed-p1-150	pass
+render-tpKindBilevelG4-p1-72	pass
 render-tpKindBilevelG4-p1-150	pass
 render-devicenTwoInkImagePdf-p1-72	pass
 render-devicenTwoInkImagePdf-p1-150	pass

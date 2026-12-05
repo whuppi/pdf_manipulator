@@ -662,13 +662,17 @@ class WebLease implements Lease, LanePhase {
         }
 
       case LaneMsg.resetDone:
-        WebExecutorBooter._noteSetAsides(_exec.opfsDir ?? _exec.lockName, [
-          for (final line
-              in (obj[LaneMsgFields.setAsideNotes] as JSArray<JSString>?)
-                      ?.toDart ??
-                  const <JSString>[])
-            line.toDart,
-        ]);
+        WebExecutorBooter._noteSetAsides(
+          '${_exec.opfsDir ?? _exec.lockName}'
+          '${_exec.provoked ? ' (provoked by the test)' : ''}',
+          [
+            for (final line
+                in (obj[LaneMsgFields.setAsideNotes] as JSArray<JSString>?)
+                        ?.toDart ??
+                    const <JSString>[])
+              line.toDart,
+          ],
+        );
         _exec._setAsideNow([
           for (final name
               in (obj[LaneMsgFields.abandonedFiles] as JSArray<JSString>?)

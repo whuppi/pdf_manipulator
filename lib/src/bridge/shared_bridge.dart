@@ -15,6 +15,7 @@ import 'package:pdf_manipulator/src/types/pdf_point.dart';
 import 'package:pdf_manipulator/src/types/pdf_radio_option.dart';
 import 'package:pdf_manipulator/src/types/pdf_form_field.dart';
 import 'package:pdf_manipulator/src/types/pdf_image_page.dart';
+import 'package:pdf_manipulator/src/types/pdf_input.dart';
 import 'package:pdf_manipulator/src/types/pdf_metadata.dart';
 import 'package:pdf_manipulator/src/types/pdf_page_size.dart';
 import 'package:pdf_manipulator/src/types/pdf_pages.dart';
@@ -135,19 +136,47 @@ class SharedBridge extends PdfBridge {
     return PdfTask.internal(future, hook);
   }
 
+  /// Opens a handle on [input], which the call owns: the engine holds its
+  /// source until the handle is disposed, and [build] makes the handle that
+  /// closes [input] then. An open that fails or is cancelled closes [input]
+  /// before it completes with the error.
+  PdfTask<H> _openHandle<H>(
+    EngineOp op,
+    Map<String, Object?> args,
+    OpenedPdfInput input,
+    H Function(Map<String, Object?> map, int? resourceId) build,
+  ) {
+    final hook = CancelHook();
+    final future = () async {
+      try {
+        final req = bin.encodeRequest(op.wire, args);
+        final res = await _transport.execute(
+          req,
+          sources: [input.source],
+          keepSources: {0},
+          cancel: hook,
+        );
+        return build(bin.decodeResponse(res.bytes), res.resourceIds[0]);
+      } catch (_) {
+        await input.close();
+        rethrow;
+      }
+    }();
+    return PdfTask.internal(future, hook);
+  }
+
   // ══════════════════════════════════════════════════════════════════
   // Document handle — open once, query many, dispose
   // ══════════════════════════════════════════════════════════════════
 
   @override
-  PdfTask<BridgeDocHandle> open(DataSource source, {String? password}) =>
-      _execKeepSource(EngineOp.open, {
-        'sourceLength': source.length,
-        'password': password,
-      }, source: source).map((res) {
-        final handleId = res.map['handleId'] as int;
-        return _SharedDocHandle(this, handleId, res.map, res.resourceId);
-      });
+  PdfTask<BridgeDocHandle> open(OpenedPdfInput input) => _openHandle(
+    EngineOp.open,
+    {'sourceLength': input.source.length, 'password': input.password},
+    input,
+    (map, resourceId) =>
+        _SharedDocHandle(this, map['handleId'] as int, map, resourceId, input),
+  );
 
   // ══════════════════════════════════════════════════════════════════
   // One-shot ops — source consumed in one call, no handle
@@ -247,17 +276,17 @@ class SharedBridge extends PdfBridge {
   // ══════════════════════════════════════════════════════════════════
 
   @override
-  PdfTask<BridgeEditorHandle> openEditor(
-    DataSource source, {
-    String? password,
-  }) =>
-      _execKeepSource(EngineOp.editorOpen, {
-        'sourceLength': source.length,
-        'password': password,
-      }, source: source).map((res) {
-        final handleId = codec.decodeEditorOpen(res.map);
-        return _SharedEditorHandle(this, handleId, res.resourceId);
-      });
+  PdfTask<BridgeEditorHandle> openEditor(OpenedPdfInput input) => _openHandle(
+    EngineOp.editorOpen,
+    {'sourceLength': input.source.length, 'password': input.password},
+    input,
+    (map, resourceId) => _SharedEditorHandle(
+      this,
+      codec.decodeEditorOpen(map),
+      resourceId,
+      input,
+    ),
+  );
 
   @override
   PdfTask<BridgeBuilderHandle> createBuilder() =>
@@ -344,5 +373,40 @@ class _FrameSink implements DataSink {
       }
     }
     return frames;
+  }
+}
+
+/// The inputs an editor handle owns: the one it was opened on and each one
+/// [BridgeEditorHandle.appendPages] took. The engine reads an appended
+/// document again when it saves, so each one is closed when the handle is
+/// disposed, never when its append returns.
+final class _OwnedInputs {
+  _OwnedInputs(OpenedPdfInput first) : _inputs = [first];
+
+  final List<OpenedPdfInput> _inputs;
+  bool _closed = false;
+
+  /// Keeps [input] until [closeAll]; closes it at once when that has run.
+  Future<void> add(OpenedPdfInput input) async {
+    if (_closed) return input.close();
+    _inputs.add(input);
+  }
+
+  /// Closes every input, in the order they were added, even when one
+  /// throws; the first error is rethrown after the last close.
+  Future<void> closeAll() async {
+    _closed = true;
+    Object? failure;
+    StackTrace? trace;
+    for (final input in _inputs) {
+      try {
+        await input.close();
+      } catch (error, stack) {
+        failure ??= error;
+        trace ??= stack;
+      }
+    }
+    _inputs.clear();
+    if (failure != null) Error.throwWithStackTrace(failure, trace!);
   }
 }

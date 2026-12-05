@@ -18,6 +18,7 @@ import 'package:pdf_manipulator/src/types/data_sink.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
 import 'package:pdf_manipulator/src/types/errors.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
+import 'package:pdf_manipulator/src/types/pdf_input.dart';
 import 'package:pdf_manipulator/src/types/pdf_page_size.dart';
 import 'package:pdf_manipulator/src/types/pdf_pages.dart';
 import 'package:pdf_manipulator/src/types/pdf_rect.dart';
@@ -60,7 +61,9 @@ void main() {
       Future<void> Function(BridgeDocHandle doc) run,
     ) async {
       final transport = _RecordingTransport();
-      final doc = await SharedBridge(transport).open(src(minimalPdf));
+      final doc = await SharedBridge(
+        transport,
+      ).open(OpenedPdfInput.borrowed(src(minimalPdf)));
       await run(doc);
       return transport.requests;
     }
