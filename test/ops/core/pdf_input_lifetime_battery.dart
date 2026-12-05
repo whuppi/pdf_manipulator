@@ -213,12 +213,7 @@ Future<void> _dispose(Object? handle) => switch (handle) {
   _ => throw StateError('not a handle: $handle'),
 };
 
-/// [skipCancel] is a reason when the runner's engine makes no source read
-/// inside the door to cancel from (OPFS pre-copies its sources).
-void registerInputLifetimeTests(
-  Pdf Function() createPdf, {
-  String? skipCancel,
-}) {
+void registerInputLifetimeTests(Pdf Function() createPdf) {
   group('input lifetime', () {
     for (final row in _rows) {
       group(row.name, () {
@@ -273,36 +268,31 @@ void registerInputLifetimeTests(
           expect(made.map((s) => s.readsAfterClose), everyElement(0));
         }, timeout: t(10));
 
-        test(
-          'closes each source once when the task is cancelled',
-          () async {
-            onReading = run.cancel;
-            Object? result;
-            Object? failure;
-            try {
-              result = await row.run(pdf, input, run);
-            } catch (error) {
-              failure = error;
-            }
-            if (row.lifetime == _Lifetime.handle) {
-              expect(failure, isA<PdfCancelled>());
-            }
-            onReading = () {};
-            if (failure == null && row.lifetime == _Lifetime.handle) {
-              await _dispose(result);
-            }
-            await run.finish();
-            expect(made, isNotEmpty);
-            expect(
-              made.map((s) => s.closes),
-              everyElement(1),
-              reason: 'a cancelled door leaves no source open',
-            );
-            expect(made.map((s) => s.readsAfterClose), everyElement(0));
-          },
-          timeout: t(10),
-          skip: skipCancel,
-        );
+        test('closes each source once when the task is cancelled', () async {
+          onReading = run.cancel;
+          Object? result;
+          Object? failure;
+          try {
+            result = await row.run(pdf, input, run);
+          } catch (error) {
+            failure = error;
+          }
+          if (row.lifetime == _Lifetime.handle) {
+            expect(failure, isA<PdfCancelled>());
+          }
+          onReading = () {};
+          if (failure == null && row.lifetime == _Lifetime.handle) {
+            await _dispose(result);
+          }
+          await run.finish();
+          expect(made, isNotEmpty);
+          expect(
+            made.map((s) => s.closes),
+            everyElement(1),
+            reason: 'a cancelled door leaves no source open',
+          );
+          expect(made.map((s) => s.readsAfterClose), everyElement(0));
+        }, timeout: t(10));
       });
     }
   });
