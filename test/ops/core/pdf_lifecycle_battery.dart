@@ -7,6 +7,8 @@ import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
 
 import '../../fixtures/handwritten.dart';
+import '../../harness/cancel_pages.dart';
+import '../../harness/extract_text.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
 
@@ -143,6 +145,52 @@ void registerLifecycleTests(Pdf Function() createPdf) {
       await editor.dispose();
       await pdf.dispose();
     }, timeout: t(1));
+
+    test('an owning input appended to an editor stays open until the editor '
+        'is disposed', () async {
+      final pdf = createPdf();
+      final appended = ClosableSource(minimalPdf);
+      final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      await editor.appendPages(PdfInput.owning(() => appended));
+      expect(appended.closes, 0, reason: 'the save reads it again');
+      await editor.save(TestSink());
+      expect(appended.closes, 0);
+      await editor.dispose();
+      expect(appended.closes, 1);
+      await editor.dispose();
+      expect(appended.closes, 1, reason: 'dispose is idempotent');
+      expect(appended.readsAfterClose, 0);
+      await pdf.dispose();
+    }, timeout: t(1));
+
+    test('merge reads every owning input until its save is done', () async {
+      final pdf = createPdf();
+      // More than twice the engine's 64 KiB read buffer, so the save reads the
+      // appended document again after its append returned.
+      final first = ClosableSource(
+        await buildTextPages(pdf, count: 60, label: 'first'),
+      );
+      final second = ClosableSource(
+        await buildTextPages(pdf, count: 60, label: 'second'),
+      );
+      expect(second.length, greaterThan(2 * maxReadChunk));
+      final sink = TestSink();
+      await pdf.merge([
+        PdfInput.owning(() => first),
+        PdfInput.owning(() => second),
+      ], sink);
+      expect(second.readsAfterClose, 0);
+      expect(first.readsAfterClose, 0);
+      expect([first.closes, second.closes], [1, 1]);
+      final merged = await pdf.open(PdfInput(src(sink.takeBytes())));
+      expect(merged.pageCount, 120);
+      expect(
+        await extractTextToString(merged, pages: const PdfPages.single(119)),
+        contains('second page 59'),
+      );
+      await merged.dispose();
+      await pdf.dispose();
+    }, timeout: t(2));
 
     test('edit then dispose on an encrypted source', () async {
       final pdf = createPdf();

@@ -14,9 +14,8 @@ part of 'pdf.dart';
 base class PdfEditor extends PdfEdits {
   /// Internal constructor — use [Pdf.edit] to create instances.
   @internal
-  PdfEditor.internal(this._pdf, this._handle) : super._();
+  PdfEditor.internal(this._handle) : super._();
 
-  final Pdf _pdf;
   final BridgeEditorHandle _handle;
   bool _disposed = false;
 
@@ -75,6 +74,10 @@ base class PdfEditor extends PdfEdits {
   /// document order). [PdfInput.password] opens an encrypted [from]; a
   /// missing or wrong one throws the typed password error. A page past the
   /// other document's last page fails with [PdfEngineFailed].
+  ///
+  /// The save reads [from] again, so its source stays open until the editor
+  /// is disposed: a source [from] owns is closed then, and a borrowed one
+  /// must stay readable until then.
   PdfTask<void> appendPages(
     PdfInput from, {
     PdfPages pages = const PdfPages.all(),
@@ -82,39 +85,8 @@ base class PdfEditor extends PdfEdits {
     _check();
     return PdfTask.group((hook) async {
       final opened = await from.opened;
-      try {
-        final selection = await _resolveFrom(hook, opened.source, from, pages);
-        await hook.guard(
-          _handle.appendPages(
-            opened.source,
-            pages: selection,
-            password: from.password,
-          ),
-        );
-      } finally {
-        await opened.close();
-      }
+      await hook.guard(_handle.appendPages(opened, pages: pages));
     });
-  }
-
-  /// A selection from a page to the last needs the page count of the
-  /// document being appended, which is read by opening it once.
-  Future<PdfPages> _resolveFrom(
-    CancelHook hook,
-    DataSource source,
-    PdfInput from,
-    PdfPages pages,
-  ) async {
-    if (pages is! PdfPagesFrom) return pages;
-    final count = await hook.guard(
-      _own(
-        _pdf.open(PdfInput(source, password: from.password)),
-        (doc, _) async => doc.pageCount,
-      ),
-    );
-    return pages.start < count
-        ? PdfPagesRange(pages.start, count)
-        : PdfPagesSingle(pages.start);
   }
 
   /// Lists the images placed on [page] (0-based): each one's resource
@@ -198,12 +170,9 @@ base class PdfEditor extends PdfEdits {
 final class PdfEditorHandle extends PdfEditor implements _Handle {
   /// Internal constructor — use [Pdf.edit] to create instances.
   @internal
-  PdfEditorHandle.internal(
-    super.pdf,
-    super.handle, {
-    required Future<void> Function() release,
-  }) : _close = _closing(handle.dispose, release),
-       super.internal() {
+  PdfEditorHandle.internal(super.handle)
+    : _close = handle.dispose,
+      super.internal() {
     HandleBackstop.attach(this, 'PdfEditorHandle', _close);
   }
 
@@ -220,8 +189,8 @@ final class PdfEditorHandle extends PdfEditor implements _Handle {
     return _handle.save(output, save: save);
   }
 
-  /// Releases the editor, and the source when the input owns it.
-  /// Idempotent.
+  /// Releases the editor, then the sources it owns: its input's and those of
+  /// the inputs [appendPages] took. Idempotent.
   @override
   Future<void> dispose() async {
     if (_disposed) return;

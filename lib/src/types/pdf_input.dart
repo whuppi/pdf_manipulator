@@ -40,9 +40,9 @@ base class PdfInput {
   @internal
   Future<OpenedPdfInput> get opened async {
     final open = _open;
-    if (open == null) return OpenedPdfInput._(_source!, null);
+    if (open == null) return OpenedPdfInput._(_source!, password, null);
     final source = await open();
-    return OpenedPdfInput._(source, source.close);
+    return OpenedPdfInput._(source, password, source.close);
   }
 
   @override
@@ -60,11 +60,18 @@ base class PdfInput {
 /// A source taken from a [PdfInput] for the length of one job.
 @internal
 final class OpenedPdfInput {
-  OpenedPdfInput._(this.source, FutureOr<void> Function()? close)
+  OpenedPdfInput._(this.source, this.password, FutureOr<void> Function()? close)
     : _close = close;
+
+  /// A source that stays its caller's: [close] does nothing.
+  @internal
+  OpenedPdfInput.borrowed(this.source, {this.password}) : _close = null;
 
   /// The source to read.
   final DataSource source;
+
+  /// The password that opens the document, or null when it has none.
+  final String? password;
 
   FutureOr<void> Function()? _close;
 

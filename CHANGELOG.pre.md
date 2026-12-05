@@ -133,6 +133,10 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.9-dev.0
+
+- Fixed `merge` and `appendPages` closing a source that a `PdfInput.owning` input opened as soon as its pages were appended, while the save still had to read it, so a merge of large files could fail with "host read failed"; the source of an appended input is now closed when the editor is disposed, after the save ([#333](https://github.com/whuppi/pdf_manipulator/issues/333) reported by [@PaperAct](https://github.com/PaperAct))
+
 ## 6.0.8-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
