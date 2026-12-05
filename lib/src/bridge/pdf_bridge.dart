@@ -16,6 +16,7 @@ import 'package:pdf_manipulator/src/types/pdf_point.dart';
 import 'package:pdf_manipulator/src/types/pdf_radio_option.dart';
 import 'package:pdf_manipulator/src/types/pdf_form_field.dart';
 import 'package:pdf_manipulator/src/types/pdf_image_page.dart';
+import 'package:pdf_manipulator/src/types/pdf_input.dart';
 import 'package:pdf_manipulator/src/types/pdf_metadata.dart';
 import 'package:pdf_manipulator/src/types/pdf_page_size.dart';
 import 'package:pdf_manipulator/src/types/pdf_pages.dart';
@@ -48,7 +49,11 @@ abstract class PdfBridge {
   // ── Document handle ──
 
   /// Opens a PDF document for read-only queries.
-  PdfTask<BridgeDocHandle> open(DataSource source, {String? password});
+  ///
+  /// The bridge owns [input] from the call: when the open fails or is
+  /// cancelled it closes [input] before the task completes with the error,
+  /// and when it succeeds the handle closes [input] in `dispose`.
+  PdfTask<BridgeDocHandle> open(OpenedPdfInput input);
 
   // ── One-shot ops (no handle — source consumed in one call) ──
 
@@ -89,8 +94,9 @@ abstract class PdfBridge {
 
   // ── Editor handle ──
 
-  /// Opens a PDF for editing, returning a mutable handle.
-  PdfTask<BridgeEditorHandle> openEditor(DataSource source, {String? password});
+  /// Opens a PDF for editing, returning a mutable handle. [input] is owned
+  /// as [open] owns it.
+  PdfTask<BridgeEditorHandle> openEditor(OpenedPdfInput input);
 
   // ── Builder handle ──
 
@@ -250,13 +256,13 @@ abstract class BridgeEditorHandle {
   /// Retains only the pages in [order], in that order, removing all others.
   PdfTask<void> keepPages(List<int> order);
 
-  /// Appends pages from [source] into this document; [pages] selects
-  /// which ones of it, [password] opens it.
-  PdfTask<void> appendPages(
-    DataSource source, {
-    required PdfPages pages,
-    String? password,
-  });
+  /// Appends pages from [from] into this document; [pages] selects which
+  /// ones of it.
+  ///
+  /// The handle owns [from] from the call, on every outcome, and closes it in
+  /// `dispose`: the save reads it again. Called on a handle already disposed,
+  /// it closes [from] at once and the op fails.
+  PdfTask<void> appendPages(OpenedPdfInput from, {required PdfPages pages});
 
   // ── Optimization ──
 

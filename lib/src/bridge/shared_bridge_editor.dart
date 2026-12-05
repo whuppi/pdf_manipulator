@@ -12,10 +12,18 @@ part of 'shared_bridge.dart';
 // ══════════════════════════════════════════════════════════════════
 
 class _SharedEditorHandle extends BridgeEditorHandle {
-  _SharedEditorHandle(this._bridge, this._handleId, this._resourceId);
+  _SharedEditorHandle(
+    this._bridge,
+    this._handleId,
+    this._resourceId,
+    OpenedPdfInput input,
+  ) : _owned = _OwnedInputs(input);
   final SharedBridge _bridge;
   final int _handleId;
   final int? _resourceId;
+
+  /// The inputs closed when the handle is disposed.
+  final _OwnedInputs _owned;
 
   PdfTask<Map<String, Object?>> _exec(
     EngineOp op,
@@ -141,26 +149,55 @@ class _SharedEditorHandle extends BridgeEditorHandle {
   PdfTask<void> keepPages(List<int> order) =>
       _mutate('keepPages', {'pages': order});
   @override
-  PdfTask<void> appendPages(
-    DataSource source, {
-    required PdfPages pages,
-    String? password,
-  }) => _exec(
-    EngineOp.editorMergeFrom,
-    {
-      'sourceLength': source.length,
-      ..._mergePages(pages),
-      if (password != null) 'password': password,
-    },
-    sources: [source],
-    // The editor keeps the merged document open to save from it; the
-    // channel lives until the editor is disposed.
-    keepSources: {0},
-  );
+  PdfTask<void> appendPages(OpenedPdfInput from, {required PdfPages pages}) =>
+      PdfTask.group((hook) async {
+        // Taken first: once the engine has the source it may hold it even
+        // when the append fails or is cancelled.
+        await _owned.add(from);
+        final selection = await _resolveFrom(hook, from, pages);
+        await hook.guard(
+          _exec(
+            EngineOp.editorMergeFrom,
+            {
+              'sourceLength': from.source.length,
+              ..._mergePages(selection),
+              if (from.password != null) 'password': from.password,
+            },
+            sources: [from.source],
+            // The editor keeps the merged document open to save from it; the
+            // channel lives until the editor is disposed.
+            keepSources: {0},
+          ),
+        );
+      });
+
+  /// A selection from a page to the last needs the page count of the
+  /// document being appended, which is read by opening it once.
+  Future<PdfPages> _resolveFrom(
+    CancelHook hook,
+    OpenedPdfInput from,
+    PdfPages pages,
+  ) async {
+    if (pages is! PdfPagesFrom) return pages;
+    final doc = await hook.guard(
+      _bridge.open(
+        OpenedPdfInput.borrowed(from.source, password: from.password),
+      ),
+    );
+    final int count;
+    try {
+      count = doc.openResult['pageCount'] as int? ?? 0;
+    } finally {
+      await doc.dispose();
+    }
+    return pages.start < count
+        ? PdfPagesRange(pages.start, count)
+        : PdfPagesSingle(pages.start);
+  }
 
   /// The wire pages of a merge: the engine reads every page of the source
-  /// when the key is absent. A selection from a page needs the page count of
-  /// the source, which only the caller can read: it resolves it first.
+  /// when the key is absent. A selection from a page is resolved before
+  /// this, by [_resolveFrom].
   static Map<String, Object?> _mergePages(PdfPages pages) =>
       pages is PdfPagesAll ? const {} : codec.encodePages(pages);
 
@@ -470,9 +507,16 @@ class _SharedEditorHandle extends BridgeEditorHandle {
 
   @override
   Future<void> dispose() async {
-    await _bridge._exec(EngineOp.editorDispose, {'handleId': _handleId});
-    if (_resourceId != null) {
-      await _bridge._transport.releaseSource(_resourceId);
+    try {
+      await _bridge._exec(EngineOp.editorDispose, {'handleId': _handleId});
+    } finally {
+      try {
+        if (_resourceId != null) {
+          await _bridge._transport.releaseSource(_resourceId);
+        }
+      } finally {
+        await _owned.closeAll();
+      }
     }
   }
 }

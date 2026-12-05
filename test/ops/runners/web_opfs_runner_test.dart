@@ -26,6 +26,7 @@ import '../core/pdf_determinism_battery.dart';
 import '../core/pdf_abort_battery.dart';
 import '../core/pdf_cancel_battery.dart';
 import '../core/pdf_combinator_cancel_battery.dart';
+import '../core/pdf_input_lifetime_battery.dart';
 import '../core/pdf_lifecycle_battery.dart';
 import '../core/pdf_source_failure_battery.dart';
 import '../core/pdf_instance_battery.dart';
@@ -111,6 +112,15 @@ void main() {
     skipMidOp: 'OPFS pre-copies its sources: no source read lands in an op',
   );
   registerLifecycleTests(
+    () => Pdf(
+      config: PdfConfig(
+        webWorkerUrl:
+            'http://localhost:$serverPort/web_assets/executor_worker.js',
+        webIoMode: PdfIoMode.opfs,
+      ),
+    ),
+  );
+  registerInputLifetimeTests(
     () => Pdf(
       config: PdfConfig(
         webWorkerUrl:

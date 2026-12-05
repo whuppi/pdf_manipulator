@@ -120,7 +120,8 @@ abstract base class PdfEdits {
   /// Adds a stamp of the image in [image] (PNG or JPEG) in [bounds] to every
   /// page in [pages] at [opacity]. The pages share one copy of the image.
   /// Refuses the pages [addStamp] refuses, and an image the engine cannot
-  /// decode; no page is stamped then.
+  /// decode; no page is stamped then. The save reads [image], so it must
+  /// stay readable until the editor is disposed.
   PdfTask<void> addImageStamp(
     DataSource image, {
     required PdfRect bounds,
@@ -194,7 +195,8 @@ abstract base class PdfEdits {
   ///
   /// [description] and [mimeType] go into the file spec, where
   /// `PdfDocument.attachments` reads them back; [relationship] states how the
-  /// file relates to this document.
+  /// file relates to this document. The save reads [data], so it must stay
+  /// readable until the editor is disposed.
   PdfTask<void> addAttachment(
     String name,
     DataSource data, {

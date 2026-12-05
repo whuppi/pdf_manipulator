@@ -59,6 +59,29 @@ class TestSource implements DataSource {
   void close() {}
 }
 
+/// A [TestSource] that counts its closes and, like a closed file, refuses
+/// every read after the first.
+class ClosableSource extends TestSource {
+  ClosableSource(super.data);
+
+  int closes = 0;
+
+  /// Reads that arrived after a close; each one threw.
+  int readsAfterClose = 0;
+
+  @override
+  Uint8List readAt(int offset, int count) {
+    if (closes > 0) {
+      readsAfterClose++;
+      throw StateError('This source has been closed');
+    }
+    return super.readAt(offset, count);
+  }
+
+  @override
+  void close() => closes++;
+}
+
 class TestSink implements DataSink {
   final _buf = BytesBuilder(copy: false);
 
