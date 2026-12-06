@@ -746,6 +746,78 @@ void registerDocTests(Pdf Function() createPdf) {
     );
 
     test(
+      'validatePdfA reads the identification written as attributes',
+      () async {
+        expect(
+          await pdfAErrors(pdfaAttributeIdentifiedPdf),
+          await pdfAErrors(pdfaIdentifiedPdf),
+        );
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'validatePdfA takes the namespace a value type names as described',
+      () async {
+        expect(
+          await pdfAErrors(pdfaValueTypeNamespacePdf),
+          await pdfAErrors(pdfaIdentifiedPdf),
+        );
+        expect(
+          await pdfAErrors(pdfaUndescribedValueTypePdf),
+          await pdfAErrors(pdfaIdentifiedPdf) + 1,
+        );
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'validatePdfA takes a device colour a Default colour space covers',
+      () async {
+        expect(
+          await pdfAErrors(pdfaDefaultColourPdf),
+          await pdfAErrors(pdfaUncolouredPdf),
+        );
+        expect(
+          await pdfAErrors(pdfaDeviceColourPdf),
+          await pdfAErrors(pdfaUncolouredPdf) + 1,
+        );
+        expect(
+          await pdfAErrors(pdfaOtherDefaultColourPdf),
+          await pdfAErrors(pdfaUncolouredPdf) + 1,
+        );
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'convertToPdfA keeps an identification written as attributes, once',
+      () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(
+          PdfInput(src(pdfaAttributeIdentifiedPdf)),
+        );
+        await editor.convertToPdfA();
+        final sink = TestSink();
+        await editor.save(
+          sink,
+          save: const PdfSave.full(
+            deflate: PdfDeflate.none,
+            garbageCollect: false,
+            useObjectStreams: false,
+          ),
+        );
+        await editor.dispose();
+        final bytes = sink.takeBytes();
+        expect('pdfaid:part'.allMatches(latin1.decode(bytes)), hasLength(1));
+        final doc = await pdf.open(PdfInput(src(bytes)));
+        expect((await doc.validatePdfA()).isCompliant, isTrue);
+        await doc.dispose();
+      },
+      timeout: t(1),
+    );
+
+    test(
       'convertToPdfA describes the PDF/UA identification it keeps',
       () async {
         final pdf = createPdf();

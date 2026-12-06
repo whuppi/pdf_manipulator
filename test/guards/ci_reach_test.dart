@@ -27,6 +27,8 @@ const _localOnly = {
   'compile-natives':
       'a local convenience: CI builds each platform in its own compile-* row',
   'test-example-device': 'needs a DEVICE the developer supplies',
+  'test-pdfa-corpus':
+      'a measurement a developer runs by hand; no workflow runs it yet',
   'verify-readme-sizes':
       'reads a local shake-audit record leniently; CI runs the strict '
       'sizes-verify',

@@ -458,17 +458,30 @@ Uint8List _uaTaggedPdf({
 
 /// A one-page file marked PDF/A-2b in its XMP metadata, with [descriptions]
 /// (`rdf:Description` elements) after the identification. The proofs of the
-/// XMP schema check differ only in these.
-Uint8List _pdfaXmpPdf(String descriptions) {
+/// XMP schema check differ only in these. The identification is written as
+/// two elements, or as two attributes of its `rdf:Description` when
+/// [attributeIdentification] is set. The page draws [content] with the
+/// resource dictionary [resources] (`/Resources` and its value, or nothing).
+Uint8List _pdfaXmpPdf(
+  String descriptions, {
+  bool attributeIdentification = false,
+  String content = '',
+  String resources = '',
+}) {
+  final identification = attributeIdentification
+      ? '<rdf:Description rdf:about="" '
+            'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" '
+            'pdfaid:part="2" pdfaid:conformance="B"/>\n'
+      : '<rdf:Description rdf:about="" '
+            'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">\n'
+            '<pdfaid:part>2</pdfaid:part>\n'
+            '<pdfaid:conformance>B</pdfaid:conformance>\n'
+            '</rdf:Description>\n';
   final xmp =
       '<?xpacket begin="\u00EF\u00BB\u00BF" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
       '<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
       '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
-      '<rdf:Description rdf:about="" '
-      'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">\n'
-      '<pdfaid:part>2</pdfaid:part>\n'
-      '<pdfaid:conformance>B</pdfaid:conformance>\n'
-      '</rdf:Description>\n'
+      '$identification'
       '$descriptions'
       '</rdf:RDF>\n'
       '</x:xmpmeta>\n'
@@ -476,11 +489,109 @@ Uint8List _pdfaXmpPdf(String descriptions) {
   return _offsetPdf([
     '<< /Type /Catalog /Pages 2 0 R /Metadata 5 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>',
-    _streamBody('', ''),
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] $resources /Contents 4 0 R >>',
+    _streamBody('', content),
     _streamBody('/Type /Metadata /Subtype /XML', xmp),
   ]);
 }
+
+/// [_pdfaXmpPdf] with nothing after the identification.
+final Uint8List pdfaIdentifiedPdf = _pdfaXmpPdf('');
+
+/// [pdfaIdentifiedPdf] with the identification written as attributes of its
+/// `rdf:Description`, which is how most producers write it.
+final Uint8List pdfaAttributeIdentifiedPdf = _pdfaXmpPdf(
+  '',
+  attributeIdentification: true,
+);
+
+/// [_pdfaXmpPdf] with a property `cs:CustomNumber` whose value is a structure
+/// of the type `ArticleNumber`, and an extension schema that describes the
+/// schema `cs` and the type, the type naming the namespace `cp` of its
+/// field. [describeType] drops the namespace of the type's field from the
+/// schema.
+Uint8List _pdfaValueTypePdf({required bool describeType}) => _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/" '
+  'xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#" '
+  'xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#" '
+  'xmlns:pdfaType="http://www.aiim.org/pdfa/ns/type#" '
+  'xmlns:pdfaField="http://www.aiim.org/pdfa/ns/field#">\n'
+  '<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType="Resource">\n'
+  '<pdfaSchema:schema>Custom schema</pdfaSchema:schema>\n'
+  '<pdfaSchema:namespaceURI>http://www.custom.com/ns/machines/2/'
+  '</pdfaSchema:namespaceURI>\n'
+  '<pdfaSchema:prefix>cs</pdfaSchema:prefix>\n'
+  '<pdfaSchema:property><rdf:Seq><rdf:li rdf:parseType="Resource">\n'
+  '<pdfaProperty:name>CustomNumber</pdfaProperty:name>\n'
+  '<pdfaProperty:valueType>ArticleNumber</pdfaProperty:valueType>\n'
+  '<pdfaProperty:category>external</pdfaProperty:category>\n'
+  '<pdfaProperty:description>A number</pdfaProperty:description>\n'
+  '</rdf:li></rdf:Seq></pdfaSchema:property>\n'
+  '<pdfaSchema:valueType><rdf:Seq><rdf:li rdf:parseType="Resource">\n'
+  '<pdfaType:type>ArticleNumber</pdfaType:type>\n'
+  '${describeType ? '<pdfaType:namespaceURI>http://www.custom.com/ns/articlenumber/1/</pdfaType:namespaceURI>\n' : ''}'
+  '<pdfaType:prefix>cp</pdfaType:prefix>\n'
+  '<pdfaType:description>A number</pdfaType:description>\n'
+  '<pdfaType:field><rdf:Seq><rdf:li rdf:parseType="Resource">\n'
+  '<pdfaField:name>TextNumber</pdfaField:name>\n'
+  '<pdfaField:valueType>Text</pdfaField:valueType>\n'
+  '<pdfaField:description>The number</pdfaField:description>\n'
+  '</rdf:li></rdf:Seq></pdfaType:field>\n'
+  '</rdf:li></rdf:Seq></pdfaSchema:valueType>\n'
+  '</rdf:li></rdf:Bag></pdfaExtension:schemas>\n'
+  '</rdf:Description>\n'
+  '<rdf:Description rdf:about="" '
+  'xmlns:cs="http://www.custom.com/ns/machines/2/" '
+  'xmlns:cp="http://www.custom.com/ns/articlenumber/1/">\n'
+  '<cs:CustomNumber rdf:parseType="Resource">'
+  '<cp:TextNumber>M17</cp:TextNumber></cs:CustomNumber>\n'
+  '</rdf:Description>\n',
+);
+
+/// [_pdfaValueTypePdf] whose extension schema names the namespace of the
+/// type's field.
+final Uint8List pdfaValueTypeNamespacePdf = _pdfaValueTypePdf(
+  describeType: true,
+);
+
+/// [_pdfaValueTypePdf] whose extension schema leaves the namespace of the
+/// type's field unnamed.
+final Uint8List pdfaUndescribedValueTypePdf = _pdfaValueTypePdf(
+  describeType: false,
+);
+
+/// [_pdfaXmpPdf] whose page fills a rectangle with no colour operator.
+final Uint8List pdfaUncolouredPdf = _pdfaXmpPdf(
+  '',
+  content: '0 0 100 100 re f',
+);
+
+/// [pdfaUncolouredPdf] with the fill colour set by a DeviceRGB operator, and
+/// no output intent.
+final Uint8List pdfaDeviceColourPdf = _pdfaXmpPdf(
+  '',
+  content: '1 0 0 rg 0 0 100 100 re f',
+);
+
+/// [pdfaDeviceColourPdf] whose page resources define `DefaultRGB`.
+final Uint8List pdfaDefaultColourPdf = _pdfaXmpPdf(
+  '',
+  content: '1 0 0 rg 0 0 100 100 re f',
+  resources:
+      '/Resources << /ColorSpace << /DefaultRGB '
+      '[/CalRGB << /WhitePoint [0.9505 1 1.089] >>] >> >>',
+);
+
+/// [pdfaDeviceColourPdf] whose page resources define `DefaultGray`, which
+/// does not cover a DeviceRGB colour.
+final Uint8List pdfaOtherDefaultColourPdf = _pdfaXmpPdf(
+  '',
+  content: '1 0 0 rg 0 0 100 100 re f',
+  resources:
+      '/Resources << /ColorSpace << /DefaultGray '
+      '[/CalGray << /WhitePoint [0.9505 1 1.089] >>] >> >>',
+);
 
 /// [_pdfaXmpPdf] with a creation date under the XMP basic namespace, bound to
 /// the prefix `xmp`.
