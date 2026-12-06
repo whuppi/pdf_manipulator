@@ -638,9 +638,12 @@ void registerDocTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
-    Future<int> pdfAErrors(Uint8List bytes) async {
+    Future<int> pdfAErrors(
+      Uint8List bytes, [
+      PdfALevel level = PdfALevel.a2,
+    ]) async {
       final doc = await createPdf().open(PdfInput(src(bytes)));
-      final count = (await doc.validatePdfA()).errorCount;
+      final count = (await doc.validatePdfA(level: level)).errorCount;
       await doc.dispose();
       return count;
     }
@@ -741,6 +744,494 @@ void registerDocTests(Pdf Function() createPdf) {
           await pdfAErrors(pdfaForeignAttributePdf),
           await pdfAErrors(pdfaAttributePdf) + 1,
         );
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'validatePdfA reads the identification written as attributes',
+      () async {
+        expect(
+          await pdfAErrors(pdfaAttributeIdentifiedPdf),
+          await pdfAErrors(pdfaIdentifiedPdf),
+        );
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'validatePdfA takes the namespace a value type names as described',
+      () async {
+        expect(
+          await pdfAErrors(pdfaValueTypeNamespacePdf),
+          await pdfAErrors(pdfaIdentifiedPdf),
+        );
+        expect(
+          await pdfAErrors(pdfaUndescribedValueTypePdf),
+          greaterThan(await pdfAErrors(pdfaIdentifiedPdf)),
+        );
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'validatePdfA takes a device colour a Default colour space covers',
+      () async {
+        final base = await pdfAErrors(pdfaIdentifiedPdf);
+        expect(await pdfAErrors(pdfaDefaultColourPdf), base);
+        expect(await pdfAErrors(pdfaDeviceColourPdf), base + 1);
+        expect(await pdfAErrors(pdfaOtherDefaultColourPdf), base + 1);
+        // the colour a fill has when none was set is DeviceGray
+        expect(await pdfAErrors(pdfaUncolouredPdf), base + 1);
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'validatePdfA takes a property for the type its schema defines',
+      () async {
+        final base = await pdfAErrors(pdfaIdentifiedPdf);
+        expect(await pdfAErrors(pdfaLangTitlePdf), base);
+        expect(await pdfAErrors(pdfaPlainTitlePdf), base + 1);
+        expect(
+          await pdfAErrors(pdfaBadDatePdf),
+          await pdfAErrors(pdfaXmpPrefixPdf) + 1,
+        );
+        expect(await pdfAErrors(pdfaUndefinedPropertyPdf), base + 1);
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'validatePdfA takes a property for the type an extension schema defines',
+      () async {
+        final base = await pdfAErrors(pdfaIdentifiedPdf);
+        expect(await pdfAErrors(pdfaCustomSchemaPdf), base);
+        expect(await pdfAErrors(pdfaCustomBadValuePdf), base + 1);
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'validatePdfA takes an extension schema written as the standard says',
+      () async {
+        final base = await pdfAErrors(pdfaIdentifiedPdf);
+        expect(await pdfAErrors(pdfaCustomBadCategoryPdf), base + 1);
+        expect(await pdfAErrors(pdfaCustomNoPrefixPdf), base + 1);
+        // the schema, namespaceURI, prefix and property fields each carry it
+        expect(await pdfAErrors(pdfaCustomOtherPrefixPdf), base + 4);
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'validatePdfA counts the header attributes of the XMP packet',
+      () async {
+        final base = await pdfAErrors(pdfaIdentifiedPdf);
+        expect(await pdfAErrors(pdfaHeaderBytesPdf), base + 1);
+        expect(await pdfAErrors(pdfaHeaderEncodingPdf), base + 1);
+      },
+      timeout: t(1),
+    );
+
+    test('validatePdfA counts a wrong PDF/A identification', () async {
+      final base = await pdfAErrors(pdfaIdentifiedPdf);
+      expect(await pdfAErrors(pdfaWrongPartPdf), base + 1);
+      expect(await pdfAErrors(pdfaWrongConformancePdf), base + 1);
+      expect(await pdfAErrors(pdfaOtherIdentificationPrefixPdf), base + 2);
+    }, timeout: t(1));
+
+    test(
+      'convertToPdfA leaves a file unmarked, and its metadata whole, when a property cannot be fixed',
+      () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(pdfaUnmarkedBadDatePdf)));
+        await editor.convertToPdfA();
+        final sink = TestSink();
+        await editor.save(
+          sink,
+          save: const PdfSave.full(
+            deflate: PdfDeflate.none,
+            garbageCollect: false,
+            useObjectStreams: false,
+          ),
+        );
+        await editor.dispose();
+        final text = latin1.decode(sink.takeBytes());
+        expect(text, contains('<xmp:CreateDate>yesterday</xmp:CreateDate>'));
+        expect(text, isNot(contains('pdfaid:part')));
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'convertToPdfA keeps an identification written as attributes, once',
+      () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(
+          PdfInput(src(pdfaAttributeIdentifiedPdf)),
+        );
+        await editor.convertToPdfA();
+        final sink = TestSink();
+        await editor.save(
+          sink,
+          save: const PdfSave.full(
+            deflate: PdfDeflate.none,
+            garbageCollect: false,
+            useObjectStreams: false,
+          ),
+        );
+        await editor.dispose();
+        final bytes = sink.takeBytes();
+        expect('pdfaid:part'.allMatches(latin1.decode(bytes)), hasLength(1));
+        final doc = await pdf.open(PdfInput(src(bytes)));
+        expect((await doc.validatePdfA()).isCompliant, isTrue);
+        await doc.dispose();
+      },
+      timeout: t(1),
+    );
+
+    Future<Uint8List> convertedToA2(
+      Uint8List source, [
+      PdfALevel level = PdfALevel.a2,
+    ]) async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(source)));
+      await editor.convertToPdfA(level: level);
+      final sink = TestSink();
+      await editor.save(
+        sink,
+        save: const PdfSave.full(
+          deflate: PdfDeflate.none,
+          garbageCollect: false,
+          useObjectStreams: false,
+        ),
+      );
+      await editor.dispose();
+      return sink.takeBytes();
+    }
+
+    Future<bool> compliantA2(
+      Uint8List bytes, [
+      PdfALevel level = PdfALevel.a2,
+    ]) async {
+      final doc = await createPdf().open(PdfInput(src(bytes)));
+      final compliant = (await doc.validatePdfA(level: level)).isCompliant;
+      await doc.dispose();
+      return compliant;
+    }
+
+    test(
+      'convertToPdfA rewrites the identification of another level, once',
+      () async {
+        for (final source in [
+          pdfaOldAttributeIdentificationPdf,
+          pdfaOldElementIdentificationPdf,
+        ]) {
+          expect(await pdfAErrors(source), greaterThan(0));
+          final bytes = await convertedToA2(source);
+          final text = latin1.decode(bytes);
+          // an attribute, or the start tag of an element, not its end tag
+          expect(
+            RegExp('(?<!/)pdfaid:part[=>]').allMatches(text),
+            hasLength(1),
+          );
+          expect(
+            RegExp('(?<!/)pdfaid:conformance[=>]').allMatches(text),
+            hasLength(1),
+          );
+          expect(text, isNot(contains('pdfaid:amd')));
+          expect(
+            text,
+            anyOf(contains('pdfaid:part="2"'), contains('>2</pdfaid:part>')),
+          );
+          expect(await compliantA2(bytes), isTrue);
+        }
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'convertToPdfA leaves a marked file with a bad property as it is',
+      () async {
+        final bytes = await convertedToA2(pdfaBadDatePdf);
+        final text = latin1.decode(bytes);
+        expect(text, contains('<xmp:CreateDate>yesterday</xmp:CreateDate>'));
+        expect(RegExp('(?<!/)pdfaid:part[=>]').allMatches(text), hasLength(1));
+        expect(text, isNot(contains('OutputIntents')));
+        expect(await compliantA2(bytes), isFalse);
+      },
+      timeout: t(1),
+    );
+
+    test('validatePdfA counts the annotations PDF/A forbids', () async {
+      final base = await pdfAErrors(pdfaIdentifiedPdf);
+      expect(await pdfAErrors(pdfaAnnotatedPdf), base);
+      expect(await pdfAErrors(pdfaNoFlagsAnnotationPdf), base + 1);
+      expect(await pdfAErrors(pdfaHiddenAnnotationPdf), base + 1);
+      expect(await pdfAErrors(pdfaScreenAnnotationPdf), base + 1);
+      expect(await pdfAErrors(pdfaExtraAppearancePdf), base + 1);
+      expect(await pdfAErrors(pdfaWidgetActionPdf), base + 1);
+    }, timeout: t(1));
+
+    test('validatePdfA counts the actions and forms PDF/A forbids', () async {
+      final base = await pdfAErrors(pdfaIdentifiedPdf);
+      expect(await pdfAErrors(pdfaGoToOpenActionPdf), base);
+      for (final source in [
+        pdfaLaunchOpenActionPdf,
+        pdfaNamedOpenActionPdf,
+        pdfaCatalogActionsPdf,
+        pdfaOutlineLaunchPdf,
+        pdfaNeedAppearancesPdf,
+        pdfaXfaPdf,
+      ]) {
+        expect(await pdfAErrors(source), base + 1);
+      }
+    }, timeout: t(1));
+
+    test(
+      'convertToPdfA fixes the annotations, actions and forms it can, and leaves the others unmarked',
+      () async {
+        for (final source in [
+          pdfaNoFlagsAnnotationPdf,
+          pdfaExtraAppearancePdf,
+          pdfaWidgetActionPdf,
+          pdfaLaunchOpenActionPdf,
+          pdfaNamedOpenActionPdf,
+          pdfaCatalogActionsPdf,
+          pdfaOutlineLaunchPdf,
+          pdfaNeedAppearancesPdf,
+        ]) {
+          expect(await compliantA2(await convertedToA2(source)), isTrue);
+        }
+        for (final source in [
+          pdfaHiddenAnnotationPdf,
+          pdfaScreenAnnotationPdf,
+          pdfaXfaPdf,
+        ]) {
+          expect(await compliantA2(await convertedToA2(source)), isFalse);
+        }
+      },
+      timeout: t(1),
+    );
+
+    test('validatePdfA counts the graphics rules a page breaks', () async {
+      final base = await pdfAErrors(pdfaIdentifiedPdf);
+      expect(await pdfAErrors(pdfaPlainGraphicsStatePdf), base);
+      expect(await pdfAErrors(pdfaFormWithResourcesPdf), base);
+      for (final source in [
+        pdfaTransferFunctionPdf,
+        pdfaCustomIntentPdf,
+        pdfaUndefinedOperatorPdf,
+        pdfaDeviceColourPdf,
+        pdfaDeviceCmykPdf,
+        pdfaInheritedResourcesPdf,
+        pdfaInheritedXObjectPdf,
+        pdfaFormWithoutResourcesPdf,
+      ]) {
+        expect(await pdfAErrors(source), base + 1);
+      }
+    }, timeout: t(1));
+
+    test(
+      'convertToPdfA fixes the graphics it can, and leaves the others unmarked',
+      () async {
+        for (final source in [
+          pdfaTransferFunctionPdf,
+          pdfaCustomIntentPdf,
+          pdfaDeviceColourPdf,
+          pdfaInheritedResourcesPdf,
+          pdfaInheritedXObjectPdf,
+        ]) {
+          expect(await compliantA2(await convertedToA2(source)), isTrue);
+        }
+        for (final source in [
+          pdfaUndefinedOperatorPdf,
+          pdfaDeviceCmykPdf,
+          pdfaFormWithoutResourcesPdf,
+        ]) {
+          final bytes = await convertedToA2(source);
+          expect(await compliantA2(bytes), isFalse);
+          expect(latin1.decode(bytes), isNot(contains('OutputIntents')));
+        }
+        // A save writes every name as the UTF-8 of its characters, so the
+        // check of the converted bytes cannot see the name the source had;
+        // the file stays unmarked, since the name's bytes are not known.
+        expect(
+          latin1.decode(await convertedToA2(pdfaColorantNamePdf)),
+          isNot(contains('OutputIntents')),
+        );
+      },
+      timeout: t(1),
+    );
+
+    test('convertToPdfA fixes an annotation written inside the page', () async {
+      for (final source in [
+        pdfaDirectNoFlagsAnnotationPdf,
+        pdfaDirectLaunchAnnotationPdf,
+        pdfaDirectNoAppearancePdf,
+      ]) {
+        expect(await pdfAErrors(source), greaterThan(0));
+        final bytes = await convertedToA2(source);
+        expect(await compliantA2(bytes), isTrue);
+      }
+    }, timeout: t(1));
+
+    test('validatePdfA counts the glyphs and widths a font breaks', () async {
+      final base = await pdfAErrors(pdfaTrueTypeFontPdf);
+      expect(await pdfAErrors(pdfaWrongWidthPdf), base + 1);
+      expect(await pdfAErrors(pdfaMissingGlyphPdf), greaterThan(base));
+      final type3 = await pdfAErrors(pdfaType3WidthPdf);
+      expect(await pdfAErrors(pdfaType3WrongWidthPdf), type3 + 1);
+    }, timeout: t(1));
+
+    test('validatePdfA counts the encodings a TrueType font breaks', () async {
+      final base = await pdfAErrors(pdfaTrueTypeFontPdf);
+      expect(await pdfAErrors(pdfaTrueTypeNoEncodingPdf), base + 1);
+      expect(await pdfAErrors(pdfaSymbolicEncodingPdf), base + 1);
+    }, timeout: t(1));
+
+    test('validatePdfA counts the rules of CID fonts and CMaps', () async {
+      final base = await pdfAErrors(pdfaCidFontPdf);
+      expect(await pdfAErrors(pdfaEmbeddedCMapPdf), base);
+      for (final source in [
+        pdfaNoCidMapPdf,
+        pdfaBadCidMapPdf,
+        pdfaShortCidSetPdf,
+        pdfaUnknownCMapPdf,
+        pdfaCMapModePdf,
+        pdfaCMapOrderingPdf,
+      ]) {
+        expect(await pdfAErrors(source), base + 1);
+      }
+    }, timeout: t(1));
+
+    test(
+      'convertToPdfA fixes the font keys it can, and leaves the others unmarked',
+      () async {
+        for (final source in [pdfaNoCidMapPdf, pdfaShortCidSetPdf]) {
+          expect(await compliantA2(await convertedToA2(source)), isTrue);
+        }
+        for (final source in [
+          pdfaBadCidMapPdf,
+          pdfaUnknownCMapPdf,
+          pdfaCMapModePdf,
+          pdfaCMapOrderingPdf,
+          pdfaWrongWidthPdf,
+          pdfaMissingGlyphPdf,
+          pdfaTrueTypeNoEncodingPdf,
+          pdfaSymbolicEncodingPdf,
+          pdfaType3WrongWidthPdf,
+        ]) {
+          final bytes = await convertedToA2(source);
+          expect(await compliantA2(bytes), isFalse);
+          expect(latin1.decode(bytes), isNot(contains('OutputIntents')));
+        }
+      },
+      timeout: t(1),
+    );
+
+    test('validatePdfA counts the rules of embedded files at a3', () async {
+      final base = await pdfAErrors(pdfaEmbeddedFilePdf, PdfALevel.a3);
+      for (final source in [
+        pdfaUnassociatedFilePdf,
+        pdfaNoUfFilePdf,
+        pdfaNoRelationshipFilePdf,
+        pdfaNoMimeFilePdf,
+      ]) {
+        expect(await pdfAErrors(source, PdfALevel.a3), base + 1);
+      }
+    }, timeout: t(1));
+
+    test('convertToPdfA completes an embedded file at a3', () async {
+      for (final source in [
+        pdfaEmbeddedFilePdf,
+        pdfaUnassociatedFilePdf,
+        pdfaNoUfFilePdf,
+        pdfaNoRelationshipFilePdf,
+        pdfaNoMimeFilePdf,
+      ]) {
+        final bytes = await convertedToA2(source, PdfALevel.a3);
+        expect(await compliantA2(bytes, PdfALevel.a3), isTrue);
+      }
+    }, timeout: t(1));
+
+    final rewriteFixed = [
+      pdfaHeaderVersionPdf,
+      pdfaHeaderCommentPdf,
+      pdfaObjectSpacingPdf,
+      pdfaObjectNoEolPdf,
+      pdfaEndobjNoEolPdf,
+      pdfaEndobjSpacePdf,
+      pdfaStreamCrPdf,
+      pdfaEndstreamNoEolPdf,
+      pdfaStreamLengthPdf,
+      pdfaXrefSpacePdf,
+      pdfaXrefBlankPdf,
+      pdfaHexOddObjectPdf,
+    ];
+    final valueFaults = [
+      pdfaHeaderPdf2Pdf,
+      pdfaHexOddContentPdf,
+      pdfaHexBadContentPdf,
+      pdfaBigIntegerPdf,
+      pdfaBigIntegerContentPdf,
+      pdfaLongStringPdf,
+      pdfaLongNamePdf,
+      pdfaTinyBoxPdf,
+      pdfaStreamFilePdf,
+    ];
+    final pageFaults = [pdfaLzwInlineImagePdf, pdfaColorantNamePdf];
+
+    test('validatePdfA counts the rules of the file as bytes', () async {
+      final base = await pdfAErrors(pdfaRawPdf);
+      final sources = [...rewriteFixed, ...valueFaults];
+      for (var i = 0; i < sources.length; i++) {
+        expect(await pdfAErrors(sources[i]), base + 1, reason: 'source $i');
+      }
+      final plain = await pdfAErrors(pdfaIdentifiedPdf);
+      for (final source in [...pageFaults, pdfaPermissionsPdf]) {
+        expect(await pdfAErrors(source), plain + 1);
+      }
+    }, timeout: t(1));
+
+    test(
+      'convertToPdfA leaves the bytes of a file to a full rewrite, and the values it cannot change unmarked',
+      () async {
+        for (final source in [...rewriteFixed, pdfaPermissionsPdf]) {
+          expect(await compliantA2(await convertedToA2(source)), isTrue);
+        }
+        final unfixable = [...valueFaults, pdfaLzwInlineImagePdf];
+        for (var i = 0; i < unfixable.length; i++) {
+          final bytes = await convertedToA2(unfixable[i]);
+          expect(await compliantA2(bytes), isFalse, reason: 'source $i');
+          expect(latin1.decode(bytes), isNot(contains('OutputIntents')));
+        }
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'convertToPdfA makes an incremental save refuse a file whose bytes break a rule',
+      () async {
+        for (final (source, refused) in [
+          (pdfaStreamLengthPdf, true),
+          (pdfaRawPdf, false),
+        ]) {
+          final pdf = createPdf();
+          final editor = await pdf.edit(PdfInput(src(source)));
+          await editor.convertToPdfA();
+          final save = editor.save(
+            TestSink(),
+            save: const PdfSave.incremental(),
+          );
+          if (refused) {
+            await expectLater(save, throwsA(isA<PdfIncrementalRefused>()));
+          } else {
+            await save;
+          }
+          await editor.dispose();
+        }
       },
       timeout: t(1),
     );

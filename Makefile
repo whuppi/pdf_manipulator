@@ -1,7 +1,7 @@
 .PHONY: ci-setup check analyze check-keep-sets check-bindings analyze-floor platforms lint-shell format fixtures test-guards bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm compile-natives \
-       test test-pkg-native test-unit test-audit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
+       test test-pkg-native test-unit test-audit test-pdfa-corpus test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
        example-web-setup test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
        test-example test-example-matrix test-example-macos test-example-trimmed test-example-linux test-example-windows \
        test-example-android test-example-ios test-example-device \
@@ -394,6 +394,16 @@ test-audit: fixtures
 	case " $$(echo $$needs) " in *" verapdf "*) $(ensure_verapdf) esac; \
 	case " $$(echo $$needs) " in *" pdfium "*) $(ensure_pdfium) esac; \
 	. tool/versions.env; VERAPDF="$(CURDIR)/target/verapdf/$$VERAPDF_VERSION/verapdf" PDFIUM_PYTHON="$(CURDIR)/target/pdfium/$$PYPDFIUM2_VERSION/bin/python" $(DART) run tool/audit/gate.dart $(if $(ONLY),--only $(ONLY))
+
+# make test-pdfa-corpus [ARGS=--write]
+#                   validatePdfA against the veraPDF test corpus (PDF_A-2b and
+#                   PDF_A-3b, commit pinned in tool/versions.env), clause by
+#                   clause. Fails on a mismatch tool/pdfa/corpus_known.tsv does
+#                   not list and on a listed row that no longer mismatches;
+#                   ARGS=--write rewrites the table from the run.
+test-pdfa-corpus: fixtures
+	@bash tool/pdfa/fetch_corpus.sh
+	@. tool/versions.env; $(DART) run tool/pdfa/corpus.dart "target/verapdf-corpus/$$VERAPDF_CORPUS_COMMIT" $(ARGS)
 
 # Memory wall probe (tool/memprobe): release only — debug builds hold
 # far more and would measure the profiler, not the engine. The probe's own

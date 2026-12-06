@@ -35,7 +35,7 @@ openActionJavaScriptPdf	a2	conformant	65536
 openActionJavaScriptPdf	a3	conformant	65536
 attachmentPdf	a1	unmarked	8192
 attachmentPdf	a2	conformant	8192
-attachmentPdf	a3	unmarked	8192
+attachmentPdf	a3	conformant	8192
 fileIdPdf	a1	unmarked	8192
 fileIdPdf	a2	conformant	8192
 fileIdPdf	a3	conformant	8192

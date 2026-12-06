@@ -2250,7 +2250,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     );
 
     test(
-      'convertToPdfA does not mark an attachment with no relationship at a3',
+      'convertToPdfA gives an attachment with no relationship the Unspecified one at a3',
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(attachmentPdf)));
@@ -2267,7 +2267,8 @@ void registerEditorTests(Pdf Function() createPdf) {
         await editor.dispose();
         final saved = sink.takeBytes();
         final text = String.fromCharCodes(saved); // bytegrep-exempt: PDF/A mark
-        expect(text.contains('pdfaid:part'), isFalse);
+        expect(text.contains('pdfaid:part'), isTrue);
+        expect(text.contains('/AFRelationship /Unspecified'), isTrue);
       },
       timeout: t(1),
     );
