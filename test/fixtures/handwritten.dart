@@ -1246,6 +1246,33 @@ final Uint8List stencilImageMaskPdf = _offsetPdf([
   _streamBody('', '0 0 1 rg q 8 0 0 8 50 50 cm /Im1 Do Q\n'),
 ]);
 
+/// A 4x4 stencil (`/ImageMask true`, no `/Interpolate`) of a checkerboard
+/// above a diagonal edge, drawn [perSample] points a sample on a page that
+/// holds only it, so the page's pixels are the image's resampling: smoothed
+/// below four pixels a sample, the samples as they are from there.
+Uint8List enlargedStencilPdf(int perSample) {
+  final page = perSample * 4 + 20;
+  return _offsetPdf([
+    // 1: catalog
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    // 2: page tree
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    // 3: page
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $page $page] /Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>',
+    // 4: the stencil — rows 1010, 0101, 1100, 1000; sample 0 paints
+    _streamBody(
+      '/Type /XObject /Subtype /Image /ImageMask true /Width 4 /Height 4 '
+          '/BitsPerComponent 1 /Filter /ASCIIHexDecode',
+      'A050C080>',
+    ),
+    // 5: page content — mid gray, the stencil [perSample] points a sample
+    _streamBody(
+      '',
+      '0.5 g q ${perSample * 4} 0 0 ${perSample * 4} 10 10 cm /Im1 Do Q\n',
+    ),
+  ]);
+}
+
 /// A bogus one-byte JBIG2 stream (`/Filter [/ASCIIHexDecode
 /// /JBIG2Decode]`) — classification only, this package never decodes
 /// JBIG2. No local producer writes JBIG2, and no JBIG2 encoder exists in

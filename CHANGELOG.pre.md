@@ -152,6 +152,11 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.10-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed `render` smoothing a stencil mask (an image with `/ImageMask true`, such as a scanned page of black text) whenever it was enlarged, even when it did not ask for it with `/Interpolate true`; a stencil enlarged four times or more now keeps its own pixels, like any other image, so its edges are as sharp as in other readers
+
 ## 6.0.9-dev.0
 
 - Fixed `merge` and `appendPages` closing a source that a `PdfInput.owning` input opened as soon as its pages were appended, while the save still had to read it, so a merge of large files could fail with "host read failed"; the source of an appended input is now closed when the editor is disposed, after the save ([#333](https://github.com/whuppi/pdf_manipulator/issues/333) reported by [@PaperAct](https://github.com/PaperAct))
