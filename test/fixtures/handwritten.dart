@@ -463,7 +463,8 @@ Uint8List _uaTaggedPdf({
 /// [attributeIdentification] is set. The page draws [content] with the
 /// resource dictionary [resources] (`/Resources` and its value, or nothing).
 /// [identification] replaces the identification's `rdf:Description`, and
-/// [header] adds attributes to the `xpacket` header.
+/// [header] adds attributes to the `xpacket` header. [catalog] and [page] add
+/// entries to the catalog and the page, and [objects] are objects 6 and up.
 Uint8List _pdfaXmpPdf(
   String descriptions, {
   bool attributeIdentification = false,
@@ -471,6 +472,9 @@ Uint8List _pdfaXmpPdf(
   String header = '',
   String content = '',
   String resources = '',
+  String catalog = '',
+  String page = '',
+  List<String> objects = const [],
 }) {
   final identificationBlock =
       identification ??
@@ -493,11 +497,12 @@ Uint8List _pdfaXmpPdf(
       '</x:xmpmeta>\n'
       '<?xpacket end="w"?>';
   return _offsetPdf([
-    '<< /Type /Catalog /Pages 2 0 R /Metadata 5 0 R >>',
+    '<< /Type /Catalog /Pages 2 0 R /Metadata 5 0 R $catalog >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] $resources /Contents 4 0 R >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] $resources $page /Contents 4 0 R >>',
     _streamBody('', content),
     _streamBody('/Type /Metadata /Subtype /XML', xmp),
+    ...objects,
   ]);
 }
 
@@ -785,6 +790,129 @@ final Uint8List pdfaUnmarkedBadDatePdf = _pdfaXmpPdf(
   '</rdf:Description>\n',
   identification: '',
 );
+
+/// [_pdfaXmpPdf] identifying PDF/A-1b, with an amendment, as an old PDF/A
+/// file does; [attribute] writes the identification as attributes.
+Uint8List _pdfaOldIdentificationPdf({required bool attribute}) => _pdfaXmpPdf(
+  '',
+  identification: attribute
+      ? '<rdf:Description rdf:about="" '
+            'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" '
+            'pdfaid:part="1" pdfaid:conformance="A" pdfaid:amd="1"/>\n'
+      : '<rdf:Description rdf:about="" '
+            'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">\n'
+            '<pdfaid:part>1</pdfaid:part>\n'
+            '<pdfaid:conformance>A</pdfaid:conformance>\n'
+            '<pdfaid:amd>1</pdfaid:amd>\n'
+            '</rdf:Description>\n',
+);
+
+/// A file that identifies itself as PDF/A-1a with an amendment, the
+/// identification written as attributes.
+final Uint8List pdfaOldAttributeIdentificationPdf = _pdfaOldIdentificationPdf(
+  attribute: true,
+);
+
+/// [pdfaOldAttributeIdentificationPdf] with the identification written as
+/// elements.
+final Uint8List pdfaOldElementIdentificationPdf = _pdfaOldIdentificationPdf(
+  attribute: false,
+);
+
+/// A one-page file with the annotation `<< /Type /Annot [annotation] >>` on
+/// its page; object 7 is a form that draws nothing. [catalog] adds entries to
+/// the catalog and [objects] are objects 8 and up.
+Uint8List _pdfaAnnotationPdf(
+  String annotation, {
+  String catalog = '',
+  List<String> objects = const [],
+}) => _pdfaXmpPdf(
+  '',
+  page: '/Annots [6 0 R]',
+  catalog: catalog,
+  objects: [
+    '<< /Type /Annot $annotation >>',
+    _streamBody('/Type /XObject /Subtype /Form /BBox [0 0 40 40]', ''),
+    ...objects,
+  ],
+);
+
+const _squareAnnotation = '/Subtype /Square /Rect [10 10 50 50]';
+
+/// A square annotation with its flags and its normal appearance, as PDF/A
+/// asks.
+final Uint8List pdfaAnnotatedPdf = _pdfaAnnotationPdf(
+  '$_squareAnnotation /F 4 /AP << /N 7 0 R >>',
+);
+
+/// [pdfaAnnotatedPdf] with no `F` key.
+final Uint8List pdfaNoFlagsAnnotationPdf = _pdfaAnnotationPdf(
+  '$_squareAnnotation /AP << /N 7 0 R >>',
+);
+
+/// [pdfaAnnotatedPdf] whose annotation is hidden.
+final Uint8List pdfaHiddenAnnotationPdf = _pdfaAnnotationPdf(
+  '$_squareAnnotation /F 6 /AP << /N 7 0 R >>',
+);
+
+/// An annotation of the Screen type, which PDF/A forbids.
+final Uint8List pdfaScreenAnnotationPdf = _pdfaAnnotationPdf(
+  '/Subtype /Screen /Rect [10 10 50 50] /F 4 /AP << /N 7 0 R >>',
+);
+
+/// [pdfaAnnotatedPdf] whose appearance dictionary also holds a down
+/// appearance.
+final Uint8List pdfaExtraAppearancePdf = _pdfaAnnotationPdf(
+  '$_squareAnnotation /F 4 /AP << /N 7 0 R /D 7 0 R >>',
+);
+
+/// A text widget that holds an action.
+final Uint8List pdfaWidgetActionPdf = _pdfaAnnotationPdf(
+  '/Subtype /Widget /FT /Tx /T (field) /Rect [10 10 50 50] /F 4 '
+  '/AP << /N 7 0 R >> /A << /S /URI /URI (http://example.com/) >>',
+);
+
+/// [_pdfaXmpPdf] with the catalog entries [catalog] and the objects [objects]
+/// (6 and up).
+Uint8List _pdfaCatalogPdf(String catalog, [List<String> objects = const []]) =>
+    _pdfaXmpPdf('', catalog: catalog, objects: objects);
+
+/// A file whose open action goes to a page, which PDF/A allows.
+final Uint8List pdfaGoToOpenActionPdf = _pdfaCatalogPdf(
+  '/OpenAction << /S /GoTo /D [3 0 R /Fit] >>',
+);
+
+/// A file whose open action launches a program.
+final Uint8List pdfaLaunchOpenActionPdf = _pdfaCatalogPdf(
+  '/OpenAction << /S /Launch /F (program.exe) >>',
+);
+
+/// A file whose open action is a named action PDF/A forbids.
+final Uint8List pdfaNamedOpenActionPdf = _pdfaCatalogPdf(
+  '/OpenAction << /S /Named /N /SomePage >>',
+);
+
+/// A file whose catalog holds additional actions.
+final Uint8List pdfaCatalogActionsPdf = _pdfaCatalogPdf(
+  '/AA << /WC << /S /URI /URI (http://example.com/) >> >>',
+);
+
+/// A file with an outline item that launches a program.
+final Uint8List pdfaOutlineLaunchPdf = _pdfaCatalogPdf('/Outlines 6 0 R', [
+  '<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 1 >>',
+  '<< /Title (item) /Parent 6 0 R /A << /S /Launch /F (program.exe) >> >>',
+]);
+
+/// A file whose interactive form asks for its appearances to be made.
+final Uint8List pdfaNeedAppearancesPdf = _pdfaCatalogPdf(
+  '/AcroForm << /Fields [] /NeedAppearances true >>',
+);
+
+/// A file with an XFA form.
+final Uint8List pdfaXfaPdf = _pdfaCatalogPdf('/AcroForm 6 0 R', [
+  '<< /Fields [] /XFA 7 0 R >>',
+  _streamBody('', '<xdp:xdp/>'),
+]);
 
 /// The text drawn on the page of [unusedResourcesPdf].
 const unusedResourcesMarker = 'USEDRESOURCES PAGE';

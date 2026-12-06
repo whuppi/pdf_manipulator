@@ -894,6 +894,124 @@ void registerDocTests(Pdf Function() createPdf) {
       timeout: t(1),
     );
 
+    Future<Uint8List> convertedToA2(Uint8List source) async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(source)));
+      await editor.convertToPdfA();
+      final sink = TestSink();
+      await editor.save(
+        sink,
+        save: const PdfSave.full(
+          deflate: PdfDeflate.none,
+          garbageCollect: false,
+          useObjectStreams: false,
+        ),
+      );
+      await editor.dispose();
+      return sink.takeBytes();
+    }
+
+    Future<bool> compliantA2(Uint8List bytes) async {
+      final doc = await createPdf().open(PdfInput(src(bytes)));
+      final compliant = (await doc.validatePdfA()).isCompliant;
+      await doc.dispose();
+      return compliant;
+    }
+
+    test(
+      'convertToPdfA rewrites the identification of another level, once',
+      () async {
+        for (final source in [
+          pdfaOldAttributeIdentificationPdf,
+          pdfaOldElementIdentificationPdf,
+        ]) {
+          expect(await pdfAErrors(source), greaterThan(0));
+          final bytes = await convertedToA2(source);
+          final text = latin1.decode(bytes);
+          // an attribute, or the start tag of an element, not its end tag
+          expect(
+            RegExp('(?<!/)pdfaid:part[=>]').allMatches(text),
+            hasLength(1),
+          );
+          expect(
+            RegExp('(?<!/)pdfaid:conformance[=>]').allMatches(text),
+            hasLength(1),
+          );
+          expect(text, isNot(contains('pdfaid:amd')));
+          expect(
+            text,
+            anyOf(contains('pdfaid:part="2"'), contains('>2</pdfaid:part>')),
+          );
+          expect(await compliantA2(bytes), isTrue);
+        }
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'convertToPdfA leaves a marked file with a bad property as it is',
+      () async {
+        final bytes = await convertedToA2(pdfaBadDatePdf);
+        final text = latin1.decode(bytes);
+        expect(text, contains('<xmp:CreateDate>yesterday</xmp:CreateDate>'));
+        expect(RegExp('(?<!/)pdfaid:part[=>]').allMatches(text), hasLength(1));
+        expect(text, isNot(contains('OutputIntents')));
+        expect(await compliantA2(bytes), isFalse);
+      },
+      timeout: t(1),
+    );
+
+    test('validatePdfA counts the annotations PDF/A forbids', () async {
+      final base = await pdfAErrors(pdfaIdentifiedPdf);
+      expect(await pdfAErrors(pdfaAnnotatedPdf), base);
+      expect(await pdfAErrors(pdfaNoFlagsAnnotationPdf), base + 1);
+      expect(await pdfAErrors(pdfaHiddenAnnotationPdf), base + 1);
+      expect(await pdfAErrors(pdfaScreenAnnotationPdf), base + 1);
+      expect(await pdfAErrors(pdfaExtraAppearancePdf), base + 1);
+      expect(await pdfAErrors(pdfaWidgetActionPdf), base + 1);
+    }, timeout: t(1));
+
+    test('validatePdfA counts the actions and forms PDF/A forbids', () async {
+      final base = await pdfAErrors(pdfaIdentifiedPdf);
+      expect(await pdfAErrors(pdfaGoToOpenActionPdf), base);
+      for (final source in [
+        pdfaLaunchOpenActionPdf,
+        pdfaNamedOpenActionPdf,
+        pdfaCatalogActionsPdf,
+        pdfaOutlineLaunchPdf,
+        pdfaNeedAppearancesPdf,
+        pdfaXfaPdf,
+      ]) {
+        expect(await pdfAErrors(source), base + 1);
+      }
+    }, timeout: t(1));
+
+    test(
+      'convertToPdfA fixes the annotations, actions and forms it can, and leaves the others unmarked',
+      () async {
+        for (final source in [
+          pdfaNoFlagsAnnotationPdf,
+          pdfaExtraAppearancePdf,
+          pdfaWidgetActionPdf,
+          pdfaLaunchOpenActionPdf,
+          pdfaNamedOpenActionPdf,
+          pdfaCatalogActionsPdf,
+          pdfaOutlineLaunchPdf,
+          pdfaNeedAppearancesPdf,
+        ]) {
+          expect(await compliantA2(await convertedToA2(source)), isTrue);
+        }
+        for (final source in [
+          pdfaHiddenAnnotationPdf,
+          pdfaScreenAnnotationPdf,
+          pdfaXfaPdf,
+        ]) {
+          expect(await compliantA2(await convertedToA2(source)), isFalse);
+        }
+      },
+      timeout: t(1),
+    );
+
     test(
       'convertToPdfA describes the PDF/UA identification it keeps',
       () async {
