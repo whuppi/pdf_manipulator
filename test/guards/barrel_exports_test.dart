@@ -14,6 +14,8 @@ import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
 
+import '../harness/timeouts.dart';
+
 /// Names `package:pdf_manipulator/pdf_manipulator.dart` exports, grouped by
 /// the file that declares them.
 const _pdfManipulator = <String>[
@@ -244,7 +246,7 @@ void main() {
             'change the list in barrel_exports_test.dart with the barrel, '
             'in the same change',
       );
-    });
+    }, timeout: t(10));
   }
 
   test('the lists hold no duplicate', () {

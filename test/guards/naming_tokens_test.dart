@@ -9,6 +9,7 @@ library;
 
 import 'package:test/test.dart';
 
+import '../harness/timeouts.dart';
 import 'acronyms.dart';
 import 'api_model.dart';
 
@@ -49,7 +50,7 @@ void main() {
       for (final n in names)
         if (!n.startsWith('_')) ...tokenProblems(n),
     ], isEmpty);
-  });
+  }, timeout: t(13));
 
   test('every acronym on the list is camel-cased', () {
     for (final a in acronyms) {

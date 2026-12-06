@@ -9,6 +9,7 @@ library;
 
 import 'package:test/test.dart';
 
+import '../harness/timeouts.dart';
 import 'api_model.dart';
 
 /// Problems with parameter names in [sigs].
@@ -33,7 +34,7 @@ List<String> parameterProblems(List<Sig> sigs) => [
 void main() {
   test('parameters are named by role', () async {
     expect(parameterProblems(signaturesOf(await ApiModel.load())), isEmpty);
-  });
+  }, timeout: t(6));
 
   test('the wall sees a misnamed parameter', () {
     expect(

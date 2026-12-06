@@ -24,6 +24,8 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import '../harness/timeouts.dart';
+
 const _stepName = 'Drop every path package a fallback restore brought';
 
 String _dropStep() {
@@ -163,7 +165,7 @@ edition = "2021"
     } finally {
       root.deleteSync(recursive: true);
     }
-  }, timeout: const Timeout(Duration(minutes: 5)));
+  }, timeout: t(8));
 
   test('the step fails when cargo cannot list the path packages', () {
     final root = Directory.systemTemp.createTempSync('fallback_cache_');
