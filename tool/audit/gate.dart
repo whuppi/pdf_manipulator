@@ -26,8 +26,9 @@
 // `--needs` prints the tools of the selected sections, one per line, sorted
 // and unique, and runs nothing else: the Makefile installs and checks what
 // it names. A tool is an executable on PATH, except `verapdf`, which is the
-// launcher the VERAPDF variable names, and `pdfium`, which is the python the
-// PDFIUM_PYTHON variable names, one that imports pypdfium2.
+// launcher the VERAPDF variable names, `pdfium`, which is the python the
+// PDFIUM_PYTHON variable names, one that imports pypdfium2, and `corpus`, the
+// veraPDF test corpus, the folder the VERAPDF_CORPUS variable names.
 
 import 'dart:io';
 
@@ -40,6 +41,7 @@ import 'sections/forms.dart';
 import 'sections/images.dart';
 import 'sections/pages.dart';
 import 'sections/pdfa.dart';
+import 'sections/pdfa_corpus.dart';
 import 'sections/pdfua.dart';
 import 'sections/redact.dart';
 import 'sections/render.dart';
@@ -73,8 +75,9 @@ class Section {
   final String name;
 
   /// The executables the section needs on PATH; `verapdf` stands for the
-  /// launcher the VERAPDF variable names and `pdfium` for the python the
-  /// PDFIUM_PYTHON variable names, one that imports pypdfium2.
+  /// launcher the VERAPDF variable names, `pdfium` for the python the
+  /// PDFIUM_PYTHON variable names, one that imports pypdfium2, and `corpus`
+  /// for the veraPDF test corpus folder the VERAPDF_CORPUS variable names.
   final List<String> tools;
 
   /// The section's expectations table.
@@ -106,6 +109,7 @@ final List<Section> _sections = [
   pagesSection,
   saveSection,
   pdfaSection,
+  pdfaCorpusSection,
   formsSection,
   textSection,
   imagesSection,
@@ -147,6 +151,11 @@ Future<void> main(List<String> args) async {
           File(launcher).existsSync() &&
           (File(launcher).statSync().mode & 0x49) != 0;
       if (!ok) missing.add(tool);
+    } else if (tool == 'corpus') {
+      final folder = Platform.environment['VERAPDF_CORPUS'];
+      if (folder == null || !Directory('$folder/PDF_A-2b').existsSync()) {
+        missing.add(tool);
+      }
     } else if (tool == 'pdfium') {
       final python = Platform.environment['PDFIUM_PYTHON'];
       final ok =
@@ -164,7 +173,8 @@ Future<void> main(List<String> args) async {
       '(bash tool/audit/install_tools.sh installs them; verapdf is '
       'installed by bash tool/audit/install_verapdf.sh and named by VERAPDF; '
       'pdfium is installed by bash tool/audit/install_pdfium.sh and named by '
-      'PDFIUM_PYTHON).',
+      'PDFIUM_PYTHON; corpus is fetched by bash tool/audit/fetch_corpus.sh '
+      'and named by VERAPDF_CORPUS).',
     );
     exit(2);
   }
@@ -191,6 +201,13 @@ Future<void> main(List<String> args) async {
 /// a witness that changed between machines or runs is visible in the log.
 Future<void> _printWitnesses(List<String> tools) async {
   for (final tool in tools) {
+    if (tool == 'corpus') {
+      final folder = Platform.environment['VERAPDF_CORPUS']!;
+      stdout.writeln(
+        'witness corpus: veraPDF-corpus ${folder.substring(folder.lastIndexOf('/') + 1)}',
+      );
+      continue;
+    }
     final String command;
     final List<String> args;
     switch (tool) {

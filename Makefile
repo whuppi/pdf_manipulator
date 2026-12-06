@@ -1,7 +1,7 @@
 .PHONY: ci-setup check analyze check-keep-sets check-bindings analyze-floor platforms lint-shell format fixtures test-guards bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm compile-natives \
-       test test-pkg-native test-unit test-audit test-pdfa-corpus test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
+       test test-pkg-native test-unit test-audit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
        example-web-setup test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
        test-example test-example-matrix test-example-macos test-example-trimmed test-example-linux test-example-windows \
        test-example-android test-example-ios test-example-device \
@@ -366,13 +366,24 @@ define ensure_pdfium
 	else echo "Error: pypdfium2 $$PYPDFIUM2_VERSION not found. Run: bash tool/audit/install_pdfium.sh"; exit 1; fi; };
 endef
 
+# The veraPDF test corpus is fetched once into target/verapdf-corpus/<commit>
+# (pinned in tool/versions.env) by tool/audit/fetch_corpus.sh; CI fetches it,
+# a dev machine gets the command.
+define ensure_corpus
+. tool/versions.env; [ -d "target/verapdf-corpus/$$VERAPDF_CORPUS_COMMIT/PDF_A-2b" ] || { \
+	if [ -n "$$CI" ]; then bash tool/audit/fetch_corpus.sh; \
+	else echo "Error: the veraPDF corpus is not fetched. Run: bash tool/audit/fetch_corpus.sh"; exit 1; fi; };
+endef
+
 # The tools the gate's selected sections declare, in the shell variable
 # $$needs (one per line): each is checked on PATH, and CI installs what is
-# missing. veraPDF and PDFium are not on PATH and have their own fragments.
+# missing. veraPDF, PDFium and the corpus are not on PATH and have their own
+# fragments.
 define ensure_audit_tools
 for tool in $$needs; do \
 	[ "$$tool" = verapdf ] && continue; \
 	[ "$$tool" = pdfium ] && continue; \
+	[ "$$tool" = corpus ] && continue; \
 	if ! command -v $$tool >/dev/null 2>&1; then \
 		if [ -n "$$CI" ]; then bash tool/audit/install_tools.sh; \
 		else echo "Error: $$tool not found. Run: bash tool/audit/install_tools.sh"; exit 1; fi; \
@@ -382,7 +393,8 @@ endef
 
 # make test-audit [ONLY=redact,pdfa]
 #                   Outside checks (qpdf, poppler-utils, openssl, veraPDF,
-#                   PDFium through pypdfium2 in target/pdfium) over
+#                   PDFium through pypdfium2 in target/pdfium, the veraPDF
+#                   test corpus in target/verapdf-corpus) over
 #                   every case the tables in tool/audit/tables list, in
 #                   sections. ONLY runs the named sections. The gate says which
 #                   tools the selected sections need (`gate.dart --needs`); a
@@ -393,17 +405,8 @@ test-audit: fixtures
 	$(ensure_audit_tools) \
 	case " $$(echo $$needs) " in *" verapdf "*) $(ensure_verapdf) esac; \
 	case " $$(echo $$needs) " in *" pdfium "*) $(ensure_pdfium) esac; \
-	. tool/versions.env; VERAPDF="$(CURDIR)/target/verapdf/$$VERAPDF_VERSION/verapdf" PDFIUM_PYTHON="$(CURDIR)/target/pdfium/$$PYPDFIUM2_VERSION/bin/python" $(DART) run tool/audit/gate.dart $(if $(ONLY),--only $(ONLY))
-
-# make test-pdfa-corpus [ARGS=--write]
-#                   validatePdfA against the veraPDF test corpus (PDF_A-2b and
-#                   PDF_A-3b, commit pinned in tool/versions.env), clause by
-#                   clause. Fails on a mismatch tool/pdfa/corpus_known.tsv does
-#                   not list and on a listed row that no longer mismatches;
-#                   ARGS=--write rewrites the table from the run.
-test-pdfa-corpus: fixtures
-	@bash tool/pdfa/fetch_corpus.sh
-	@. tool/versions.env; $(DART) run tool/pdfa/corpus.dart "target/verapdf-corpus/$$VERAPDF_CORPUS_COMMIT" $(ARGS)
+	case " $$(echo $$needs) " in *" corpus "*) $(ensure_corpus) esac; \
+	. tool/versions.env; VERAPDF="$(CURDIR)/target/verapdf/$$VERAPDF_VERSION/verapdf" PDFIUM_PYTHON="$(CURDIR)/target/pdfium/$$PYPDFIUM2_VERSION/bin/python" VERAPDF_CORPUS="$(CURDIR)/target/verapdf-corpus/$$VERAPDF_CORPUS_COMMIT" $(DART) run tool/audit/gate.dart $(if $(ONLY),--only $(ONLY))
 
 # Memory wall probe (tool/memprobe): release only — debug builds hold
 # far more and would measure the profiler, not the engine. The probe's own
