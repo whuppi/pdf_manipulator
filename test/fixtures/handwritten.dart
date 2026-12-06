@@ -7,6 +7,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'latin_subset_font.dart';
 import 'subset_fallback_font.dart';
 
 const testCertPem = '''
@@ -340,6 +341,198 @@ Uint8List _imageAndFontPdf() {
     _streamBody('/Length1 ${font.length}', font),
   ]);
 }
+
+/// A one-page tagged PDF that conforms to PDF/UA-1 (ISO 14289-1): marked
+/// content, a structure tree with a heading and a paragraph, a document
+/// language and title, and an embedded TrueType font with widths and a
+/// `/ToUnicode` map. The font is the DejaVu Sans subset of
+/// `latin_subset_font.dart` (licence vendored with the engine).
+final Uint8List uaConformingPdf = _uaTaggedPdf();
+
+/// [uaConformingPdf] with no title in its XMP metadata, and no `/Info`.
+final Uint8List uaUntitledPdf = _uaTaggedPdf(title: false);
+
+/// [uaConformingPdf] whose XMP metadata also carries the PDF/A-2b
+/// identification, with no extension schema describing the `pdfuaid`
+/// properties.
+final Uint8List pdfaUndeclaredUaPdf = _uaTaggedPdf(pdfaId: true);
+
+/// [pdfaUndeclaredUaPdf] with the extension schema that describes `pdfuaid`.
+final Uint8List pdfaDeclaredUaPdf = _uaTaggedPdf(pdfaId: true, declared: true);
+
+Uint8List _uaTaggedPdf({
+  bool title = true,
+  bool pdfaId = false,
+  bool declared = false,
+}) {
+  final font = String.fromCharCodes(latinSubsetFont);
+  // Advance widths of code 32..126, per 1000 em, from the subset's hmtx.
+  const widths =
+      '318 401 460 838 636 950 780 275 390 390 500 838 318 361 318 337 636 '
+      '636 636 636 636 636 636 636 636 636 337 337 838 838 838 531 1000 684 '
+      '686 698 770 632 575 775 752 295 295 656 557 863 748 787 603 787 695 '
+      '635 611 732 684 989 685 611 685 390 337 390 838 500 500 613 635 550 '
+      '635 615 352 635 634 278 278 579 278 974 634 612 635 635 411 521 392 '
+      '634 592 818 592 592 525 636 337 636 838';
+  final xmp =
+      '<?xpacket begin="\u00EF\u00BB\u00BF" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
+      '<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
+      '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
+      '<rdf:Description rdf:about="" '
+      'xmlns:dc="http://purl.org/dc/elements/1.1/" '
+      'xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/">\n'
+      '${title ? '<dc:title><rdf:Alt><rdf:li xml:lang="x-default">Accessible '
+                'document</rdf:li></rdf:Alt></dc:title>\n' : ''}'
+      '<pdfuaid:part>1</pdfuaid:part>\n'
+      '</rdf:Description>\n'
+      '${pdfaId ? '<rdf:Description rdf:about="" '
+                'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">\n'
+                '<pdfaid:part>2</pdfaid:part>\n'
+                '<pdfaid:conformance>B</pdfaid:conformance>\n'
+                '</rdf:Description>\n' : ''}'
+      '${declared ? '<rdf:Description rdf:about="" '
+                'xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/" '
+                'xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#" '
+                'xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#">\n'
+                '<pdfaExtension:schemas><rdf:Bag>'
+                '<rdf:li rdf:parseType="Resource">\n'
+                '<pdfaSchema:schema>PDF/UA identification schema'
+                '</pdfaSchema:schema>\n'
+                '<pdfaSchema:namespaceURI>http://www.aiim.org/pdfua/ns/id/'
+                '</pdfaSchema:namespaceURI>\n'
+                '<pdfaSchema:prefix>pdfuaid</pdfaSchema:prefix>\n'
+                '<pdfaSchema:property><rdf:Seq>'
+                '<rdf:li rdf:parseType="Resource">\n'
+                '<pdfaProperty:name>part</pdfaProperty:name>\n'
+                '<pdfaProperty:valueType>Integer</pdfaProperty:valueType>\n'
+                '<pdfaProperty:category>internal</pdfaProperty:category>\n'
+                '<pdfaProperty:description>The part of ISO 14289 followed'
+                '</pdfaProperty:description>\n'
+                '</rdf:li></rdf:Seq></pdfaSchema:property>\n'
+                '</rdf:li></rdf:Bag></pdfaExtension:schemas>\n'
+                '</rdf:Description>\n' : ''}'
+      '</rdf:RDF>\n'
+      '</x:xmpmeta>\n'
+      '<?xpacket end="w"?>';
+  return _offsetPdf([
+    ('<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> '
+        '/Lang (en) /ViewerPreferences << /DisplayDocTitle true >> '
+        '/StructTreeRoot 6 0 R /Metadata 14 0 R >>'),
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] '
+        '/Resources << /Font << /F1 10 0 R >> >> /Contents 4 0 R '
+        '/StructParents 0 /Tabs /S >>'),
+    _streamBody(
+      '',
+      '/Artifact BMC q 0.5 g 72 720 451 1 re f Q EMC\n'
+          '/H1 << /MCID 0 >> BDC BT /F1 24 Tf 72 740 Td (Hello PDF) Tj ET '
+          'EMC\n'
+          '/P << /MCID 1 >> BDC BT /F1 12 Tf 72 690 Td (Accessible text) '
+          'Tj ET EMC',
+    ),
+    '<< /Type /StructElem /S /Document /P 6 0 R /K [7 0 R 8 0 R] >>',
+    ('<< /Type /StructTreeRoot /K 5 0 R /ParentTree 9 0 R '
+        '/ParentTreeNextKey 1 >>'),
+    '<< /Type /StructElem /S /H1 /P 5 0 R /Pg 3 0 R /K 0 >>',
+    '<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 1 >>',
+    '<< /Nums [0 [7 0 R 8 0 R]] >>',
+    ('<< /Type /Font /Subtype /TrueType /BaseFont /DejaVuSans '
+        '/FirstChar 32 /LastChar 126 /Widths [$widths] '
+        '/Encoding /WinAnsiEncoding /FontDescriptor 11 0 R '
+        '/ToUnicode 13 0 R >>'),
+    ('<< /Type /FontDescriptor /FontName /DejaVuSans /Flags 32 '
+        '/FontBBox [-1020 -463 1793 1232] /ItalicAngle 0 /Ascent 928 '
+        '/Descent -236 /CapHeight 729 /StemV 80 /FontFile2 12 0 R >>'),
+    _streamBody('/Length1 ${font.length}', font),
+    _streamBody(
+      '',
+      '/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n'
+          '/CMapName /Adobe-Identity-UCS def /CMapType 2 def\n'
+          '1 begincodespacerange <20> <7E> endcodespacerange\n'
+          '1 beginbfrange <20> <7E> <0020> endbfrange\n'
+          'endcmap CMapName currentdict /CMap defineresource pop end end',
+    ),
+    _streamBody('/Type /Metadata /Subtype /XML', xmp),
+  ]);
+}
+
+/// A one-page file marked PDF/A-2b in its XMP metadata, with [descriptions]
+/// (`rdf:Description` elements) after the identification. The proofs of the
+/// XMP schema check differ only in these.
+Uint8List _pdfaXmpPdf(String descriptions) {
+  final xmp =
+      '<?xpacket begin="\u00EF\u00BB\u00BF" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
+      '<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
+      '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
+      '<rdf:Description rdf:about="" '
+      'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">\n'
+      '<pdfaid:part>2</pdfaid:part>\n'
+      '<pdfaid:conformance>B</pdfaid:conformance>\n'
+      '</rdf:Description>\n'
+      '$descriptions'
+      '</rdf:RDF>\n'
+      '</x:xmpmeta>\n'
+      '<?xpacket end="w"?>';
+  return _offsetPdf([
+    '<< /Type /Catalog /Pages 2 0 R /Metadata 5 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>',
+    _streamBody('', ''),
+    _streamBody('/Type /Metadata /Subtype /XML', xmp),
+  ]);
+}
+
+/// [_pdfaXmpPdf] with a creation date under the XMP basic namespace, bound to
+/// the prefix `xmp`.
+final Uint8List pdfaXmpPrefixPdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:xmp="http://ns.adobe.com/xap/1.0/">\n'
+  '<xmp:CreateDate>2024-01-01T00:00:00Z</xmp:CreateDate>\n'
+  '</rdf:Description>\n',
+);
+
+/// [pdfaXmpPrefixPdf] with the same namespace bound to the older prefix
+/// `xap`.
+final Uint8List pdfaXapPrefixPdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:xap="http://ns.adobe.com/xap/1.0/">\n'
+  '<xap:CreateDate>2024-01-01T00:00:00Z</xap:CreateDate>\n'
+  '</rdf:Description>\n',
+);
+
+/// [_pdfaXmpPdf] with a title under the prefix `dc`, bound to the Dublin Core
+/// namespace.
+final Uint8List pdfaDublinCorePdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:dc="http://purl.org/dc/elements/1.1/">\n'
+  '<dc:format>application/pdf</dc:format>\n'
+  '</rdf:Description>\n',
+);
+
+/// [pdfaDublinCorePdf] with the prefix `dc` bound to a namespace of another
+/// schema, no extension schema describing it.
+final Uint8List pdfaForeignDcPdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:dc="http://example.com/ns/not-dublin-core/">\n'
+  '<dc:format>application/pdf</dc:format>\n'
+  '</rdf:Description>\n',
+);
+
+/// [_pdfaXmpPdf] with a property of the XMP basic schema written as an
+/// attribute of its `rdf:Description`.
+final Uint8List pdfaAttributePdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:xmp="http://ns.adobe.com/xap/1.0/" '
+  'xmp:CreatorTool="Writer"/>\n',
+);
+
+/// [pdfaAttributePdf] with the property in a namespace no extension schema
+/// describes.
+final Uint8List pdfaForeignAttributePdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:foo="http://example.com/ns/foo/" '
+  'foo:bar="Writer"/>\n',
+);
 
 /// The text drawn on the page of [unusedResourcesPdf].
 const unusedResourcesMarker = 'USEDRESOURCES PAGE';

@@ -156,6 +156,8 @@ CONTENT RULES (never change)
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
 - Fixed `render` smoothing a stencil mask (an image with `/ImageMask true`, such as a scanned page of black text) whenever it was enlarged, even when it did not ask for it with `/Interpolate true`; a stencil enlarged four times or more now keeps its own pixels, like any other image, so its edges are as sharp as in other readers
+- Fixed `validatePdfUa` reporting a missing title for a file whose title is only in its XMP metadata, which is where PDF/UA-1 asks for it; a title in the XMP metadata or in the document info now counts
+- Fixed `convertToPdfA` keeping a PDF/UA identification in the XMP metadata without describing it, which PDF/A-2 and PDF/A-3 checkers reject, and `validatePdfA` passing such a file; the conversion now writes the description and the validation counts an undescribed property as an error
 
 ## 6.0.9-dev.0
 

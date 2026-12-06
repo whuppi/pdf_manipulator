@@ -75,6 +75,10 @@ save-full-fAnnotations	pass
 save-packed-fAnnotations	pass
 save-incremental-fAnnotations	pass
 compress-fAnnotations	pass
+save-full-uaConformingPdf	pass
+save-packed-uaConformingPdf	pass
+save-incremental-uaConformingPdf	pass
+compress-uaConformingPdf	pass
 save-full-pageMarkersFivePdf	pass
 save-packed-pageMarkersFivePdf	pass
 save-incremental-pageMarkersFivePdf	pass

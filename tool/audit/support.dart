@@ -35,6 +35,7 @@ final Map<String, Uint8List> gateFixtures = {
   'fType0Heading': fType0Heading,
   'fImages': fImages,
   'fAnnotations': fAnnotations,
+  'uaConformingPdf': uaConformingPdf,
 };
 
 class Check {

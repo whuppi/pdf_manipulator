@@ -686,6 +686,81 @@ void registerDocTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
+    Future<PdfValidationReport> pdfUaReport(Uint8List bytes) async {
+      final doc = await createPdf().open(PdfInput(src(bytes)));
+      final report = await doc.validatePdfUa();
+      await doc.dispose();
+      return report;
+    }
+
+    test('validatePdfUa takes a title that only the XMP holds', () async {
+      final report = await pdfUaReport(uaConformingPdf);
+      expect(report.errorCount, 0);
+      expect(report.isCompliant, isTrue);
+    }, timeout: t(1));
+
+    test('validatePdfUa counts a missing title', () async {
+      final report = await pdfUaReport(uaUntitledPdf);
+      expect(report.errorCount, 1);
+      expect(report.isCompliant, isFalse);
+    }, timeout: t(1));
+
+    test(
+      'validatePdfA counts an XMP property no extension schema describes',
+      () async {
+        expect(
+          await pdfAErrors(pdfaUndeclaredUaPdf),
+          await pdfAErrors(pdfaDeclaredUaPdf) + 1,
+        );
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'validatePdfA takes a schema by its namespace, not its prefix',
+      () async {
+        expect(
+          await pdfAErrors(pdfaXapPrefixPdf),
+          await pdfAErrors(pdfaXmpPrefixPdf),
+        );
+      },
+      timeout: t(1),
+    );
+
+    test('validatePdfA counts a prefix bound to another namespace', () async {
+      expect(
+        await pdfAErrors(pdfaForeignDcPdf),
+        await pdfAErrors(pdfaDublinCorePdf) + 1,
+      );
+    }, timeout: t(1));
+
+    test(
+      'validatePdfA counts an undescribed property written as an attribute',
+      () async {
+        expect(
+          await pdfAErrors(pdfaForeignAttributePdf),
+          await pdfAErrors(pdfaAttributePdf) + 1,
+        );
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'convertToPdfA describes the PDF/UA identification it keeps',
+      () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(uaConformingPdf)));
+        await editor.convertToPdfA();
+        final sink = TestSink();
+        await editor.save(sink);
+        await editor.dispose();
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        expect((await doc.validatePdfA()).isCompliant, isTrue);
+        await doc.dispose();
+      },
+      timeout: t(1),
+    );
+
     test('validate on a damaged file never reports it compliant', () async {
       final doc = await createPdf().open(PdfInput(src(brokenObjectPdf)));
       final a = await doc.validatePdfA();

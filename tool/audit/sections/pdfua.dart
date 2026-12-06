@@ -3,9 +3,11 @@
 //
 //   VERAPDF=<launcher> dart run tool/audit/gate.dart --only pdfua
 //
-// Per fixture one row: no false pass, that is validatePdfUa passing a file
-// implies veraPDF passes it. Both verdicts are printed as notes. veraPDF
-// judges the whole batch in one Java run, on the first case.
+// Per fixture one row, both directions held: no false pass (validatePdfUa
+// passing a file implies veraPDF passes it) and no false fail (veraPDF
+// passing a file implies validatePdfUa passes it). Both verdicts are printed
+// as notes. veraPDF judges the whole batch in one Java run, on the first
+// case.
 
 import 'dart:io';
 
@@ -46,16 +48,23 @@ Map<String, VeraVerdict> _batch(Ctx ctx) {
 Future<void> _fixture(Ctx ctx, String name) async {
   final vera = _batch(ctx)[name]!;
   final doc = await ctx.pdf.open(input(gateFixtures[name]!));
-  final bool engine;
+  final PdfValidationReport report;
   try {
-    engine = (await doc.validatePdfUa(level: PdfUaLevel.ua1)).isCompliant;
+    report = await doc.validatePdfUa(level: PdfUaLevel.ua1);
   } finally {
     await doc.dispose();
   }
+  final engine = report.isCompliant;
   ctx.notes.add('engine=${engine ? 'pass' : 'fail'} verapdf=$vera');
   ctx.expect(
     'no-false-pass',
     !engine || vera.compliant,
     'validatePdfUa passes a file veraPDF fails: $vera',
+  );
+  ctx.expect(
+    'no-false-fail',
+    engine || !vera.compliant,
+    'validatePdfUa fails a file veraPDF passes: '
+        '${report.errorCount} errors, ${report.warningCount} warnings',
   );
 }
