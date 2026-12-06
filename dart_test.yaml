@@ -12,6 +12,12 @@
 
 platforms: [vm]
 
+# Every test is bounded: one with no bound of its own gets five seconds at a
+# desk (0.1666 of the runner's 30), and thirty times that on CI, which passes
+# --timeout=30x. A test that needs longer says `timeout: t(N)`; see
+# test/harness/timeouts.dart, which holds the same five.
+timeout: 0.1666x
+
 tags:
   stress:
     # Heavy ops on 1000-page PDFs. Skip with --exclude-tags=stress for fast iteration.

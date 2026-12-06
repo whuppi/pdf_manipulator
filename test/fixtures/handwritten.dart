@@ -222,7 +222,7 @@ final Uint8List trueTypeWithTrueTypeProgramPdf = _offsetPdf([
   // 4: the program
   _streamBody('', 'abcd'),
   // 5: a TrueType font
-  '<< /Type /Font /Subtype /TrueType /BaseFont /Helvetica /FontDescriptor 6 0 R >>',
+  '<< /Type /Font /Subtype /TrueType /BaseFont /Helvetica /Encoding /WinAnsiEncoding /FontDescriptor 6 0 R >>',
   // 6: the descriptor
   '<< /Type /FontDescriptor /FontName /Helvetica /Flags 32 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 900 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 4 0 R >>',
 ]);
@@ -342,6 +342,15 @@ Uint8List _imageAndFontPdf() {
   ]);
 }
 
+/// Advance widths of code 32..126, per 1000 em, from the subset's hmtx.
+const _latinSubsetWidths =
+    '318 401 460 838 636 950 780 275 390 390 500 838 318 361 318 337 636 '
+    '636 636 636 636 636 636 636 636 636 337 337 838 838 838 531 1000 684 '
+    '686 698 770 632 575 775 752 295 295 656 557 863 748 787 603 787 695 '
+    '635 611 732 684 989 685 611 685 390 337 390 838 500 500 613 635 550 '
+    '635 615 352 635 634 278 278 579 278 974 634 612 635 635 411 521 392 '
+    '634 592 818 592 592 525 636 337 636 838';
+
 /// A one-page tagged PDF that conforms to PDF/UA-1 (ISO 14289-1): marked
 /// content, a structure tree with a heading and a paragraph, a document
 /// language and title, and an embedded TrueType font with widths and a
@@ -366,14 +375,7 @@ Uint8List _uaTaggedPdf({
   bool declared = false,
 }) {
   final font = String.fromCharCodes(latinSubsetFont);
-  // Advance widths of code 32..126, per 1000 em, from the subset's hmtx.
-  const widths =
-      '318 401 460 838 636 950 780 275 390 390 500 838 318 361 318 337 636 '
-      '636 636 636 636 636 636 636 636 636 337 337 838 838 838 531 1000 684 '
-      '686 698 770 632 575 775 752 295 295 656 557 863 748 787 603 787 695 '
-      '635 611 732 684 989 685 611 685 390 337 390 838 500 500 613 635 550 '
-      '635 615 352 635 634 278 278 579 278 974 634 612 635 635 411 521 392 '
-      '634 592 818 592 592 525 636 337 636 838';
+  const widths = _latinSubsetWidths;
   final xmp =
       '<?xpacket begin="\u00EF\u00BB\u00BF" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
       '<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
@@ -458,29 +460,153 @@ Uint8List _uaTaggedPdf({
 
 /// A one-page file marked PDF/A-2b in its XMP metadata, with [descriptions]
 /// (`rdf:Description` elements) after the identification. The proofs of the
-/// XMP schema check differ only in these.
-Uint8List _pdfaXmpPdf(String descriptions) {
+/// XMP schema check differ only in these. The identification is written as
+/// two elements, or as two attributes of its `rdf:Description` when
+/// [attributeIdentification] is set. The page draws [content] with the
+/// resource dictionary [resources] (`/Resources` and its value, or nothing).
+/// [identification] replaces the identification's `rdf:Description`, and
+/// [header] adds attributes to the `xpacket` header. [catalog] and [page] add
+/// entries to the catalog and the page, and [objects] are objects 6 and up.
+Uint8List _pdfaXmpPdf(
+  String descriptions, {
+  bool attributeIdentification = false,
+  String? identification,
+  String header = '',
+  String content = '',
+  String resources = '',
+  String catalog = '',
+  String page = '',
+  String pages = '',
+  List<String> objects = const [],
+}) {
+  final identificationBlock =
+      identification ??
+      (attributeIdentification
+          ? '<rdf:Description rdf:about="" '
+                'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" '
+                'pdfaid:part="2" pdfaid:conformance="B"/>\n'
+          : '<rdf:Description rdf:about="" '
+                'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">\n'
+                '<pdfaid:part>2</pdfaid:part>\n'
+                '<pdfaid:conformance>B</pdfaid:conformance>\n'
+                '</rdf:Description>\n');
   final xmp =
-      '<?xpacket begin="\u00EF\u00BB\u00BF" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
+      '<?xpacket begin="\u00EF\u00BB\u00BF" id="W5M0MpCehiHzreSzNTczkc9d"$header?>\n'
       '<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
       '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
-      '<rdf:Description rdf:about="" '
-      'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">\n'
-      '<pdfaid:part>2</pdfaid:part>\n'
-      '<pdfaid:conformance>B</pdfaid:conformance>\n'
-      '</rdf:Description>\n'
+      '$identificationBlock'
       '$descriptions'
       '</rdf:RDF>\n'
       '</x:xmpmeta>\n'
       '<?xpacket end="w"?>';
   return _offsetPdf([
-    '<< /Type /Catalog /Pages 2 0 R /Metadata 5 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>',
-    _streamBody('', ''),
+    '<< /Type /Catalog /Pages 2 0 R /Metadata 5 0 R $catalog >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 $pages >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] $resources $page /Contents 4 0 R >>',
+    _streamBody('', content),
     _streamBody('/Type /Metadata /Subtype /XML', xmp),
+    ...objects,
   ]);
 }
+
+/// [_pdfaXmpPdf] with nothing after the identification.
+final Uint8List pdfaIdentifiedPdf = _pdfaXmpPdf('');
+
+/// [pdfaIdentifiedPdf] with the identification written as attributes of its
+/// `rdf:Description`, which is how most producers write it.
+final Uint8List pdfaAttributeIdentifiedPdf = _pdfaXmpPdf(
+  '',
+  attributeIdentification: true,
+);
+
+/// [_pdfaXmpPdf] with a property `cs:CustomNumber` whose value is a structure
+/// of the type `ArticleNumber`, and an extension schema that describes the
+/// schema `cs` and the type, the type naming the namespace `cp` of its
+/// field. [describeType] drops the namespace of the type's field from the
+/// schema.
+Uint8List _pdfaValueTypePdf({required bool describeType}) => _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/" '
+  'xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#" '
+  'xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#" '
+  'xmlns:pdfaType="http://www.aiim.org/pdfa/ns/type#" '
+  'xmlns:pdfaField="http://www.aiim.org/pdfa/ns/field#">\n'
+  '<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType="Resource">\n'
+  '<pdfaSchema:schema>Custom schema</pdfaSchema:schema>\n'
+  '<pdfaSchema:namespaceURI>http://www.custom.com/ns/machines/2/'
+  '</pdfaSchema:namespaceURI>\n'
+  '<pdfaSchema:prefix>cs</pdfaSchema:prefix>\n'
+  '<pdfaSchema:property><rdf:Seq><rdf:li rdf:parseType="Resource">\n'
+  '<pdfaProperty:name>CustomNumber</pdfaProperty:name>\n'
+  '<pdfaProperty:valueType>ArticleNumber</pdfaProperty:valueType>\n'
+  '<pdfaProperty:category>external</pdfaProperty:category>\n'
+  '<pdfaProperty:description>A number</pdfaProperty:description>\n'
+  '</rdf:li></rdf:Seq></pdfaSchema:property>\n'
+  '<pdfaSchema:valueType><rdf:Seq><rdf:li rdf:parseType="Resource">\n'
+  '<pdfaType:type>ArticleNumber</pdfaType:type>\n'
+  '${describeType ? '<pdfaType:namespaceURI>http://www.custom.com/ns/articlenumber/1/</pdfaType:namespaceURI>\n' : ''}'
+  '<pdfaType:prefix>cp</pdfaType:prefix>\n'
+  '<pdfaType:description>A number</pdfaType:description>\n'
+  '<pdfaType:field><rdf:Seq><rdf:li rdf:parseType="Resource">\n'
+  '<pdfaField:name>TextNumber</pdfaField:name>\n'
+  '<pdfaField:valueType>Text</pdfaField:valueType>\n'
+  '<pdfaField:description>The number</pdfaField:description>\n'
+  '</rdf:li></rdf:Seq></pdfaType:field>\n'
+  '</rdf:li></rdf:Seq></pdfaSchema:valueType>\n'
+  '</rdf:li></rdf:Bag></pdfaExtension:schemas>\n'
+  '</rdf:Description>\n'
+  '<rdf:Description rdf:about="" '
+  'xmlns:cs="http://www.custom.com/ns/machines/2/" '
+  'xmlns:cp="http://www.custom.com/ns/articlenumber/1/">\n'
+  '<cs:CustomNumber rdf:parseType="Resource">'
+  '<cp:TextNumber>M17</cp:TextNumber></cs:CustomNumber>\n'
+  '</rdf:Description>\n',
+);
+
+/// [_pdfaValueTypePdf] whose extension schema names the namespace of the
+/// type's field.
+final Uint8List pdfaValueTypeNamespacePdf = _pdfaValueTypePdf(
+  describeType: true,
+);
+
+/// [_pdfaValueTypePdf] whose extension schema leaves the namespace of the
+/// type's field unnamed.
+final Uint8List pdfaUndescribedValueTypePdf = _pdfaValueTypePdf(
+  describeType: false,
+);
+
+/// [_pdfaXmpPdf] whose page fills a rectangle with no colour operator, so
+/// with the initial colour, DeviceGray.
+final Uint8List pdfaUncolouredPdf = _pdfaXmpPdf(
+  '',
+  content: '0 0 100 100 re f',
+);
+
+/// [pdfaUncolouredPdf] with the fill colour set by a DeviceRGB operator, and
+/// no output intent.
+final Uint8List pdfaDeviceColourPdf = _pdfaXmpPdf(
+  '',
+  content: '1 0 0 rg 0 0 100 100 re f',
+);
+
+/// [pdfaDeviceColourPdf] whose page resources define `DefaultRGB`.
+final Uint8List pdfaDefaultColourPdf = _pdfaXmpPdf(
+  '',
+  content: '1 0 0 rg 0 0 100 100 re f',
+  resources:
+      '/Resources << /ColorSpace << /DefaultRGB '
+      '[/CalRGB << /WhitePoint [0.9505 1 1.089] >>] >> >>',
+);
+
+/// [pdfaDeviceColourPdf] whose page resources define `DefaultGray`, which
+/// does not cover a DeviceRGB colour.
+final Uint8List pdfaOtherDefaultColourPdf = _pdfaXmpPdf(
+  '',
+  content: '1 0 0 rg 0 0 100 100 re f',
+  resources:
+      '/Resources << /ColorSpace << /DefaultGray '
+      '[/CalGray << /WhitePoint [0.9505 1 1.089] >>] >> >>',
+);
 
 /// [_pdfaXmpPdf] with a creation date under the XMP basic namespace, bound to
 /// the prefix `xmp`.
@@ -533,6 +659,727 @@ final Uint8List pdfaForeignAttributePdf = _pdfaXmpPdf(
   'xmlns:foo="http://example.com/ns/foo/" '
   'foo:bar="Writer"/>\n',
 );
+
+/// [_pdfaXmpPdf] with a title that is a language alternative, which is what
+/// the Dublin Core schema defines.
+final Uint8List pdfaLangTitlePdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:dc="http://purl.org/dc/elements/1.1/">\n'
+  '<dc:title><rdf:Alt><rdf:li xml:lang="x-default">Report</rdf:li></rdf:Alt>'
+  '</dc:title>\n'
+  '</rdf:Description>\n',
+);
+
+/// [pdfaLangTitlePdf] with the title written as a plain text.
+final Uint8List pdfaPlainTitlePdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:dc="http://purl.org/dc/elements/1.1/">\n'
+  '<dc:title>Report</dc:title>\n'
+  '</rdf:Description>\n',
+);
+
+/// [pdfaXmpPrefixPdf] with a creation date that is no date.
+final Uint8List pdfaBadDatePdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:xmp="http://ns.adobe.com/xap/1.0/">\n'
+  '<xmp:CreateDate>yesterday</xmp:CreateDate>\n'
+  '</rdf:Description>\n',
+);
+
+/// [_pdfaXmpPdf] with a property the XMP basic schema does not define.
+final Uint8List pdfaUndefinedPropertyPdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:xmp="http://ns.adobe.com/xap/1.0/">\n'
+  '<xmp:Nonesuch>1</xmp:Nonesuch>\n'
+  '</rdf:Description>\n',
+);
+
+/// [_pdfaXmpPdf] with a property `cu:Count` of an extension schema that
+/// defines it as an `Integer`. [count] is the value, [category] the category
+/// of the property, [schemaPrefix] the prefix the schema's vocabulary is
+/// written with, and [withPrefix] drops the `prefix` field of the schema.
+Uint8List _pdfaCustomSchemaPdf({
+  String count = '3',
+  String category = 'external',
+  String schemaPrefix = 'pdfaSchema',
+  bool withPrefix = true,
+}) => _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/" '
+  'xmlns:$schemaPrefix="http://www.aiim.org/pdfa/ns/schema#" '
+  'xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#">\n'
+  '<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType="Resource">\n'
+  '<$schemaPrefix:schema>Custom</$schemaPrefix:schema>\n'
+  '<$schemaPrefix:namespaceURI>http://example.com/ns/custom/'
+  '</$schemaPrefix:namespaceURI>\n'
+  '${withPrefix ? '<$schemaPrefix:prefix>cu</$schemaPrefix:prefix>\n' : ''}'
+  '<$schemaPrefix:property><rdf:Seq><rdf:li rdf:parseType="Resource">\n'
+  '<pdfaProperty:name>Count</pdfaProperty:name>\n'
+  '<pdfaProperty:valueType>Integer</pdfaProperty:valueType>\n'
+  '<pdfaProperty:category>$category</pdfaProperty:category>\n'
+  '<pdfaProperty:description>A count</pdfaProperty:description>\n'
+  '</rdf:li></rdf:Seq></$schemaPrefix:property>\n'
+  '</rdf:li></rdf:Bag></pdfaExtension:schemas>\n'
+  '</rdf:Description>\n'
+  '<rdf:Description rdf:about="" '
+  'xmlns:cu="http://example.com/ns/custom/">\n'
+  '<cu:Count>$count</cu:Count>\n'
+  '</rdf:Description>\n',
+);
+
+/// An extension schema that defines `cu:Count` as an `Integer`, and its value.
+final Uint8List pdfaCustomSchemaPdf = _pdfaCustomSchemaPdf();
+
+/// [pdfaCustomSchemaPdf] with a value that is no integer.
+final Uint8List pdfaCustomBadValuePdf = _pdfaCustomSchemaPdf(count: 'three');
+
+/// [pdfaCustomSchemaPdf] whose property category is neither `internal` nor
+/// `external`.
+final Uint8List pdfaCustomBadCategoryPdf = _pdfaCustomSchemaPdf(
+  category: 'sometimes',
+);
+
+/// [pdfaCustomSchemaPdf] whose schema has no `prefix` field.
+final Uint8List pdfaCustomNoPrefixPdf = _pdfaCustomSchemaPdf(withPrefix: false);
+
+/// [pdfaCustomSchemaPdf] with the schema vocabulary written under another
+/// prefix than `pdfaSchema`.
+final Uint8List pdfaCustomOtherPrefixPdf = _pdfaCustomSchemaPdf(
+  schemaPrefix: 'sch',
+);
+
+/// [pdfaIdentifiedPdf] whose packet header has a `bytes` attribute.
+final Uint8List pdfaHeaderBytesPdf = _pdfaXmpPdf('', header: ' bytes="1000"');
+
+/// [pdfaIdentifiedPdf] whose packet header has an `encoding` attribute.
+final Uint8List pdfaHeaderEncodingPdf = _pdfaXmpPdf(
+  '',
+  header: ' encoding="UTF-8"',
+);
+
+/// [pdfaIdentifiedPdf] that identifies part 3.
+final Uint8List pdfaWrongPartPdf = _pdfaXmpPdf(
+  '',
+  identification:
+      '<rdf:Description rdf:about="" '
+      'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" '
+      'pdfaid:part="3" pdfaid:conformance="B"/>\n',
+);
+
+/// [pdfaIdentifiedPdf] with the conformance level `C`.
+final Uint8List pdfaWrongConformancePdf = _pdfaXmpPdf(
+  '',
+  identification:
+      '<rdf:Description rdf:about="" '
+      'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" '
+      'pdfaid:part="2" pdfaid:conformance="C"/>\n',
+);
+
+/// [pdfaIdentifiedPdf] with the identification schema written under the
+/// prefix `pid`.
+final Uint8List pdfaOtherIdentificationPrefixPdf = _pdfaXmpPdf(
+  '',
+  identification:
+      '<rdf:Description rdf:about="" '
+      'xmlns:pid="http://www.aiim.org/pdfa/ns/id/" '
+      'pid:part="2" pid:conformance="B"/>\n',
+);
+
+/// A file whose XMP packet has no PDF/A identification and a creation date
+/// that is no date, for the conversion to leave unmarked.
+final Uint8List pdfaUnmarkedBadDatePdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:xmp="http://ns.adobe.com/xap/1.0/">\n'
+  '<xmp:CreateDate>yesterday</xmp:CreateDate>\n'
+  '</rdf:Description>\n',
+  identification: '',
+);
+
+/// [_pdfaXmpPdf] identifying PDF/A-1b, with an amendment, as an old PDF/A
+/// file does; [attribute] writes the identification as attributes.
+Uint8List _pdfaOldIdentificationPdf({required bool attribute}) => _pdfaXmpPdf(
+  '',
+  identification: attribute
+      ? '<rdf:Description rdf:about="" '
+            'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" '
+            'pdfaid:part="1" pdfaid:conformance="A" pdfaid:amd="1"/>\n'
+      : '<rdf:Description rdf:about="" '
+            'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">\n'
+            '<pdfaid:part>1</pdfaid:part>\n'
+            '<pdfaid:conformance>A</pdfaid:conformance>\n'
+            '<pdfaid:amd>1</pdfaid:amd>\n'
+            '</rdf:Description>\n',
+);
+
+/// A file that identifies itself as PDF/A-1a with an amendment, the
+/// identification written as attributes.
+final Uint8List pdfaOldAttributeIdentificationPdf = _pdfaOldIdentificationPdf(
+  attribute: true,
+);
+
+/// [pdfaOldAttributeIdentificationPdf] with the identification written as
+/// elements.
+final Uint8List pdfaOldElementIdentificationPdf = _pdfaOldIdentificationPdf(
+  attribute: false,
+);
+
+/// A one-page file with the annotation `<< /Type /Annot [annotation] >>` on
+/// its page; object 7 is a form that draws nothing. [catalog] adds entries to
+/// the catalog and [objects] are objects 8 and up.
+Uint8List _pdfaAnnotationPdf(
+  String annotation, {
+  String catalog = '',
+  List<String> objects = const [],
+}) => _pdfaXmpPdf(
+  '',
+  page: '/Annots [6 0 R]',
+  catalog: catalog,
+  objects: [
+    '<< /Type /Annot $annotation >>',
+    _streamBody('/Type /XObject /Subtype /Form /BBox [0 0 40 40]', ''),
+    ...objects,
+  ],
+);
+
+const _squareAnnotation = '/Subtype /Square /Rect [10 10 50 50]';
+
+/// A square annotation with its flags and its normal appearance, as PDF/A
+/// asks.
+final Uint8List pdfaAnnotatedPdf = _pdfaAnnotationPdf(
+  '$_squareAnnotation /F 4 /AP << /N 7 0 R >>',
+);
+
+/// [pdfaAnnotatedPdf] with no `F` key.
+final Uint8List pdfaNoFlagsAnnotationPdf = _pdfaAnnotationPdf(
+  '$_squareAnnotation /AP << /N 7 0 R >>',
+);
+
+/// [pdfaAnnotatedPdf] whose annotation is hidden.
+final Uint8List pdfaHiddenAnnotationPdf = _pdfaAnnotationPdf(
+  '$_squareAnnotation /F 6 /AP << /N 7 0 R >>',
+);
+
+/// An annotation of the Screen type, which PDF/A forbids.
+final Uint8List pdfaScreenAnnotationPdf = _pdfaAnnotationPdf(
+  '/Subtype /Screen /Rect [10 10 50 50] /F 4 /AP << /N 7 0 R >>',
+);
+
+/// [pdfaAnnotatedPdf] whose appearance dictionary also holds a down
+/// appearance.
+final Uint8List pdfaExtraAppearancePdf = _pdfaAnnotationPdf(
+  '$_squareAnnotation /F 4 /AP << /N 7 0 R /D 7 0 R >>',
+);
+
+/// A text widget that holds an action.
+final Uint8List pdfaWidgetActionPdf = _pdfaAnnotationPdf(
+  '/Subtype /Widget /FT /Tx /T (field) /Rect [10 10 50 50] /F 4 '
+  '/AP << /N 7 0 R >> /A << /S /URI /URI (http://example.com/) >>',
+);
+
+/// [pdfaAnnotatedPdf] with the annotation written inside the page's array
+/// instead of as an object of its own, [annotation] being its entries after
+/// the type; the normal appearance is object 6.
+Uint8List _pdfaDirectAnnotationPdf(String annotation) => _pdfaXmpPdf(
+  '',
+  page: '/Annots [<< /Type /Annot $annotation /AP << /N 6 0 R >> >>]',
+  objects: [_streamBody('/Type /XObject /Subtype /Form /BBox [0 0 40 40]', '')],
+);
+
+/// A direct annotation with no `F` key.
+final Uint8List pdfaDirectNoFlagsAnnotationPdf = _pdfaDirectAnnotationPdf(
+  _squareAnnotation,
+);
+
+/// A direct annotation with no appearance at all.
+final Uint8List pdfaDirectNoAppearancePdf = _pdfaXmpPdf(
+  '',
+  page: '/Annots [<< /Type /Annot $_squareAnnotation /F 4 >>]',
+);
+
+/// A direct annotation that launches a program.
+final Uint8List pdfaDirectLaunchAnnotationPdf = _pdfaDirectAnnotationPdf(
+  '/Subtype /Link /Rect [10 10 50 50] /F 4 '
+  '/A << /S /Launch /F (program.exe) >>',
+);
+
+/// A page that sets the graphics state `G0`, defined as `state`.
+Uint8List _pdfaGraphicsStatePdf(String state) => _pdfaXmpPdf(
+  '',
+  content: '/G0 gs',
+  resources: '/Resources << /ExtGState << /G0 $state >> >>',
+);
+
+/// A page whose graphics state holds the transfer function key `TR`.
+final Uint8List pdfaTransferFunctionPdf = _pdfaGraphicsStatePdf(
+  '<< /TR /Identity >>',
+);
+
+/// A page whose graphics state names a rendering intent that does not exist.
+final Uint8List pdfaCustomIntentPdf = _pdfaGraphicsStatePdf(
+  '<< /RI /Custom >>',
+);
+
+/// A page whose graphics state is as PDF/A asks.
+final Uint8List pdfaPlainGraphicsStatePdf = _pdfaGraphicsStatePdf(
+  '<< /RI /Perceptual /TR2 /Default >>',
+);
+
+/// A page whose content holds an operator that ISO 32000-1 does not define.
+final Uint8List pdfaUndefinedOperatorPdf = _pdfaXmpPdf(
+  '',
+  content: '10 20 foo',
+);
+
+/// A page that fills a rectangle in DeviceCMYK, with no output intent.
+final Uint8List pdfaDeviceCmykPdf = _pdfaXmpPdf(
+  '',
+  content: '0 0 0 1 k 10 10 100 100 re f',
+);
+
+/// A page that draws with `G0`, a graphics state its page tree holds and the
+/// page does not.
+final Uint8List pdfaInheritedResourcesPdf = _pdfaXmpPdf(
+  '',
+  content: '/G0 gs',
+  pages: '/Resources << /ExtGState << /G0 << /CA 1 >> >> >>',
+);
+
+/// A page that draws the form `X0`, an XObject its page tree holds and the
+/// page does not.
+final Uint8List pdfaInheritedXObjectPdf = _pdfaXmpPdf(
+  '',
+  content: '/X0 Do',
+  pages: '/Resources << /XObject << /X0 6 0 R >> >>',
+  objects: [
+    _streamBody(
+      '/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << >>',
+      '',
+    ),
+  ],
+);
+
+/// A page that draws a form with no resources of its own, and the form sets a
+/// colour space only the page defines.
+final Uint8List pdfaFormWithoutResourcesPdf = _pdfaXmpPdf(
+  '',
+  content: '/X0 Do',
+  resources:
+      '/Resources << /XObject << /X0 6 0 R >> '
+      '/ColorSpace << /CS0 [/CalGray << /WhitePoint [0.9505 1 1.089] >>] >> >>',
+  objects: [
+    _streamBody(
+      '/Type /XObject /Subtype /Form /BBox [0 0 100 100]',
+      '/CS0 cs 0.5 sc 0 0 50 50 re f',
+    ),
+  ],
+);
+
+/// [pdfaFormWithoutResourcesPdf] whose form has the resources it draws with.
+final Uint8List pdfaFormWithResourcesPdf = _pdfaXmpPdf(
+  '',
+  content: '/X0 Do',
+  resources: '/Resources << /XObject << /X0 6 0 R >> >>',
+  objects: [
+    _streamBody(
+      '/Type /XObject /Subtype /Form /BBox [0 0 100 100] '
+          '/Resources << /ColorSpace << /CS0 '
+          '[/CalGray << /WhitePoint [0.9505 1 1.089] >>] >> >>',
+      '/CS0 cs 0.5 sc 0 0 50 50 re f',
+    ),
+  ],
+);
+
+/// A page that shows [content] with a simple TrueType font, the DejaVu Sans
+/// subset of `latin_subset_font.dart`, as `F1`. [widths] replaces the
+/// font's width list, [flags] its descriptor flags, and [encoding] its
+/// encoding entry.
+Uint8List _pdfaTrueTypeFontPdf({
+  String content = 'BT /F1 12 Tf (Hello) Tj ET',
+  String widths = _latinSubsetWidths,
+  String flags = '32',
+  String encoding = '/Encoding /WinAnsiEncoding',
+}) {
+  final font = String.fromCharCodes(latinSubsetFont);
+  return _pdfaXmpPdf(
+    '',
+    content: content,
+    resources: '/Resources << /Font << /F1 6 0 R >> >>',
+    objects: [
+      ('<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+DejaVuSans '
+          '$encoding /FirstChar 32 /LastChar 126 /Widths [$widths] '
+          '/FontDescriptor 7 0 R >>'),
+      ('<< /Type /FontDescriptor /FontName /ABCDEF+DejaVuSans /Flags $flags '
+          '/FontBBox [-1021 -463 1793 1232] /ItalicAngle 0 /Ascent 928 '
+          '/Descent -236 /CapHeight 729 /StemV 80 /FontFile2 8 0 R >>'),
+      _streamBody('/Length1 ${font.length}', font),
+    ],
+  );
+}
+
+/// [_pdfaTrueTypeFontPdf] with the width of `H` changed.
+final Uint8List pdfaWrongWidthPdf = _pdfaTrueTypeFontPdf(
+  widths: (_latinSubsetWidths.split(' ')..[40] = '999').join(' '),
+);
+
+/// A file that shows `Hello` with an embedded non-symbolic TrueType font.
+final Uint8List pdfaTrueTypeFontPdf = _pdfaTrueTypeFontPdf();
+
+/// [pdfaTrueTypeFontPdf] showing the code 128 (the Euro sign), which the
+/// subset has no glyph for.
+final Uint8List pdfaMissingGlyphPdf = _pdfaTrueTypeFontPdf(
+  content: r'BT /F1 12 Tf (\200) Tj ET',
+);
+
+/// [pdfaTrueTypeFontPdf] whose font has no encoding.
+final Uint8List pdfaTrueTypeNoEncodingPdf = _pdfaTrueTypeFontPdf(encoding: '');
+
+/// [pdfaTrueTypeFontPdf] whose font is symbolic and has an encoding.
+final Uint8List pdfaSymbolicEncodingPdf = _pdfaTrueTypeFontPdf(flags: '4');
+
+/// A page with a Type 3 font whose `Widths` give `width` for the glyph
+/// `square`, which its procedure declares as 1000 wide.
+Uint8List _pdfaType3Pdf(int width) => _pdfaXmpPdf(
+  '',
+  content: 'BT /F1 12 Tf (a) Tj ET',
+  resources: '/Resources << /Font << /F1 6 0 R >> >>',
+  objects: [
+    ('<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] '
+        '/FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /square 7 0 R >> '
+        '/Encoding << /Type /Encoding /Differences [97 /square] >> '
+        '/FirstChar 97 /LastChar 97 /Widths [$width] >>'),
+    _streamBody('', '1000 0 d0 0 0 1000 1000 re f'),
+  ],
+);
+
+/// A Type 3 font whose width agrees with its glyph procedure.
+final Uint8List pdfaType3WidthPdf = _pdfaType3Pdf(1000);
+
+/// A Type 3 font whose width does not agree with its glyph procedure.
+final Uint8List pdfaType3WrongWidthPdf = _pdfaType3Pdf(700);
+
+/// A page with a Type 0 font of the Identity-H kind unless [encoding] says
+/// otherwise, whose CIDFont is a CIDFontType2 with the DejaVu Sans subset.
+/// [cidMap] is its CIDToGIDMap entry, [descriptor] adds to the descriptor, and
+/// [objects] are objects 10 and up.
+Uint8List _pdfaCidFontPdf({
+  String encoding = '/Identity-H',
+  String cidMap = '/CIDToGIDMap /Identity',
+  String name = 'DejaVuSans',
+  String descriptor = '',
+  List<String> objects = const [],
+}) {
+  final font = String.fromCharCodes(latinSubsetFont);
+  return _pdfaXmpPdf(
+    '',
+    resources: '/Resources << /Font << /F1 6 0 R >> >>',
+    objects: [
+      ('<< /Type /Font /Subtype /Type0 /BaseFont /$name /Encoding $encoding '
+          '/DescendantFonts [7 0 R] >>'),
+      ('<< /Type /Font /Subtype /CIDFontType2 /BaseFont /$name '
+          '/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) '
+          '/Supplement 0 >> $cidMap /DW 1000 /FontDescriptor 8 0 R >>'),
+      ('<< /Type /FontDescriptor /FontName /$name /Flags 4 '
+          '/FontBBox [-1021 -463 1793 1232] /ItalicAngle 0 /Ascent 928 '
+          '/Descent -236 /CapHeight 729 /StemV 80 /FontFile2 9 0 R '
+          '$descriptor >>'),
+      _streamBody('/Length1 ${font.length}', font),
+      ...objects,
+    ],
+  );
+}
+
+/// A CID font as PDF/A asks.
+final Uint8List pdfaCidFontPdf = _pdfaCidFontPdf();
+
+/// [pdfaCidFontPdf] with no CIDToGIDMap entry, which means `Identity`.
+final Uint8List pdfaNoCidMapPdf = _pdfaCidFontPdf(cidMap: '');
+
+/// [pdfaCidFontPdf] whose CIDToGIDMap is a name that means nothing.
+final Uint8List pdfaBadCidMapPdf = _pdfaCidFontPdf(
+  cidMap: '/CIDToGIDMap /NoIdentity',
+);
+
+/// [pdfaCidFontPdf] with a subset name and a CIDSet that lists CID 0 only.
+final Uint8List pdfaShortCidSetPdf = _pdfaCidFontPdf(
+  name: 'ABCDEF+DejaVuSans',
+  descriptor: '/CIDSet 10 0 R',
+  objects: [_streamBody('', '\u0080')],
+);
+
+/// [pdfaCidFontPdf] whose font names a CMap that Table 118 does not list.
+final Uint8List pdfaUnknownCMapPdf = _pdfaCidFontPdf(encoding: '/Custom-H');
+
+/// A CID font whose encoding is the embedded CMap that is object 10; the
+/// CMap's dictionary says `mode` and its CIDSystemInfo `ordering`.
+Uint8List _pdfaEmbeddedCMapPdf({
+  String mode = '0',
+  String ordering = 'Identity',
+}) => _pdfaCidFontPdf(
+  encoding: '10 0 R',
+  objects: [
+    _streamBody(
+      '/Type /CMap /CMapName /Custom /WMode $mode '
+          '/CIDSystemInfo << /Registry (Adobe) /Ordering ($ordering) '
+          '/Supplement 0 >>',
+      '/CIDInit /ProcSet findresource begin begincmap /WMode 0 def endcmap',
+    ),
+  ],
+);
+
+/// A CID font with an embedded CMap as PDF/A asks.
+final Uint8List pdfaEmbeddedCMapPdf = _pdfaEmbeddedCMapPdf();
+
+/// [pdfaEmbeddedCMapPdf] whose dictionary says the CMap writes vertically
+/// and whose stream says it does not.
+final Uint8List pdfaCMapModePdf = _pdfaEmbeddedCMapPdf(mode: '1');
+
+/// [pdfaEmbeddedCMapPdf] whose CMap has another ordering than its CIDFont.
+final Uint8List pdfaCMapOrderingPdf = _pdfaEmbeddedCMapPdf(ordering: 'Japan1');
+
+/// A PDF/A-3 file with the embedded file `a.txt`: `names` are the `F` and `UF`
+/// keys of its file specification, `relationship` its `AFRelationship`,
+/// `subtype` the MIME type of the stream, and `association` the catalog's `AF`
+/// entry.
+Uint8List _pdfaEmbeddedFilePdf({
+  String names = '/F (a.txt) /UF (a.txt)',
+  String relationship = '/AFRelationship /Data',
+  String subtype = '/Subtype /text#2Fplain',
+  String association = '/AF [6 0 R]',
+}) => _pdfaXmpPdf(
+  '',
+  identification:
+      '<rdf:Description rdf:about="" '
+      'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" '
+      'pdfaid:part="3" pdfaid:conformance="B"/>\n',
+  catalog:
+      '/Names << /EmbeddedFiles << /Names [(a.txt) 6 0 R] >> >> $association',
+  objects: [
+    '<< /Type /Filespec $names $relationship /EF << /F 7 0 R >> >>',
+    _streamBody('/Type /EmbeddedFile $subtype', 'text'),
+  ],
+);
+
+/// An embedded file as PDF/A-3 asks.
+final Uint8List pdfaEmbeddedFilePdf = _pdfaEmbeddedFilePdf();
+
+/// [pdfaEmbeddedFilePdf] that no `AF` array lists.
+final Uint8List pdfaUnassociatedFilePdf = _pdfaEmbeddedFilePdf(association: '');
+
+/// [pdfaEmbeddedFilePdf] with no `UF` key.
+final Uint8List pdfaNoUfFilePdf = _pdfaEmbeddedFilePdf(names: '/F (a.txt)');
+
+/// [pdfaEmbeddedFilePdf] with no `AFRelationship`.
+final Uint8List pdfaNoRelationshipFilePdf = _pdfaEmbeddedFilePdf(
+  relationship: '',
+);
+
+/// [pdfaEmbeddedFilePdf] whose file has no MIME type.
+final Uint8List pdfaNoMimeFilePdf = _pdfaEmbeddedFilePdf(subtype: '');
+
+/// A one-page file whose bytes are laid out as the arguments say, to break
+/// the rules of ISO 19005-2, 6.1 one at a time. Objects 1 to 5 are the catalog,
+/// the page tree, the page, its content and the XMP packet; `header` is what
+/// comes first, `xref` the keyword and the first subsection header of the
+/// table, `catalog` and `pageEntries` add to those two dictionaries, `content`
+/// is the page's content, `streamKeyword`, `streamEnd` and `lengthDelta` shape
+/// the content stream, `objectHead` is the head of object 1 and `catalogEnd`
+/// what follows its dictionary.
+Uint8List _pdfaRawPdf({
+  String header = '%PDF-1.7\n%\u0080\u0081\u0082\u0083\n',
+  String xref = 'xref\n0 6\n',
+  String catalog = '',
+  String pageEntries = '',
+  String content = 'q Q',
+  String contentEntries = '',
+  String streamKeyword = 'stream\n',
+  String streamEnd = '\nendstream\n',
+  int lengthDelta = 0,
+  String objectHead = '1 0 obj\n',
+  String catalogEnd = '\nendobj\n',
+}) {
+  final xmp =
+      '<?xpacket begin="\u00EF\u00BB\u00BF" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
+      '<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
+      '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
+      '<rdf:Description rdf:about="" '
+      'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">\n'
+      '<pdfaid:part>2</pdfaid:part>\n'
+      '<pdfaid:conformance>B</pdfaid:conformance>\n'
+      '</rdf:Description>\n'
+      '</rdf:RDF>\n'
+      '</x:xmpmeta>\n'
+      '<?xpacket end="w"?>';
+  final objects = [
+    ('$objectHead<< /Type /Catalog /Pages 2 0 R /Metadata 5 0 R $catalog >>'
+        '$catalogEnd'),
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    ('3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] '
+        '$pageEntries /Contents 4 0 R >>\nendobj\n'),
+    ('4 0 obj\n<< /Length ${content.length + lengthDelta} $contentEntries >>\n'
+        '$streamKeyword$content$streamEnd'
+        'endobj\n'),
+    ('5 0 obj\n<< /Type /Metadata /Subtype /XML /Length ${xmp.length} >>\n'
+        'stream\n$xmp\nendstream\nendobj\n'),
+  ];
+  final b = StringBuffer(header);
+  final offsets = <int>[];
+  for (final object in objects) {
+    offsets.add(b.length);
+    b.write(object);
+  }
+  final at = b.length;
+  b
+    ..write(xref)
+    ..write('0000000000 65535 f \n');
+  for (final offset in offsets) {
+    b.write('${offset.toString().padLeft(10, '0')} 00000 n \n');
+  }
+  b.write('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n$at\n%%EOF\n');
+  return Uint8List.fromList(b.toString().codeUnits);
+}
+
+/// A file laid out as ISO 19005-2, 6.1 asks.
+final Uint8List pdfaRawPdf = _pdfaRawPdf();
+
+/// [pdfaRawPdf] under a header of a PDF version that does not exist.
+final Uint8List pdfaHeaderVersionPdf = _pdfaRawPdf(
+  header: '%PDF-1.9\n%\u0080\u0081\u0082\u0083\n',
+);
+
+/// [pdfaRawPdf] under a header of PDF 2.0.
+final Uint8List pdfaHeaderPdf2Pdf = _pdfaRawPdf(
+  header: '%PDF-2.0\n%\u0080\u0081\u0082\u0083\n',
+);
+
+/// [pdfaRawPdf] whose comment after the header is not four bytes above 127.
+final Uint8List pdfaHeaderCommentPdf = _pdfaRawPdf(header: '%PDF-1.7\n%abcd\n');
+
+/// [pdfaRawPdf] with two spaces between the number and the generation of
+/// object 1.
+final Uint8List pdfaObjectSpacingPdf = _pdfaRawPdf(objectHead: '1  0 obj\n');
+
+/// [pdfaRawPdf] whose `obj` keyword is not followed by an end of line.
+final Uint8List pdfaObjectNoEolPdf = _pdfaRawPdf(objectHead: '1 0 obj ');
+
+/// [pdfaRawPdf] whose `endobj` of object 1 follows its dictionary directly.
+final Uint8List pdfaEndobjNoEolPdf = _pdfaRawPdf(catalogEnd: 'endobj\n');
+
+/// [pdfaRawPdf] whose `endobj` of object 1 has a space after it.
+final Uint8List pdfaEndobjSpacePdf = _pdfaRawPdf(catalogEnd: '\nendobj \n');
+
+/// [pdfaRawPdf] whose `stream` keyword is followed by CR alone.
+final Uint8List pdfaStreamCrPdf = _pdfaRawPdf(streamKeyword: 'stream\r');
+
+/// [pdfaRawPdf] whose `endstream` follows the data directly.
+final Uint8List pdfaEndstreamNoEolPdf = _pdfaRawPdf(streamEnd: 'endstream\n');
+
+/// [pdfaRawPdf] whose `/Length` is 2 too long.
+final Uint8List pdfaStreamLengthPdf = _pdfaRawPdf(lengthDelta: 2);
+
+/// [pdfaRawPdf] whose `xref` keyword has a space after it.
+final Uint8List pdfaXrefSpacePdf = _pdfaRawPdf(xref: 'xref \n0 6\n');
+
+/// [pdfaRawPdf] with an empty line between `xref` and the first subsection.
+final Uint8List pdfaXrefBlankPdf = _pdfaRawPdf(xref: 'xref\n\n0 6\n');
+
+/// [pdfaRawPdf] with a hex string of an odd number of digits in an object.
+final Uint8List pdfaHexOddObjectPdf = _pdfaRawPdf(catalog: '/Probe <ABC>');
+
+/// [pdfaRawPdf] with a hex string of an odd number of digits in its content.
+final Uint8List pdfaHexOddContentPdf = _pdfaRawPdf(content: '/P <48455> DP');
+
+/// [pdfaRawPdf] with a hex string holding a character that is no hex digit.
+final Uint8List pdfaHexBadContentPdf = _pdfaRawPdf(content: '/P <484!> DP');
+
+/// [pdfaRawPdf] with an integer above 2147483647 in an object.
+final Uint8List pdfaBigIntegerPdf = _pdfaRawPdf(catalog: '/Probe 2157483648');
+
+/// [pdfaRawPdf] with an integer above 2147483647 in its content.
+final Uint8List pdfaBigIntegerContentPdf = _pdfaRawPdf(
+  content: '2157483648 0 m',
+);
+
+/// [pdfaRawPdf] with a string of 32768 bytes in an object.
+final Uint8List pdfaLongStringPdf = _pdfaRawPdf(
+  catalog: '/Probe (${'a' * 32768})',
+);
+
+/// [pdfaRawPdf] with a name of 128 bytes in an object.
+final Uint8List pdfaLongNamePdf = _pdfaRawPdf(catalog: '/Probe /${'n' * 128}');
+
+/// [pdfaRawPdf] whose media box is 2 units high.
+final Uint8List pdfaTinyBoxPdf = _pdfaRawPdf(
+  pageEntries: '/CropBox [0 0 595 2]',
+);
+
+/// [pdfaRawPdf] whose content stream names an external file.
+final Uint8List pdfaStreamFilePdf = _pdfaRawPdf(
+  contentEntries: '/F (data.bin)',
+);
+
+/// A page that draws an inline image with the LZW filter.
+final Uint8List pdfaLzwInlineImagePdf = _pdfaXmpPdf(
+  '',
+  content: 'BI /W 1 /H 1 /IM true /BPC 1 /F /LZW ID x EI',
+);
+
+/// A page whose resources hold a Separation colour space whose colorant name
+/// is the byte 0xC3 alone, no valid UTF-8.
+final Uint8List pdfaColorantNamePdf = _pdfaXmpPdf(
+  '',
+  resources:
+      '/Resources << /ColorSpace << /CS0 [/Separation /Custom#c3 '
+      '/DeviceGray << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] '
+      '/N 1 >>] >> >>',
+);
+
+/// A file whose permissions dictionary holds a key besides `UR3` and `DocMDP`.
+final Uint8List pdfaPermissionsPdf = _pdfaXmpPdf(
+  '',
+  catalog: '/Perms << /Other << >> >>',
+);
+
+/// [_pdfaXmpPdf] with the catalog entries [catalog] and the objects [objects]
+/// (6 and up).
+Uint8List _pdfaCatalogPdf(String catalog, [List<String> objects = const []]) =>
+    _pdfaXmpPdf('', catalog: catalog, objects: objects);
+
+/// A file whose open action goes to a page, which PDF/A allows.
+final Uint8List pdfaGoToOpenActionPdf = _pdfaCatalogPdf(
+  '/OpenAction << /S /GoTo /D [3 0 R /Fit] >>',
+);
+
+/// A file whose open action launches a program.
+final Uint8List pdfaLaunchOpenActionPdf = _pdfaCatalogPdf(
+  '/OpenAction << /S /Launch /F (program.exe) >>',
+);
+
+/// A file whose open action is a named action PDF/A forbids.
+final Uint8List pdfaNamedOpenActionPdf = _pdfaCatalogPdf(
+  '/OpenAction << /S /Named /N /SomePage >>',
+);
+
+/// A file whose catalog holds additional actions.
+final Uint8List pdfaCatalogActionsPdf = _pdfaCatalogPdf(
+  '/AA << /WC << /S /URI /URI (http://example.com/) >> >>',
+);
+
+/// A file with an outline item that launches a program.
+final Uint8List pdfaOutlineLaunchPdf = _pdfaCatalogPdf('/Outlines 6 0 R', [
+  '<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 1 >>',
+  '<< /Title (item) /Parent 6 0 R /A << /S /Launch /F (program.exe) >> >>',
+]);
+
+/// A file whose interactive form asks for its appearances to be made.
+final Uint8List pdfaNeedAppearancesPdf = _pdfaCatalogPdf(
+  '/AcroForm << /Fields [] /NeedAppearances true >>',
+);
+
+/// A file with an XFA form.
+final Uint8List pdfaXfaPdf = _pdfaCatalogPdf('/AcroForm 6 0 R', [
+  '<< /Fields [] /XFA 7 0 R >>',
+  _streamBody('', '<xdp:xdp/>'),
+]);
 
 /// The text drawn on the page of [unusedResourcesPdf].
 const unusedResourcesMarker = 'USEDRESOURCES PAGE';

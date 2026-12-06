@@ -10,6 +10,7 @@ library;
 import 'package:analyzer/dart/element/element.dart';
 import 'package:test/test.dart';
 
+import '../harness/timeouts.dart';
 import 'api_model.dart';
 
 /// Values of the kind enum no builder method creates.
@@ -33,6 +34,7 @@ void main() {
       };
       expect(widgets.intersection(values), values);
     },
+    timeout: t(10),
   );
 
   test('the not-created values exist', () async {

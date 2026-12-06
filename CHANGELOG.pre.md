@@ -152,6 +152,22 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.12-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed `validatePdfA` rejecting a PDF/A file that writes its PDF/A identification as XMP attributes, which is how most producers write it; any XMP property written as an attribute, and a namespace that an extension schema names through a value type, now count as they do when written as elements
+- Fixed `validatePdfA` passing a file whose XMP properties break their schemas: a property its schema does not define, a value of the wrong type, a misshapen extension schema, a wrong identification or a packet header with `bytes` or `encoding`; `convertToPdfA` reports such a file and leaves it unmarked, with its metadata untouched
+- Fixed `validatePdfA` passing a file with a forbidden annotation type, an annotation without the Print flag, hidden or with appearances besides its normal one, a forbidden action (also additional actions of the catalog, pages, fields and widgets), `NeedAppearances` true, or an XFA form
+- Fixed `convertToPdfA` leaving annotation flags, extra appearances, forbidden actions and `NeedAppearances` as they were, and refusing a file of another PDF/A part: they are now fixed, and the identification is rewritten to the level; a forbidden annotation, a hidden one and XFA leave the file unmarked
+- Fixed `validatePdfA` rejecting a device colour (`rg`, `k`, `g`) that a Default colour space covers; a page whose resources define `DefaultRGB`, `DefaultCMYK` or `DefaultGray` needs no output intent for the matching colour
+- Fixed `validatePdfA` passing a file that breaks the graphics rules: device colours without a matching output intent (in forms, patterns, glyphs, annotations, images and shadings), undefined operators, resources a form or glyph takes from its page, forbidden graphics states, halftones, images, transparency and ICC profiles, and bad JPEG 2000 data
+- Fixed `convertToPdfA` leaving forbidden graphics keys as they were: they are removed or reset, and a page that takes its resources from its page tree gets them written into itself. An annotation written inside the page is fixed too. The added sRGB output intent covers RGB colours only, so a file with CMYK colours and no CMYK intent stays unmarked
+- Fixed `validatePdfA` passing a file whose fonts break the rules: a glyph the embedded program lacks, a width that disagrees with it, a `.notdef` glyph, a CIDToGIDMap, CMap or CIDSystemInfo that is wrong, a TrueType encoding, or a CharSet or CIDSet that falls short; a file with a CID-keyed CFF font still passes on width
+- Fixed `validatePdfA` at PDF/A-3 passing an embedded file that has no MIME type, no `UF` key, no `AFRelationship`, or no `AF` entry in the catalog or a part of the document
+- Fixed `convertToPdfA` leaving font and embedded-file defects as they were: a missing CIDToGIDMap becomes `Identity`, a short CharSet or CIDSet is removed, and an embedded file gets the missing MIME type, `UF`, `AFRelationship` of `Unspecified` and catalog `AF` entry; a missing glyph or wrong width leaves the file unmarked
+- Fixed `validatePdfA` passing a file whose bytes or limits break PDF/A: the header and its binary comment, the `xref` layout, object and stream spacing and line ends, a stream `/Length`, hex strings, integers, strings, names and page boxes beyond their limits, an LZW inline image, an invalid colorant name, extra permissions and stream `F` keys
+- Fixed `convertToPdfA` leaving those bytes as they were: a full save now writes them clean, and an incremental save is refused for such a file; a limit, an LZW inline image, a hex string in a content stream, a colorant name that is no UTF-8, a PDF 2 header and a stream `F` key leave the file unmarked
+
 ## 6.0.11-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
