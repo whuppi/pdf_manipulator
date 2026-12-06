@@ -48,6 +48,8 @@ render-fImages-p3-72	pass
 render-fImages-p1-150	pass
 render-fAnnotations-p1-72	pass
 render-fAnnotations-p1-150	pass
+render-uaConformingPdf-p1-72	pass
+render-uaConformingPdf-p1-150	pass
 render-fImagesSmask-p1-72	pass
 render-fImagesSmask-p1-150	pass
 render-fImagesJpeg-p1-72	pass

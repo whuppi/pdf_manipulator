@@ -66,3 +66,6 @@ fImages	a3	conformant	65536
 fAnnotations	a1	unmarked	8192
 fAnnotations	a2	conformant	65536
 fAnnotations	a3	conformant	65536
+uaConformingPdf	a1	unmarked	8192
+uaConformingPdf	a2	conformant	65536
+uaConformingPdf	a3	conformant	65536
