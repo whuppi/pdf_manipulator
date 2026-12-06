@@ -16,6 +16,8 @@ import 'package:pdf_manipulator/src/hook/build_constants.dart';
 import 'package:pdf_manipulator/src/hook/wasm_parts.dart';
 import 'package:test/test.dart';
 
+import '../harness/timeouts.dart';
+
 const _mib = 1024 * 1024;
 
 Uint8List _bytes(int length) =>
@@ -76,7 +78,7 @@ void main() {
       expect(p['sha256'], _hex(whole.sublist(offset, offset + sizes[i])));
       offset += sizes[i];
     }
-  });
+  }, timeout: t(6));
 
   test('exactly 16 MiB is one part', () {
     final whole = _bytes(16 * _mib);

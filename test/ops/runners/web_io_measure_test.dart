@@ -36,6 +36,7 @@ import 'package:test/test.dart';
 import 'package:web/web.dart' as web;
 
 import '../../harness/test_source_sink.dart';
+import '../../harness/timeouts.dart';
 
 const _megabytes = int.fromEnvironment('MEASURE_MB');
 const _modeList = String.fromEnvironment(
@@ -221,7 +222,7 @@ void main() {
           await pdf.dispose();
         }
       },
-      timeout: Timeout(const Duration(minutes: 60)),
+      timeout: t(3600),
       skip: _megabytes == 0 ? 'pass --dart2js-args=-DMEASURE_MB=<size>' : false,
     );
   }
@@ -229,25 +230,30 @@ void main() {
   // The lane's whole read of a MemorySource (_readWhole): 64 KB bites into
   // one fresh buffer. The transfer that follows moves no bytes.
   for (final mib in [1, 4, 16]) {
-    test('copy of a MemorySource of $mib MiB', () {
-      final source = MemorySource(Uint8List(mib * 1024 * 1024));
-      const bite = 65536;
-      double once() {
-        final clock = Stopwatch()..start();
-        final whole = Uint8List(source.length);
-        for (var at = 0; at < source.length; at += bite) {
-          whole.setRange(at, at + bite, source.readAt(at, bite));
+    test(
+      'copy of a MemorySource of $mib MiB',
+      () {
+        final source = MemorySource(Uint8List(mib * 1024 * 1024));
+        const bite = 65536;
+        double once() {
+          final clock = Stopwatch()..start();
+          final whole = Uint8List(source.length);
+          for (var at = 0; at < source.length; at += bite) {
+            whole.setRange(at, at + bite, source.readAt(at, bite));
+          }
+          return clock.elapsedMicroseconds / 1000;
         }
-        return clock.elapsedMicroseconds / 1000;
-      }
 
-      once();
-      final runs = [for (var i = 0; i < 20; i++) once()]..sort();
-      final median = runs[runs.length ~/ 2];
-      print(
-        'MEASURE copy mib=$mib median=${median.toStringAsFixed(2)}ms '
-        'per-mib=${(median / mib).toStringAsFixed(2)}ms',
-      );
-    }, skip: _measureCopy ? false : 'pass --dart2js-args=-DMEASURE_COPY=true');
+        once();
+        final runs = [for (var i = 0; i < 20; i++) once()]..sort();
+        final median = runs[runs.length ~/ 2];
+        print(
+          'MEASURE copy mib=$mib median=${median.toStringAsFixed(2)}ms '
+          'per-mib=${(median / mib).toStringAsFixed(2)}ms',
+        );
+      },
+      timeout: t(30),
+      skip: _measureCopy ? false : 'pass --dart2js-args=-DMEASURE_COPY=true',
+    );
   }
 }

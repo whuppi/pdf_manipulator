@@ -48,7 +48,7 @@ void registerLzwTests(Pdf Function() createPdf) {
         expect(encoded.widths, {9, 10, 11, 12});
         expect(encoded.clears, greaterThan(2));
       }
-    });
+    }, timeout: t(2));
 
     test(
       '/EarlyChange 1 decodes across every code width and clear code',

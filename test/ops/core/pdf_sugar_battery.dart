@@ -719,7 +719,7 @@ void registerSugarTests(Pdf Function() createPdf) {
           reason: 'maxBytes $bad',
         );
       }
-    });
+    }, timeout: t(3));
 
     // ── Split by bookmarks ──
 
