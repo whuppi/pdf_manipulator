@@ -8,6 +8,7 @@ library;
 
 import 'package:test/test.dart';
 
+import '../harness/timeouts.dart';
 import 'api_model.dart';
 
 /// The I/O family that carries no PDF in its name.
@@ -30,7 +31,7 @@ void main() {
   test('every exported name starts with Pdf or is in the I/O family', () async {
     final model = await ApiModel.load();
     expect(prefixProblems(model.all.keys), isEmpty);
-  });
+  }, timeout: t(11));
 
   test('the wall sees a name without the prefix', () {
     expect(prefixProblems(['Pdf', 'Document', 'MemorySink']), ['Document']);

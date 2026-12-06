@@ -8,6 +8,7 @@ library;
 
 import 'package:test/test.dart';
 
+import '../harness/timeouts.dart';
 import 'api_model.dart';
 
 const _banned = {'create', 'new', 'make', 'build', 'config', 'set'};
@@ -22,7 +23,7 @@ List<String> constructorProblems(List<Sig> sigs) => [
 void main() {
   test('no named constructor uses a banned name', () async {
     expect(constructorProblems(signaturesOf(await ApiModel.load())), isEmpty);
-  });
+  }, timeout: t(9));
 
   test('the wall sees a banned constructor', () {
     expect(constructorProblems(const [Sig('X', 'config', 'constructor')]), [

@@ -13,6 +13,7 @@ library;
 import 'package:analyzer/dart/element/element.dart';
 import 'package:test/test.dart';
 
+import '../harness/timeouts.dart';
 import 'api_model.dart';
 
 bool _documented(Element element) =>
@@ -69,5 +70,5 @@ List<String> undocumented(ApiModel model) => [
 void main() {
   test('every public API element has a documentation comment', () async {
     expect(undocumented(await ApiModel.load()), isEmpty);
-  });
+  }, timeout: t(10));
 }

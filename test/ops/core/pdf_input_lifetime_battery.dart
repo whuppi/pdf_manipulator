@@ -215,7 +215,7 @@ void registerInputLifetimeTests(Pdf Function() createPdf) {
   group('input lifetime', () {
     test('has one row per door of the guard', () {
       expect({for (final row in _rows) row.name}, inputLifetimeDoors);
-    });
+    }, timeout: t(10));
 
     for (final row in _rows) {
       group(row.name, () {

@@ -11,6 +11,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../harness/timeouts.dart';
 import 'api_model.dart';
 
 final _heading = RegExp(
@@ -99,7 +100,7 @@ void main() {
       ),
       isEmpty,
     );
-  });
+  }, timeout: t(13));
 
   test('every non-door names a member of Pdf and has a reason', () async {
     final model = await ApiModel.load();
