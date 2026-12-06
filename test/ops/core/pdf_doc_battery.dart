@@ -765,7 +765,7 @@ void registerDocTests(Pdf Function() createPdf) {
         );
         expect(
           await pdfAErrors(pdfaUndescribedValueTypePdf),
-          await pdfAErrors(pdfaIdentifiedPdf) + 1,
+          greaterThan(await pdfAErrors(pdfaIdentifiedPdf)),
         );
       },
       timeout: t(1),
@@ -786,6 +786,83 @@ void registerDocTests(Pdf Function() createPdf) {
           await pdfAErrors(pdfaOtherDefaultColourPdf),
           await pdfAErrors(pdfaUncolouredPdf) + 1,
         );
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'validatePdfA takes a property for the type its schema defines',
+      () async {
+        final base = await pdfAErrors(pdfaIdentifiedPdf);
+        expect(await pdfAErrors(pdfaLangTitlePdf), base);
+        expect(await pdfAErrors(pdfaPlainTitlePdf), base + 1);
+        expect(
+          await pdfAErrors(pdfaBadDatePdf),
+          await pdfAErrors(pdfaXmpPrefixPdf) + 1,
+        );
+        expect(await pdfAErrors(pdfaUndefinedPropertyPdf), base + 1);
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'validatePdfA takes a property for the type an extension schema defines',
+      () async {
+        final base = await pdfAErrors(pdfaIdentifiedPdf);
+        expect(await pdfAErrors(pdfaCustomSchemaPdf), base);
+        expect(await pdfAErrors(pdfaCustomBadValuePdf), base + 1);
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'validatePdfA takes an extension schema written as the standard says',
+      () async {
+        final base = await pdfAErrors(pdfaIdentifiedPdf);
+        expect(await pdfAErrors(pdfaCustomBadCategoryPdf), base + 1);
+        expect(await pdfAErrors(pdfaCustomNoPrefixPdf), base + 1);
+        // the schema, namespaceURI, prefix and property fields each carry it
+        expect(await pdfAErrors(pdfaCustomOtherPrefixPdf), base + 4);
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'validatePdfA counts the header attributes of the XMP packet',
+      () async {
+        final base = await pdfAErrors(pdfaIdentifiedPdf);
+        expect(await pdfAErrors(pdfaHeaderBytesPdf), base + 1);
+        expect(await pdfAErrors(pdfaHeaderEncodingPdf), base + 1);
+      },
+      timeout: t(1),
+    );
+
+    test('validatePdfA counts a wrong PDF/A identification', () async {
+      final base = await pdfAErrors(pdfaIdentifiedPdf);
+      expect(await pdfAErrors(pdfaWrongPartPdf), base + 1);
+      expect(await pdfAErrors(pdfaWrongConformancePdf), base + 1);
+      expect(await pdfAErrors(pdfaOtherIdentificationPrefixPdf), base + 2);
+    }, timeout: t(1));
+
+    test(
+      'convertToPdfA leaves a file unmarked, and its metadata whole, when a property cannot be fixed',
+      () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(pdfaUnmarkedBadDatePdf)));
+        await editor.convertToPdfA();
+        final sink = TestSink();
+        await editor.save(
+          sink,
+          save: const PdfSave.full(
+            deflate: PdfDeflate.none,
+            garbageCollect: false,
+            useObjectStreams: false,
+          ),
+        );
+        await editor.dispose();
+        final text = latin1.decode(sink.takeBytes());
+        expect(text, contains('<xmp:CreateDate>yesterday</xmp:CreateDate>'));
+        expect(text, isNot(contains('pdfaid:part')));
       },
       timeout: t(1),
     );

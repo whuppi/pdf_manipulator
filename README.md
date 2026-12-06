@@ -653,7 +653,7 @@ Every call, one line each, grouped like the sections above. In the table:
 
 Levels `a2` and `a3` are covered. At `a1` the conversion changes nothing and `validatePdfA` reports every file as not compliant, because this package does not yet cover the rules of PDF/A-1.
 
-`validatePdfA` checks a subset of the standard. Against the veraPDF test corpus, 986 files at PDF/A-2b and 12 at PDF/A-3b, it passes all 384 conforming files but rejects only 46 of the 614 failing files, so 568 failing files pass wrongly: a pass from `validatePdfA` does not mean the file conforms. `make test-pdfa-corpus` measures this. When conformance must be certain, check the file with a full validator such as [veraPDF](https://verapdf.org): the conversions this package tests are checked with it, at PDF/A-2b and PDF/A-3b.
+`validatePdfA` checks a subset of the standard. Against the veraPDF test corpus, 986 files at PDF/A-2b and 12 at PDF/A-3b, it passes all 384 conforming files but rejects only 340 of the 614 failing files, so 274 failing files pass wrongly: a pass from `validatePdfA` does not mean the file conforms. `make test-pdfa-corpus` measures this. When conformance must be certain, check the file with a full validator such as [veraPDF](https://verapdf.org): the conversions this package tests are checked with it, at PDF/A-2b and PDF/A-3b.
 
 ### CJK & emoji in form fields
 

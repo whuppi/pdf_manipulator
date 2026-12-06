@@ -462,26 +462,32 @@ Uint8List _uaTaggedPdf({
 /// two elements, or as two attributes of its `rdf:Description` when
 /// [attributeIdentification] is set. The page draws [content] with the
 /// resource dictionary [resources] (`/Resources` and its value, or nothing).
+/// [identification] replaces the identification's `rdf:Description`, and
+/// [header] adds attributes to the `xpacket` header.
 Uint8List _pdfaXmpPdf(
   String descriptions, {
   bool attributeIdentification = false,
+  String? identification,
+  String header = '',
   String content = '',
   String resources = '',
 }) {
-  final identification = attributeIdentification
-      ? '<rdf:Description rdf:about="" '
-            'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" '
-            'pdfaid:part="2" pdfaid:conformance="B"/>\n'
-      : '<rdf:Description rdf:about="" '
-            'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">\n'
-            '<pdfaid:part>2</pdfaid:part>\n'
-            '<pdfaid:conformance>B</pdfaid:conformance>\n'
-            '</rdf:Description>\n';
+  final identificationBlock =
+      identification ??
+      (attributeIdentification
+          ? '<rdf:Description rdf:about="" '
+                'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" '
+                'pdfaid:part="2" pdfaid:conformance="B"/>\n'
+          : '<rdf:Description rdf:about="" '
+                'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">\n'
+                '<pdfaid:part>2</pdfaid:part>\n'
+                '<pdfaid:conformance>B</pdfaid:conformance>\n'
+                '</rdf:Description>\n');
   final xmp =
-      '<?xpacket begin="\u00EF\u00BB\u00BF" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
+      '<?xpacket begin="\u00EF\u00BB\u00BF" id="W5M0MpCehiHzreSzNTczkc9d"$header?>\n'
       '<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
       '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
-      '$identification'
+      '$identificationBlock'
       '$descriptions'
       '</rdf:RDF>\n'
       '</x:xmpmeta>\n'
@@ -643,6 +649,141 @@ final Uint8List pdfaForeignAttributePdf = _pdfaXmpPdf(
   '<rdf:Description rdf:about="" '
   'xmlns:foo="http://example.com/ns/foo/" '
   'foo:bar="Writer"/>\n',
+);
+
+/// [_pdfaXmpPdf] with a title that is a language alternative, which is what
+/// the Dublin Core schema defines.
+final Uint8List pdfaLangTitlePdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:dc="http://purl.org/dc/elements/1.1/">\n'
+  '<dc:title><rdf:Alt><rdf:li xml:lang="x-default">Report</rdf:li></rdf:Alt>'
+  '</dc:title>\n'
+  '</rdf:Description>\n',
+);
+
+/// [pdfaLangTitlePdf] with the title written as a plain text.
+final Uint8List pdfaPlainTitlePdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:dc="http://purl.org/dc/elements/1.1/">\n'
+  '<dc:title>Report</dc:title>\n'
+  '</rdf:Description>\n',
+);
+
+/// [pdfaXmpPrefixPdf] with a creation date that is no date.
+final Uint8List pdfaBadDatePdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:xmp="http://ns.adobe.com/xap/1.0/">\n'
+  '<xmp:CreateDate>yesterday</xmp:CreateDate>\n'
+  '</rdf:Description>\n',
+);
+
+/// [_pdfaXmpPdf] with a property the XMP basic schema does not define.
+final Uint8List pdfaUndefinedPropertyPdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:xmp="http://ns.adobe.com/xap/1.0/">\n'
+  '<xmp:Nonesuch>1</xmp:Nonesuch>\n'
+  '</rdf:Description>\n',
+);
+
+/// [_pdfaXmpPdf] with a property `cu:Count` of an extension schema that
+/// defines it as an `Integer`. [count] is the value, [category] the category
+/// of the property, [schemaPrefix] the prefix the schema's vocabulary is
+/// written with, and [withPrefix] drops the `prefix` field of the schema.
+Uint8List _pdfaCustomSchemaPdf({
+  String count = '3',
+  String category = 'external',
+  String schemaPrefix = 'pdfaSchema',
+  bool withPrefix = true,
+}) => _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/" '
+  'xmlns:$schemaPrefix="http://www.aiim.org/pdfa/ns/schema#" '
+  'xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#">\n'
+  '<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType="Resource">\n'
+  '<$schemaPrefix:schema>Custom</$schemaPrefix:schema>\n'
+  '<$schemaPrefix:namespaceURI>http://example.com/ns/custom/'
+  '</$schemaPrefix:namespaceURI>\n'
+  '${withPrefix ? '<$schemaPrefix:prefix>cu</$schemaPrefix:prefix>\n' : ''}'
+  '<$schemaPrefix:property><rdf:Seq><rdf:li rdf:parseType="Resource">\n'
+  '<pdfaProperty:name>Count</pdfaProperty:name>\n'
+  '<pdfaProperty:valueType>Integer</pdfaProperty:valueType>\n'
+  '<pdfaProperty:category>$category</pdfaProperty:category>\n'
+  '<pdfaProperty:description>A count</pdfaProperty:description>\n'
+  '</rdf:li></rdf:Seq></$schemaPrefix:property>\n'
+  '</rdf:li></rdf:Bag></pdfaExtension:schemas>\n'
+  '</rdf:Description>\n'
+  '<rdf:Description rdf:about="" '
+  'xmlns:cu="http://example.com/ns/custom/">\n'
+  '<cu:Count>$count</cu:Count>\n'
+  '</rdf:Description>\n',
+);
+
+/// An extension schema that defines `cu:Count` as an `Integer`, and its value.
+final Uint8List pdfaCustomSchemaPdf = _pdfaCustomSchemaPdf();
+
+/// [pdfaCustomSchemaPdf] with a value that is no integer.
+final Uint8List pdfaCustomBadValuePdf = _pdfaCustomSchemaPdf(count: 'three');
+
+/// [pdfaCustomSchemaPdf] whose property category is neither `internal` nor
+/// `external`.
+final Uint8List pdfaCustomBadCategoryPdf = _pdfaCustomSchemaPdf(
+  category: 'sometimes',
+);
+
+/// [pdfaCustomSchemaPdf] whose schema has no `prefix` field.
+final Uint8List pdfaCustomNoPrefixPdf = _pdfaCustomSchemaPdf(withPrefix: false);
+
+/// [pdfaCustomSchemaPdf] with the schema vocabulary written under another
+/// prefix than `pdfaSchema`.
+final Uint8List pdfaCustomOtherPrefixPdf = _pdfaCustomSchemaPdf(
+  schemaPrefix: 'sch',
+);
+
+/// [pdfaIdentifiedPdf] whose packet header has a `bytes` attribute.
+final Uint8List pdfaHeaderBytesPdf = _pdfaXmpPdf('', header: ' bytes="1000"');
+
+/// [pdfaIdentifiedPdf] whose packet header has an `encoding` attribute.
+final Uint8List pdfaHeaderEncodingPdf = _pdfaXmpPdf(
+  '',
+  header: ' encoding="UTF-8"',
+);
+
+/// [pdfaIdentifiedPdf] that identifies part 3.
+final Uint8List pdfaWrongPartPdf = _pdfaXmpPdf(
+  '',
+  identification:
+      '<rdf:Description rdf:about="" '
+      'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" '
+      'pdfaid:part="3" pdfaid:conformance="B"/>\n',
+);
+
+/// [pdfaIdentifiedPdf] with the conformance level `C`.
+final Uint8List pdfaWrongConformancePdf = _pdfaXmpPdf(
+  '',
+  identification:
+      '<rdf:Description rdf:about="" '
+      'xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" '
+      'pdfaid:part="2" pdfaid:conformance="C"/>\n',
+);
+
+/// [pdfaIdentifiedPdf] with the identification schema written under the
+/// prefix `pid`.
+final Uint8List pdfaOtherIdentificationPrefixPdf = _pdfaXmpPdf(
+  '',
+  identification:
+      '<rdf:Description rdf:about="" '
+      'xmlns:pid="http://www.aiim.org/pdfa/ns/id/" '
+      'pid:part="2" pid:conformance="B"/>\n',
+);
+
+/// A file whose XMP packet has no PDF/A identification and a creation date
+/// that is no date, for the conversion to leave unmarked.
+final Uint8List pdfaUnmarkedBadDatePdf = _pdfaXmpPdf(
+  '<rdf:Description rdf:about="" '
+  'xmlns:xmp="http://ns.adobe.com/xap/1.0/">\n'
+  '<xmp:CreateDate>yesterday</xmp:CreateDate>\n'
+  '</rdf:Description>\n',
+  identification: '',
 );
 
 /// The text drawn on the page of [unusedResourcesPdf].

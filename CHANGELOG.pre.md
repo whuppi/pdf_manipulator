@@ -159,6 +159,7 @@ CONTENT RULES (never change)
 - Fixed `validatePdfUa` reporting a missing title for a file whose title is only in its XMP metadata, which is where PDF/UA-1 asks for it; a title in the XMP metadata or in the document info now counts
 - Fixed `convertToPdfA` keeping a PDF/UA identification in the XMP metadata without describing it, which PDF/A-2 and PDF/A-3 checkers reject, and `validatePdfA` passing such a file; the conversion now writes the description and the validation counts an undescribed property as an error
 - Fixed `validatePdfA` rejecting a PDF/A file that writes its PDF/A identification as XMP attributes, which is how most producers write it; any XMP property written as an attribute, and a namespace that an extension schema names through a value type, now count as they do when written as elements
+- Fixed `validatePdfA` passing a file whose XMP properties break their schemas: a property its schema does not define, a value of the wrong type, a misshapen extension schema, a wrong identification or a packet header with `bytes` or `encoding`; `convertToPdfA` reports such a file and leaves it unmarked, with its metadata untouched
 - Fixed `validatePdfA` rejecting a device colour (`rg`, `k`, `g`) that a Default colour space covers; a page whose resources define `DefaultRGB`, `DefaultCMYK` or `DefaultGray` needs no output intent for the matching colour
 
 ## 6.0.9-dev.0
