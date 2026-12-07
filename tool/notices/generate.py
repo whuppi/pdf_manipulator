@@ -305,6 +305,33 @@ def font_block(cfg):
     return (["Liberation Fonts " + fonts["version"]], lead + "\n\n" + licence)
 
 
+# ── the output intent profile ────────────────────────────────────────────
+
+
+def profile_check(cfg):
+    """The profile the conversion embeds is the one whose licence was read."""
+    profile = cfg["profile"]
+    with open(path(profile["file"]), "rb") as f:
+        data = f.read()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != profile["sha256"]:
+        fail(
+            f"{profile['file']} changed (sha256 {digest}); read the licence of the new profile, "
+            f"then record its source, licence and checksum in notices.toml"
+        )
+    count = int.from_bytes(data[128:132], "big")
+    for i in range(count):
+        entry = data[132 + 12 * i : 144 + 12 * i]
+        if entry[:4] == b"cprt":
+            offset = int.from_bytes(entry[4:8], "big")
+            size = int.from_bytes(entry[8:12], "big")
+            tag = data[offset + 8 : offset + size].rstrip(b"\0").decode("ascii", "replace")
+            if tag != profile["copyright_tag"]:
+                fail(f"the copyright tag of the profile is '{tag}', notices.toml has '{profile['copyright_tag']}'")
+            return
+    fail("the output intent profile has no copyright tag")
+
+
 # ── assembly ─────────────────────────────────────────────────────────────
 
 
@@ -321,6 +348,7 @@ def block(names, text):
 
 def assemble(cfg, data):
     versions = versions_env()
+    profile_check(cfg)
     own = [(["pdf_manipulator"], normalise(read("LICENSE")))]
     statics = [(e["names"], normalise(e["text"])) for e in cfg.get("block", [])]
     separate = [(e["names"], normalise(e["text"])) for e in cfg.get("separate", [])]

@@ -542,15 +542,6 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
-Artifex Software sRGB ICC Profile (the output intent profile of the PDF/A conversion)
-
-The sRGB profile the engine writes into the output intent of a PDF/A
-file (src/compliance/srgb_profile_placeholder.bin) is the profile named
-"Artifex Software sRGB ICC Profile" and carries this copyright line in its
-own tag table:
-
-Copyright Artifex Software 2011
---------------------------------------------------------------------------------
 asn1-rs 0.7.2
 asn1-rs-derive 0.6.0
 der-parser 10.0.0

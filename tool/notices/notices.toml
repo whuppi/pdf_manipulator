@@ -55,6 +55,21 @@ version = "2.1.5"
 "LiberationSerif-Italic.ttf" = "0e3dea9f8d613e006ccfa62201f33e265d19167bd0907725c3e145368b04fc2e"
 "LiberationSerif-Regular.ttf" = "058ea80864aef09a23f45cbec2bb5400bc3dfbdea01c3f10538a21fcb497fb74"
 
+# The colour profile the PDF/A conversion writes into the output intent. It is
+# CC0, which asks for no notice, so NOTICES carries nothing for it; the checksum
+# and the copyright tag are pinned so that another profile, with another
+# licence, cannot slip in. The profile is the sRGB v2 "magic" profile of
+# saucecontrol/Compact-ICC-Profiles; the repository's licence file is the CC0 1.0
+# Universal text.
+[profile]
+file = "vendor/pdf_oxide/src/compliance/srgb_v2_magic.icc"
+sha256 = "af4efe28f6d311799865f325ba39184a2e978b113ca74124d60af7de22b105f4"
+copyright_tag = "CC0"
+source = "https://github.com/saucecontrol/Compact-ICC-Profiles/blob/bdd84663061bc4ae95ca70decff54f581e27f702/profiles/sRGB-v2-magic.icc"
+licence = "CC0-1.0"
+licence_source = "https://github.com/saucecontrol/Compact-ICC-Profiles/blob/bdd84663061bc4ae95ca70decff54f581e27f702/license"
+licence_sha256 = "469d87b5fa48f8aaf69e25f4fcac3a309c97dbb7d561b917638abdb640e004d9"
+
 # Crates whose package has no licence file cargo-about can read. A text is
 # taken from a file of the package (`files`) or of the crate's repository at the
 # commit the package was built from (`git`), and its checksum fails the
@@ -218,15 +233,4 @@ Redistributions in binary form must reproduce the above copyright notice, this l
 Neither the name of Adobe nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-'''
-
-[[block]]
-names = ["Artifex Software sRGB ICC Profile (the output intent profile of the PDF/A conversion)"]
-text = '''
-The sRGB profile the engine writes into the output intent of a PDF/A
-file (src/compliance/srgb_profile_placeholder.bin) is the profile named
-"Artifex Software sRGB ICC Profile" and carries this copyright line in its
-own tag table:
-
-Copyright Artifex Software 2011
 '''

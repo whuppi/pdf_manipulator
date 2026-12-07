@@ -94,7 +94,7 @@ branch not currently checked out.
 `NOTICES` at the package root carries the licence notices of the code the
 release binaries are built from: this package's own MIT licence first, then
 every crate of the release's feature sets and targets, the Rust standard
-library, the Liberation fonts and the Adobe CMap and Artifex profile data. It
+library, the Liberation fonts and the Adobe CMap data. It
 is in Flutter's licence file format, so a Flutter app shows it on its licence
 page, and the release attaches the same bytes as `NOTICES.txt`. `make notices`
 writes it from `vendor/pdf_oxide/Cargo.lock`, `build.json`, `RUST_VERSION` in
@@ -107,6 +107,7 @@ fonts' checksums. Never edit `NOTICES` by hand.
 | Run `make notices` and commit `NOTICES` after any change of the lockfile, `RUST_VERSION`, a font or `notices.toml` | `make check-notices`, in `make test-guards` |
 | A crate arrives under a licence that `notices.toml` does not accept: read its terms, then add the licence to `accepted` | `make check-licenses`, in `make test-guards` (cargo-deny, the same list) |
 | A crate arrives with no licence file in its package: add a `clarify` entry (a file of the package or of its repository at the published commit, with its checksum), or a `separate` entry when no text exists anywhere | `make notices` fails and names the crate |
+| The colour profile of the PDF/A output intent (`src/compliance/srgb_v2_magic.icc`, CC0) is replaced: read the new profile's licence, then record its source, licence and checksum under `[profile]` in `notices.toml` | `make notices` fails on another checksum or copyright tag |
 | A font is added, replaced or changed: read its licence, put its checksum in `notices.toml` and its licence file beside it in the fork | `make notices` fails on a font with no row or another checksum; `make verify-tarball` requires the Liberation licence file |
 | Rebase a fork onto a new base tag: read the new tag's `LICENSE*`, `NOTICE`, `TRADEMARKS.md`, `FORKS.md` and `CLA.md`; a changed licence or policy is the user's decision, not a rebase detail. Then update the rows of `tool/fork_notices.tsv` | `tool/check_fork_notices.sh`, in `make test-guards`, fails on a file whose bytes differ from its row |
 | Keep the fork's README banner (the first line is the patch marker `what this fork is`) | `tool/check_fork_notices.sh` |
