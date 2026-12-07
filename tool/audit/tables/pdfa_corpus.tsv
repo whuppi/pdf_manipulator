@@ -162,7 +162,7 @@ pdfa-corpus-2b-6-2-11-5-t01-fail-a	pass
 pdfa-corpus-2b-6-2-11-5-t01-fail-b	pass
 pdfa-corpus-2b-6-2-11-5-t01-fail-c	pass
 pdfa-corpus-2b-6-2-11-5-t01-fail-d	pass
-pdfa-corpus-2b-6-2-11-5-t01-fail-e	hollow
+pdfa-corpus-2b-6-2-11-5-t01-fail-e	pass
 pdfa-corpus-2b-6-2-11-5-t01-fail-f	pass
 pdfa-corpus-2b-6-2-11-6-t02-fail-a	pass
 pdfa-corpus-2b-6-2-11-6-t02-fail-b	pass
