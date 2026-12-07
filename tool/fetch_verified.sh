@@ -32,7 +32,7 @@ WANT="${WANT#sha256:}"
 # Accept only exactly 64 lowercase hex; one rule fails closed on every other
 # shape (empty, TODO, truncated, uppercase, whitespace).
 WANT="$(printf '%s' "$WANT" | tr 'A-Z' 'a-z' | tr -d '[:space:]')"
-if ! printf '%s' "$WANT" | grep -qE '^[0-9a-f]{64}$'; then
+if ! printf '%s' "$WANT" | grep -E '^[0-9a-f]{64}$' >/dev/null; then
   echo "refusing to download $URL — pin is not a 64-char sha256 (fail-closed)." >&2
   exit 2
 fi

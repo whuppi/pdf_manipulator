@@ -69,9 +69,9 @@ set_kv() {  # KEY value file — replace the KEY="old" line with KEY="new"
   # before writing (version or 64-hex sha) so a malformed upstream string can't
   # be persisted and run.
   case "$1" in
-    *SHA256*)  printf '%s' "$2" | grep -qE '^[0-9a-f]{64}$' \
+    *SHA256*)  printf '%s' "$2" | grep -E '^[0-9a-f]{64}$' >/dev/null \
                  || { echo "set_kv: refusing non-sha256 for $1: '$2'" >&2; return 1; } ;;
-    *VERSION*) printf '%s' "$2" | grep -qE '^[A-Za-z0-9._+-]+$' \
+    *VERSION*) printf '%s' "$2" | grep -E '^[A-Za-z0-9._+-]+$' >/dev/null \
                  || { echo "set_kv: refusing malformed version for $1: '$2'" >&2; return 1; } ;;
     *)         echo "set_kv: unknown key shape '$1' (expect *_VERSION or *_SHA256_*)" >&2; return 1 ;;
   esac
