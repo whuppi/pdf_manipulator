@@ -11664,6 +11664,40 @@ Uint8List nameBytesPdf({
   _streamBody('', _toUnicodeCmap('1 beginbfchar\n<21> <0058>\nendbfchar')),
 ]);
 
+/// One page that draws a 1×1 gray image named [name] in the file's spelling
+/// (one character per byte, `#` escapes included), 100 points square at
+/// (50, 50).
+Uint8List imageNamePdf(String name) => _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /$name 5 0 R >> >> /Contents 4 0 R >>',
+  // 4: content
+  _streamBody('', 'q 100 0 0 100 50 50 cm /$name Do Q'),
+  // 5: the image
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8',
+    '\x80',
+  ),
+]);
+
+/// A radio group `r` whose only on-state is the name `#E9`: the single byte
+/// 0xE9, which is no UTF-8.
+final Uint8List latin1StateRadioPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>',
+  // 4: the group
+  '<< /FT /Btn /Ff 32768 /T (r) /Kids [5 0 R] /V /Off >>',
+  // 5: its widget
+  '<< /Subtype /Widget /Parent 4 0 R /T (k) /Rect [0 0 10 10] /AS /Off /AP << /N << /#E9 << >> /Off << >> >> >> >>',
+]);
+
 /// The two font names of [twoInvalidNamesPdf], one character per byte: `F`
 /// with 0xE9, and `F` with 0xE8. Neither is UTF-8.
 const twoInvalidNames = ['F\u00E9', 'F\u00E8'];

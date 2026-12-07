@@ -23,10 +23,14 @@ import '../../harness/plain_bytes.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
 
+/// The bytes of [plain] as text, one character per byte.
+String _written(Uint8List plain) =>
+    String.fromCharCodes(plain); // bytegrep-exempt: names written
+
 /// The names of the first /Font dictionary in [plain], each with its `#`
 /// escapes resolved: one character per byte.
 List<String> _fontNames(Uint8List plain) {
-  final text = String.fromCharCodes(plain); // bytegrep-exempt: names written
+  final text = _written(plain);
   final dict = RegExp(
     r'/Font\s*<<((?:\s*/[^\s/<>\[\]()]*\s+\d+\s+\d+\s+R)+)\s*>>',
   ).firstMatch(text);
@@ -183,6 +187,72 @@ void registerNamesTests(Pdf Function() createPdf) {
         expect(text, isNot(contains('X')), reason: 'the redacted line');
         expect(text, contains('Y'), reason: 'the other line keeps its font');
         expect(text, isNot(contains('!')), reason: 'no font lost');
+      },
+      timeout: t(1),
+    );
+
+    test('a radio export value written as text is a UTF-8 name', () async {
+      final pdf = createPdf();
+      final builder = await pdf.build();
+      final page = await builder.addPage();
+      await page.radioGroup('pick', const [
+        PdfRadioOption('é', PdfRect(x: 50, y: 700, width: 14, height: 14)),
+        PdfRadioOption('x', PdfRect(x: 50, y: 670, width: 14, height: 14)),
+      ], selected: 'é');
+      final sink = TestSink();
+      await builder.save(sink);
+      await builder.dispose();
+      final saved = sink.takeBytes();
+      final plain = _written(await plainBytes(pdf, saved));
+      expect(plain, contains('/V /#C3#A9'));
+      expect(plain, isNot(contains('#E9')));
+      final doc = await pdf.open(PdfInput(src(saved)));
+      final fields = {for (final f in await doc.formFields()) f.name: f};
+      expect(fields['pick']!.value, const PdfChoiceValue('é'));
+      await doc.dispose();
+    }, timeout: t(1));
+
+    test('text that matches an existing Latin-1 state selects it', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(latin1StateRadioPdf)));
+      await editor.field('r').setValue(const PdfFormFieldValue.choice('é'));
+      final sink = TestSink();
+      await editor.save(sink);
+      await editor.dispose();
+      final saved = sink.takeBytes();
+      final plain = _written(await plainBytes(pdf, saved));
+      expect(plain, contains('/V /#E9'));
+      expect(plain, contains('/AS /#E9'));
+      expect(plain, isNot(contains('#C3#A9')));
+      final doc = await pdf.open(PdfInput(src(saved)));
+      final fields = {for (final f in await doc.formFields()) f.name: f};
+      expect(fields['r']!.value, const PdfChoiceValue('é'));
+      await doc.dispose();
+    }, timeout: t(1));
+
+    test(
+      'an image name that is no UTF-8 round-trips through the editor',
+      () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(imageNamePdf('Imé'))));
+        final before = (await editor.pageImages(0)).single;
+        expect(before.name, 'Imé');
+        await editor.setImageBounds(
+          0,
+          before.name,
+          const PdfRect(x: 10, y: 20, width: 30, height: 40),
+        );
+        final sink = TestSink();
+        await editor.save(sink);
+        await editor.dispose();
+        final reopened = await pdf.edit(PdfInput(src(sink.takeBytes())));
+        final after = (await reopened.pageImages(0)).single;
+        expect(after.name, before.name);
+        expect(after.bounds.x, closeTo(10, 0.01));
+        expect(after.bounds.y, closeTo(20, 0.01));
+        expect(after.bounds.width, closeTo(30, 0.01));
+        expect(after.bounds.height, closeTo(40, 0.01));
+        await reopened.dispose();
       },
       timeout: t(1),
     );

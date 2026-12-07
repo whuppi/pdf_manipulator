@@ -99,6 +99,8 @@ void main() {
     'delimiterNamePdf': delimiterNamePdf,
     'nameBytesPdf': nameBytesPdf(resource: 'F#E9', content: 'F#E9'),
     'twoInvalidNamesPdf': twoInvalidNamesPdf,
+    'imageNamePdf': imageNamePdf('Im#E9'),
+    'latin1StateRadioPdf': latin1StateRadioPdf,
     'escapedNamesPdf': escapedNamesPdf,
     'uaConformingPdf': uaConformingPdf,
     // brokenObjectPdf stays out: its xref entry deliberately does not point
