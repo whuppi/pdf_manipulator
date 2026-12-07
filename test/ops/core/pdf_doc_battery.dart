@@ -1072,6 +1072,7 @@ void registerDocTests(Pdf Function() createPdf) {
         pdfaDirectNoFlagsAnnotationPdf,
         pdfaDirectLaunchAnnotationPdf,
         pdfaDirectNoAppearancePdf,
+        pdfaDirectWidgetPdf,
       ]) {
         expect(await pdfAErrors(source), greaterThan(0));
         final bytes = await convertedToA2(source);
