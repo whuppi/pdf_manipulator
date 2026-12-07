@@ -157,6 +157,7 @@ CONTENT RULES (never change)
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
 - Fixed `validatePdfA` passing a file whose CID-keyed CFF font gives a glyph width that disagrees with the embedded program: it now checks the glyph widths of such fonts as it does for the other font programs
 - Fixed `convertToPdfA` leaving a file unmarked when it held a form widget written directly in a page's annotation list: the widget now gets an empty appearance, as it has no field to draw
+- The package now ships the licence notices of the code it is built from in `NOTICES`, which an app's licence page also shows; each release attaches the same file as `NOTICES.txt`
 
 ## 6.0.13-dev.0
 

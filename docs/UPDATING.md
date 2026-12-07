@@ -56,6 +56,11 @@ to a new upstream `vX.Y.Z`:
    warning-diff. CI checks the submodule out detached, so this is the value
    CI actually uses; it MUST equal the branch's version
 3. the **Branch** and **Base tag** columns in the table above
+4. the sha256 rows of that fork in `tool/fork_notices.tsv`, taken from the new
+   tag (`git -C vendor/<fork> show vX.Y.Z:<file> | shasum -a 256`), and the
+   base tag column of those rows; read the new tag's licence and policy files
+   first (see [Licence notices](#licence-notices))
+5. `NOTICES`: `make notices`, then commit it
 
 office_oxide is the same, under its own branch name and `v0.1.16`. tiny-skia
 is the same, under `pdf_manipulator/X.Y.Z-patches` and its own tag (`v0.12.0`);
@@ -83,6 +88,53 @@ upstream, so deletion loses nothing.
 Never `git push --mirror` a working fork: mirror mode deletes every
 remote ref that doesn't exist locally, including `main` and any patch
 branch not currently checked out.
+
+### Licence notices
+
+`NOTICES` at the package root carries the licence notices of the code the
+release binaries are built from: this package's own MIT licence first, then
+every crate of the release's feature sets and targets, the Rust standard
+library, the Liberation fonts and the Adobe CMap and Artifex profile data. It
+is in Flutter's licence file format, so a Flutter app shows it on its licence
+page, and the release attaches the same bytes as `NOTICES.txt`. `make notices`
+writes it from `vendor/pdf_oxide/Cargo.lock`, `build.json`, `RUST_VERSION` in
+`tool/versions.env` and `tool/notices/notices.toml`, which also holds the
+licence allowlist, the crates whose package has no licence file and the
+fonts' checksums. Never edit `NOTICES` by hand.
+
+| Step | The wall that catches a miss |
+|---|---|
+| Run `make notices` and commit `NOTICES` after any change of the lockfile, `RUST_VERSION`, a font or `notices.toml` | `make check-notices`, in `make test-guards` |
+| A crate arrives under a licence that `notices.toml` does not accept: read its terms, then add the licence to `accepted` | `make check-licenses`, in `make test-guards` (cargo-deny, the same list) |
+| A crate arrives with no licence file in its package: add a `clarify` entry (a file of the package or of its repository at the published commit, with its checksum), or a `separate` entry when no text exists anywhere | `make notices` fails and names the crate |
+| A font is added, replaced or changed: read its licence, put its checksum in `notices.toml` and its licence file beside it in the fork | `make notices` fails on a font with no row or another checksum; `make verify-tarball` requires the Liberation licence file |
+| Rebase a fork onto a new base tag: read the new tag's `LICENSE*`, `NOTICE`, `TRADEMARKS.md`, `FORKS.md` and `CLA.md`; a changed licence or policy is the user's decision, not a rebase detail. Then update the rows of `tool/fork_notices.tsv` | `tool/check_fork_notices.sh`, in `make test-guards`, fails on a file whose bytes differ from its row |
+| Keep the fork's README banner (the first line is the patch marker `what this fork is`) | `tool/check_fork_notices.sh` |
+| Add a licence file of a fork to the pub archive's required list | `make verify-tarball` fails when an upstream ignore rule strips one |
+| Attach `NOTICES.txt` to the release | the `Verify all binaries present` step of `release.yml` lists it |
+
+What no wall can catch: the words of a changed policy file. The checksum
+only makes someone open it.
+
+`Liberation` fonts: `src/compliance/fonts/LICENSE-Liberation` is the licence
+file of the Liberation 2.1.5 release, kept beside the fonts as a plain new
+file of the pdf_oxide fork (it carries no patch marker, being no upstream
+code). `make notices` reads the fonts' licence text from it.
+
+### Adding a fork
+
+1. Make the fork repository and its patch branch, disable Actions on it (below),
+   and put the README banner (`<!-- ── pdf_manipulator patch: what this fork is ── -->`
+   up to the end marker) at the top of its README.
+2. Add the submodule at `vendor/<name>` (`.gitmodules`), the row of the table
+   in "Vendored forks", and the path to the lists of `tool/check_patch_markers.sh`
+   when the fork is a Rust crate with upstream code.
+3. List its licence and policy files with their sha256 at the base tag in
+   `tool/fork_notices.tsv`; a submodule with no row fails
+   `tool/check_fork_notices.sh`.
+4. Add its licence files to `requiredFiles` of `tool/verify_tarball.dart`.
+5. Run `make notices` and `make check-licenses`; a new crate under a new
+   licence needs the review in the table above.
 
 ### Disable Actions on the fork
 
@@ -296,6 +348,11 @@ make shake-audit
 
 `make shake-audit` builds the core-only binary and runs the trim
 probes against it; see [S5b](#s5b--measure-sizes) for its modes.
+
+A bump changes the lockfile, so `make check` fails in `test-guards` until
+`make notices` was run and `NOTICES` committed, and until the fork's rows in
+`tool/fork_notices.tsv` match the new base tag; see
+[Licence notices](#licence-notices) for what to read first.
 
 ### 7. Commit
 

@@ -1,0 +1,232 @@
+# The one input of NOTICES and of the licence wall (tool/notices/generate.py).
+# Read by `make notices`, `make check-notices` and `make check-licenses`; the
+# crate list itself comes from vendor/pdf_oxide/Cargo.lock, the engine's
+# feature sets from build.json and the Rust version from tool/versions.env.
+
+# Every licence the engine may be built under, in the order cargo-about
+# prefers when a crate offers a choice (an `OR` expression). cargo-deny
+# allows exactly this set. A crate under any other licence fails
+# `make check-licenses` until someone reads its terms and adds the licence
+# here.
+[licenses]
+accepted = [
+  "MIT",
+  "BSD-3-Clause",
+  "BSD-2-Clause",
+  "Zlib",
+  "Unicode-3.0",
+  "IJG",
+  "Apache-2.0",
+]
+
+# The seven targets the release builds. A crate that only a target outside
+# this list pulls in is not in the binaries and not in NOTICES.
+[build]
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "aarch64-apple-ios",
+  "x86_64-unknown-linux-gnu",
+  "aarch64-linux-android",
+  "x86_64-pc-windows-msvc",
+  "wasm32-unknown-unknown",
+]
+
+# The twelve fonts compiled into every binary (src/compliance/fonts). Their
+# licence text is the file the fork keeps beside them. A font that is not in
+# this table, or whose bytes differ, fails the generator: a new font needs its
+# licence read.
+[fonts]
+dir = "vendor/pdf_oxide/src/compliance/fonts"
+licence = "vendor/pdf_oxide/src/compliance/fonts/LICENSE-Liberation"
+version = "2.1.5"
+
+[fonts.sha256]
+"LiberationMono-Bold.ttf" = "bd62a0672d0b9b6710b01df434c80ad54fa5f0835207eb7b17b7a761463067bb"
+"LiberationMono-BoldItalic.ttf" = "79451f3c09fe25116098853b7a2ca6e2436220ccc11af022979adbcf195be130"
+"LiberationMono-Italic.ttf" = "605c01c711b44480a7508d349dfbf3264e81fa43d69e61cfa7d10b86e764c4d1"
+"LiberationMono-Regular.ttf" = "f2b83c763e8afd21709333370bed4774337fae82267937e2b5aea7e2fbd922c1"
+"LiberationSans-Bold.ttf" = "788abee4c806d660e8aee46689dd8540cd4bb98da03dcc9d171ce3efd99a9173"
+"LiberationSans-BoldItalic.ttf" = "698da70fc191cc5f33ad4d6d3fe830fe4624b898ea2e3169955928b7c491f1ee"
+"LiberationSans-Italic.ttf" = "e5bae5c4cde31f22142753855f4f8fb86da6ff39955ed3c0a11248b0d16948b0"
+"LiberationSans-Regular.ttf" = "76d04c18ea243f426b7de1f3ad208e927008f961dc5945e5aad352d0dfde8ee8"
+"LiberationSerif-Bold.ttf" = "d754ba427cfe0bca54ae052384baa8f842da5bd6550ad4da024ac441e7a7d5ce"
+"LiberationSerif-BoldItalic.ttf" = "f17db8af71e24d2066b587546021d4f0b296be389512b658dec3c09affeb11a7"
+"LiberationSerif-Italic.ttf" = "0e3dea9f8d613e006ccfa62201f33e265d19167bd0907725c3e145368b04fc2e"
+"LiberationSerif-Regular.ttf" = "058ea80864aef09a23f45cbec2bb5400bc3dfbdea01c3f10538a21fcb497fb74"
+
+# Crates whose package has no licence file cargo-about can read. A text is
+# taken from a file of the package (`files`) or of the crate's repository at the
+# commit the package was built from (`git`), and its checksum fails the
+# generator when that text changes.
+[[clarify]]
+crate = "alloc-stdlib"
+license = "BSD-3-Clause"
+git = [{ path = "LICENSE", checksum = "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae" }]
+
+[[clarify]]
+crate = "qcms"
+license = "MIT"
+git = [{ path = "COPYING", checksum = "36d847ae882f6574ebc72f56a4f354e4f104fde4a584373496482e97d52d31bc" }]
+
+[[clarify]]
+crate = "taffy"
+license = "MIT"
+git = [{ path = "LICENSE", checksum = "f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a" }]
+
+[[clarify]]
+crate = "brotli-decompressor"
+license = "BSD-3-Clause"
+files = [{ path = "LICENSE", checksum = "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae" }]
+
+[[clarify]]
+crate = "chrono"
+license = "MIT"
+files = [{ path = "LICENSE.txt", checksum = "946c9835d8034d24404f8cfec5f4654cee5dad17e944afc3d06d742cf2882831" }]
+
+[[clarify]]
+crate = "windows-core"
+license = "MIT"
+files = [{ path = "license-mit", checksum = "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383" }]
+
+[[clarify]]
+crate = "windows-implement"
+license = "MIT"
+files = [{ path = "license-mit", checksum = "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383" }]
+
+[[clarify]]
+crate = "windows-interface"
+license = "MIT"
+files = [{ path = "license-mit", checksum = "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383" }]
+
+[[clarify]]
+crate = "windows-link"
+license = "MIT"
+files = [{ path = "license-mit", checksum = "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383" }]
+
+[[clarify]]
+crate = "windows-result"
+license = "MIT"
+files = [{ path = "license-mit", checksum = "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383" }]
+
+[[clarify]]
+crate = "windows-strings"
+license = "MIT"
+files = [{ path = "license-mit", checksum = "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383" }]
+
+[[clarify]]
+crate = "windows-sys"
+license = "MIT"
+files = [{ path = "license-mit", checksum = "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383" }]
+
+# A crate whose licence text is the standard one of its SPDX id, with no file
+# of its own to quote: jpeg-encoder's IJG terms are the IJG's published text.
+[[template]]
+crate = "jpeg-encoder"
+license = "IJG"
+
+# Crates whose licence text cargo-about cannot read: the package and, for
+# p12-keystore, the repository hold no text, and asn1-rs-impl and siphasher keep
+# theirs where it cannot be fetched. The entry comes from here, never from
+# cargo-about, and the generator fails when the crate version changes.
+[[separate]]
+crate = "asn1-rs-impl"
+names = ["asn1-rs-impl 0.2.0"]
+text = '''
+Copyright (c) 2017 Pierre Chifflier
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+'''
+
+[[separate]]
+crate = "p12-keystore"
+names = ["p12-keystore 0.3.1 (Dmitry Pankratov <dmitry@pankratov.net>)"]
+text = '''
+The p12-keystore package and its repository hold no licence file. Its
+Cargo.toml and README state "MIT/Apache-2.0" and "Licensed under MIT or Apache
+license"; this package uses it under the MIT license.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+'''
+
+[[separate]]
+crate = "siphasher"
+names = ["siphasher 1.0.3"]
+text = '''
+Copyright 2012-2016 The Rust Project Developers.
+Copyright 2016-2026 Frank Denis.
+
+Licensed under the Apache License, Version 2.0 or the MIT license, at your
+option; this package uses it under the MIT license. The package holds no text
+of the MIT license:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+'''
+
+# Notices that no lockfile lists. `names` are the lines a Flutter licence
+# page shows above the text.
+[[block]]
+names = ["jpeg-encoder"]
+text = '''
+This software is based in part on the work of the Independent JPEG Group.
+'''
+
+[[block]]
+names = ["Adobe CMap resources (the CID to Unicode tables of the engine)"]
+text = '''
+The CID to Unicode tables under src/fonts/cid_mappings of the engine are
+generated from cid2code.txt of https://github.com/adobe-type-tools/cmap-resources
+
+Copyright 1990-2023 Adobe. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+Neither the name of Adobe nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+'''
+
+[[block]]
+names = ["Artifex Software sRGB ICC Profile (the output intent profile of the PDF/A conversion)"]
+text = '''
+The sRGB profile the engine writes into the output intent of a PDF/A
+file (src/compliance/srgb_profile_placeholder.bin) is the profile named
+"Artifex Software sRGB ICC Profile" and carries this copyright line in its
+own tag table:
+
+Copyright Artifex Software 2011
+'''
