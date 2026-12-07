@@ -152,6 +152,11 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.14-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed `validatePdfA` passing a file whose CID-keyed CFF font gives a glyph width that disagrees with the embedded program: it now checks the glyph widths of such fonts as it does for the other font programs
+
 ## 6.0.13-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
@@ -160,7 +165,6 @@ CONTENT RULES (never change)
 - Changed `PdfImagePlacement.name` to hold the PDF's resource name byte for byte, one character per byte, so a name with a non-ASCII byte may read differently than before; passing it back to `setImageBounds` still finds the image
 - Fixed `keep: auto` dropping office conversion for an app that calls `convertToOffice` or `convertFromOffice`: the detector looked for the old names, so the trimmed engine had no office support and the call failed at runtime; it now keeps `office` and `extract`
 - Fixed a trimmed build without signatures answering `signatures()` with an empty list, which reads as "no signatures" for a signed file; it now throws the not-enabled error, as `verifySignatures` does. A trimmed build without rendering answered `reduceImages` with an empty report the same way, and now throws it too
-- Fixed `validatePdfA` passing a file whose CID-keyed CFF font gives a glyph width that disagrees with the embedded program: it now checks the glyph widths of such fonts as it does for the other font programs
 
 ## 6.0.12-dev.0
 
