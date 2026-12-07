@@ -17,7 +17,10 @@ final class PdfImagePlacement {
     required this.transform,
   });
 
-  /// XObject resource name within the page (for example `Im1`).
+  /// XObject resource name within the page (for example `Im1`), as the PDF
+  /// spells it: byte for byte, one character per byte. A name with a byte
+  /// above 0x7F shows as those bytes' characters, not as decoded text, so
+  /// treat it as an identifier to hand back to the editor.
   final String name;
 
   /// Placement rectangle in page units (points): the lower-left corner

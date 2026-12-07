@@ -19,6 +19,7 @@ import '../core/pdf_form_battery.dart';
 import '../core/pdf_form_encoding_battery.dart';
 import '../core/pdf_kept_encryption_battery.dart';
 import '../core/pdf_lzw_battery.dart';
+import '../core/pdf_names_battery.dart';
 import '../core/pdf_merge_battery.dart';
 import '../core/pdf_builder_battery.dart';
 import '../core/pdf_standalone_battery.dart';
@@ -90,6 +91,7 @@ void main() {
   registerFormEncodingTests(() => pdf);
   registerKeptEncryptionTests(() => pdf);
   registerLzwTests(() => pdf);
+  registerNamesTests(() => pdf);
   registerMergeTests(() => pdf);
   registerFormTests(() => pdf);
   registerBuilderTests(() => pdf);

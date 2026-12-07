@@ -1333,6 +1333,25 @@ final Uint8List pdfaColorantNamePdf = _pdfaXmpPdf(
       '/N 1 >>] >> >>',
 );
 
+/// [pdfaColorantNamePdf] with the byte 0xC3 written raw, not as `#c3`.
+final Uint8List pdfaColorantRawNamePdf = _pdfaXmpPdf(
+  '',
+  resources:
+      '/Resources << /ColorSpace << /CS0 [/Separation /Custom\u00C3 '
+      '/DeviceGray << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] '
+      '/N 1 >>] >> >>',
+);
+
+/// A page whose Separation colorant name is the UTF-8 of `é` (0xC3 0xA9),
+/// written raw: a valid UTF-8 name.
+final Uint8List pdfaColorantUtf8NamePdf = _pdfaXmpPdf(
+  '',
+  resources:
+      '/Resources << /ColorSpace << /CS0 [/Separation /Custom\u00C3\u00A9 '
+      '/DeviceGray << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] '
+      '/N 1 >>] >> >>',
+);
+
 /// A file whose permissions dictionary holds a key besides `UR3` and `DocMDP`.
 final Uint8List pdfaPermissionsPdf = _pdfaXmpPdf(
   '',
@@ -11620,4 +11639,119 @@ final Uint8List delimiterNamePdf = _offsetPdf([
   '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R >>',
   // 6: its CMap
   _streamBody('', _toUnicodeCmap('1 beginbfchar\n<21> <0058>\nendbfchar')),
+]);
+
+/// One page that draws `!` in a font whose /ToUnicode maps it to `X`. The
+/// font is the only one the page has; [resource] is its name in the page's
+/// /Font dictionary and [content] the name the content stream selects it by,
+/// each exactly as the file spells it: one character per byte, `#` escapes
+/// included. The text reads `X` only while both spellings find the font.
+Uint8List nameBytesPdf({
+  required String resource,
+  required String content,
+}) => _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /$resource 5 0 R >> >> /Contents 4 0 R >>',
+  // 4: content
+  _streamBody('', 'BT /$content 18 Tf 72 720 Td (!) Tj ET'),
+  // 5: the font
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R >>',
+  // 6: its CMap
+  _streamBody('', _toUnicodeCmap('1 beginbfchar\n<21> <0058>\nendbfchar')),
+]);
+
+/// One page that draws a 1×1 gray image named [name] in the file's spelling
+/// (one character per byte, `#` escapes included), 100 points square at
+/// (50, 50).
+Uint8List imageNamePdf(String name) => _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /$name 5 0 R >> >> /Contents 4 0 R >>',
+  // 4: content
+  _streamBody('', 'q 100 0 0 100 50 50 cm /$name Do Q'),
+  // 5: the image
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8',
+    '\x80',
+  ),
+]);
+
+/// A radio group `r` whose only on-state is the name `#E9`: the single byte
+/// 0xE9, which is no UTF-8.
+final Uint8List latin1StateRadioPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>',
+  // 4: the group
+  '<< /FT /Btn /Ff 32768 /T (r) /Kids [5 0 R] /V /Off >>',
+  // 5: its widget
+  '<< /Subtype /Widget /Parent 4 0 R /T (k) /Rect [0 0 10 10] /AS /Off /AP << /N << /#E9 << >> /Off << >> >> >> >>',
+]);
+
+/// The two font names of [twoInvalidNamesPdf], one character per byte: `F`
+/// with 0xE9, and `F` with 0xE8. Neither is UTF-8.
+const twoInvalidNames = ['F\u00E9', 'F\u00E8'];
+
+/// One page with two fonts whose names are different byte strings that are
+/// no UTF-8, drawn on two lines: `!` reads `X` in the first and `Y` in the
+/// second. The text holds both letters only while the two names stay apart.
+final Uint8List twoInvalidNamesPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /${twoInvalidNames[0]} 5 0 R /${twoInvalidNames[1]} 7 0 R >> >> /Contents 4 0 R >>',
+  // 4: content
+  _streamBody(
+    '',
+    'BT /${twoInvalidNames[0]} 18 Tf 72 720 Td (!) Tj ET\n'
+        'BT /${twoInvalidNames[1]} 18 Tf 72 680 Td (!) Tj ET',
+  ),
+  // 5: the first font
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R >>',
+  // 6: its CMap
+  _streamBody('', _toUnicodeCmap('1 beginbfchar\n<21> <0058>\nendbfchar')),
+  // 7: the second font
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 8 0 R >>',
+  // 8: its CMap
+  _streamBody('', _toUnicodeCmap('1 beginbfchar\n<21> <0059>\nendbfchar')),
+]);
+
+/// One page with two fonts, one named `F X` (a space) and one `F(Y` (a
+/// delimiter), both spelled with `#` escapes, drawn far apart: `!` reads `X`
+/// near the top and `Y` low on the page. Redacting the top line makes the
+/// engine write the rest of the content stream again, so `Y` shows only
+/// while that write spells the name `F#28Y` as the file did.
+final Uint8List escapedNamesPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F#20X 5 0 R /F#28Y 7 0 R >> >> /Contents 4 0 R >>',
+  // 4: content
+  _streamBody(
+    '',
+    'BT /F#20X 18 Tf 72 720 Td (!) Tj ET\n'
+        'BT /F#28Y 18 Tf 72 300 Td (!) Tj ET',
+  ),
+  // 5: the first font
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R >>',
+  // 6: its CMap
+  _streamBody('', _toUnicodeCmap('1 beginbfchar\n<21> <0058>\nendbfchar')),
+  // 7: the second font
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 8 0 R >>',
+  // 8: its CMap
+  _streamBody('', _toUnicodeCmap('1 beginbfchar\n<21> <0059>\nendbfchar')),
 ]);
