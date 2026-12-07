@@ -20,14 +20,31 @@ const requiredFiles = [
   'vendor/office_oxide/Cargo.lock',
   'vendor/tiny_skia/Cargo.toml',
   'vendor/tiny_skia/path/Cargo.toml',
+  'vendor/ttf_parser/Cargo.toml',
   // Source sentinels — one per vendored crate tree, plus the wasm
   // post-processing runner the web compile `cargo run`s.
   'vendor/pdf_oxide/src/lib.rs',
   'vendor/office_oxide/src/lib.rs',
   'vendor/tiny_skia/src/lib.rs',
   'vendor/tiny_skia/path/src/lib.rs',
+  'vendor/ttf_parser/src/lib.rs',
   'vendor/pdf_oxide/bindgen_runner/Cargo.toml',
   'vendor/pdf_oxide/bindgen_runner/src/main.rs',
+  // Licences: the notices of everything the binaries are built from, and the
+  // licence files of the vendored forks. An upstream ignore rule that strips
+  // one would ship the engine source without its licence.
+  'LICENSE',
+  'NOTICES',
+  'vendor/pdf_oxide/LICENSE-MIT',
+  'vendor/pdf_oxide/LICENSE-APACHE',
+  'vendor/pdf_oxide/NOTICE',
+  'vendor/pdf_oxide/src/compliance/fonts/LICENSE-Liberation',
+  'vendor/office_oxide/LICENSE-MIT',
+  'vendor/office_oxide/LICENSE-APACHE',
+  'vendor/office_oxide/NOTICE',
+  'vendor/tiny_skia/LICENSE',
+  'vendor/ttf_parser/LICENSE-MIT',
+  'vendor/ttf_parser/LICENSE-APACHE',
   // Build config the hooks read.
   'build.json',
   // Hooks + the hand-written web assets.

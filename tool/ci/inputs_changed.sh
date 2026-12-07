@@ -44,7 +44,7 @@ while IFS= read -r pattern; do
       ;;
     tool/versions.env)
       hits=0
-      if git diff "$base" "$head" -- tool/versions.env | grep -qE '^[+-]RUST_VERSION='; then hits=1; fi
+      if git diff "$base" "$head" -- tool/versions.env | grep -E '^[+-]RUST_VERSION=' >/dev/null; then hits=1; fi
       ;;
     *)
       hits=$(printf '%s\n' "$changed" | grep -cxF -- "$pattern" || true)

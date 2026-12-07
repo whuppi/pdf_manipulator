@@ -15,11 +15,13 @@
 #      a timing proof reads host::cpu_clock, which the machine's load does
 #      not move
 #
-# The wall covers pdf_oxide and office_oxide. vendor/tiny_skia is outside it
-# on purpose: that fork has no fork-only code to hold a test, and what it
-# changes (a pixmap that shows a window of a larger plane) can only be proved
-# in its own pixels, so its tests live in its `tests/` and in test modules of
-# its `src/`, between patch markers. `make test-rust` runs them.
+# The wall covers pdf_oxide and office_oxide. vendor/tiny_skia and
+# vendor/ttf_parser are outside it on purpose: those forks have no fork-only
+# code to hold a test, and what they change (a pixmap that shows a window of
+# a larger plane; the width of a glyph in a CID-keyed CFF font) can only be
+# proved in their own output, so their tests live in their `tests/` and in
+# test modules of their `src/`, between patch markers. `make test-rust`
+# runs them.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

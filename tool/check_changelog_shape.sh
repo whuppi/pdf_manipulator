@@ -49,7 +49,7 @@ check_bullet() {
   # Only this repository's PRs: the release tooling lists those under every
   # entry. A PR in another repository (a contributor's engine fix) may be the
   # credit, since no commit list here reaches it.
-  if printf '%s' "$body" | grep -qE "\[PR #[0-9]+\]|github\.com/$repo/pull/[0-9]+"; then
+  if printf '%s' "$body" | grep -E "\[PR #[0-9]+\]|github\.com/$repo/pull/[0-9]+" >/dev/null; then
     echo "$file:$line_no: links a PR of this repository; the release tooling appends the commit list: ${body:0:80}…"
     bad=1
   fi

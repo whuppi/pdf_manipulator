@@ -55,6 +55,7 @@ TARGETS=(
   vendor/pdf_oxide/target
   vendor/office_oxide/target
   vendor/tiny_skia/target
+  vendor/ttf_parser/target
   target/memprobe
   tool/memprobe/target
 )

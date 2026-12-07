@@ -1,4 +1,4 @@
-.PHONY: ci-setup check analyze check-keep-sets check-bindings analyze-floor platforms lint-shell format fixtures test-guards bench bench-gate \
+.PHONY: ci-setup check analyze check-keep-sets check-bindings analyze-floor platforms lint-shell format fixtures test-guards notices check-notices check-licenses bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm compile-natives \
        test test-pkg-native test-unit test-audit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
@@ -141,6 +141,13 @@ format:
 #                      - fork patch markers pair: no end without an open, no open
 #                        left open or nested, no typo'd marker line in upstream
 #                        code, tool/check_patch_markers.sh
+#                      - each vendored fork keeps its upstream's licence and policy
+#                        files byte for byte and opens its README with the fork
+#                        banner, tool/check_fork_notices.sh against
+#                        tool/fork_notices.tsv
+#                      - NOTICES equals what `make notices` writes now, and every
+#                        crate the release compiles is under a licence of
+#                        tool/notices/notices.toml (the two prerequisites below)
 #                      - loops over document-scale collections poll for a cancel,
 #                        tool/check_cancel_polls.sh
 #                      - no engine call reads a whole stream, file or page into
@@ -180,13 +187,14 @@ fixtures:
 # isNot(contains ...)), not per-file opt-outs, so they stay positional;
 # bytegrep-exempt is the per-line opt-out, and pdf_builder_battery is excluded
 # whole rather than marked 15 times.
-test-guards:
+test-guards: check-notices check-licenses
 	@$(DART) test $(TIMEOUT) test/guards -p vm --concurrency=1
 	@./tool/check_changelog_shape.sh
 	@./tool/check_migration.sh
 	@DART="$(DART)" FLUTTER="$(FLUTTER)" ./tool/check_migration_snippets.sh
 	@./tool/check_fork_tests.sh
 	@./tool/check_patch_markers.sh
+	@./tool/check_fork_notices.sh
 	@./tool/check_cancel_polls.sh
 	@./tool/check_whole_buffers.sh
 	@bash tool/ci/inputs_changed_test.sh
@@ -222,6 +230,23 @@ test-guards:
 	  echo "clock read in host code that runs on wasm32, where it panics"; \
 	  echo "('unreachable'): take the time from the Dart request instead:"; \
 	  echo "$$bad"; exit 1; fi
+
+# make notices         Write NOTICES, the licence notices of the code the release
+#                      is built from, in Flutter's licence file format (an app's
+#                      licence page shows it). Input: tool/notices/notices.toml,
+#                      the lockfile, build.json, RUST_VERSION. Run it after a
+#                      lockfile, toolchain, font or notices.toml change.
+# make check-notices   Fails when NOTICES differs from what `make notices` writes.
+# make check-licenses  cargo-deny over the allowlist of notices.toml, for the
+#                      release's crates and targets.
+notices:
+	@python3 -I tool/notices/generate.py write
+
+check-notices:
+	@python3 -I tool/notices/generate.py check
+
+check-licenses:
+	@python3 -I tool/notices/generate.py deny
 
 # ═══════════════════════════════════════════════════════════════════
 # § 3 — Build (dev iteration)
@@ -555,7 +580,7 @@ bench-gate: bench
 # can't run natively here. pdf_oxide reuses build.json's native feature
 # set — the SAME source the build and analyze read — plus test-support,
 # so a feature added to build.json is tested automatically; office_oxide
-# and tiny_skia (with its path crate) run default.
+# tiny_skia (with its path crate) and ttf_parser run default.
 #
 # Debug symbols dominate Rust test-binary size — a stock CI runner can't hold
 # the full-debug build of both crates' test suites even after the free-disk
@@ -622,6 +647,9 @@ test-rust-run:
 	@echo "=== Rust: tiny_skia ==="
 	$(CARGO) nextest run --no-fail-fast --config-file tool/nextest.toml $(NEXTEST_PROFILE) --workspace --manifest-path vendor/tiny_skia/Cargo.toml
 	$(CARGO) test --doc --workspace --manifest-path vendor/tiny_skia/Cargo.toml
+	@echo "=== Rust: ttf_parser ==="
+	$(CARGO) nextest run --no-fail-fast --config-file tool/nextest.toml $(NEXTEST_PROFILE) --manifest-path vendor/ttf_parser/Cargo.toml
+	$(CARGO) test --doc --manifest-path vendor/ttf_parser/Cargo.toml
 
 # ═══════════════════════════════════════════════════════════════════
 # § 6 — Integration tests (example app)
@@ -807,9 +835,9 @@ verify-web:
 # ═══════════════════════════════════════════════════════════════════
 #
 # make clean   Full clean — Dart build-hook artifacts, test results, and
-#              the three vendored crates' cargo target/ (the bulk of the disk
+#              the four vendored crates' cargo target/ (the bulk of the disk
 #              use). Run deliberately; the next build recompiles fresh.
 
 clean:
 	rm -rf .dart_tool/hooks_runner/ .dart_tool/lib/ .dart_tool/native_assets/ build_output/ test-results/
-	rm -rf vendor/pdf_oxide/target/ vendor/office_oxide/target/ vendor/tiny_skia/target/
+	rm -rf vendor/pdf_oxide/target/ vendor/office_oxide/target/ vendor/tiny_skia/target/ vendor/ttf_parser/target/

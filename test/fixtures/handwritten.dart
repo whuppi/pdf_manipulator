@@ -896,6 +896,15 @@ final Uint8List pdfaDirectNoAppearancePdf = _pdfaXmpPdf(
   page: '/Annots [<< /Type /Annot $_squareAnnotation /F 4 >>]',
 );
 
+/// A form widget written inside the page's array, with no appearance: no field
+/// can own it, so it has nothing to draw.
+final Uint8List pdfaDirectWidgetPdf = _pdfaXmpPdf(
+  '',
+  page:
+      '/Annots [<< /Type /Annot /Subtype /Widget /FT /Tx /T (field) '
+      '/Rect [10 10 50 50] /F 4 >>]',
+);
+
 /// A direct annotation that launches a program.
 final Uint8List pdfaDirectLaunchAnnotationPdf = _pdfaDirectAnnotationPdf(
   '/Subtype /Link /Rect [10 10 50 50] /F 4 '

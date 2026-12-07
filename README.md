@@ -977,3 +977,5 @@ The README covers the everyday tasks. These pages go deeper:
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+The engine includes code derived from PDFOxide by Yury Fedoseev, modified by whuppi, and code under other licences. [NOTICES](NOTICES) lists them all, and a Flutter app shows it on its licence page. This software is based in part on the work of the Independent JPEG Group.

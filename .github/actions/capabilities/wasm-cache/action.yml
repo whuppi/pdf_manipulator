@@ -27,8 +27,9 @@ runs:
     #                           i.e. the wasm-bindgen/wasm-opt versions, is
     #                           covered by this rev).
     #   SUBMODULE_OFFICE_OXIDE,
-    #   SUBMODULE_TINY_SKIA   — the other two engines compiled into the wasm
-    #                           (`office`, `rendering`).
+    #   SUBMODULE_TINY_SKIA,
+    #   SUBMODULE_TTF_PARSER  — the other engines compiled into the wasm
+    #                           (`office`, `rendering`, and the font parser).
     #   build.json            — the wasm feature list.
     #   tool/versions.env     — RUST_VERSION; the same source, different
     #                           rustc, is a different wasm.
@@ -44,7 +45,7 @@ runs:
         path: |
           web_assets/pdf_oxide*_bg.*.wasm
           web_assets/pdf_oxide_manifest.json
-        key: wasm-${{ runner.os }}-${{ runner.arch }}-${{ env.SUBMODULE_PDF_OXIDE }}-${{ env.SUBMODULE_OFFICE_OXIDE }}-${{ env.SUBMODULE_TINY_SKIA }}-${{ hashFiles('build.json', 'tool/versions.env') }}
+        key: wasm-${{ runner.os }}-${{ runner.arch }}-${{ env.SUBMODULE_PDF_OXIDE }}-${{ env.SUBMODULE_OFFICE_OXIDE }}-${{ env.SUBMODULE_TINY_SKIA }}-${{ env.SUBMODULE_TTF_PARSER }}-${{ hashFiles('build.json', 'tool/versions.env') }}
     - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       if: inputs.save != 'true'
       id: wasm-cache-ro
@@ -52,4 +53,4 @@ runs:
         path: |
           web_assets/pdf_oxide*_bg.*.wasm
           web_assets/pdf_oxide_manifest.json
-        key: wasm-${{ runner.os }}-${{ runner.arch }}-${{ env.SUBMODULE_PDF_OXIDE }}-${{ env.SUBMODULE_OFFICE_OXIDE }}-${{ env.SUBMODULE_TINY_SKIA }}-${{ hashFiles('build.json', 'tool/versions.env') }}
+        key: wasm-${{ runner.os }}-${{ runner.arch }}-${{ env.SUBMODULE_PDF_OXIDE }}-${{ env.SUBMODULE_OFFICE_OXIDE }}-${{ env.SUBMODULE_TINY_SKIA }}-${{ env.SUBMODULE_TTF_PARSER }}-${{ hashFiles('build.json', 'tool/versions.env') }}

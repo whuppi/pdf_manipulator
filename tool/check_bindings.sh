@@ -27,7 +27,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 manifest=vendor/pdf_oxide/Cargo.toml
-[ -f "$manifest" ] || { echo "check_bindings: $manifest missing — run: git submodule update --init vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia" >&2; exit 1; }
+[ -f "$manifest" ] || { echo "check_bindings: $manifest missing — run: git submodule update --init vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser" >&2; exit 1; }
 command -v cargo >/dev/null || { echo "check_bindings: cargo not found (https://rustup.rs)" >&2; exit 1; }
 
 py=${PYO3_PYTHON:-python3}

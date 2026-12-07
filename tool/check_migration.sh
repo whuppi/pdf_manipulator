@@ -71,7 +71,7 @@ for file in CHANGELOG.md CHANGELOG.pre.md; do
     if [ -z "$name" ]; then
       echo "$file ($heading): a Breaking bullet names nothing in backticks: ${bullet:0:80}"
       bad=1
-    elif ! printf '%s\n' "$text" | grep -qF "\`$name\`"; then
+    elif ! grep -qF "\`$name\`" <<< "$text"; then
       echo "$guide ($want): no entry names \`$name\` (from $file: ${bullet:0:80})"
       bad=1
     fi
@@ -79,7 +79,7 @@ for file in CHANGELOG.md CHANGELOG.pre.md; do
 done
 
 while IFS= read -r heading; do
-  if ! printf '%s' "$heading" | grep -qE '^## From [0-9]+\.[0-9]+\.[0-9]+ to [0-9]+\.[0-9]+\.[0-9]+$'; then
+  if ! grep -qE '^## From [0-9]+\.[0-9]+\.[0-9]+ to [0-9]+\.[0-9]+\.[0-9]+$' <<< "$heading"; then
     echo "$guide: '$heading' is not a 'From X to Y' section"
     bad=1
     continue
@@ -104,11 +104,11 @@ for file in CHANGELOG.md CHANGELOG.pre.md; do
     if [ -z "$anchor" ]; then
       echo "$file ($heading): a breaking entry with no link to its section of $guide"
       bad=1
-    elif ! printf '%s\n' "$anchors" | grep -qxF "$anchor"; then
+    elif ! grep -qxF "$anchor" <<< "$anchors"; then
       echo "$file ($heading): links #$anchor, which no heading of $guide makes"
       bad=1
     elif [ "${anchor##*-to-}" != "$(printf '%s' "$version" | tr -d .)" ] \
-      && ! printf '%s' "$entry" | grep -q 'Retracted'; then
+      && ! grep -q 'Retracted' <<< "$entry"; then
       echo "$file ($heading): links #$anchor, a section that does not migrate to $version"
       bad=1
     fi

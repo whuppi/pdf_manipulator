@@ -131,7 +131,7 @@ cmd_rm() {
 
     local ghn
     ghn="$key"
-    if gh secret list --env "$env" --repo "$REPO" 2>/dev/null | grep -qE "^${ghn}[[:space:]]"; then
+    if gh secret list --env "$env" --repo "$REPO" 2>/dev/null | grep -E "^${ghn}[[:space:]]" >/dev/null; then
         if gh secret delete "$ghn" --env "$env" --repo "$REPO" 2>/dev/null; then
             echo "✓ GitHub:    $REPO → $env → $ghn (deleted)"
         else

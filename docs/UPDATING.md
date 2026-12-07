@@ -7,7 +7,7 @@ For capability status see [`CAPABILITY_ROADMAP.md`](CAPABILITY_ROADMAP.md).
 
 ## Vendored forks
 
-Three git submodules, each a fork of the upstream repo with a named
+Four git submodules, each a fork of the upstream repo with a named
 patch branch.
 
 | Crate | Upstream | Fork | Branch | Base tag | Submodule |
@@ -15,27 +15,30 @@ patch branch.
 | pdf_oxide | [`yfedoseev/pdf_oxide`](https://github.com/yfedoseev/pdf_oxide) | [`whuppi/pdf_oxide`](https://github.com/whuppi/pdf_oxide) | `pdf_manipulator/0.3.78-patches` | `v0.3.78` | `vendor/pdf_oxide/` |
 | office_oxide | [`yfedoseev/office_oxide`](https://github.com/yfedoseev/office_oxide) | [`whuppi/office_oxide`](https://github.com/whuppi/office_oxide) | `office_kit/0.1.16-patches` | `v0.1.16` | `vendor/office_oxide/` |
 | tiny-skia | [`linebender/tiny-skia`](https://github.com/linebender/tiny-skia) | [`whuppi/tiny-skia`](https://github.com/whuppi/tiny-skia) | `pdf_manipulator/0.12.0-patches` | `v0.12.0` | `vendor/tiny_skia/` |
+| ttf-parser | [`harfbuzz/ttf-parser`](https://github.com/harfbuzz/ttf-parser) | [`whuppi/ttf-parser`](https://github.com/whuppi/ttf-parser) | `pdf_manipulator/0.25.1-patches` | `v0.25.1` | `vendor/ttf_parser/` |
 
 **Terms used in this doc:**
 
 | Term | Means |
 |---|---|
-| upstream | The project our fork tracks: `yfedoseev/pdf_oxide` (and `yfedoseev/office_oxide`, `linebender/tiny-skia`). Its git remote in the submodule is `upstream`. We never change it; S1 takes its releases into our fork. |
-| our fork | `whuppi/pdf_oxide` (and `whuppi/office_oxide`, `whuppi/tiny-skia`), the git remote `origin`. Every change we make to the engine is a commit on our fork's patch branch. |
+| upstream | The project our fork tracks: `yfedoseev/pdf_oxide` (and `yfedoseev/office_oxide`, `linebender/tiny-skia`, `harfbuzz/ttf-parser`). Its git remote in the submodule is `upstream`. We never change it; S1 takes its releases into our fork. |
+| our fork | `whuppi/pdf_oxide` (and `whuppi/office_oxide`, `whuppi/tiny-skia`, `whuppi/ttf-parser`), the git remote `origin`. Every change we make to the engine is a commit on our fork's patch branch. |
 | upstream code | A file in our fork that came from upstream. We change it only between patch markers (S2), so S1 can rebase our patches onto the next upstream release. |
-| fork-only code | `src/host/` in our fork (pdf_oxide only). Upstream has no such folder, so it needs no markers and S1 never rebases it. tiny-skia has no fork-only folder: every file of it is upstream code. |
+| fork-only code | `src/host/` in our fork (pdf_oxide only). Upstream has no such folder, so it needs no markers and S1 never rebases it. tiny-skia and ttf-parser have no fork-only folder: every file of them is upstream code. |
 
 No recipe here sends a change upstream. Contributing to upstream is a
 separate, optional choice of the maintainer.
 
-pdf_oxide depends on office_oxide and tiny-skia as path dependencies
+pdf_oxide depends on office_oxide, tiny-skia and ttf-parser as path dependencies
 (`office_oxide = { path = "../office_oxide" }`,
 `tiny-skia = { path = "../tiny_skia" }`, which builds its `path/`
-sub-crate `tiny-skia-path` from the same submodule). Page rendering needs
+sub-crate `tiny-skia-path` from the same submodule, and
+`ttf-parser = { path = "../ttf_parser" }`). Page rendering needs
 the tiny-skia fork because a page is painted in bands of rows and the
 bands must give the bytes of the whole page: a vertical clip advances an
 edge instead of chopping it, and gradients do not depend on the band
-origin.
+origin. The PDF/A check of glyph widths needs the ttf-parser fork because
+upstream gives no width for a glyph of a CID-keyed CFF font.
 wasm-bindgen + wasm-opt run as library calls inside the fork's
 `bindgen_runner` workspace crate, version-pinned by the same
 `vendor/pdf_oxide/Cargo.lock` as the engine's wasm-bindgen dependency
@@ -53,10 +56,16 @@ to a new upstream `vX.Y.Z`:
    warning-diff. CI checks the submodule out detached, so this is the value
    CI actually uses; it MUST equal the branch's version
 3. the **Branch** and **Base tag** columns in the table above
+4. the sha256 rows of that fork in `tool/fork_notices.tsv`, taken from the new
+   tag (`git -C vendor/<fork> show vX.Y.Z:<file> | shasum -a 256`), and the
+   base tag column of those rows; read the new tag's licence and policy files
+   first (see [Licence notices](#licence-notices))
+5. `NOTICES`: `make notices`, then commit it
 
 office_oxide is the same, under its own branch name and `v0.1.16`. tiny-skia
 is the same, under `pdf_manipulator/X.Y.Z-patches` and its own tag (`v0.12.0`);
-it has no `build.json` entry.
+it has no `build.json` entry. ttf-parser is the same, under its own tag
+(`v0.25.1`), and has no `build.json` entry either.
 
 ### The fork contract
 
@@ -79,6 +88,54 @@ upstream, so deletion loses nothing.
 Never `git push --mirror` a working fork: mirror mode deletes every
 remote ref that doesn't exist locally, including `main` and any patch
 branch not currently checked out.
+
+### Licence notices
+
+`NOTICES` at the package root carries the licence notices of the code the
+release binaries are built from: this package's own MIT licence first, then
+every crate of the release's feature sets and targets, the Rust standard
+library, the Liberation fonts and the Adobe CMap data. It
+is in Flutter's licence file format, so a Flutter app shows it on its licence
+page, and the release attaches the same bytes as `NOTICES.txt`. `make notices`
+writes it from `vendor/pdf_oxide/Cargo.lock`, `build.json`, `RUST_VERSION` in
+`tool/versions.env` and `tool/notices/notices.toml`, which also holds the
+licence allowlist, the crates whose package has no licence file and the
+fonts' checksums. Never edit `NOTICES` by hand.
+
+| Step | The wall that catches a miss |
+|---|---|
+| Run `make notices` and commit `NOTICES` after any change of the lockfile, `RUST_VERSION`, a font or `notices.toml` | `make check-notices`, in `make test-guards` |
+| A crate arrives under a licence that `notices.toml` does not accept: read its terms, then add the licence to `accepted` | `make check-licenses`, in `make test-guards` (cargo-deny, the same list) |
+| A crate arrives with no licence file in its package: add a `clarify` entry (a file of the package or of its repository at the published commit, with its checksum), or a `separate` entry when no text exists anywhere | `make notices` fails and names the crate |
+| The colour profile of the PDF/A output intent (`src/compliance/srgb_v2_magic.icc`, CC0) is replaced: read the new profile's licence, then record its source, licence and checksum under `[profile]` in `notices.toml` | `make notices` fails on another checksum or copyright tag |
+| A font is added, replaced or changed: read its licence, put its checksum in `notices.toml` and its licence file beside it in the fork | `make notices` fails on a font with no row or another checksum; `make verify-tarball` requires the Liberation licence file |
+| Rebase a fork onto a new base tag: read the new tag's `LICENSE*`, `NOTICE`, `TRADEMARKS.md`, `FORKS.md` and `CLA.md`; a changed licence or policy is the user's decision, not a rebase detail. Then update the rows of `tool/fork_notices.tsv` | `tool/check_fork_notices.sh`, in `make test-guards`, fails on a file whose bytes differ from its row |
+| Keep the fork's README banner (the first line is the patch marker `what this fork is`) | `tool/check_fork_notices.sh` |
+| Add a licence file of a fork to the pub archive's required list | `make verify-tarball` fails when an upstream ignore rule strips one |
+| Attach `NOTICES.txt` to the release | the `Verify all binaries present` step of `release.yml` lists it |
+
+What no wall can catch: the words of a changed policy file. The checksum
+only makes someone open it.
+
+`Liberation` fonts: `src/compliance/fonts/LICENSE-Liberation` is the licence
+file of the Liberation 2.1.5 release, kept beside the fonts as a plain new
+file of the pdf_oxide fork (it carries no patch marker, being no upstream
+code). `make notices` reads the fonts' licence text from it.
+
+### Adding a fork
+
+1. Make the fork repository and its patch branch, disable Actions on it (below),
+   and put the README banner (`<!-- ── pdf_manipulator patch: what this fork is ── -->`
+   up to the end marker) at the top of its README.
+2. Add the submodule at `vendor/<name>` (`.gitmodules`), the row of the table
+   in "Vendored forks", and the path to the lists of `tool/check_patch_markers.sh`
+   when the fork is a Rust crate with upstream code.
+3. List its licence and policy files with their sha256 at the base tag in
+   `tool/fork_notices.tsv`; a submodule with no row fails
+   `tool/check_fork_notices.sh`.
+4. Add its licence files to `requiredFiles` of `tool/verify_tarball.dart`.
+5. Run `make notices` and `make check-licenses`; a new crate under a new
+   licence needs the review in the table above.
 
 ### Disable Actions on the fork
 
@@ -293,6 +350,11 @@ make shake-audit
 `make shake-audit` builds the core-only binary and runs the trim
 probes against it; see [S5b](#s5b--measure-sizes) for its modes.
 
+A bump changes the lockfile, so `make check` fails in `test-guards` until
+`make notices` was run and `NOTICES` committed, and until the fork's rows in
+`tool/fork_notices.tsv` match the new base tag; see
+[Licence notices](#licence-notices) for what to read first.
+
 ### 7. Commit
 
 ```sh
@@ -342,6 +404,21 @@ change in a caller is not a surprise:
 The conventions of the upstream tests that changed are in the notes above
 them in `tests/integration/`.
 
+### What the ttf-parser fork changes
+
+`cff::Table::glyph_width` gives the width of a glyph of a CID-keyed CFF
+font. Upstream returns `None` for one: the width of a glyph is its
+charstring's first operand added to the `nominalWidthX` of its Private DICT,
+or that Private DICT's `defaultWidthX` when the charstring gives none, and in
+a CID-keyed font the Private DICT is the one of the Font DICT that FDSelect
+picks for the glyph. The fork reads those two values from that Private DICT
+(`parse_cid_widths`) and then does what upstream does for a name-keyed font.
+`validatePdfA` compares the widths of the font dictionary with the program's
+through this call (`host/pdfa_graphics/glyphs.rs`). The proof is
+`cid_glyph_width` in `tests/tables/cff1.rs`. The same change, without
+markers, is the pull request to upstream; when upstream releases it, S1 drops
+the patch.
+
 ### S1 for tiny-skia
 
 The same routine, run in `vendor/tiny_skia`, with these differences:
@@ -362,6 +439,26 @@ The same routine, run in `vendor/tiny_skia`, with these differences:
   `vendor/pdf_oxide/Cargo.lock`;
 - there is no `build.json` entry; the base tag lives in the table above
   and in the branch name.
+
+### S1 for ttf-parser
+
+The same routine as tiny-skia, run in `vendor/ttf_parser` against
+`harfbuzz/ttf-parser`, with these differences:
+
+- the fork's default branch is `main`, a mirror of upstream's; the step that
+  renames the default branch does not apply;
+- `make test-rust` runs the fork's tests (`cargo nextest run` in
+  `vendor/ttf_parser`); the rebase carries `cid_glyph_width` with the patch;
+- `pdf_oxide` names no version of it (a path dependency), but let cargo
+  refresh `vendor/pdf_oxide/Cargo.lock`, `tool/memprobe/Cargo.lock` and
+  `tool/fuelprobe/guest/Cargo.lock`, which carry the crate without a
+  registry source;
+- when an upstream release gives the width of a CID-keyed font itself, drop
+  the patch, the README notice and the path dependency in the same pass:
+  `ttf-parser = "X.Y"` goes back into `vendor/pdf_oxide/Cargo.toml`, the
+  submodule, its rows here and every `vendor/ttf_parser` entry of the build
+  hook, the guards, the Makefile, the analyze and prune scripts and the CI
+  actions go with them.
 
 ---
 
@@ -397,13 +494,15 @@ saved bytes, per ARCHITECTURE.md's testing section). When the engine bug
 needs a PDF that no other writer makes, add a fixture to
 `test/fixtures/handwritten.dart`.
 
-tiny-skia is the one exception: it has no fork-only folder, and its
-patch (a pixmap that shows a window of a larger plane) can only be proved
-at the level of its own pixels, so the fork carries tests of its own, in
-its `tests/` and in test modules of its `src/`, each between patch
-markers (`tests/windows.rs` is the proof; the three goldens it changed
-carry a note). `tool/check_fork_tests.sh` leaves tiny-skia outside the
-wall, and `make test-rust` runs its tests. Every rebase carries them, as
+tiny-skia and ttf-parser are the exception: they have no fork-only
+folder, and their patches (a pixmap that shows a window of a larger plane;
+the width of a glyph of a CID-keyed CFF font) can only be proved at the
+level of their own output, so the forks carry tests of their own, in
+their `tests/` and in test modules of their `src/`, each between patch
+markers (`tests/windows.rs` is tiny-skia's proof, the three goldens it
+changed carry a note; `cid_glyph_width` in `tests/tables/cff1.rs` is
+ttf-parser's). `tool/check_fork_tests.sh` leaves both outside the
+wall, and `make test-rust` runs their tests. Every rebase carries them, as
 for any patch.
 
 Upstream code and `tests/` never get a test of ours (in pdf_oxide). Every S1 rebase
@@ -723,7 +822,8 @@ Last match wins (gitignore semantics): the release/config paths override the def
 4. Diffs against the base tag to find lines we changed
 5. Fails if any warning falls inside our changed lines
 
-Checks `vendor/pdf_oxide`, `vendor/office_oxide` and `vendor/tiny_skia`.
+Checks `vendor/pdf_oxide`, `vendor/office_oxide`, `vendor/tiny_skia` and
+`vendor/ttf_parser`.
 
 ```sh
 make analyze
@@ -808,7 +908,7 @@ release and with every S1, and port what applies.
 ### 1. List the forks that changed something
 
 ```sh
-for r in yfedoseev/pdf_oxide yfedoseev/office_oxide linebender/tiny-skia whuppi/pdf_manipulator; do
+for r in yfedoseev/pdf_oxide yfedoseev/office_oxide linebender/tiny-skia harfbuzz/ttf-parser whuppi/pdf_manipulator; do
   def=$(gh api repos/$r -q .default_branch); echo "=== $r"
   gh api --paginate "repos/$r/forks?per_page=100" \
     -q '.[]|select(.pushed_at > .created_at)|"\(.full_name) \(.default_branch)"' |
@@ -899,7 +999,7 @@ mechanisms keep it there, so it does not grow with every run:
 
 Do not share one `CARGO_TARGET_DIR` between worktrees. Cargo keys a
 dependency's artifacts without the path, so a second worktree reuses the
-crates.io dependencies (321 crates, about 1 GB). But the three vendored
+crates.io dependencies (321 crates, about 1 GB). But the four vendored
 crates are path packages: the second worktree rebuilds them and their test
 binaries into the same dir beside the first worktree's, and switching back
 recompiled one crate again. Measured: a second worktree's full test build in
@@ -914,7 +1014,7 @@ What the numbers support is bounding each worktree and keeping one at a time:
    commit the package pins (a plain `git worktree add` leaves `vendor/*`
    empty):
    `git -C <main>/vendor/pdf_oxide worktree add --detach <wt>/vendor/pdf_oxide "$(git -C <main> rev-parse HEAD:vendor/pdf_oxide)"`,
-   the same for `office_oxide` and `tiny_skia`.
+   the same for `office_oxide`, `tiny_skia` and `ttf_parser`.
 2. Run the gates in the worktree; `make test-rust` and `make check-keep-sets`
    leave the target pruned.
 3. When the worktree's work is done, run `make clean` in it: that frees its
