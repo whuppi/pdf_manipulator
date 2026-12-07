@@ -150,7 +150,8 @@ runs:
     #                          see that step. Never drop them from the key.
     #   cache-on-failure       a red row still saves the deps it built, so
     #                          the fix-up push is warm.
-    #   save-if                see the input; PR refs mostly read.
+    #   save-if                see the input; a pull request reads, only dev
+    #                          (and a PR whose Rust inputs changed) writes.
     # Stale-artifact safety: the key carries the rustc version, every
     # Cargo.lock/Cargo.toml hash and the exact vendor revs; rust-cache
     # prunes artifacts older than seven days at save time, so a warm cache
@@ -165,8 +166,20 @@ runs:
     #                          cleanup settings) MUST bump this prefix, or
     #                          every existing key keeps serving an archive
     #                          the new rule can't hit. Bump = one integer.
+    #
+    # Two steps, one runs, and neither passes `save-if` as an expression.
+    # rust-cache decides whether to save in its POST step, which the runner
+    # evaluates again after the job, inside two nested composites
+    # (make-target -> this action). A run with `save-if: false` was seen to
+    # save a full archive anyway (post step logged "Saving cache" with the
+    # main step showing `save-if: false`), so the post step does not get
+    # the value the main step got. A literal in `with:` has nothing to
+    # evaluate. Keep the two `with:` blocks identical except `save-if`.
+    # add-job-id-key is off so every job of one family (cache-key) shares
+    # ONE archive: with it on rust-cache appends the job id to the key and
+    # each job of a family stores its own copy of the same tree.
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      if: inputs.cache == 'true' && inputs.ghcr-target != 'true'
+      if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save-if == 'true'
       with:
         prefix-key: v1-rust
         workspaces: |
@@ -175,9 +188,24 @@ runs:
           vendor/tiny_skia -> target
           vendor/ttf_parser -> target
         key: ${{ inputs.cache-key }}-${{ steps.sub.outputs.pdf_oxide }}-${{ steps.sub.outputs.office_oxide }}-${{ steps.sub.outputs.tiny_skia }}-${{ steps.sub.outputs.ttf_parser }}
+        add-job-id-key: false
         cache-workspace-crates: true
         cache-on-failure: true
-        save-if: ${{ inputs.save-if }}
+        save-if: true
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save-if != 'true'
+      with:
+        prefix-key: v1-rust
+        workspaces: |
+          vendor/pdf_oxide -> target
+          vendor/office_oxide -> target
+          vendor/tiny_skia -> target
+          vendor/ttf_parser -> target
+        key: ${{ inputs.cache-key }}-${{ steps.sub.outputs.pdf_oxide }}-${{ steps.sub.outputs.office_oxide }}-${{ steps.sub.outputs.tiny_skia }}-${{ steps.sub.outputs.ttf_parser }}
+        add-job-id-key: false
+        cache-workspace-crates: true
+        cache-on-failure: true
+        save-if: false
 
     # rust-cache's save-time cleanup keeps a deps/ entry only when its name
     # is `<kept-crate>-<hash>`. Both vendored engines declare
