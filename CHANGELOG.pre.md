@@ -152,6 +152,13 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.13-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Fixed a name with a non-ASCII byte, such as a font named with é, changing in every full save, merge and conversion: it is now kept byte for byte, so the page no longer loses its font; a name whose bytes are no UTF-8 no longer reads as an empty name, and two such names no longer merge into one
+- Fixed a redaction that rewrote the page's content with a space or a delimiter in a font, image or colour space name left unescaped, which made the page lose that resource
+- Changed `PdfImagePlacement.name` to hold the PDF's resource name byte for byte, one character per byte, so a name with a non-ASCII byte may read differently than before; passing it back to `setImageBounds` still finds the image
+
 ## 6.0.12-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)

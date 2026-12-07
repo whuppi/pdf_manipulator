@@ -97,6 +97,9 @@ void main() {
     'radioGroupsForm(40)': radioGroupsForm(40),
     'splitRangeCmapsPdf': splitRangeCmapsPdf,
     'delimiterNamePdf': delimiterNamePdf,
+    'nameBytesPdf': nameBytesPdf(resource: 'F#E9', content: 'F#E9'),
+    'twoInvalidNamesPdf': twoInvalidNamesPdf,
+    'escapedNamesPdf': escapedNamesPdf,
     'uaConformingPdf': uaConformingPdf,
     // brokenObjectPdf stays out: its xref entry deliberately does not point
     // where it says (object 4 is nowhere in the file), which is the damage

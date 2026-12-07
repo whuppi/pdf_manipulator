@@ -1054,13 +1054,15 @@ void registerDocTests(Pdf Function() createPdf) {
           expect(await compliantA2(bytes), isFalse);
           expect(latin1.decode(bytes), isNot(contains('OutputIntents')));
         }
-        // A save writes every name as the UTF-8 of its characters, so the
-        // check of the converted bytes cannot see the name the source had;
-        // the file stays unmarked, since the name's bytes are not known.
-        expect(
-          latin1.decode(await convertedToA2(pdfaColorantNamePdf)),
-          isNot(contains('OutputIntents')),
-        );
+        // A save writes the name's bytes as they were, raw or escaped, so
+        // the converted file still holds the name that is no UTF-8 and stays
+        // unmarked.
+        for (final source in [pdfaColorantNamePdf, pdfaColorantRawNamePdf]) {
+          expect(
+            latin1.decode(await convertedToA2(source)),
+            isNot(contains('OutputIntents')),
+          );
+        }
       },
       timeout: t(1),
     );
@@ -1181,7 +1183,11 @@ void registerDocTests(Pdf Function() createPdf) {
       pdfaTinyBoxPdf,
       pdfaStreamFilePdf,
     ];
-    final pageFaults = [pdfaLzwInlineImagePdf, pdfaColorantNamePdf];
+    final pageFaults = [
+      pdfaLzwInlineImagePdf,
+      pdfaColorantNamePdf,
+      pdfaColorantRawNamePdf,
+    ];
 
     test('validatePdfA counts the rules of the file as bytes', () async {
       final base = await pdfAErrors(pdfaRawPdf);
@@ -1193,6 +1199,8 @@ void registerDocTests(Pdf Function() createPdf) {
       for (final source in [...pageFaults, pdfaPermissionsPdf]) {
         expect(await pdfAErrors(source), plain + 1);
       }
+      // A colorant name is judged by its bytes, raw or escaped alike.
+      expect(await pdfAErrors(pdfaColorantUtf8NamePdf), plain);
     }, timeout: t(1));
 
     test(
