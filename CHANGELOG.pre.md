@@ -158,6 +158,8 @@ CONTENT RULES (never change)
 - Fixed a name with a non-ASCII byte, such as a font named with é, changing in every full save, merge and conversion: it is now kept byte for byte, so the page no longer loses its font; a name whose bytes are no UTF-8 no longer reads as an empty name, and two such names no longer merge into one
 - Fixed a redaction that rewrote the page's content with a space or a delimiter in a font, image or colour space name left unescaped, which made the page lose that resource
 - Changed `PdfImagePlacement.name` to hold the PDF's resource name byte for byte, one character per byte, so a name with a non-ASCII byte may read differently than before; passing it back to `setImageBounds` still finds the image
+- Fixed `keep: auto` dropping office conversion for an app that calls `convertToOffice` or `convertFromOffice`: the detector looked for the old names, so the trimmed engine had no office support and the call failed at runtime; it now keeps `office` and `extract`
+- Fixed a trimmed build without signatures answering `signatures()` with an empty list, which reads as "no signatures" for a signed file; it now throws the not-enabled error, as `verifySignatures` does. A trimmed build without rendering answered `reduceImages` with an empty report the same way, and now throws it too
 
 ## 6.0.12-dev.0
 

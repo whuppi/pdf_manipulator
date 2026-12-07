@@ -24,7 +24,7 @@ Future<void> use(Pdf pdf, DataSource src, DataSink out) async {
   await pdf.compress(src, out);                                  // render
   await pdf.sign(src, out,
       credentials: const PdfSigningCredentials.pem('c', 'k'));   // signatures
-  await pdf.convertTo(src, out, format: PdfOfficeFormat.docx); // office
+  await pdf.convertToOffice(src, out, format: PdfOfficeFormat.docx); // office
   final doc = await pdf.open(src);
   await doc.extractText(out);                                       // extract
   await doc.dispose();
@@ -79,9 +79,43 @@ void main() {
     );
     expect(
       result.matchedMembers,
-      containsAll(<String>{'compress', 'sign', 'convertTo', 'extractText'}),
+      containsAll(<String>{
+        'compress',
+        'sign',
+        'convertToOffice',
+        'extractText',
+      }),
     );
   });
+
+  test(
+    'both office conversions keep office and the extract it needs',
+    () async {
+      const toOffice = '''
+import 'package:pdf_manipulator/pdf_manipulator.dart';
+
+Future<void> use(Pdf pdf, PdfInput src, DataSink out) =>
+    pdf.convertToOffice(src, out, format: PdfOfficeFormat.docx);
+''';
+      const fromOffice = '''
+import 'package:pdf_manipulator/pdf_manipulator.dart';
+
+Future<void> use(Pdf pdf, DataSource doc, DataSink out) =>
+    pdf.convertFromOffice(doc, out, format: PdfOfficeFormat.docx);
+''';
+      for (final source in [toOffice, fromOffice]) {
+        final dir = _fixture({'main.dart': source});
+        addTearDown(() => dir.deleteSync(recursive: true));
+
+        final result = detectCapabilities(dir.path);
+        expect(result.resolved, isTrue);
+        expect(PdfCapability.expandRequires(result.keep), {
+          PdfCapability.office,
+          PdfCapability.extract,
+        }, reason: source);
+      }
+    },
+  );
 
   test('files that do not import pdf_manipulator keep nothing', () async {
     final dir = _fixture({'reporter.dart': _unrelated});
