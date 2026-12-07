@@ -30,7 +30,7 @@ fi
 OBJDUMP=""
 if [ -n "$ANDROID_NDK_DIR" ]; then
   OBJDUMP=$(find "$ANDROID_NDK_DIR/toolchains/llvm/prebuilt" \
-    -name 'llvm-objdump' -o -name 'llvm-objdump.exe' 2>/dev/null | head -1)
+    -name 'llvm-objdump' -o -name 'llvm-objdump.exe' 2>/dev/null | sed -n 1p)
 fi
 
 if [ -z "$OBJDUMP" ]; then
@@ -66,7 +66,7 @@ while IFS= read -r so; do
 
   # Google's recommended check: llvm-objdump -p | grep LOAD
   # Alignment shown as 2**N. 2**14 = 16384 (16 KB) or higher passes.
-  align=$("$OBJDUMP" -p "$so" 2>/dev/null | grep LOAD | awk '{ print $NF }' | head -1)
+  align=$("$OBJDUMP" -p "$so" 2>/dev/null | grep LOAD | awk '{ print $NF }' | sed -n 1p)
 
   if grep -qE '2\*\*(1[4-9]|[2-9][0-9])' <<< "$align"; then
     echo "  ALIGNED: $arch/$name ($align)"

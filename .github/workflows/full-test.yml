@@ -412,6 +412,6 @@ jobs:
             fi
           done
           echo "FAILED: the matrix never ran on $HEAD_SHA, and the PR changes:"
-          printf '%s\n' "$tested" | head -20 | sed 's/^/  /'
+          printf '%s\n' "$tested" | sed -n '1,20p' | sed 's/^/  /'
           echo "Add the ready-to-test label to run it."
           exit 1

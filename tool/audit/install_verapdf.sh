@@ -22,7 +22,7 @@ bash "$ROOT/tool/fetch_verified.sh" "$URL" "$VERAPDF_SHA256_INSTALLER" "$WORK/in
 mkdir "$WORK/unpacked"
 unzip -q "$WORK/installer.zip" -d "$WORK/unpacked"
 
-INSTALLER="$(find "$WORK/unpacked" -name verapdf-install -type f | head -n 1)"
+INSTALLER="$(find "$WORK/unpacked" -name verapdf-install -type f | sed -n 1p)"
 [ -n "$INSTALLER" ] || { echo "verapdf-install not found in the installer archive" >&2; exit 1; }
 
 # The "Automated installation" file of https://docs.verapdf.org/install/, with
