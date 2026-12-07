@@ -198,5 +198,8 @@ check_rust_warnings "$PKG_ROOT/vendor/office_oxide" "" ""
 echo "=== Rust: check tiny_skia warnings ==="
 check_rust_warnings "$PKG_ROOT/vendor/tiny_skia" "" ""
 
+echo "=== Rust: check ttf_parser warnings ==="
+check_rust_warnings "$PKG_ROOT/vendor/ttf_parser" "" ""
+
 echo ""
 echo "=== All analysis passed ==="

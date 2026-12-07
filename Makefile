@@ -555,7 +555,7 @@ bench-gate: bench
 # can't run natively here. pdf_oxide reuses build.json's native feature
 # set — the SAME source the build and analyze read — plus test-support,
 # so a feature added to build.json is tested automatically; office_oxide
-# and tiny_skia (with its path crate) run default.
+# tiny_skia (with its path crate) and ttf_parser run default.
 #
 # Debug symbols dominate Rust test-binary size — a stock CI runner can't hold
 # the full-debug build of both crates' test suites even after the free-disk
@@ -622,6 +622,9 @@ test-rust-run:
 	@echo "=== Rust: tiny_skia ==="
 	$(CARGO) nextest run --no-fail-fast --config-file tool/nextest.toml $(NEXTEST_PROFILE) --workspace --manifest-path vendor/tiny_skia/Cargo.toml
 	$(CARGO) test --doc --workspace --manifest-path vendor/tiny_skia/Cargo.toml
+	@echo "=== Rust: ttf_parser ==="
+	$(CARGO) nextest run --no-fail-fast --config-file tool/nextest.toml $(NEXTEST_PROFILE) --manifest-path vendor/ttf_parser/Cargo.toml
+	$(CARGO) test --doc --manifest-path vendor/ttf_parser/Cargo.toml
 
 # ═══════════════════════════════════════════════════════════════════
 # § 6 — Integration tests (example app)
@@ -807,9 +810,9 @@ verify-web:
 # ═══════════════════════════════════════════════════════════════════
 #
 # make clean   Full clean — Dart build-hook artifacts, test results, and
-#              the three vendored crates' cargo target/ (the bulk of the disk
+#              the four vendored crates' cargo target/ (the bulk of the disk
 #              use). Run deliberately; the next build recompiles fresh.
 
 clean:
 	rm -rf .dart_tool/hooks_runner/ .dart_tool/lib/ .dart_tool/native_assets/ build_output/ test-results/
-	rm -rf vendor/pdf_oxide/target/ vendor/office_oxide/target/ vendor/tiny_skia/target/
+	rm -rf vendor/pdf_oxide/target/ vendor/office_oxide/target/ vendor/tiny_skia/target/ vendor/ttf_parser/target/

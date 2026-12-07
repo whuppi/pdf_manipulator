@@ -112,6 +112,14 @@ version = "0.1.0"
 edition = "2021"
 ''');
       _write(root, 'vendor/tiny_skia/src/lib.rs', _skia('v1'));
+      _write(root, 'vendor/ttf_parser/Cargo.toml', '''
+[workspace]
+[package]
+name = "ttf-parser"
+version = "0.1.0"
+edition = "2021"
+''');
+      _write(root, 'vendor/ttf_parser/src/lib.rs', '');
 
       final engine = Directory('${root.path}/vendor/pdf_oxide');
       final target = Directory('${engine.path}/target');

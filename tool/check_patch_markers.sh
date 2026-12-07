@@ -3,8 +3,8 @@
 # the fork changed in upstream code, so they must pair.
 #
 # Walks every tracked or new file of vendor/pdf_oxide outside src/host/ (which
-# is fork-only and carries no markers) and of vendor/tiny_skia (all of it is
-# upstream code), and fails with file:line on:
+# is fork-only and carries no markers) and of vendor/tiny_skia and
+# vendor/ttf_parser (all of both is upstream code), and fails with file:line on:
 #   - an end marker with no open marker before it
 #   - an open marker never closed
 #   - an open marker inside an open one (blocks do not nest)
@@ -20,7 +20,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 status=0
-for dir in vendor/pdf_oxide vendor/tiny_skia; do
+for dir in vendor/pdf_oxide vendor/tiny_skia vendor/ttf_parser; do
 [ -d "$dir" ] || continue
 
 git -C "$dir" ls-files --cached --others --exclude-standard -z \

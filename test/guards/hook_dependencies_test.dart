@@ -28,6 +28,7 @@ const _crates = [
   'vendor/office_oxide',
   'vendor/tiny_skia',
   'vendor/tiny_skia/path',
+  'vendor/ttf_parser',
 ];
 
 const _crateConfigs = ['Cargo.toml', 'Cargo.lock', 'build.rs'];

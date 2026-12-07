@@ -47,8 +47,8 @@ Eight guarantees. Every decision in this document serves one of them.
    idle than the pool keeps.
 
 8. **Patches are marked.** Every change to a vendored upstream file sits
-   between boundary comments (`── pdf_manipulator patch ──` in pdf_oxide and
-   tiny-skia, `── office_kit patch ──` in office_oxide).
+   between boundary comments (`── pdf_manipulator patch ──` in pdf_oxide,
+   tiny-skia and ttf-parser, `── office_kit patch ──` in office_oxide).
 
 ---
 
@@ -1133,7 +1133,8 @@ tool/                                       ← .sh = orchestration wrappers; .d
 vendor/
 ├── pdf_oxide/                              ← forked yfedoseev/pdf_oxide (submodule)
 ├── office_oxide/                           ← forked yfedoseev/office_oxide (submodule)
-└── tiny_skia/                              ← forked linebender/tiny-skia (submodule; the page rasteriser)
+├── tiny_skia/                              ← forked linebender/tiny-skia (submodule; the page rasteriser)
+└── ttf_parser/                             ← forked harfbuzz/ttf-parser (submodule; the font program parser)
 
 vendor/pdf_oxide/src/
 ├── host/                                   ← LAYER 4: OUR CODE
@@ -1574,7 +1575,7 @@ this table summarizes what each patched file carries and why.
 
 | File | What the patches carry |
 |---|---|
-| `Cargo.toml` | `native-bridge` deps + `office_oxide` and `tiny-skia` as path dependencies |
+| `Cargo.toml` | `native-bridge` deps + `office_oxide`, `tiny-skia` and `ttf-parser` as path dependencies |
 | `lib.rs` | The shared widget-appearance regeneration helpers, the `pdfa` gate, the two `public-api` gates, `pub mod host;` |
 | `document.rs` | External reader variant + `from_external_reader()` (reads the source through a 64KB window; parsed objects live in a cache bounded at 8 MiB), info/encryption/permissions accessors, `collect_refs_of()` (zero-clone GC), streaming `to_docx/pptx/xlsx_writer_flow()`, scan-all `/Subtype` Form detection, raw source access for the incremental save (`source_len`, `read_source_at`, `header_offset`, `xref_repaired`, `object_generation`), the loader that reads an object through a growing window (a stream is its dictionary and an extent, `/Length` verified against `endstream` or repaired by a windowed scan, no size limit), `stream_head()` over `load_object()`, `reopen()` and `source_bytes_whole()` in place of the `source_bytes` field |
 | `object.rs` + `objstm.rs` | `StreamBody::{Inline, Extent}`: an `Extent` is a window onto its document's bytes (`Source`) that decrypts itself when read (`raw_reader`, `read_whole_raw`, `decrypted_len`); `decode_stream_data()` is the one named whole read of decoded bytes; `parse_object_stream` and `decode_object_stream` take no decryption closure |
@@ -1629,6 +1630,21 @@ float mapping, in whole pixels.
 | `tests/windows.rs` | The proof: windows equal the same rows of a whole canvas |
 
 The limits of the exactness are in `docs/UPDATING.md`.
+
+### ttf-parser — the width of a CID-keyed CFF glyph
+
+Branch `pdf_manipulator/0.25.1-patches`. Marked with `── pdf_manipulator patch ──`;
+every file of it is upstream code, so every change is between markers.
+
+`cff::Table::glyph_width` returns `None` upstream for a CID-keyed font.
+`validatePdfA` checks the widths of a font dictionary against the embedded
+program, so it needs the number: the fork reads the default and nominal
+widths from the Private DICT of the glyph's Font DICT.
+
+| File | Patch |
+|---|---|
+| `src/tables/cff/cff1.rs` | `parse_cid_widths`; the `FontKind::CID` arm of `glyph_width` |
+| `tests/tables/cff1.rs` | `cid_glyph_width`: a CID-keyed font with two Font DICTs |
 
 ---
 

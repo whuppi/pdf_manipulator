@@ -7,3 +7,6 @@
 [submodule "vendor/tiny_skia"]
 	path = vendor/tiny_skia
 	url = https://github.com/whuppi/tiny-skia.git
+[submodule "vendor/ttf_parser"]
+	path = vendor/ttf_parser
+	url = https://github.com/whuppi/ttf-parser.git

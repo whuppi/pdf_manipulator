@@ -462,6 +462,7 @@ void _registerDependencies(BuildInput input, BuildOutputBuilder output) {
       'vendor/office_oxide',
       'vendor/tiny_skia',
       'vendor/tiny_skia/path',
+      'vendor/ttf_parser',
     ]) {
       _registerCrateSources(input, output, crate);
     }
