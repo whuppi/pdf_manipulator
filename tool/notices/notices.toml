@@ -32,10 +32,13 @@ targets = [
   "wasm32-unknown-unknown",
 ]
 
-# The twelve fonts compiled into every binary (src/compliance/fonts). Their
-# licence text is the file the fork keeps beside them. A font that is not in
-# this table, or whose bytes differ, fails the generator: a new font needs its
-# licence read.
+# The twelve fonts compiled into every binary (src/compliance/fonts), each kept
+# as a brotli-compressed `<name>.br`. The checksum pins the TrueType file of the
+# Liberation release the generator decompresses it to, never the compressed
+# bytes, which depend on the compressor's version and quality. Their licence
+# text is the file the fork keeps beside them. A font that is not in this
+# table, or whose decompressed bytes differ, fails the generator: a new font
+# needs its licence read.
 [fonts]
 dir = "vendor/pdf_oxide/src/compliance/fonts"
 licence = "vendor/pdf_oxide/src/compliance/fonts/LICENSE-Liberation"

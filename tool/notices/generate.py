@@ -8,10 +8,11 @@ binaries are built from, and runs the licence allowlist over the same crates.
 
 The input is tool/notices/notices.toml (the allowlist, the targets, the crates
 that ship no licence file, the fonts and the notices no lockfile lists),
-build.json (the feature sets), tool/versions.env (the Rust version and the two
+build.json (the feature sets), tool/versions.env (the Rust version and the
 tool versions), vendor/pdf_oxide/Cargo.lock (the crates) and the pinned Rust
-toolchain's own COPYRIGHT-library.html (the standard library). cargo-about and
-cargo-deny are installed at their pinned versions under target/tools.
+toolchain's own COPYRIGHT-library.html (the standard library). cargo-about,
+cargo-deny and the brotli command line (which decompresses the compiled-in fonts
+for their checksums) are installed at their pinned versions under target/tools.
 
 NOTICES is in Flutter's licence file format (flutter_tools'
 license_collector.dart): blocks separated by a line of 80 hyphens, each block
@@ -287,15 +288,46 @@ def std_blocks(version):
 # ── fonts ────────────────────────────────────────────────────────────────
 
 
+def brotli_binary():
+    """The pinned release of the brotli command line, installed under
+    target/tools. It has no --version, so the installed list is what says
+    which release is there."""
+    version = versions_env()["BROTLI_VERSION"]
+    binary = os.path.join(TOOLS, "bin", "brotli")
+    listing = subprocess.run(
+        ["cargo", "install", "--list", "--root", TOOLS], capture_output=True, text=True
+    ).stdout
+    if os.path.exists(binary) and f"brotli v{version}:" in listing:
+        return binary
+    print(f"notices: installing brotli {version} under target/tools", flush=True)
+    subprocess.run(
+        ["cargo", "install", "--locked", "--force", "--root", TOOLS, f"brotli@{version}"],
+        check=True,
+    )
+    return binary
+
+
+def decompressed_sha256(binary, compressed):
+    """The SHA-256 of the file a compiled-in font decompresses to."""
+    with tempfile.TemporaryDirectory() as work:
+        out = os.path.join(work, "face")
+        result = subprocess.run([binary, compressed, out], capture_output=True, text=True)
+        if result.returncode != 0:
+            fail(f"{os.path.basename(compressed)} does not decompress:\n" + result.stdout + result.stderr)
+        with open(out, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+
+
 def font_block(cfg):
     fonts = cfg["fonts"]
     directory = path(fonts["dir"])
-    found = sorted(f for f in os.listdir(directory) if f.lower().endswith((".ttf", ".otf", ".woff", ".woff2")))
+    packed = sorted(f for f in os.listdir(directory) if f.endswith(".br"))
+    found = [f.removesuffix(".br") for f in packed]
     if found != sorted(fonts["sha256"]):
         fail(f"the fonts in {fonts['dir']} are {found}, notices.toml lists {sorted(fonts['sha256'])}")
-    for name in found:
-        with open(os.path.join(directory, name), "rb") as f:
-            digest = hashlib.sha256(f.read()).hexdigest()
+    binary = brotli_binary()
+    for name, file in zip(found, packed):
+        digest = decompressed_sha256(binary, os.path.join(directory, file))
         if digest != fonts["sha256"][name]:
             fail(f"{name} changed (sha256 {digest}); read its licence, then update notices.toml")
     licence = normalise(read(fonts["licence"]))
