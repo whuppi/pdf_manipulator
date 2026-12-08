@@ -191,11 +191,7 @@ void main() {
     mode: PdfIoMode.atomics,
   );
 
-  registerWebWasmPartsTests(
-    workerUrl: () =>
-        'http://localhost:$serverPort/web_assets/executor_worker.js',
-    mode: PdfIoMode.atomics,
-  );
+  registerWebWasmPartsTests(mode: PdfIoMode.atomics);
 
   registerWebLargeOffsetTests(() => pdf);
 

@@ -185,11 +185,7 @@ void main() {
     mode: PdfIoMode.opfs,
   );
 
-  registerWebWasmPartsTests(
-    workerUrl: () =>
-        'http://localhost:$serverPort/web_assets/executor_worker.js',
-    mode: PdfIoMode.opfs,
-  );
+  registerWebWasmPartsTests(mode: PdfIoMode.opfs);
 
   registerWebLargeOffsetTests(
     () => pdf,

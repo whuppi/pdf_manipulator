@@ -674,6 +674,17 @@ class WebExecutorBooter implements ExecutorBooter {
     _compilesInFlight.clear();
   }
 
+  /// The worker URL and I/O mode the page's later bare instances inherit.
+  /// Internal: a test that boots instances against its own server puts these
+  /// back afterwards, so the suite's other tests keep theirs.
+  static ({String? workerUrl, PdfIoMode? mode}) get pageDefaults =>
+      (workerUrl: _cachedWorkerUrl, mode: _cachedForceMode);
+
+  static set pageDefaults(({String? workerUrl, PdfIoMode? mode}) defaults) {
+    _cachedWorkerUrl = defaults.workerUrl;
+    _cachedForceMode = defaults.mode;
+  }
+
   /// The worker, and the blob URL its cross-origin bootstrap runs from (null
   /// for a same-origin script): the caller revokes it.
   (web.Worker, String?) _spawnWorker() {

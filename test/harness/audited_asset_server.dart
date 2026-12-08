@@ -1,7 +1,9 @@
 // Hybrid isolate asset server that reports what the browser asks for, can hide
 // files, and can serve a web host's faults.
 //
-// Same job as asset_server.dart. The spawn message is a map:
+// Same job as asset_server.dart. The spawn message is a map of the faults the
+// server starts with; later messages from the test side change them and
+// round-trip the log:
 //
 //   hide             paths (as requested, e.g.
 //                    `web_assets/pdf_oxide_asyncify_bg.0.wasm`) the server
@@ -11,10 +13,24 @@
 //   manifestWithout  module names the served pdf_oxide_manifest.json leaves
 //                    out, as the manifest of an app that did not ship them;
 //   corrupt          paths whose served body has one byte changed;
-//   truncate         paths whose served body lacks its last bytes.
+//   truncate         paths whose served body lacks its last bytes;
+//   eventDelayMs     every message to the test side waits this long, in
+//                    order: a slow channel, which the harness's own proof
+//                    uses.
 //
-// The channel carries the port first, then one string per request,
-// `METHOD path`, in the order the server saw them.
+// Messages from the test side:
+//
+//   {'faults': {...}}  replaces the faults above (eventDelayMs stays);
+//   {'ping': n}        is answered with {'ack': n} on the channel the
+//                      requests travel, so an ack arrives after every
+//                      request the server had seen before the ping;
+//   {'close': true}    ends the server.
+//
+// A request path may start with a scope segment `t<number>/`, which the
+// server drops before it looks at the path: one server serves every test of
+// a group, each from its own location. The channel carries the port first,
+// then one string per request, `METHOD path` with the scope dropped, in the
+// order the server saw them.
 //
 //   final channel = spawnHybridUri('/test/harness/audited_asset_server.dart',
 //       message: {'hide': ['web_assets/pdf_oxide_asyncify_bg.0.wasm']},
@@ -24,6 +40,7 @@
 
 // io-exempt: hybrid-isolate harness; runs an HttpServer so chrome tests can
 // fetch web_assets/.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -35,51 +52,88 @@ import 'package:stream_channel/stream_channel.dart';
 
 const _headers = {'Access-Control-Allow-Origin': '*'};
 const _manifest = 'web_assets/pdf_oxide_manifest.json';
+final _scope = RegExp(r'^t\d+$');
+
+/// The faults the server serves right now.
+class _Faults {
+  _Faults(Map<Object?, Object?> options)
+    : hidden = _paths(options, 'hide'),
+      corrupt = _paths(options, 'corrupt'),
+      truncate = _paths(options, 'truncate'),
+      without = _paths(options, 'manifestWithout'),
+      spa = options['spa'] == true;
+
+  final Set<String> hidden;
+  final Set<String> corrupt;
+  final Set<String> truncate;
+  final Set<String> without;
+  final bool spa;
+
+  static Set<String> _paths(Map<Object?, Object?> options, String key) => {
+    for (final path in (options[key] as List?) ?? const []) '$path',
+  };
+}
 
 Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
   final options = (message as Map?) ?? const {};
-  Set<String> paths(String key) => {
-    for (final path in (options[key] as List?) ?? const []) '$path',
-  };
-  final hidden = paths('hide');
-  final corrupt = paths('corrupt');
-  final truncate = paths('truncate');
-  final without = paths('manifestWithout');
-  final spa = options['spa'] == true;
+  var faults = _Faults(options);
+  final delay = Duration(
+    milliseconds: ((options['eventDelayMs'] as num?) ?? 0).toInt(),
+  );
+
+  // Every message to the test side leaves through here, in order, so a delay
+  // slows the requests and the acks alike and never reorders them.
+  var queue = Future<void>.value();
+  void send(Object message) {
+    if (delay == Duration.zero) {
+      channel.sink.add(message);
+      return;
+    }
+    queue = queue
+        .then((_) => Future<void>.delayed(delay))
+        .then((_) => channel.sink.add(message));
+  }
+
   final server = await HttpServer.bind('localhost', 0);
   final files = createStaticHandler('.');
   Response page() => Response.ok(
     '<!doctype html><title>app</title>',
     headers: {..._headers, 'content-type': 'text/html'},
   );
-  io.serveRequests(server, (Request request) async {
+  io.serveRequests(server, (Request incoming) async {
+    var request = incoming;
+    final first = request.url.pathSegments.firstOrNull;
+    if (first != null && _scope.hasMatch(first)) {
+      request = request.change(path: first);
+    }
     if (request.method == 'OPTIONS') {
       return Response.ok(null, headers: _headers);
     }
     final path = request.url.path;
-    channel.sink.add('${request.method} $path');
-    if (hidden.contains(path)) {
-      return spa ? page() : Response.notFound('hidden', headers: _headers);
+    send('${request.method} $path');
+    final now = faults;
+    if (now.hidden.contains(path)) {
+      return now.spa ? page() : Response.notFound('hidden', headers: _headers);
     }
     final response = (await files(request)).change(headers: _headers);
-    if (response.statusCode == 404 && spa) return page();
+    if (response.statusCode == 404 && now.spa) return page();
     if (response.statusCode != 200 || request.method != 'GET') return response;
-    if (path == _manifest && without.isNotEmpty) {
+    if (path == _manifest && now.without.isNotEmpty) {
       final json = jsonDecode(await response.readAsString()) as Map;
-      json.removeWhere((module, _) => without.contains(module));
+      json.removeWhere((module, _) => now.without.contains(module));
       return Response.ok(
         jsonEncode(json),
         headers: {..._headers, 'content-type': 'application/json'},
       );
     }
-    if (corrupt.contains(path) || truncate.contains(path)) {
+    if (now.corrupt.contains(path) || now.truncate.contains(path)) {
       // One copy into a byte buffer: a part is 16 MiB, and a list of ints
       // built byte by byte takes seconds on a slow runner.
       final builder = BytesBuilder(copy: false);
       await response.read().forEach(builder.add);
       var bytes = builder.takeBytes();
-      if (corrupt.contains(path)) bytes[bytes.length ~/ 2] ^= 0xff;
-      if (truncate.contains(path)) {
+      if (now.corrupt.contains(path)) bytes[bytes.length ~/ 2] ^= 0xff;
+      if (now.truncate.contains(path)) {
         bytes = Uint8List.sublistView(bytes, 0, bytes.length - 16);
       }
       return Response.ok(
@@ -90,8 +144,24 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
     return response;
   });
   channel.sink.add(server.port);
-  await channel.stream
-      .listen(null)
-      .asFuture<void>()
-      .then<void>((_) => server.close());
+
+  final done = Completer<void>();
+  channel.stream.listen(
+    (Object? command) {
+      final map = command as Map;
+      if (map['faults'] != null) {
+        faults = _Faults(map['faults'] as Map);
+      } else if (map['ping'] != null) {
+        send({'ack': map['ping']});
+      } else if (map['close'] == true && !done.isCompleted) {
+        done.complete();
+      }
+    },
+    onDone: () {
+      if (!done.isCompleted) done.complete();
+    },
+  );
+  await done.future;
+  await queue;
+  await server.close(force: true);
 }
