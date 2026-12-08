@@ -8,17 +8,16 @@ import 'package:test/test.dart';
 import '../../fixtures/generated/fixtures.dart';
 import '../../harness/extract_text.dart';
 import '../../harness/test_source_sink.dart';
-import '../../harness/perf.dart';
+import '../../harness/stress.dart';
 
 void registerEditorStressTests(Pdf Function() createPdf) {
   group('stress editor', tags: 'stress', () {
     final largePdf = fThousandPage;
 
-    // Worst ratio over 10 CI runs on every row: 8.68 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'pageImages across the first 100 pages of a 1000-page PDF',
-      createPdf,
-      ratio: 17.4,
+      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      native: const TransportCounts(reads: 139, bytesRead: 9109504),
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(largePdf)));
@@ -29,36 +28,59 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 573.73 (Linux (ubuntu-x64)). Budget: twice that.
-    stressTest('watermark 1000 pages', createPdf, ratio: 1147.5, () async {
-      final pdf = createPdf();
-      final sink = TestSink();
-      // Background layer draws into page content, so extraction can
-      // prove the text landed — output size alone proves nothing.
-      await pdf
-          .editOnce(PdfInput(src(largePdf)), sink)
-          .addWatermark('CONFIDENTIAL', layer: PdfWatermarkLayer.background);
-      final out = sink.takeBytes();
-      expect(out.length, greaterThan(largePdf.length));
-      final doc = await pdf.open(PdfInput(src(out)));
-      expect(doc.pageCount, 1000);
-      final midPage = await extractTextToString(
-        doc,
-        pages: const PdfPages.single(500),
-      );
-      expect(
-        midPage,
-        contains('CONFIDENTIAL'),
-        reason: 'a mid-document page must carry the watermark text',
-      );
-      await doc.dispose();
-    });
+    stressTest(
+      'watermark 1000 pages',
+      web: const TransportCounts(
+        reads: 20,
+        bytesRead: 1234621,
+        writes: 3,
+        bytesWritten: 622656,
+      ),
+      native: const TransportCounts(
+        reads: 7036,
+        bytesRead: 423179570,
+        writes: 3,
+        bytesWritten: 622656,
+      ),
+      () async {
+        final pdf = createPdf();
+        final sink = TestSink();
+        // Background layer draws into page content, so extraction can
+        // prove the text landed — output size alone proves nothing.
+        await pdf
+            .editOnce(PdfInput(src(largePdf)), sink)
+            .addWatermark('CONFIDENTIAL', layer: PdfWatermarkLayer.background);
+        final out = sink.takeBytes();
+        expect(out.length, greaterThan(largePdf.length));
+        final doc = await pdf.open(PdfInput(src(out)));
+        expect(doc.pageCount, 1000);
+        final midPage = await extractTextToString(
+          doc,
+          pages: const PdfPages.single(500),
+        );
+        expect(
+          midPage,
+          contains('CONFIDENTIAL'),
+          reason: 'a mid-document page must carry the watermark text',
+        );
+        await doc.dispose();
+      },
+    );
 
-    // Worst ratio over 10 CI runs on every row: 35.67 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'encrypt then decrypt 1000-page PDF',
-      createPdf,
-      ratio: 71.4,
+      web: const TransportCounts(
+        reads: 25,
+        bytesRead: 1524972,
+        writes: 4,
+        bytesWritten: 913007,
+      ),
+      native: const TransportCounts(
+        reads: 64,
+        bytesRead: 3810654,
+        writes: 4,
+        bytesWritten: 913007,
+      ),
       () async {
         final pdf = createPdf();
         final encSink = TestSink();
@@ -84,11 +106,20 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 90.09 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
       'editor watermark first 10 pages',
-      createPdf,
-      ratio: 180.2,
+      web: const TransportCounts(
+        reads: 17,
+        bytesRead: 1056805,
+        writes: 2,
+        bytesWritten: 444840,
+      ),
+      native: const TransportCounts(
+        reads: 88,
+        bytesRead: 5167877,
+        writes: 2,
+        bytesWritten: 444840,
+      ),
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(largePdf)));
@@ -120,11 +151,10 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 24.63 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
       'reduceImages over a 1000-page PDF completes and keeps placement',
-      createPdf,
-      ratio: 49.3,
+      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      native: const TransportCounts(reads: 158, bytesRead: 10188949),
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(largePdf)));
@@ -136,25 +166,57 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 47.20 (Linux (ubuntu-x64)). Budget: twice that.
-    stressTest('compress 1000-page PDF', createPdf, ratio: 94.4, () async {
-      final pdf = createPdf();
-      final sink = TestSink();
-      await pdf.compress(PdfInput(src(largePdf)), sink);
-      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
-      expect(doc.pageCount, 1000, reason: 'compression must never cost a page');
-      await doc.dispose();
-    });
+    stressTest(
+      'compress 1000-page PDF',
+      web: const TransportCounts(
+        reads: 17,
+        bytesRead: 1055047,
+        writes: 7,
+        bytesWritten: 443082,
+      ),
+      native: const TransportCounts(
+        reads: 181,
+        bytesRead: 11505445,
+        writes: 7,
+        bytesWritten: 443082,
+      ),
+      () async {
+        final pdf = createPdf();
+        final sink = TestSink();
+        await pdf.compress(PdfInput(src(largePdf)), sink);
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        expect(
+          doc.pageCount,
+          1000,
+          reason: 'compression must never cost a page',
+        );
+        await doc.dispose();
+      },
+    );
 
-    // Worst ratio over 10 CI runs on every row: 0.36 (Linux (ubuntu-x64)). Budget: twice that.
-    stressTest('flattenForms on form PDF', createPdf, ratio: 0.8, () async {
-      final pdf = createPdf();
-      final formPdf = fFormFields;
-      final sink = TestSink();
-      await pdf.editOnce(PdfInput(src(formPdf)), sink).flattenForms();
-      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
-      expect(doc.pageCount, 1);
-      await doc.dispose();
-    });
+    stressTest(
+      'flattenForms on form PDF',
+      web: const TransportCounts(
+        reads: 2,
+        bytesRead: 5876,
+        writes: 1,
+        bytesWritten: 2229,
+      ),
+      native: const TransportCounts(
+        reads: 2,
+        bytesRead: 5876,
+        writes: 1,
+        bytesWritten: 2229,
+      ),
+      () async {
+        final pdf = createPdf();
+        final formPdf = fFormFields;
+        final sink = TestSink();
+        await pdf.editOnce(PdfInput(src(formPdf)), sink).flattenForms();
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        expect(doc.pageCount, 1);
+        await doc.dispose();
+      },
+    );
   });
 }

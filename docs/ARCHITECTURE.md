@@ -1427,25 +1427,25 @@ tool pins.
    feature silently did nothing, does this go red?" If not, it is
    not a test.
 
-Every stress test makes three separate checks. The test timeout is a
-hang guard only. `stressTest` in `harness/perf.dart` runs the operation
-once untimed, then five times, each after a calibration (open and extract
-of a tiny PDF 20 times through the same engine, fastest of three), and
-divides the fastest run by the fastest calibration sample: noise only adds
-time, so the minimum is the estimate on both sides. It fails above the
-test's `ratio`, which is twice the worst ratio of ten CI runs on every row,
-recorded above the test. Each run must also boot exactly the executors the
-test declares, with no failed reset and no slow transition; a count has no
-noise.
+A stress test counts; it never times. The test timeout is a hang guard
+only. `stressTest` in `harness/stress.dart` runs the operation once
+uncounted (it pays the first-call costs), then twice counted, and each
+counted run must cross the transport exactly as the test states: how many
+reads `TestSource` answered, how many bytes, how many writes `TestSink`
+took and how many bytes. The engine reads its source in a pattern that is a
+function of the input alone, so these numbers have no noise: a change in
+them is a change in how the op reads or writes. The test states one set for
+a browser (the same in every I/O mode) and one for the VM, where the engine
+reads through a smaller cache. Each run must also boot exactly the
+executors the test declares, with no failed reset and no slow transition.
 
-What the timing cannot see: runners behind one label are different CPUs,
-and a 1000-page op and the one-page calibration do not scale alike across
-them, so a ratio moves up to about 2.5x between honest runs. The ratio
-catches an order-of-magnitude slowdown, never 2x. A 2x rise in the
-engine's work is caught by the fuel totals of `make test-fuel` (see
-**Cancellation**), which count the work itself. The harness proves itself
-on every row: an op equal to the calibration passes a budget of 3, one of
-eight calibrations fails it.
+A clock cannot do this job: runners behind one label are different CPUs, a
+ratio against a calibration moved up to 2.5x between honest runs, and a
+budget wide enough never to fail on noise cannot see a slowdown under an
+order of magnitude. The engine's own work is counted by the fuel totals of
+`make test-fuel` (see **Cancellation**) and its memory by `make test-memory`.
+The harness proves itself on every row: an op that reads its source once
+passes the counts of once, the same op twice fails them.
 
 ### Structure
 
@@ -1465,10 +1465,10 @@ test/
 │
 ├── harness/                        MACHINERY — not data
 │   ├── asset_server.dart           HTTP server for web test assets
-│   ├── perf.dart                   stressTest() — hang guard + ratio budget
+│   ├── stress.dart                 stressTest() — hang guard + exact transport counts
 │   ├── slow_source.dart            Parks the engine on a read (cancel tests)
 │   ├── fake_executors.dart         Fake executors, leases and booter (pool and router tests)
-│   ├── test_source_sink.dart       TestSource + TestSink (O(1) guards)
+│   ├── test_source_sink.dart       TestSource + TestSink (O(1) guards, transport counts)
 │   ├── timeouts.dart               t() — per-test timeout helper
 │   └── streaming_guard_test.dart   Tests the guards themselves
 │

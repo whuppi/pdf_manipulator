@@ -7,64 +7,70 @@ import 'package:test/test.dart';
 
 import '../../fixtures/handwritten.dart';
 import '../../harness/test_source_sink.dart';
-import '../../harness/perf.dart';
+import '../../harness/stress.dart';
 import '../../harness/timeouts.dart';
 
 void registerInstanceStressTests(Pdf Function() createPdf) {
-  // The wall's own proof, on every row: an op that IS the calibration work,
-  // k times over, measures about k. Under the budget it passes; well over
-  // it the wall fails. A harness that picked the wrong sample, or divided
-  // the wrong way, breaks one of the two.
-  group('perf harness', tags: 'stress', () {
-    test('an op equal to the calibration passes a budget of 3', () async {
-      final pdf = createPdf();
-      try {
-        await expectWithinBudget(
-          'calibration x1',
-          () => calibrationWorkload(pdf),
-          pdf: pdf,
-          ratio: 3,
-        );
-      } finally {
-        await pdf.dispose();
-      }
-    }, timeout: t(60));
+  // The wall's own proof, on every row: an op that opens and extracts a tiny
+  // PDF reads each of its bytes once, so it passes the counts of one such
+  // run; the same op twice reads twice as much, and the wall fails it.
+  group('stress harness', tags: 'stress', () {
+    const once = TransportCounts(reads: 1, bytesRead: 329);
 
-    test('an op of eight calibrations fails a budget of 3', () async {
-      final pdf = createPdf();
-      try {
-        await expectLater(
-          expectWithinBudget(
-            'calibration x8',
-            () async {
-              for (var i = 0; i < 8; i++) {
-                await calibrationWorkload(pdf);
-              }
-            },
-            pdf: pdf,
-            ratio: 3,
-          ),
-          throwsA(
-            isA<TestFailure>().having(
-              (e) => e.message,
-              'message',
-              contains('over the 3'),
+    Future<void> openAndExtract(Pdf pdf) async {
+      final doc = await pdf.open(PdfInput(src(minimalPdf)));
+      await doc.extractText(MemorySink());
+      await doc.dispose();
+    }
+
+    test(
+      'an op that reads its source once passes the counts of once',
+      () async {
+        final pdf = createPdf();
+        try {
+          await expectTransport(
+            'open and extract once',
+            () => openAndExtract(pdf),
+            transport: once,
+          );
+        } finally {
+          await pdf.dispose();
+        }
+      },
+      timeout: t(60),
+    );
+
+    test(
+      'an op that reads its source twice fails the counts of once',
+      () async {
+        final pdf = createPdf();
+        try {
+          await expectLater(
+            expectTransport('open and extract twice', () async {
+              await openAndExtract(pdf);
+              await openAndExtract(pdf);
+            }, transport: once),
+            throwsA(
+              isA<TestFailure>().having(
+                (e) => e.message,
+                'message',
+                contains('exactly as stated'),
+              ),
             ),
-          ),
-        );
-      } finally {
-        await pdf.dispose();
-      }
-    }, timeout: t(120));
+          );
+        } finally {
+          await pdf.dispose();
+        }
+      },
+      timeout: t(60),
+    );
   });
 
   group('instance stress', tags: 'stress', () {
-    // Worst ratio over 10 CI runs on every row: 5.96 (Web (macos-arm64) [P] Atomics). Budget: twice that.
     stressTest(
       '100x rapid open/dispose cycles',
-      createPdf,
-      ratio: 12,
-      ownsPdf: true,
+      web: const TransportCounts(reads: 100, bytesRead: 32900),
+      native: const TransportCounts(reads: 100, bytesRead: 32900),
       () async {
         final pdf = createPdf();
         for (var i = 0; i < 100; i++) {
@@ -76,12 +82,10 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 6.74 (Web (macos-arm64) [P] Atomics). Budget: twice that.
     stressTest(
       '100x rapid editor open/dispose cycles',
-      createPdf,
-      ratio: 13.5,
-      ownsPdf: true,
+      web: const TransportCounts(reads: 100, bytesRead: 32900),
+      native: const TransportCounts(reads: 100, bytesRead: 32900),
       () async {
         final pdf = createPdf();
         for (var i = 0; i < 100; i++) {
@@ -93,15 +97,12 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 2.73 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
       '10 rounds of parallel opens across 5 instances',
-      createPdf,
-      ratio: 5.5,
-      ownsPdf: true,
-      // Five instances lease five executors at once; the pool keeps at most
-      // kMaxIdleExecutors (4) idle, so the fifth boots on every run.
-      boots: 1,
+      web: const TransportCounts(reads: 50, bytesRead: 16450),
+      native: const TransportCounts(reads: 50, bytesRead: 16450),
+      // Five instances lease five executors at once; once the warm-up run has
+      // booted them, a run finds them idle and boots none.
       () async {
         final instances = List.generate(5, (_) => createPdf());
         for (var round = 0; round < 10; round++) {
@@ -119,12 +120,20 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 6.77 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
       'interleaved doc+editor+sugar on same instance',
-      createPdf,
-      ratio: 13.6,
-      ownsPdf: true,
+      web: const TransportCounts(
+        reads: 80,
+        bytesRead: 26320,
+        writes: 40,
+        bytesWritten: 19567,
+      ),
+      native: const TransportCounts(
+        reads: 80,
+        bytesRead: 26320,
+        writes: 40,
+        bytesWritten: 19567,
+      ),
       () async {
         final pdf = createPdf();
         for (var i = 0; i < 20; i++) {
@@ -150,12 +159,10 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 0.40 (Web (macos-arm64) [P] JSPI). Budget: twice that.
     stressTest(
       'dispose under load — open 10 docs then kill',
-      createPdf,
-      ratio: 0.8,
-      ownsPdf: true,
+      web: const TransportCounts(reads: 10, bytesRead: 3290),
+      native: const TransportCounts(reads: 10, bytesRead: 3290),
       () async {
         final pdf = createPdf();
         final docs = <PdfDocument>[];
