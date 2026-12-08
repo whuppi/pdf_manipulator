@@ -3,7 +3,7 @@
 // `dart test` runs this package's native build hook before it reads its
 // arguments, so every `-p chrome` run would compile the host engine, which no
 // browser test loads (minutes on a cold CI row). The Makefile starts the
-// runner by its library instead, through $(WEB_TEST).
+// runner by its library instead, through $(TEST_NO_HOOK).
 //
 // That library, package:test/src/executable.dart, is not public API. This
 // guard fails when a browser line goes back to `dart test`, and when the
@@ -36,7 +36,7 @@ void main() {
     for (final line in lines) {
       expect(
         line,
-        contains(r'$(WEB_TEST)'),
+        contains(r'$(TEST_NO_HOOK)'),
         reason:
             '`dart test` would run the native build hook first and compile '
             'the host engine: $line',
@@ -45,13 +45,13 @@ void main() {
     }
   });
 
-  test('WEB_TEST names the library the resolved test package has', () {
+  test('TEST_NO_HOOK names the library the resolved test package has', () {
     final make = File('Makefile').readAsStringSync();
     final match = RegExp(
-      r'^WEB_TEST\s*[:?]?=.*package:(test/src/executable\.dart)',
+      r'^TEST_NO_HOOK\s*[:?]?=.*package:(test/src/executable\.dart)',
       multiLine: true,
     ).firstMatch(make);
-    expect(match, isNotNull, reason: 'WEB_TEST names package:test/src/...');
+    expect(match, isNotNull, reason: 'TEST_NO_HOOK names package:test/src/...');
 
     final config =
         jsonDecode(File('.dart_tool/package_config.json').readAsStringSync())

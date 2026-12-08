@@ -852,6 +852,8 @@ Every platform Flutter runs on, one API. Native platforms run a Rust core; web r
 | Windows | x64, arm64 | Windows 10 | Native (Rust) |
 | Web | All modern browsers | See [browser support](#browser-support) | WASM |
 
+Minimum Flutter and Dart: **Flutter 3.38, Dart 3.10**. The package's build hooks need Dart 3.10, so no older release can build it. CI analyzes and tests the package on that release, with every dependency at the lowest version `pubspec.yaml` allows.
+
 ### Browser support
 
 Minimum versions, with no special setup:

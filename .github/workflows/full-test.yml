@@ -307,7 +307,7 @@ jobs:
           # ABI recompiled from source (6.4 min) behind a 116 MB rust-cache
           # tree that never held it. The pkg: Web rows have none: their
           # browser runs start the test runner by its library (Makefile
-          # WEB_TEST), so no host build hook runs and no host engine is built.
+          # TEST_NO_HOOK), so no host build hook runs and no host engine is built.
           rust-ghcr-target: ${{ matrix.engine && 'true' || 'false' }}
           # PR runs read; push-to-dev, dispatch and the weekly run write.
           # (The weekly run is cold — RUST_CACHE=false — so it writes

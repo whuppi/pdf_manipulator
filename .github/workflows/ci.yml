@@ -165,9 +165,13 @@ jobs:
           cache-backend: ghcr
           cache-save: ${{ github.event_name == 'push' }}
 
-  # Analyze the shipped code (lib/bin/hook) against the OLDEST in-range deps, so
-  # the wide lower bounds are honest, not just the newest a fresh build resolves.
-  # Static analysis only: no fixtures, no native build, no submodules needed.
+  # The floors, on the OLDEST Flutter the package supports (FLOOR_FLUTTER in
+  # tool/versions.env, which a step below puts in place of .fvmrc's): analyze the
+  # shipped code (lib/bin/hook) against the OLDEST in-range deps, then run the
+  # Dart-only tests (test/hook) on them, so the wide lower bounds and the Dart
+  # floor are honest, not just what a fresh build on the newest SDK resolves.
+  # No fixtures, no native build, no submodules needed. The job keeps its id and
+  # name: the CI Gate reads it and a branch rule may name it.
   analyze-floor:
     name: Analyze (floor deps)
     needs: [inputs, changes]
@@ -180,10 +184,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      - name: Pin the oldest Flutter
+        shell: bash
+        run: |
+          source tool/versions.env
+          printf '{\n  "flutter": "%s"\n}\n' "$FLOOR_FLUTTER" > .fvmrc
       - uses: ./.github/actions/make-target
         with:
-          make-target: analyze-floor
-          rust: false  # Dart-only static analysis, no toolchain or cargo cache to provision
+          make-target: test-floor
+          rust: false  # Dart-only analysis and tests, no toolchain or cargo cache to provision
 
   # Gate pub.dev platform support: pana (the same analyzer pub.dev runs) must
   # still report all 6 platforms, so an unconditional dart:io/ffi import that
