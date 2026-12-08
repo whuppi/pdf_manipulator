@@ -4,7 +4,9 @@
 #
 # Uses -d web-server: Flutter serves the app, chromedriver manages
 # one Chrome instance. No DWDS, no dual-Chrome, no AppConnection
-# race. SharedArrayBuffer enabled via --web-browser-flag.
+# race. The page is isolated (COOP and COEP headers, the way a real app's
+# server sends them) for atomics and for no other mode; no browser flag grants
+# SharedArrayBuffer to a page that is not isolated.
 #
 # Usage:
 #   run_web_test.sh <mode> <flutter_cmd...>
@@ -44,6 +46,13 @@ done
 # ═══════════════════════════════════════════════════════════════════
 
 cd example || exit 1
+# The headers Flutter's own --cross-origin-isolation sends, which `flutter
+# drive` does not read: --web-header puts them on every response. Every other
+# mode gets none, the page an app without them has.
+ISOLATION=()
+[ "$MODE" = atomics ] && ISOLATION=(
+    --web-header=Cross-Origin-Opener-Policy=same-origin
+    --web-header=Cross-Origin-Embedder-Policy=credentialless)
 "${FLUTTER[@]}" drive \
     --driver=test_driver/integration_test.dart \
     --target=integration_test/pdf_smoke_test.dart \
@@ -51,7 +60,7 @@ cd example || exit 1
     -d web-server \
     --browser-name=chrome \
     --driver-port=4444 \
-    --web-browser-flag=--enable-features=SharedArrayBuffer \
+    ${ISOLATION[@]+"${ISOLATION[@]}"} \
     --web-browser-flag=--no-sandbox 2>&1 | tee "$LOG" &
 DRIVE_PID=$!
 

@@ -10,6 +10,7 @@ library;
 // Harness — app-agnostic, reusable in any Flutter app.
 export 'src/harness/device_matrix.dart';
 export 'src/harness/device_profiles.dart';
+export 'src/harness/page_isolation.dart';
 export 'src/harness/pump_strategies.dart';
 export 'src/harness/robot.dart';
 
