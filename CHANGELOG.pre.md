@@ -156,6 +156,7 @@ CONTENT RULES (never change)
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
 - Changed the engine to leave out its TIFF decoder, which no operation can reach as the API accepts PNG and JPEG images only; a native render engine is 0.3 MB smaller
+- Changed the engine to compile in the twelve fonts `convertToPdfA` embeds for Helvetica, Times and Courier compressed, so a native or web engine that carries them is 2.4 MB smaller; the embedded fonts are the same bytes
 
 ## 6.0.15-dev.0
 

@@ -1178,7 +1178,7 @@ vendor/pdf_oxide/src/
 │       └── js_writer.rs                    ← Write via host_write_chunk
 │
 ├── cancel.rs                               ← CancelCheck, Stride, cancel::enter and poll (fork-only)
-├── compliance/fonts/                       ← 12 Liberation TTF files (SIL OFL)
+├── compliance/fonts/                       ← 12 Liberation faces, brotli-compressed (SIL OFL)
 ├── ffi.rs                                  ← UPSTREAM (never called; patched only where the engine's types force it)
 ├── wasm.rs                                 ← UPSTREAM (never called; patched only where the engine's types force it)
 └── (engine: document.rs, editor/, renderer/, search/, signatures/, ...)
@@ -1667,7 +1667,7 @@ Users speak capabilities, never cargo features. Core
 |---|---|
 | `render` | page rasterization, image re-compression |
 | `signatures` | signing + verification |
-| `pdfa` | PDF/A validation + conversion; with `render` it carries the 12 Liberation faces the conversion embeds for Helvetica, Times and Courier |
+| `pdfa` | PDF/A validation + conversion; with `render` it carries the 12 Liberation faces (1.9 MB, brotli-compressed) the conversion embeds for Helvetica, Times and Courier |
 | `office` | PDF ↔ DOCX/PPTX/XLSX (gates the office_oxide crate; requires `extract`) |
 | `extract` | text extraction + search + page/document classification (includes the CJK CID→Unicode tables) |
 
