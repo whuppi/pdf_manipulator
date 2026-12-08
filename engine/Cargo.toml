@@ -36,16 +36,23 @@ test-support = ["pdf_oxide/test-support"]
 
 # The release profiles of vendor/pdf_oxide/Cargo.toml: cargo reads profiles
 # from the root package only, so they are repeated here.
+#
+# lto is off on purpose. The fork's profile says `lto = true`, but it builds
+# its library as cdylib + rlib + staticlib in one rustc call, and cargo then
+# passes no `-C lto` at all (the rustc command line shows none). The library
+# users get today is therefore built without LTO. Here the library is only a
+# cdylib/staticlib, so `lto = true` would turn on fat LTO, which inlines more
+# and makes the library about 3 % bigger. `lto = "off"` reproduces what ships.
 [profile.release]
 opt-level = 3
-lto = true
+lto = "off"
 codegen-units = 1
 strip = true
 
 [profile.release-small]
 inherits = "release"
 opt-level = "z"
-lto = true
+lto = "off"
 codegen-units = 1
 strip = true
 panic = "abort"
