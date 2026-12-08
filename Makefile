@@ -492,6 +492,15 @@ test-ops-native:
 	@mkdir -p $(TEST_RESULTS_DIR)
 	$(DART) test $(TIMEOUT) test/ops/runners/native_runner_test.dart --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-native.json
 
+# The test runner started by its library, not by `dart test`: dartdev runs this
+# package's native build hook before it reads any argument, which compiles the
+# host engine no browser test loads (minutes on a cold row). Every `-p chrome`
+# run goes through this; test/guards/web_test_runner_test.dart refuses `dart
+# test` there and a test package that no longer has the library. Needs
+# .dart_tool/package_config.json, which `fixtures` (a prerequisite of every web
+# target) writes with `pub get`.
+WEB_TEST = $(DART) --packages=.dart_tool/package_config.json package:test/src/executable.dart
+
 # Each web mode runs its browser tests, then removes what killed browser
 # launches left behind on any OS (tool/clean_browser_leftovers.dart: never
 # while a Chrome runs). The command is an argument, so it holds no comma.
@@ -505,24 +514,24 @@ test-ops-web: fixtures test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asy
 test-ops-opfs: $(WASM_OUT)
 	@echo "=== Ops: Web OPFS ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(DART) test $(TIMEOUT) test/ops/runners/web_opfs_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-opfs.json)
+	$(call run_browser_tests,$(WEB_TEST) $(TIMEOUT) test/ops/runners/web_opfs_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-opfs.json)
 
 test-ops-jspi: $(WASM_OUT)
 	@echo "=== Ops: Web JSPI ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(DART) test $(TIMEOUT) test/ops/runners/web_jspi_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-jspi.json)
+	$(call run_browser_tests,$(WEB_TEST) $(TIMEOUT) test/ops/runners/web_jspi_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-jspi.json)
 
 test-ops-atomics: $(WASM_OUT)
 	@echo "=== Ops: Web Atomics ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(DART) test $(TIMEOUT) test/ops/runners/web_atomics_runner_test.dart -p chrome-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-atomics.json)
+	$(call run_browser_tests,$(WEB_TEST) $(TIMEOUT) test/ops/runners/web_atomics_runner_test.dart -p chrome-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-atomics.json)
 
 test-ops-asyncify: $(ASYNCIFY_OUT)
 	@echo "=== Ops: Web Asyncify ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(DART) test $(ASYNCIFY_TIMEOUT) test/ops/runners/web_asyncify_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-asyncify.json)
-	$(call run_browser_tests,$(DART) test $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode.json)
-	$(call run_browser_tests,$(DART) test $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p chrome-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode-coi.json)
+	$(call run_browser_tests,$(WEB_TEST) $(ASYNCIFY_TIMEOUT) test/ops/runners/web_asyncify_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-asyncify.json)
+	$(call run_browser_tests,$(WEB_TEST) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode.json)
+	$(call run_browser_tests,$(WEB_TEST) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p chrome-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode-coi.json)
 
 # Keep guarantee verifier: core-only build must drop the heavy modules
 # (symbols absent, size under ceiling) and excluded ops must answer the
