@@ -16,6 +16,14 @@ import 'package:pdf_manipulator/src/hook/wasm_parts.dart';
 
 final _log = Logger('pdf_manipulator:engine_compiler');
 
+/// Experiment: with `PDF_ENGINE_CRATE=1` the build compiles the crate in
+/// `engine/` (which depends on the vendored fork by path) instead of the fork
+/// itself. The library file it produces carries the engine crate's name; the
+/// name the hook publishes does not change yet.
+bool get _useEngineCrate => Platform.environment['PDF_ENGINE_CRATE'] == '1';
+
+const _engineCrateLib = 'pdf_manipulator_engine';
+
 /// Rust target triple for [code]'s OS + architecture.
 String targetTripleFor(CodeConfig code) {
   if (code.targetOS == OS.iOS &&
@@ -421,6 +429,11 @@ Future<void> compileWasmEngine({
   final manifest = p.fromUri(
     packageRoot.resolve('vendor/pdf_oxide/Cargo.toml'),
   );
+  final engineManifest = p.fromUri(
+    packageRoot.resolve(
+      _useEngineCrate ? 'engine/Cargo.toml' : 'vendor/pdf_oxide/Cargo.toml',
+    ),
+  );
 
   try {
     Process.runSync('cargo', ['--version']);
@@ -442,7 +455,7 @@ Future<void> compileWasmEngine({
   final compile = await Process.run('cargo', [
     'build',
     '--manifest-path',
-    manifest,
+    engineManifest,
     '--lib',
     '--release',
     '--target',
@@ -462,7 +475,9 @@ Future<void> compileWasmEngine({
   // source — a few minutes once; cargo caches it after).
   final rawWasm = p.fromUri(
     packageRoot.resolve(
-      'vendor/pdf_oxide/target/wasm32-unknown-unknown/release/pdf_oxide.wasm',
+      _useEngineCrate
+          ? 'engine/target/wasm32-unknown-unknown/release/$_engineCrateLib.wasm'
+          : 'vendor/pdf_oxide/target/wasm32-unknown-unknown/release/pdf_oxide.wasm',
     ),
   );
   final bindgen = await Process.run('cargo', [
@@ -593,7 +608,9 @@ Future<void> compileEngineForTarget({
   Map<String, String> environment = const {},
 }) async {
   final manifestPath = p.fromUri(
-    packageRoot.resolve('vendor/pdf_oxide/Cargo.toml'),
+    packageRoot.resolve(
+      _useEngineCrate ? 'engine/Cargo.toml' : 'vendor/pdf_oxide/Cargo.toml',
+    ),
   );
 
   _log.info('compiling from source for $targetTriple (features: $features)');
@@ -665,7 +682,10 @@ Future<void> compileEngineForTarget({
     targetDir,
     targetTriple,
     'release',
-    libFileName.replaceAll('-', '_'),
+    (_useEngineCrate
+            ? libFileName.replaceAll(crateName, _engineCrateLib)
+            : libFileName)
+        .replaceAll('-', '_'),
   );
 
   if (!File(compiled).existsSync()) {
