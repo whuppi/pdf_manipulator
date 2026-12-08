@@ -666,20 +666,52 @@ void registerDocTests(Pdf Function() createPdf) {
       );
     }, timeout: t(1));
 
-    test('validatePdfA reports every file as not compliant at a1', () async {
-      final pdf = createPdf();
-      final editor = await pdf.edit(PdfInput(src(fType0Heading)));
-      await editor.convertToPdfA();
+    Future<Uint8List> savedA1(
+      Pdf pdf,
+      Uint8List bytes, {
+      bool convert = true,
+      PdfSave save = const PdfSave.full(),
+    }) async {
+      final editor = await pdf.edit(PdfInput(src(bytes)));
+      if (convert) await editor.convertToPdfA(level: PdfALevel.a1);
       final sink = TestSink();
-      await editor.save(sink);
+      await editor.save(sink, save: save);
       await editor.dispose();
-      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
-      expect((await doc.validatePdfA()).isCompliant, isTrue);
-      expect(
-        (await doc.validatePdfA(level: PdfALevel.a1)).isCompliant,
-        isFalse,
+      return sink.takeBytes();
+    }
+
+    test('validatePdfA passes a file converted at a1, at a1 only', () async {
+      final pdf = createPdf();
+      final doc = await pdf.open(
+        PdfInput(src(await savedA1(pdf, fType0Heading))),
       );
+      expect((await doc.validatePdfA(level: PdfALevel.a1)).isCompliant, isTrue);
+      expect((await doc.validatePdfA()).isCompliant, isFalse);
       await doc.dispose();
+    }, timeout: t(1));
+
+    test('validatePdfA at a1 counts a cross-reference stream', () async {
+      final pdf = createPdf();
+      final plain = await savedA1(pdf, fType0Heading);
+      expect(await pdfAErrors(plain, PdfALevel.a1), 0);
+      // The same file saved again as PDF 1.5, with a cross-reference stream.
+      final packed = await savedA1(
+        pdf,
+        plain,
+        convert: false,
+        save: const PdfSave.full(
+          useObjectStreams: true,
+          deflate: PdfDeflate.none,
+        ),
+      );
+      expect(await pdfAErrors(packed, PdfALevel.a1), 1);
+    }, timeout: t(1));
+
+    test('validatePdfA at a1 counts a JPEG 2000 image', () async {
+      expect(
+        await pdfAErrors(jpxSeparationImagePdf, PdfALevel.a1),
+        await pdfAErrors(dctSeparationImagePdf, PdfALevel.a1) + 1,
+      );
     }, timeout: t(1));
 
     test('validatePdfUa on minimal returns non-compliant', () async {

@@ -143,7 +143,7 @@ abstract base class PdfEdits {
   PdfTask<void> flattenAnnotations({PdfPages pages = const PdfPages.all()}) =>
       _run((handle) => handle.flattenAnnotations(pages));
 
-  /// Converts the document to PDF/A at conformance [level], `a2` or `a3`. The file is marked as PDF/A only when every problem found was fixed. At `a1` nothing changes.
+  /// Converts the document to PDF/A at conformance [level]. The file is marked as PDF/A only when every problem found was fixed. A file converted at `a1` is saved as PDF 1.4 with a classic cross-reference table and no object streams, whatever the save options say, and an incremental save of it is refused.
   PdfTask<void> convertToPdfA({PdfALevel level = PdfALevel.a2}) {
     KeepRecord.op('pdfa');
     return _run((handle) => handle.convertToPdfA(level: level));

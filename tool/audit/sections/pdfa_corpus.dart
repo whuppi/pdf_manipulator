@@ -1,10 +1,12 @@
 // The PDF/A corpus section: holds validatePdfA to the labels of the veraPDF
-// test corpus (PDF_A-2b at PDF/A-2b, PDF_A-3b at PDF/A-3b).
+// test corpus (PDF_A-1b at PDF/A-1b, PDF_A-2b at PDF/A-2b, PDF_A-3b at
+// PDF/A-3b).
 //
 //   VERAPDF_CORPUS=<folder> dart run tool/audit/gate.dart --only pdfa-corpus
 //
-// <folder> is the one tool/audit/fetch_corpus.sh fills, which holds PDF_A-2b
-// and PDF_A-3b; the Makefile names it. The corpus labels each file in its name
+// <folder> is the one tool/audit/fetch_corpus.sh fills, which holds PDF_A-1b,
+// PDF_A-2b and PDF_A-3b; the Makefile names it. The corpus labels each file in
+// its name
 // (`veraPDF test suite 6-2-2-t01-fail-a.pdf`: clause 6.2.2, expected verdict
 // fail), and the one check of a row is that validatePdfA's verdict equals that
 // label. A file the engine cannot open counts as not compliant.
@@ -32,6 +34,7 @@ final pdfaCorpusSection = Section(
 );
 
 const _parts = <String, PdfALevel>{
+  'PDF_A-1b': PdfALevel.a1,
   'PDF_A-2b': PdfALevel.a2,
   'PDF_A-3b': PdfALevel.a3,
 };

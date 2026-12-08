@@ -2148,13 +2148,154 @@ void registerEditorTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
-    test('convertToPdfA changes nothing at a1', () async {
+    // ── PDF/A-1 ──
+
+    // The file's bytes as text, to read its layout and its XMP packet.
+    String layoutOf(Uint8List bytes) =>
+        String.fromCharCodes(bytes); // bytegrep-exempt: layout
+
+    Future<Uint8List> toPdfA1(
+      Pdf pdf,
+      Uint8List bytes, [
+      PdfSave save = const PdfSave.full(),
+    ]) async {
+      final editor = await pdf.edit(PdfInput(src(bytes)));
+      await editor.convertToPdfA(level: PdfALevel.a1);
+      final sink = TestSink();
+      await editor.save(sink, save: save);
+      await editor.dispose();
+      return sink.takeBytes();
+    }
+
+    Future<PdfValidationReport> validateA1(Pdf pdf, Uint8List bytes) async {
+      final doc = await pdf.open(PdfInput(src(bytes)));
+      final report = await doc.validatePdfA(level: PdfALevel.a1);
+      await doc.dispose();
+      return report;
+    }
+
+    // The conversion at a1 saved plain, so the XMP packet reads as bytes.
+    Future<String> plainA1(Pdf pdf, Uint8List bytes) async {
+      final editor = await pdf.edit(PdfInput(src(bytes)));
+      await editor.convertToPdfA(level: PdfALevel.a1);
+      final sink = TestSink();
+      await editor.save(
+        sink,
+        save: const PdfSave.full(
+          deflate: PdfDeflate.none,
+          garbageCollect: false,
+        ),
+      );
+      await editor.dispose();
+      return layoutOf(sink.takeBytes());
+    }
+
+    test(
+      'convertToPdfA at a1 writes a file validatePdfA passes at a1',
+      () async {
+        final pdf = createPdf();
+        for (final bytes in [
+          fFormFields,
+          fType0Heading,
+          fAnnotations,
+          minimalPdf,
+        ]) {
+          final report = await validateA1(pdf, await toPdfA1(pdf, bytes));
+          expect(report.errorCount, 0);
+          expect(report.isCompliant, isTrue);
+        }
+      },
+      timeout: t(2),
+    );
+
+    test(
+      'convertToPdfA at a1 writes PDF 1.4 with a classic cross-reference table',
+      () async {
+        final pdf = createPdf();
+        for (final save in [
+          const PdfSave.full(),
+          const PdfSave.full(useObjectStreams: true),
+        ]) {
+          final output = await toPdfA1(pdf, fFormFields, save);
+          final text = layoutOf(output);
+          expect(text, startsWith('%PDF-1.4'));
+          expect(text, contains('\nxref\n'));
+          expect(text, isNot(contains('/ObjStm')));
+          expect(text, isNot(contains('/XRef')));
+        }
+      },
+      timeout: t(2),
+    );
+
+    test('convertToPdfA at a1 does not filter the XMP packet', () async {
+      final pdf = createPdf();
+      final text = await plainA1(pdf, fFormFields);
+      expect(text, contains('pdfaid:part'));
+      // A compressing save keeps the packet readable as well.
+      final compressed = layoutOf(await toPdfA1(pdf, fFormFields));
+      expect(compressed, contains('pdfaid:part'));
+    }, timeout: t(1));
+
+    test('an incremental save of a file converted at a1 is refused', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fFormFields)));
       await editor.convertToPdfA(level: PdfALevel.a1);
-      expect(await editor.isModified(), isFalse);
+      final sink = TestSink();
+      await expectLater(
+        editor.save(sink, save: const PdfSave.incremental()),
+        throwsA(isA<PdfIncrementalRefused>()),
+      );
       await editor.dispose();
     }, timeout: t(1));
+
+    test('convertToPdfA at a1 writes LZW streams as Flate', () async {
+      final pdf = createPdf();
+      final lzw = lzwPagePdf(
+        lzwEncode(lzwPageContent, earlyChange: true).bytes,
+        decodeParms: '<< /EarlyChange 1 >>',
+      );
+      expect(layoutOf(lzw), contains('LZWDecode'));
+      final output = await toPdfA1(pdf, lzw);
+      expect(layoutOf(output), isNot(contains('LZWDecode')));
+      // The page is 16000 units tall, which PDF/A-1 does not allow and no
+      // conversion changes, so the file stays unmarked; only its LZW is fixed.
+      final doc = await pdf.open(PdfInput(src(output)));
+      final text = await extractTextToString(doc);
+      await doc.dispose();
+      expect(text, contains(lzwPageTokens.first));
+    }, timeout: t(2));
+
+    test(
+      'convertToPdfA at a1 writes the information dictionary into the XMP',
+      () async {
+        final pdf = createPdf();
+        final text = await plainA1(pdf, infoPdf);
+        expect(text, contains('Source Title'));
+        expect(text, contains('Source Author'));
+        expect(text, contains('Source Creator'));
+        expect(
+          (await validateA1(pdf, await toPdfA1(pdf, infoPdf))).errorCount,
+          0,
+        );
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'convertToPdfA at a1 leaves transparency and JPEG 2000 unmarked',
+      () async {
+        final pdf = createPdf();
+        for (final bytes in [fImages, jpxSeparationImagePdf]) {
+          final text = await plainA1(pdf, bytes);
+          expect(text, isNot(contains('pdfaid:part')));
+          expect(
+            (await validateA1(pdf, await toPdfA1(pdf, bytes))).isCompliant,
+            isFalse,
+          );
+        }
+      },
+      timeout: t(2),
+    );
 
     Future<Uint8List> toPdfA(Pdf pdf, Uint8List bytes) async {
       final editor = await pdf.edit(PdfInput(src(bytes)));

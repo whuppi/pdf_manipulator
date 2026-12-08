@@ -651,7 +651,7 @@ Every call, one line each, grouped like the sections above. In the table:
 
 `convertToPdfA` embeds a substitute for Helvetica, Times and Courier when the PDF names them without embedding them, adds the metadata, the output intent and the file identifier, and removes what PDF/A forbids. It marks the file as PDF/A only when it fixed every problem it found. It fixes only what keeps the content as it is. These leave the file unmarked: a font it cannot embed (Symbol and ZapfDingbats always; any other font the PDF names without embedding, unless the device has it installed, on macOS, Windows and Linux only); text drawn with a character code the font's encoding does not name, or a glyph the embedded font lacks; CMYK colour with no CMYK output intent; a hidden annotation, a forbidden annotation type or an XFA form; a value past PDF/A's limits; an annotation or form field whose appearance it cannot draw. Save with `PdfSave.full()`, the default.
 
-Levels `a2` and `a3` are covered. At `a1` the conversion changes nothing and `validatePdfA` reports every file as not compliant, because this package does not yet cover the rules of PDF/A-1.
+Levels `a1`, `a2` and `a3` are covered. A file converted at `a1` is saved as PDF 1.4 with a classic cross-reference table and no object streams, and its metadata stream has no filter. A file whose content PDF/A-1 does not allow and the conversion cannot change without changing what it shows, such as transparency or a JPEG 2000 image, is left unmarked.
 
 `validatePdfA` checks the rules of PDF/A-2 and PDF/A-3 at level b: the file's structure and bytes, the XMP metadata, fonts and glyphs, colour and graphics, annotations, actions, forms, and embedded files.
 
