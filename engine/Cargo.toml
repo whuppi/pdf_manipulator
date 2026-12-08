@@ -1,0 +1,51 @@
+# The library users receive: a crate of our own that builds the shipped
+# cdylib / staticlib and depends on the vendored forks by path. The forks
+# keep their crate names, so upstream syncs stay mechanical.
+[package]
+name = "pdf_manipulator_engine"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "The engine library pdf_manipulator ships."
+license = "MIT"
+
+[lib]
+name = "pdf_manipulator_engine"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+pdf_oxide = { path = "../vendor/pdf_oxide", default-features = false }
+
+# Every feature the build hook, the keep sets and the audits select, forwarded
+# one to one: the features string of build.json works on this crate unchanged.
+[features]
+icc = ["pdf_oxide/icc"]
+legacy-crypto = ["pdf_oxide/legacy-crypto"]
+rendering = ["pdf_oxide/rendering"]
+signatures = ["pdf_oxide/signatures"]
+native-bridge = ["pdf_oxide/native-bridge"]
+pdfa = ["pdf_oxide/pdfa"]
+office = ["pdf_oxide/office"]
+extract = ["pdf_oxide/extract"]
+wasm = ["pdf_oxide/wasm"]
+public-api = ["pdf_oxide/public-api"]
+test-support = ["pdf_oxide/test-support"]
+
+# This crate is its own workspace root: the forks' workspaces do not apply.
+[workspace]
+
+# The release profiles of vendor/pdf_oxide/Cargo.toml: cargo reads profiles
+# from the root package only, so they are repeated here.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.release-small]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
