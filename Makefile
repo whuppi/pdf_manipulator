@@ -186,6 +186,9 @@ format:
 #                      - no engine call reads a whole stream, file or page into
 #                        one buffer unless it is a table by nature or no lane
 #                        reaches it, tool/check_whole_buffers.sh
+#                      - no image codec the API never accepts (TIFF) in a
+#                        shipped engine's dependency graph,
+#                        tool/check_codec_deps.sh
 #                      - no dart:io in tests (fixtures are imported Dart
 #                        source, so VM and browser consume identical
 #                        bytes; exempt: the hybrid asset server, native
@@ -231,6 +234,7 @@ test-guards: check-notices check-licenses
 	@./tool/check_fork_notices.sh
 	@./tool/check_cancel_polls.sh
 	@./tool/check_whole_buffers.sh
+	@./tool/check_codec_deps.sh
 	@bash tool/ci/inputs_changed_test.sh
 	@bash tool/ci/floor_tree_test.sh
 	@bash tool/ci/release_assets_test.sh
