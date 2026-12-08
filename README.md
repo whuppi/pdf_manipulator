@@ -718,6 +718,8 @@ A mistake in your own code is not a `PdfError`: an empty page list, an empty `me
 
 ## The engine binary
 
+pdf_manipulator's engine is its own Rust core ([source](https://github.com/whuppi/pdf_oxide)). It builds on PDFOxide and other open-source projects, compiled for each platform and run off the main thread.
+
 The default binary carries every capability. If your app only uses some of them, tell the build which capabilities to `keep` and it deletes the rest at compile time. It follows the same safety rule as Dart's own tree shaking: when the build cannot prove that your app skips something, it keeps it. The worst case is a slightly bigger binary — never a missing feature.
 
 Two knobs decide the size — **`keep`** (which capabilities go in) and **`build`** (`speed`, the default, or `size` for denser code, no features lost). Each row is one engine you can build; the columns are the two platforms:
@@ -976,6 +978,4 @@ The README covers the everyday tasks. These pages go deeper:
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
-
-The engine includes code derived from PDFOxide by Yury Fedoseev, modified by whuppi, and code under other licences. [NOTICES](NOTICES) lists them all, and a Flutter app shows it on its licence page. This software is based in part on the work of the Independent JPEG Group.
+MIT licensed: free for any use, personal or commercial. See [NOTICES](NOTICES).
