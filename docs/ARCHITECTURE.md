@@ -1557,7 +1557,7 @@ state.
 - **`tool/audit/sections/build.dart`** (`make test-audit ONLY=build`) — each builder feature writes one document that qpdf, pdfinfo, pdftotext, pdffonts, pdfimages and qpdf's acroform view judge: page count and sizes, every string in order, every font embedded with a ToUnicode map, every form widget under its name.
 - **`tool/audit/sections/decorate.dart`** (`make test-audit ONLY=decorate`) — stamps, watermark, image stamp, attachments, metadata, crop boxes and rotation, judged per page by pdftotext, pdfimages, pdfdetach and pdfinfo.
 - **`tool/audit/sections/pdfua.dart`** (`make test-audit ONLY=pdfua`) — veraPDF's PDF/UA-1 profile judges every gate fixture, and `validatePdfUa` never passes a file veraPDF fails.
-- **`tool/audit/sections/pdfa_corpus.dart`** (`make test-audit ONLY=pdfa-corpus`) — `validatePdfA` judges each file of the veraPDF test corpus (PDF_A-2b and PDF_A-3b, the commit pinned in `tool/versions.env`, fetched by `tool/audit/fetch_corpus.sh`), and its verdict must equal the label in the file's name; a mismatch it still has is a `hollow` row of `tool/audit/tables/pdfa_corpus.tsv`.
+- **`tool/audit/sections/pdfa_corpus.dart`** (`make test-audit ONLY=pdfa-corpus`) — `validatePdfA` judges each file of the veraPDF test corpus (PDF_A-1b, PDF_A-2b and PDF_A-3b, the commit pinned in `tool/versions.env`, fetched by `tool/audit/fetch_corpus.sh`), and its verdict must equal the label in the file's name; a mismatch it still has is a `hollow` row of `tool/audit/tables/pdfa_corpus.tsv`.
 
 Adding a Dart op without a Rust handler → test fails. Adding a decision to a
 lease adapter → test fails. Adding state that outlives an executor without a

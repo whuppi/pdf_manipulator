@@ -152,6 +152,15 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.15-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- `validatePdfA` now checks the PDF/A-1b rules at level `a1` and agrees with veraPDF on every file of its PDF/A-1b test corpus; before, it reported every file as not compliant
+- `convertToPdfA` now works at level `a1`: it saves PDF 1.4 with a classic cross-reference table, writes LZW streams as Flate, copies the document information into the XMP packet and leaves a file with transparency or a JPEG 2000 image unmarked; before, it changed nothing
+- Fixed `validatePdfA` reading an XMP packet written in UTF-16 or UTF-32 as missing: it now reads the packet
+- Fixed `validatePdfA` reporting a hex string as invalid when a NUL byte, which PDF counts as white space, sits between its digits
+- Fixed `validatePdfA` passing a cross-reference table whose subsection header has more than one space between its two numbers
+
 ## 6.0.14-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)

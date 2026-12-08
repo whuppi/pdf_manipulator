@@ -395,7 +395,7 @@ endef
 # (pinned in tool/versions.env) by tool/audit/fetch_corpus.sh; CI fetches it,
 # a dev machine gets the command.
 define ensure_corpus
-. tool/versions.env; [ -d "target/verapdf-corpus/$$VERAPDF_CORPUS_COMMIT/PDF_A-2b" ] || { \
+. tool/versions.env; [ -d "target/verapdf-corpus/$$VERAPDF_CORPUS_COMMIT/PDF_A-1b" ] || { \
 	if [ -n "$$CI" ]; then bash tool/audit/fetch_corpus.sh; \
 	else echo "Error: the veraPDF corpus is not fetched. Run: bash tool/audit/fetch_corpus.sh"; exit 1; fi; };
 endef

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Fetches the pinned veraPDF test corpus (VERAPDF_CORPUS_COMMIT in
 # tool/versions.env) for the `pdfa-corpus` section of the audit gate: one
-# shallow fetch of exactly that commit, sparse checkout of PDF_A-2b and
-# PDF_A-3b only. Does nothing when the folder is already there at that commit.
+# shallow fetch of exactly that commit, sparse checkout of PDF_A-1b, PDF_A-2b
+# and PDF_A-3b only. Does nothing when the folder is already there at that commit.
 # Usage:  bash tool/audit/fetch_corpus.sh
 # Result: <repo>/target/verapdf-corpus/<commit>/
 set -euo pipefail
@@ -21,7 +21,7 @@ rm -rf "$DEST"
 mkdir -p "$DEST"
 git -C "$DEST" init -q
 git -C "$DEST" remote add origin https://github.com/veraPDF/veraPDF-corpus.git
-git -C "$DEST" sparse-checkout set PDF_A-2b PDF_A-3b
+git -C "$DEST" sparse-checkout set PDF_A-1b PDF_A-2b PDF_A-3b
 git -C "$DEST" fetch -q --depth 1 --filter=blob:none origin "$VERAPDF_CORPUS_COMMIT"
 git -C "$DEST" checkout -q FETCH_HEAD
 
