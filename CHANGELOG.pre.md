@@ -152,6 +152,11 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.17-dev.0
+
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Changed the engine to leave out its TIFF decoder, which no operation can reach as the API accepts PNG and JPEG images only; a native render engine is 0.3 MB smaller
+
 ## 6.0.15-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
