@@ -1,7 +1,7 @@
 // CHARTER — this battery alone proves what an executor carries from one
 // owner to the next: the keep line retires an executor whose engine peaked
 // past it and a fresh one boots, the engine heap an idle executor reports
-// does not grow with use, and a fallback font one instance registered does
+// does not grow with use, and the fonts one instance was configured with do
 // not reach the instance that gets the same executor after it. It drives the
 // real executors of the platform under test through a pool and a Router.
 
@@ -64,7 +64,7 @@ const _fieldName = 'Prüfstraße und Hausnr';
 const _flatBytes = 64 * 1024;
 
 void registerExecutorTests(
-  Pdf Function() createPdf, {
+  Pdf Function({PdfFonts fonts}) createPdf, {
   PdfConfig? Function()? config,
 
   /// The worker's WASM linear memory, on the platform that has one.
@@ -253,17 +253,15 @@ void registerExecutorTests(
       return text;
     }
 
-    test('a fallback font one instance registered does not reach the next '
+    test('the fonts one instance was configured with do not reach the next '
         'instance', () async {
-      final a = createPdf();
-      await a.registerFallbackFont(
-        PdfFallbackFontKind.cjk,
-        src(subsetCjkFallbackFont),
+      final a = createPdf(
+        fonts: PdfFonts(fallbacks: [PdfFont(src(subsetCjkFallbackFont))]),
       );
       expect(
         await flattened(a),
         contains('東京都渋谷区'),
-        reason: 'the registration did not reach its own instance',
+        reason: 'the fonts did not reach their own instance',
       );
       await a.dispose();
 

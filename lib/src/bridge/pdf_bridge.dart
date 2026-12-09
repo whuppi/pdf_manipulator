@@ -88,10 +88,6 @@ abstract class PdfBridge {
     required PdfOfficeFormat format,
   });
 
-  /// Register a runtime fallback font for form-value baking.
-  /// [kind] is the engine wire name ('cjk' or 'emoji'); [font] is read whole.
-  PdfTask<void> registerFallbackFont(String kind, DataSource font);
-
   // ── Editor handle ──
 
   /// Opens a PDF for editing, returning a mutable handle. [input] is owned

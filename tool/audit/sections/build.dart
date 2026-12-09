@@ -241,12 +241,14 @@ Future<void> _radioGroup(Ctx ctx) async {
 
 Future<void> _fallbackFont(Ctx ctx) async {
   const texts = ['Latin line before.', '東京都渋谷区やあ', 'Latin line after.'];
-  final pdf = Pdf();
+  final pdf = Pdf(
+    config: PdfConfig(
+      fonts: PdfFonts(
+        fallbacks: [PdfFont(MemorySource(subsetCjkFallbackFont))],
+      ),
+    ),
+  );
   try {
-    await pdf.registerFallbackFont(
-      PdfFallbackFontKind.cjk,
-      MemorySource(subsetCjkFallbackFont),
-    );
     await _buildAndJudge(ctx, pdf, [
       _PageSpec(const PdfPageSize.a4(), (p) async {
         await p.paragraph(texts[0]);

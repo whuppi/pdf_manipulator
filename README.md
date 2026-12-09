@@ -672,19 +672,24 @@ flutter:
     - assets/fonts/NotoSansSC-Regular.ttf
 ```
 
-**3. Register it once at startup**, before the first fill or flatten:
+**3. Give the instance the font when you create it**, in `PdfConfig.fonts`:
 
 ```dart
 final fontBytes = await rootBundle.load('assets/fonts/NotoSansSC-Regular.ttf');
-await pdf.registerFallbackFont(
-    PdfFallbackFontKind.cjk, MemorySource(fontBytes.buffer.asUint8List()));
+final pdf = Pdf(
+  config: PdfConfig(
+    fonts: PdfFonts(
+      fallbacks: [PdfFont(MemorySource(fontBytes.buffer.asUint8List()))],
+    ),
+  ),
+);
 ```
 
-`PdfFallbackFontKind.emoji` works the same way, with the emoji font. One registration covers the whole `Pdf` instance, on every platform.
+List an emoji font next to it the same way. The fallbacks are tried in the order listed: the first whose character map covers the text draws it, so one file for each language and one for emoji work as well as a combined file. The fonts belong to the instance and reach every platform alike. The machine's own fonts are never read.
 
-The font stays in memory after you register it — that is what makes every later fill fast. Each background worker holds its own copy, so when one language is enough, prefer the single-language file over the combined one.
+The fonts stay in memory after the instance starts — that is what makes every later fill fast. Each background worker holds its own copy, so when one language is enough, prefer the single-language file over the combined one.
 
-Without a registered font the fill still succeeds — the value is stored correctly and readers with their own fonts display it; only the baked-in (flattened) appearance falls back to the field's font.
+Without a fallback that covers the text the fill still succeeds — the value is stored correctly and readers with their own fonts display it; only the baked-in (flattened) appearance falls back to the field's font.
 
 ---
 

@@ -159,21 +159,6 @@ enum PdfStamp implements PdfWire {
   final String wire;
 }
 
-/// Which fallback font a `Pdf.registerFallbackFont` call supplies.
-enum PdfFallbackFontKind implements PdfWire {
-  /// CJK and other non-Latin text (a broad-coverage face, e.g. Droid Sans
-  /// Fallback or Noto Sans CJK).
-  cjk('cjk'),
-
-  /// Emoji (rendered monochrome when baked into appearances).
-  emoji('emoji');
-
-  const PdfFallbackFontKind(this.wire);
-
-  @override
-  final String wire;
-}
-
 /// A page rotation: a quarter turn clockwise, as the page's `/Rotate` stores
 /// it.
 enum PdfRotation implements PdfWire {

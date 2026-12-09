@@ -686,7 +686,8 @@ void main() {
     await saved.dispose();
   });
 
-  testWidgets('registerFallbackFont bakes an emoji form value', (t) async {
+  testWidgets('a configured fallback font bakes an emoji form value',
+      (t) async {
     // Build a form with one text field.
     final b = await pdf.build();
     final page = await b.addPage();
@@ -698,15 +699,20 @@ void main() {
     await b.save(formSink);
     await b.dispose();
 
-    // Register the app's bundled emoji face (idempotent on the engine
-    // side), fill with a value the field font cannot draw, flatten.
+    // An instance whose fonts hold the app's bundled emoji face; fill with a
+    // value the field font cannot draw, flatten.
     final font = await rootBundle.load('assets/fonts/NotoEmoji-Regular.ttf');
-    await pdf.registerFallbackFont(
-      PdfFallbackFontKind.emoji,
-      _src(font.buffer.asUint8List()),
+    final fonted = Pdf(
+      config: PdfConfig(
+        webIoMode: _forceMode,
+        fonts: PdfFonts(
+          fallbacks: [PdfFont(_src(font.buffer.asUint8List()))],
+        ),
+      ),
     );
+    addTearDown(fonted.dispose);
 
-    final e = await pdf.edit(PdfInput(_src(formSink.takeBytes())));
+    final e = await fonted.edit(PdfInput(_src(formSink.takeBytes())));
     await e
         .field('note')
         .setValue(PdfFormFieldValue.text('Loved it \u{1F600}\u{1F389}'));

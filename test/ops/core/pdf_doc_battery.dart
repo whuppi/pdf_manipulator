@@ -438,7 +438,6 @@ void registerDocTests(Pdf Function() createPdf) {
             TestSource(bytes, onRead: (offset, count) => counts.add(count)),
           ),
         );
-        await doc.text();
         await doc.dispose();
         return counts;
       }

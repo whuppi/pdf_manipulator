@@ -66,7 +66,10 @@ void main() {
   // Core tests
   registerDocTests(() => pdf);
   registerEditorTests(() => pdf);
-  registerFormEncodingTests(() => pdf);
+  registerFormEncodingTests(
+    () => pdf,
+    createPdfWithFonts: (fonts) => Pdf(config: PdfConfig(fonts: fonts)),
+  );
   registerKeptEncryptionTests(() => pdf);
   registerLzwTests(() => pdf);
   registerNamesTests(() => pdf);
@@ -86,7 +89,9 @@ void main() {
   registerSourceFailureTests(() => pdf);
   registerInstanceTests(() => Pdf());
   registerRuntimeSafetyTests();
-  registerExecutorTests(() => Pdf());
+  registerExecutorTests(
+    ({fonts = const PdfFonts()}) => Pdf(config: PdfConfig(fonts: fonts)),
+  );
   registerLaneProtocolTests();
 
   // Stress tests

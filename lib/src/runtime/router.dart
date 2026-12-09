@@ -125,13 +125,24 @@ class Router implements PdfTransport {
   /// Creates a router over [pool], capping concurrent lanes at
   /// [maxLanes] per instance (the pool's budget lives below — hitting
   /// either cap queues, never errors).
-  Router({required ExecutorPool pool, required int maxLanes})
-    : assert(maxLanes >= 1, 'maxLanes must be at least 1'),
-      _pool = pool,
-      _maxLanes = maxLanes;
+  ///
+  /// [fontsPrelude], when given, makes the request and bytes that configure
+  /// the instance's fonts; every lane replays them when it starts, before any
+  /// job.
+  Router({
+    required ExecutorPool pool,
+    required int maxLanes,
+    Future<({Uint8List request, Uint8List bytes})> Function()? fontsPrelude,
+  }) : assert(maxLanes >= 1, 'maxLanes must be at least 1'),
+       _pool = pool,
+       _maxLanes = maxLanes,
+       _fontsPrelude = fontsPrelude;
 
   final ExecutorPool _pool;
   final int _maxLanes;
+  final Future<({Uint8List request, Uint8List bytes})> Function()?
+  _fontsPrelude;
+  Future<void>? _fontsInstalled;
   PdfIoMode? _mode;
 
   final List<_LaneRecord> _lanes = [];
@@ -152,7 +163,17 @@ class Router implements PdfTransport {
   @override
   Future<PdfIoMode> ensureInitialized() async {
     if (_disposed) throw StateError('Router disposed');
-    return _mode ??= await _pool.resolveMode();
+    final mode = _mode ??= await _pool.resolveMode();
+    final prelude = _fontsPrelude;
+    if (prelude != null) {
+      // Read once; a failed read is every later call's failure too, since the
+      // instance cannot run without the fonts it was configured with.
+      await (_fontsInstalled ??= () async {
+        final fonts = await prelude();
+        _preludes.add((request: fonts.request, bytes: fonts.bytes));
+      }());
+    }
+    return mode;
   }
 
   @override

@@ -29,7 +29,12 @@ import '../../harness/timeouts.dart';
 /// The field name shared by all three handwritten fixtures.
 const _sharedName = 'Prüfstraße und Hausnr';
 
-void registerFormEncodingTests(Pdf Function() createPdf) {
+/// [createPdfWithFonts] makes an instance of the platform under test with
+/// [PdfConfig.fonts] set, which the runners' shared instance has not.
+void registerFormEncodingTests(
+  Pdf Function() createPdf, {
+  required Pdf Function(PdfFonts fonts) createPdfWithFonts,
+}) {
   group('form text encoding', () {
     // ── Fill-by-name across /T encoding flavors ──
 
@@ -143,11 +148,6 @@ void registerFormEncodingTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(2));
 
-    // MUST run before any registerFallbackFont test: a fallback font belongs
-    // to the Pdf that registered it and replays on every lease of that Pdf,
-    // and the runners share one Pdf, so a font registered by an earlier test
-    // would reach this one and fake a pass. Declaration order is the guard
-    // (the suites run with --concurrency=1).
     test('CJK value without a fallback font degrades, never crashes', () async {
       final pdf = createPdf();
       const value = '東京都渋谷区 123';
@@ -171,16 +171,15 @@ void registerFormEncodingTests(Pdf Function() createPdf) {
     }, timeout: t(2));
 
     test(
-      'CJK value survives fill → flatten → extract (registered font)',
+      'CJK value survives fill → flatten → extract (configured fallback)',
       () async {
-        final pdf = createPdf();
-        const value = '東京都渋谷区 123';
-        // The subset face covers exactly this value's glyphs; registration
-        // reaches every lane of this instance before the ops below.
-        await pdf.registerFallbackFont(
-          PdfFallbackFontKind.cjk,
-          src(subsetCjkFallbackFont),
+        // The subset face covers exactly this value's glyphs; the instance's
+        // fonts reach every lane of it before the ops below.
+        final pdf = createPdfWithFonts(
+          PdfFonts(fallbacks: [PdfFont(src(subsetCjkFallbackFont))]),
         );
+        addTearDown(pdf.dispose);
+        const value = '東京都渋谷区 123';
         final editor = await pdf.edit(PdfInput(src(formUtf16NamePdf)));
         await editor.field(_sharedName).setValue(PdfFormFieldValue.text(value));
         await editor.flattenForms();

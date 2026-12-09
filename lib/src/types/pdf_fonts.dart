@@ -1,0 +1,134 @@
+import 'package:pdf_manipulator/src/types/data_source.dart';
+
+/// A font program: the bytes of a TrueType or OpenType file, read from
+/// [source] when the instance that owns it starts.
+///
+/// The library never closes [source]; whoever opened it closes it, after the
+/// instance is disposed.
+final class PdfFont {
+  /// A font read from [source].
+  PdfFont(this.source);
+
+  /// Where the font file is read from.
+  final DataSource source;
+}
+
+/// One family of fonts by style. A style left out is drawn with the nearest
+/// one given.
+final class PdfFontFamily {
+  /// A family with its [regular] face and any of the other three.
+  const PdfFontFamily({
+    required this.regular,
+    this.bold,
+    this.italic,
+    this.boldItalic,
+  });
+
+  /// The upright face at normal weight.
+  final PdfFont regular;
+
+  /// The upright bold face.
+  final PdfFont? bold;
+
+  /// The italic face at normal weight.
+  final PdfFont? italic;
+
+  /// The italic bold face.
+  final PdfFont? boldItalic;
+}
+
+/// Where the faces of the standard fonts come from: Helvetica, Times and
+/// Courier, and every name of their class (Arial, Times New Roman, Consolas).
+sealed class PdfStandardFonts {
+  const PdfStandardFonts();
+
+  /// The twelve Liberation faces the engine carries: metric-compatible with
+  /// Helvetica, Times and Courier.
+  const factory PdfStandardFonts.bundled() = PdfBundledStandardFonts;
+
+  /// No standard faces: only the families and fallbacks of [PdfFonts] draw,
+  /// and a document that names another font gets none.
+  const factory PdfStandardFonts.none() = PdfNoStandardFonts;
+
+  /// Your own faces for the three classes of standard font.
+  const factory PdfStandardFonts.custom({
+    required PdfFontFamily sans,
+    required PdfFontFamily serif,
+    required PdfFontFamily mono,
+  }) = PdfCustomStandardFonts;
+}
+
+/// The bundled standard faces.
+final class PdfBundledStandardFonts extends PdfStandardFonts {
+  /// The bundled standard faces.
+  const PdfBundledStandardFonts();
+}
+
+/// No standard faces.
+final class PdfNoStandardFonts extends PdfStandardFonts {
+  /// No standard faces.
+  const PdfNoStandardFonts();
+}
+
+/// The caller's faces for the three classes of standard font.
+final class PdfCustomStandardFonts extends PdfStandardFonts {
+  /// The caller's faces.
+  const PdfCustomStandardFonts({
+    required this.sans,
+    required this.serif,
+    required this.mono,
+  });
+
+  /// The sans-serif faces (Helvetica, Arial).
+  final PdfFontFamily sans;
+
+  /// The serif faces (Times, Georgia).
+  final PdfFontFamily serif;
+
+  /// The monospaced faces (Courier, Consolas).
+  final PdfFontFamily mono;
+}
+
+/// The fonts of one `Pdf` instance: what its operations draw and embed text
+/// with. The machine's fonts are never read; a font that is not named here is
+/// a font the document gets no face for.
+///
+/// ```dart
+/// final pdf = Pdf(
+///   config: PdfConfig(
+///     fonts: PdfFonts(
+///       families: {'Brand Sans': PdfFontFamily(regular: PdfFont(regularSource))},
+///       fallbacks: [PdfFont(cjkSource)],
+///     ),
+///   ),
+/// );
+/// ```
+final class PdfFonts {
+  /// The fonts of an instance. Without arguments it holds the bundled standard
+  /// faces and nothing else.
+  const PdfFonts({
+    this.standard = const PdfStandardFonts.bundled(),
+    this.families = const {},
+    this.fallbacks = const [],
+  });
+
+  /// The faces of the standard fonts.
+  final PdfStandardFonts standard;
+
+  /// Families by the name a document calls them: a document that names `Brand
+  /// Sans` without embedding it is drawn with the face of this family. The
+  /// match ignores case, spaces and hyphens, and a style suffix of the
+  /// document's name (`BrandSans-Bold`) picks the style.
+  final Map<String, PdfFontFamily> families;
+
+  /// Faces for glyphs the face a document names does not have, in the order
+  /// tried: the first whose character map covers a glyph draws it. Form
+  /// values baked into a page use them the same way.
+  final List<PdfFont> fallbacks;
+
+  /// Whether this is what an instance with no fonts configured has.
+  bool get isDefault =>
+      standard is PdfBundledStandardFonts &&
+      families.isEmpty &&
+      fallbacks.isEmpty;
+}

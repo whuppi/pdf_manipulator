@@ -846,7 +846,7 @@ void main() {
       await settle();
 
       final installed = await router.installPrelude(
-        bin.encodeRequest('registerFallbackFont', {'kind': 'cjk'}),
+        bin.encodeRequest('configureFonts', {'standard': 'bundled'}),
         sourceBytes: Uint8List.fromList(const [1, 2, 3]),
       );
       expect(installed, isEmpty, reason: 'no lane holds an executor now');
@@ -856,7 +856,7 @@ void main() {
       final lane = host.lanes.single;
       expect(
         [for (final j in lane.submitted) peekRequestOp(j.request)],
-        ['open', 'registerFallbackFont', 'open'],
+        ['open', 'configureFonts', 'open'],
       );
       lane.pending[lane.submitted.last.jobId]!.complete(_ok());
       await next;

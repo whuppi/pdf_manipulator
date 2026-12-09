@@ -204,6 +204,7 @@ test-guards: check-notices check-licenses
 	@./tool/check_whole_buffers.sh
 	@./tool/check_codec_deps.sh
 	@./tool/check_internal_ids.sh
+	@./tool/check_device_fonts.sh
 	@bash tool/ci/inputs_changed_test.sh
 	@bad=$$(for f in $$(grep -rln "dart:io" test/ --include="*.dart"); do \
 	  grep -q "io-exempt:" "$$f" || echo "$$f"; \

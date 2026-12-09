@@ -237,7 +237,7 @@ Each row is a member of `Pdf`.
 | Convert PDF to Office (DOCX/PPTX/XLSX) | `convert_to_format_writer` | `convertToOffice` | DONE |
 | Convert Office to PDF | `convert_from_format_writer` | `convertFromOffice` | DONE |
 | Convert XFA to AcroForm | `convert_xfa_to_acroform` | `convertXfaToAcroForm` | DONE — converting `xfaFormPdf` yields a document that opens with a page and whose `formFields` lists `given` and `agree`; a document without XFA throws `PdfEngineFailed` |
-| Register a fallback font | `register_fallback_font` | `registerFallbackFont` | DONE — a CJK or emoji face, read whole, for baking form values the field's font cannot render; checked through a built page in `make test-audit ONLY=build`; hollow: a builder page written with the registered face reads back from `pdftotext` as `????????` for `東京都渋谷区やあ`, so the face does not reach builder text |
+| Configure an instance's fonts | `configureFonts` | `PdfConfig.fonts` | DONE — the bundled, none or custom standard faces, families by name and an ordered list of fallbacks, replayed on every lane at its start; the machine's fonts are never read; form baking picks the fallback that covers the text; checked through a built page in `make test-audit ONLY=build`; hollow: a builder page written with a fallback reads back from `pdftotext` as `????????` for `東京都渋谷区やあ`, so the face does not reach builder text |
 
 ---
 
@@ -334,7 +334,7 @@ size-measuring recipe in [`UPDATING.md`](UPDATING.md) §S5b.
 | Writer monomorphization dedup | WONT_DO | Measured honestly: the dedupable Boxed-vs-Seek writer pairs are ~150-200 KB (2% of core) for dyn dispatch in the hottest safety-critical loop plus invasive upstream surgery. Bad trade. |
 | `opt-level=z` size option | DONE | Asked for → shipped as `build: size` (opt-level z on the release profile). Never the default (it costs CPU on every op); opt-in per app via the pubspec `build:` key. |
 | `extract` capability | DONE | Extraction + search + classification (+ CJK CID tables). Cut via root gates — three dispatch fns gated, LTO deleted the 2.1 MB web with zero document.rs surgery. Core promise is now parse/write/edit/forms/builder. `office` requires `extract` engine-side. All remaining per-op cuts measured at 10-60 KB each: not worth their surface. |
-| Lazy fallback-font loading (runtime memory, not binary size) | PLANNED, deprioritized | `registerFallbackFont(bytes)` keeps the font resident: one per executor. Bytes-in is the primitive, so a lazy `DataSource` registration (load on first CJK/emoji bake, per executor) and an optional release call can layer on later without breaking the API. Pick up only on real memory-pressure reports from web apps — and design the API surface carefully at that point, not before. |
+| Lazy font loading (runtime memory, not binary size) | PLANNED, deprioritized | `PdfConfig.fonts` keeps every font resident: one copy per executor. A `PdfFont` holds a `DataSource`, so reading a font on its first use, per executor, can layer on later without breaking the API. Pick up only on real memory-pressure reports from web apps. |
 
 ### When the futures arrive — tracked triggers + exact approach
 

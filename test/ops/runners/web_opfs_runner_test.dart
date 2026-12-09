@@ -85,7 +85,17 @@ void main() {
 
   registerDocTests(() => pdf);
   registerEditorTests(() => pdf);
-  registerFormEncodingTests(() => pdf);
+  registerFormEncodingTests(
+    () => pdf,
+    createPdfWithFonts: (fonts) => Pdf(
+      config: PdfConfig(
+        webWorkerUrl:
+            'http://localhost:$serverPort/web_assets/executor_worker.js',
+        webIoMode: PdfIoMode.opfs,
+        fonts: fonts,
+      ),
+    ),
+  );
   registerKeptEncryptionTests(() => pdf);
   registerLzwTests(() => pdf);
   registerNamesTests(() => pdf);
@@ -149,12 +159,13 @@ void main() {
     ),
   );
 
-  PdfConfig executorConfig() => PdfConfig(
+  PdfConfig executorConfig({PdfFonts fonts = const PdfFonts()}) => PdfConfig(
     webWorkerUrl: 'http://localhost:$serverPort/web_assets/executor_worker.js',
     webIoMode: PdfIoMode.opfs,
+    fonts: fonts,
   );
   registerExecutorTests(
-    () => Pdf(config: executorConfig()),
+    ({fonts = const PdfFonts()}) => Pdf(config: executorConfig(fonts: fonts)),
     config: executorConfig,
     memBytes: (executor) => (executor as WebExecutor).memBytes,
   );
