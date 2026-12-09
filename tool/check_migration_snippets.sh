@@ -51,7 +51,7 @@ config() {
       imports="$api"$'\n'"$io"
       params='Pdf pdf, DataSource source, DataSink output, PdfDoc doc, PdfEditor editor, PdfBuilder builder, PdfPageBuilder page, PdfRect rect, Uint8List bytes, List<DataSource> sources, List<DataSource> images, PdfFallbackFontKind kind'
       flutter=0 ;;
-    6.0.0)
+    6.0.0|6.0.9|7.0.0)
       imports="$api"$'\n'"$io"
       params='Pdf pdf, DataSource source, DataSink output, PdfDocument doc, PdfEditor editor, PdfBuilder builder, PdfPageBuilder page, PdfRect rect, Uint8List bytes, List<DataSource> sources, List<DataSource> images, PdfFallbackFontKind kind, String path, String pathA, String pathB, List<String> imagePaths'
       flutter=0 ;;

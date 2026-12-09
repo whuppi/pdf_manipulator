@@ -97,7 +97,8 @@ STYLE
 
 | You are on | Read, in this order |
 |:---|:---|
-| 5.x | [5.0.1 → 6.0.0](#from-501-to-600) |
+| 6.x | [6.0.9 → 7.0.0](#from-609-to-700) |
+| 5.x | [5.0.1 → 6.0.0](#from-501-to-600), then each one above |
 | 4.x | [4.2.0 → 5.0.0](#from-420-to-500), then 5.0.1 → 6.0.0 |
 | 3.x | [3.0.0 → 4.0.0](#from-300-to-400), then each one above |
 | 2.x | [2.1.4 → 3.0.0](#from-214-to-300), then each one above |
@@ -117,6 +118,31 @@ Do not write a call the guide does not show.
 The analyzer is the check, not the assistant: the work is done when `dart analyze` is clean and your tests pass.
 
 Each section covers one release that broke something, newest first; a release that is not listed broke nothing. Every entry has a Before and an After. A wall compiles each Before block against the old version from pub.dev and each After block against the new one, so the code here is code that compiles.
+
+## From 6.0.9 to 7.0.0
+
+7.0.0 changes what a few calls mean, so the code still compiles in some places and answers differently. It touches every app that calls `search`.
+
+1. [A search query](#a-search-query) is plain text; a regular expression is an option.
+
+How to migrate: update the dependency, run `dart analyze`, and read each entry below.
+
+The snippets assume a `pdf`, `source`, `output`, `doc`, `editor`, `builder`, `page`, `rect`, `bytes`, `sources`, `images` and `kind` of the types in the Pdf API.
+
+### A search query
+
+**`search`** — The query is the text to find, as written: `3.5`, `U.S.`, `C++`, `$100` and `(` match themselves, where they were a regular expression that matched other text or threw. Pass `regex: true` to keep the old reading. A regular expression that does not parse throws an `ArgumentError` that names it, where it threw `PdfEngineFailed`. `caseSensitive: false` and `wholeWord: true` are new options.
+
+Before:
+```dart
+final hits = await doc.search(r'3\.5');
+```
+After:
+```dart
+final hits = await doc.search('3.5');
+final same = await doc.search(r'3\.5', regex: true);
+final loose = await doc.search('invoice', caseSensitive: false, wholeWord: true);
+```
 
 ## From 5.0.1 to 6.0.0
 

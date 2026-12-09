@@ -82,16 +82,43 @@ abstract base class PdfReads {
   /// Searches for [query] in the text of the pages named; every page by
   /// default.
   ///
-  /// [query] is a regular expression in the syntax of Rust's `regex` crate,
-  /// matched case-sensitively: escape `.`, `(`, `$`, `+` and the like to
-  /// search for them as they are. An empty [query] has no hits. A [query]
-  /// that is not a valid expression fails with an error that names it.
+  /// [query] is the text to find, as written: `3.5`, `U.S.`, `C++`, `$100`
+  /// and `(` match themselves. Case is matched unless [caseSensitive] is
+  /// false. With [wholeWord], a match must not run into a letter, digit or
+  /// underscore on a side where the query itself starts or ends with one,
+  /// so `cat` skips `category` and `C++` still matches.
+  ///
+  /// With [regex], [query] is a regular expression in the syntax of Rust's
+  /// `regex` crate; one that does not parse throws an [ArgumentError] that
+  /// names it. An empty [query] has no hits.
   PdfTask<List<PdfSearchHit>> search(
     String query, {
     PdfPages pages = const PdfPages.all(),
+    bool regex = false,
+    bool caseSensitive = true,
+    bool wholeWord = false,
   }) {
     KeepRecord.op('extract');
-    return _run((handle) => handle.search(query: query, pages: pages));
+    return _run(
+      (handle) => PdfTask.group((hook) async {
+        try {
+          return await hook.guard(
+            handle.search(
+              query: query,
+              pages: pages,
+              regex: regex,
+              caseSensitive: caseSensitive,
+              wholeWord: wholeWord,
+            ),
+          );
+        } on PdfEngineFailed catch (e) {
+          if (e.cause is RefusedArgument) {
+            throw ArgumentError.value(query, 'query', e.message);
+          }
+          rethrow;
+        }
+      }),
+    );
   }
 
   /// Renders the pages named and writes each one to the sink [sinkFor]

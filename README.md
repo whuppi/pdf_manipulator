@@ -404,7 +404,7 @@ What you can read:
 
 | Kind | Calls |
 |:---|:---|
-| Text | `text` (a string), `extractText` (to a sink, page by page, for long documents), `search` (page, text and bounds of each hit); plain text, Markdown or HTML |
+| Text | `text` (a string), `extractText` (to a sink, page by page, for long documents), `search` (page, text and bounds of each hit; plain text by default, with `regex`, `caseSensitive` and `wholeWord`); plain text, Markdown or HTML |
 | Pictures | `bitmap` (one page, in memory), `render` (every page, each to its own sink; `PdfRenderSize.dpi(150)` by default), `extractImages` |
 | Pages | `pageInfo` (size, crop box, rotation, label), `classifyPages`, `classifyDocument`, `bookmarkRanges`, `annotations` |
 | Forms | `formFields`, `exportFormData` (FDF or XFDF), `xfa` |

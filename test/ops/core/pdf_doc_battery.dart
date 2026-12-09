@@ -428,6 +428,59 @@ void registerDocTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
+    group('search modes', () {
+      late Pdf pdf;
+      late PdfDocumentHandle doc;
+
+      setUp(() async {
+        pdf = createPdf();
+        final out = TestSink();
+        await pdf.buildTo(out, (builder) async {
+          final page = await builder.addPage();
+          await page.paragraph('Release 3.5 and 3x5');
+          await page.paragraph('The U.S. uses C++ for \$100 (maybe)');
+          await page.paragraph('Cat category concat CAT cat.');
+        });
+        doc = await pdf.open(PdfInput(src(out.takeBytes())));
+      });
+
+      tearDown(() => doc.dispose());
+
+      test('a query is plain text by default', () async {
+        expect(await doc.search('3.5'), hasLength(1));
+        expect(await doc.search('U.S.'), hasLength(1));
+        expect(await doc.search('C++'), hasLength(1));
+        expect(await doc.search('\$100'), hasLength(1));
+        expect(await doc.search('(maybe)'), hasLength(1));
+        expect(await doc.search('('), hasLength(1));
+      }, timeout: t(1));
+
+      test('regex reads the query as a regular expression', () async {
+        expect(await doc.search('3.5', regex: true), hasLength(2));
+        expect(await doc.search(r'\d+x\d+', regex: true), hasLength(1));
+      }, timeout: t(1));
+
+      test('an invalid regular expression is an ArgumentError', () async {
+        await expectLater(
+          doc.search('(maybe', regex: true),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('(maybe'),
+            ),
+          ),
+        );
+      }, timeout: t(1));
+
+      test('case and whole word options', () async {
+        expect(await doc.search('cat'), hasLength(3));
+        expect(await doc.search('cat', caseSensitive: false), hasLength(5));
+        expect(await doc.search('cat', wholeWord: true), hasLength(1));
+        expect(await doc.search('C++', wholeWord: true), hasLength(1));
+      }, timeout: t(1));
+    });
+
     // This test catches the search page-filtering bug:
     // if pages param is ignored, both searches return the same count.
     test('search respects page scope', () async {
