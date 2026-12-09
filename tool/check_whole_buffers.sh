@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Whole-buffer lint (d-122, d-132): an engine site that reads a whole stream,
+# Whole-buffer lint: an engine site that reads a whole stream,
 # file or page into memory fails the build unless it is a table by nature or the
 # build can prove no lane reaches it.
 #

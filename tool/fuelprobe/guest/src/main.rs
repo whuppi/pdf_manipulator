@@ -106,7 +106,7 @@ mod size {
     /// Save, transform and restore triples on the one page of an image listing.
     pub const LONG_PAGE_TRIPLES: usize = 300_000;
     /// Triples of the page whose image a bounds change moves: its save deflates the page again
-    /// at level 9, about five times the work of reading it (t-576), so the case is sized to fail
+    /// at level 9, about five times the work of reading it, so the case is sized to fail
     /// without its poll and to stay well under `MAX_TOTAL` with it.
     pub const SET_IMAGE_TRIPLES: usize = 100_000;
     /// Triples of the one page a conversion to DOCX reads: its layout passes cost far more than a listing does.
