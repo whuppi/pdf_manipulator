@@ -7,8 +7,8 @@ import '../types/data_source.dart';
 ///
 /// Reads arbitrary offsets with positioned reads — each call returns only
 /// the bytes asked for, so the source holds one chunk at a time, never the
-/// whole file. The engine pulls a 7 GB PDF in the same small (≤64KB) bites
-/// as a 7 KB one.
+/// whole file. The engine pulls a 7 GB PDF in bites of at most 1 MiB, and a
+/// 7 KB one in a single small bite.
 ///
 /// ```dart
 /// import 'package:pdf_manipulator/io.dart';

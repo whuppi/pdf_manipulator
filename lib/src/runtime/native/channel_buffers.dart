@@ -48,8 +48,11 @@ const _readResponseLength = 16;
 const _readResponse = 24;
 const _readCancel = 28;
 const _readRequestSeq = 40;
+const _readCapacity = 44;
 const _readData = 160;
-const _readDataCapacity = 64 * 1024;
+
+/// The least payload of a read channel: the window of a small source.
+const readWindowLeast = 64 * 1024;
 
 /// Offset of the Rust-written request-number word of a read channel.
 const readRequestSeqOffset = _readRequestSeq;
@@ -60,8 +63,9 @@ const readResponseOffset = _readResponse;
 /// Offset of the Rust-written cancel word of a read channel.
 const readCancelOffset = _readCancel;
 
-/// Total allocation size for a read channel buffer.
-const readBufferSize = _readData + _readDataCapacity;
+/// Total allocation size for a read channel buffer whose payload holds
+/// [capacity] bytes.
+int readBufferSizeFor(int capacity) => _readData + capacity;
 
 // ── Write channel offsets ───────────────────────────────────────────
 
@@ -110,11 +114,18 @@ extension _PtrOps on ffi.Pointer<ffi.Uint8> {
 
 /// Dart-side view of a read channel buffer (engine pulls source bytes).
 class ReadChannelBuffer {
-  /// Allocates a new read channel buffer.
-  ReadChannelBuffer() : ptr = calloc<ffi.Uint8>(readBufferSize);
+  /// Allocates a read channel buffer whose payload holds [capacity] bytes (the
+  /// engine's `channel_read_window` of its source) and tells the engine so.
+  ReadChannelBuffer(this.capacity)
+    : ptr = calloc<ffi.Uint8>(readBufferSizeFor(capacity)) {
+    ptr.writeU32At(_readCapacity, capacity);
+  }
 
   /// Raw pointer to the allocated buffer.
   final ffi.Pointer<ffi.Uint8> ptr;
+
+  /// The most bytes one read request carries.
+  final int capacity;
 
   /// Byte offset requested by the engine.
   int get requestOffset => ptr.readI64At(_readRequestOffset);

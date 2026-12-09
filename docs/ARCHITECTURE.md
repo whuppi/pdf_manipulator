@@ -758,7 +758,7 @@ Each source gets its own `CallbackReader` and channel. Each sink gets its own
 with condvar synchronization, and checks `CancelFlags` at every wait. Dart serves the bytes
 on the main isolate through `NativeCallable.listener`. No helper isolate exists.
 
-A reader keeps the last blocks the host answered (`host/read_blocks.rs`): 64 KiB each, fetched
+A reader keeps the last blocks the host answered (`host/read_blocks.rs`): one window each, fetched
 at an aligned offset, least recently used out, and a read inside one is a copy. The engine does
 not read a source front to back. A merge walks the page dictionaries and the content streams in
 two ascending runs far apart, and a watermark walks the streams from the last page to the
@@ -767,7 +767,13 @@ the same block over and over: 4042 reads for a merge of two 1000-page PDFs and 1
 watermark of one, against 38 and 16 with the blocks. The readers of a job, and the readers a
 handle holds from its earlier jobs, share a 4 MiB budget; each keeps between one and four
 blocks, so the memory a source costs does not grow with the number of inputs past one block
-each. The `DataSource` is still asked for at most 64 KiB, at an aligned offset.
+each. The window of a source is its length rounded up to a power of two, between 64 KiB and
+1 MiB and within its share of that budget (`constants::source_window`). The host sizes the
+read channel to it (`channel_read_window`, the capacity word at offset 44 of the channel) and
+the engine reads in blocks of it, so the `DataSource` is asked for at most that many bytes, at
+an aligned offset: 64 KiB for a source of 64 KiB or less, up to 1 MiB for a large one. On web
+the page's read buffer and the pre-copy bites follow the same function (`SabLayout.windowFor`,
+pinned to the engine's table by `test/runtime/web/read_window_test.dart`).
 
 ### Web I/O — four modes, auto-detected
 
@@ -798,7 +804,7 @@ fallback for a reader with none. The lane picks them per source when a job start
 | Backing | Source | Moved how | Cost |
 |---|---|---|---|
 | **Blob** | a `BlobSource`, in JSPI, Atomics and Asyncify | the `Blob` goes in the exec message (`blobs`), by reference | none; the worker reads slices with `FileReaderSync`, any size |
-| **Bytes** | any other source whose `length` fits in what is left of the transfer budget | read whole in 64 KB bites on the main thread, then transferred as an `ArrayBuffer` (`buffers`); the caller's bytes are never the transferred buffer | its size, held in the worker |
+| **Bytes** | any other source whose `length` fits in what is left of the transfer budget | read whole in bites of its window (64 KB to 1 MiB) on the main thread, then transferred as an `ArrayBuffer` (`buffers`); the caller's bytes are never the transferred buffer | its size, held in the worker |
 | **OPFS handle** | a `BlobSource` in OPFS mode, whatever its size; any other source past the budget, in OPFS mode only | the pre-copy; for a `BlobSource` the worker makes it itself (`copyBlobToOpfs`: `FileReaderSync` slices through the same write, the `Blob` and its `opfsFiles` name both in the exec message, no chunk from the page) | disk, as before |
 
 In OPFS mode a Blob read slice by slice in the worker measured slower than the pre-copy (about 30% on open+extract and 2x on merge of 105 MB), so a `BlobSource` is pre-copied there, and the Blob backing is for the three streaming modes.
@@ -1449,7 +1455,7 @@ tool pins.
 7. **One charter per battery.** Each battery's header names exactly
    what it alone proves; no two tests prove the same claim.
 8. **Per-test timeouts + O(1) I/O guards always on.** `TestSource`
-   throws on `readAt > 64KB`; `TestSink` on `write > 256KB`. Exceeds
+   throws on `readAt > 1 MiB`; `TestSink` on `write > 256KB`. Exceeds
    a budget → fix the algorithm, never the timeout.
 9. **Tests must be able to fail.** Every assertion answers: "if the
    feature silently did nothing, does this go red?" If not, it is

@@ -9,6 +9,7 @@
 // qpdf-encrypted fixture.
 
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart';
@@ -427,6 +428,38 @@ void registerDocTests(Pdf Function() createPdf) {
       expect(results, isEmpty);
       await doc.dispose();
     }, timeout: t(1));
+
+    group('source read windows', () {
+      Future<List<int>> readSizes(Uint8List bytes) async {
+        final counts = <int>[];
+        final pdf = createPdf();
+        final doc = await pdf.open(
+          PdfInput(
+            TestSource(bytes, onRead: (offset, count) => counts.add(count)),
+          ),
+        );
+        await doc.text();
+        await doc.dispose();
+        return counts;
+      }
+
+      test('a document of 600 KB is read in windows past 64 KB', () async {
+        final counts = await readSizes(fThousandPage);
+        expect(counts, isNotEmpty);
+        expect(
+          counts.reduce(math.max),
+          greaterThan(64 * 1024),
+          reason: 'the window of a source is its length, up to 1 MiB',
+        );
+        expect(counts.reduce(math.max), lessThanOrEqualTo(maxReadChunk));
+      }, timeout: t(1));
+
+      test('a document under 64 KB is read in one small window', () async {
+        final counts = await readSizes(minimalPdf);
+        expect(counts, isNotEmpty);
+        expect(counts.reduce(math.max), lessThanOrEqualTo(64 * 1024));
+      }, timeout: t(1));
+    });
 
     group('search modes', () {
       late Pdf pdf;

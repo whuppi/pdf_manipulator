@@ -197,10 +197,11 @@ void registerSugarStressTests(Pdf Function() createPdf) {
     );
 
     // The engine walks the page dictionaries and the content streams of a merge
-    // in turn: two ascending runs far apart in each source. A source of ten
-    // 64 KiB blocks is asked for each block about once; 64 reads for both
-    // sources leaves three times the blocks, where the reader that kept one
-    // window asked more than four thousand times.
+    // in turn: two ascending runs far apart in each source. A source is asked
+    // for each block of its window about once, and this one is a single window
+    // of 1 MiB; 64 reads for both sources leaves room for the blocks of a
+    // smaller window, where the reader that kept one window asked more than
+    // four thousand times.
     test(
       'merge of two 1000-page PDFs reads each source in a few trips',
       () async {

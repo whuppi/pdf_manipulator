@@ -528,7 +528,17 @@ class WebLease implements Lease, LanePhase {
         msg['cancelUrl'] = entry.cancelUrl!.toJS;
       }
       if (_mode == PdfIoMode.atomics) {
-        entry.sab = _Sab(SabLayout.readSabBytes);
+        // One buffer serves the sources the page answers, one read at a time:
+        // it holds the largest window any of them is read in.
+        var window = SabLayout.maxChunk;
+        for (var i = 0; i < job.sources.length; i++) {
+          if (entry.copies[i] != null || entry.blobs[i] != null) continue;
+          window = math.max(
+            window,
+            SabLayout.windowFor(job.sources[i].length, job.sources.length),
+          );
+        }
+        entry.sab = _Sab(SabLayout.readSabBytesFor(window));
         entry.writeSab = _Sab(SabLayout.writeSabBytes);
         msg['sab'] = entry.sab;
         msg['writeSab'] = entry.writeSab;
@@ -1071,9 +1081,10 @@ class WebLease implements Lease, LanePhase {
   Future<Uint8List?> _readWhole(DataSource source, _WebJob entry) async {
     final length = source.length;
     final whole = Uint8List(length);
-    for (var offset = 0; offset < length; offset += SabLayout.maxChunk) {
+    final bite = SabLayout.windowFor(length, 1);
+    for (var offset = 0; offset < length; offset += bite) {
       if (_abandoned || entry.cancelled) return null;
-      final count = math.min(SabLayout.maxChunk, length - offset);
+      final count = math.min(bite, length - offset);
       // Raced against the cancel wake: a parked DataSource must never make a
       // cancelled job unkillable.
       final chunk = await Future.any([
@@ -1113,11 +1124,12 @@ class WebLease implements Lease, LanePhase {
       names[i] = name;
 
       var offset = 0;
+      final bite = SabLayout.windowFor(source.length, 1);
       while (offset < source.length) {
         if (_abandoned || entry.cancelled) return names;
-        final count = (offset + SabLayout.maxChunk > source.length)
+        final count = (offset + bite > source.length)
             ? source.length - offset
-            : SabLayout.maxChunk;
+            : bite;
         // Race the caller's read against the cancel wake: a parked
         // DataSource must never make a cancelled job unkillable.
         final chunk = await Future.any([

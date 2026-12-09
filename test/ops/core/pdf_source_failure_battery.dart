@@ -9,10 +9,18 @@ import 'dart:typed_data';
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
 
-import '../../fixtures/generated/fixtures.dart';
 import '../../fixtures/handwritten.dart';
+import '../../harness/cancel_pages.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
+
+/// The page the mid-op tests read: far from the end the open reads.
+const _midPage = 50;
+
+/// A document larger than the blocks the engine keeps of a source, so an op
+/// on a page the open did not read asks the source again.
+Future<Uint8List> _bulky(Pdf pdf) =>
+    buildBulkyTextPages(pdf, count: 200, label: 'source failure');
 
 /// A source whose [failing] reads (1-based, counted from the first) throw.
 class _FlakySource extends TestSource {
@@ -52,12 +60,13 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
         // The engine reads the file again to rebuild its xref after a parse
         // error; a source error is not a parse error and ends the open.
         final pdf = createPdf();
-        final probe = _FlakySource(fThousandPage);
+        final bytes = await _bulky(pdf);
+        final probe = _FlakySource(bytes);
         await (await pdf.open(PdfInput(probe))).dispose();
         expect(probe.reads, greaterThan(1));
 
         for (var read = 2; read <= probe.reads; read++) {
-          final source = _FlakySource(fThousandPage, failing: {read});
+          final source = _FlakySource(bytes, failing: {read});
           await expectLater(
             pdf.open(PdfInput(source)),
             throwsA(isA<PdfIoFailed>()),
@@ -73,28 +82,31 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
       skip: skipMidOp,
       () async {
         final pdf = createPdf();
-        final source = _FlakySource(fThousandPage);
+        final bytes = await _bulky(pdf);
+        final source = _FlakySource(bytes);
         final doc = await pdf.open(PdfInput(source));
         final afterOpen = source.reads;
-        await doc.text(pages: const PdfPages.single(900));
+        await doc.text(pages: const PdfPages.single(_midPage));
         final lastRead = source.reads;
         expect(
           lastRead,
           greaterThan(afterOpen),
           reason: 'the op must read the source for the failure to land in it',
         );
+        // An open document holds the blocks of its source out of the readers'
+        // budget, so each reader below would keep fewer and read more at open.
+        await doc.dispose();
 
         for (var read = afterOpen + 1; read <= lastRead; read++) {
-          final flaky = _FlakySource(fThousandPage, failing: {read});
+          final flaky = _FlakySource(bytes, failing: {read});
           final failing = await pdf.open(PdfInput(flaky));
           await expectLater(
-            failing.text(pages: const PdfPages.single(900)),
+            failing.text(pages: const PdfPages.single(_midPage)),
             throwsA(isA<PdfIoFailed>()),
             reason: 'the source threw on read $read',
           );
           await failing.dispose();
         }
-        await doc.dispose();
       },
       timeout: t(20),
     );

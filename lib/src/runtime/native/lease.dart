@@ -29,6 +29,7 @@ import 'dart:async';
 import 'dart:ffi' as ffi;
 import 'dart:io' show Platform;
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -187,7 +188,9 @@ class NativeLease implements Lease {
     final writeCallables = <int, ffi.NativeCallable<ffi.Void Function()>>{};
 
     for (var i = 0; i < sourceCount; i++) {
-      final buffer = ReadChannelBuffer();
+      final buffer = ReadChannelBuffer(
+        bindings.channelReadWindow(job.sources[i].length, sourceCount),
+      );
       bindings.channelInitRead(buffer.ptr);
       final callable = _readListener(buffer, job.sources[i]);
       readChannels[i] = buffer;
@@ -427,12 +430,21 @@ class NativeLease implements Lease {
       bool stale() => buffer.freed || buffer.requestSeq != request;
       try {
         final bytes = await Future<Uint8List>.value(
-          source.readAt(buffer.requestOffset, buffer.requestCount),
+          source.readAt(
+            buffer.requestOffset,
+            math.min(buffer.requestCount, buffer.capacity),
+          ),
         );
         if (stale()) return;
-        buffer.responseLength = bytes.length;
-        buffer.writeResponseData(bytes);
-        buffer.respond(request, flagReady);
+        if (bytes.length > buffer.capacity) {
+          // A source that answers more than it was asked for cannot fit the
+          // channel: the read fails, as any failed read does.
+          buffer.respond(request, flagError);
+        } else {
+          buffer.responseLength = bytes.length;
+          buffer.writeResponseData(bytes);
+          buffer.respond(request, flagReady);
+        }
       } catch (_) {
         if (stale()) return;
         buffer.respond(request, flagError);

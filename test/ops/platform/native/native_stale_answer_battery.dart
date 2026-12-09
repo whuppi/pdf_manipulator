@@ -14,25 +14,17 @@ import 'dart:typed_data';
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
 
+import '../../../harness/cancel_pages.dart';
 import '../../../harness/test_source_sink.dart';
 import '../../../harness/timeouts.dart';
 
-/// Enough pages for the file (about 330 bytes a page) to be larger than the
-/// four 64 KiB blocks a reader keeps, so a job that reads it all must ask the
-/// source again.
-const _pageCount = 1500;
+/// Enough pages, each of thousands of words, for the file to be larger than
+/// the four blocks of up to 1 MiB a reader keeps, so a job that reads it all
+/// must ask the source again.
+const _pageCount = 200;
 
-Future<Uint8List> _build(Pdf pdf) async {
-  final builder = await pdf.build();
-  for (var i = 0; i < _pageCount; i++) {
-    final page = await builder.addPage(PdfPageSize.points(612, 792));
-    await page.text('stale answer page $i');
-  }
-  final sink = TestSink();
-  await builder.save(sink);
-  await builder.dispose();
-  return sink.takeBytes();
-}
+Future<Uint8List> _build(Pdf pdf) =>
+    buildBulkyTextPages(pdf, count: _pageCount, label: 'stale answer');
 
 /// A source that serves honestly until armed. Armed, its first read takes
 /// [lateDelay] and answers with zeros; its second read waits for

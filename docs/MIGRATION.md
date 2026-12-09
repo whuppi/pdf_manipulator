@@ -124,6 +124,7 @@ Each section covers one release that broke something, newest first; a release th
 7.0.0 changes what a few calls mean, so the code still compiles in some places and answers differently. It touches every app that calls `search`.
 
 1. [A search query](#a-search-query) is plain text; a regular expression is an option.
+2. [A read of a source](#a-read-of-a-source) asks for up to 1 MiB, where it asked for 64 KiB.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -142,6 +143,29 @@ After:
 final hits = await doc.search('3.5');
 final same = await doc.search(r'3\.5', regex: true);
 final loose = await doc.search('invoice', caseSensitive: false, wholeWord: true);
+```
+
+### A read of a source
+
+**`DataSource.readAt`** — The engine asks a source for a window that follows the size of the source: 64 KiB for a source of 64 KiB or less, up to 1 MiB for a large one, and 64 KiB again for each source of a job that has very many. A `readAt` that allocates a buffer of 64 KiB, or fails when `count` is larger, now fails or answers short on a large file. Allocate the `count` you are given and answer the bytes you have, which are fewer than `count` only at the end of the source. A source that never looked at 64 KiB needs no change.
+
+Before:
+```dart
+Future<Uint8List> read(RandomAccessFile file, int offset, int count) async {
+  final buffer = Uint8List(65536);
+  await file.setPosition(offset);
+  final n = await file.readInto(buffer, 0, count);
+  return Uint8List.sublistView(buffer, 0, n);
+}
+```
+After:
+```dart
+Future<Uint8List> read(RandomAccessFile file, int offset, int count) async {
+  final buffer = Uint8List(count);
+  await file.setPosition(offset);
+  final n = await file.readInto(buffer);
+  return Uint8List.sublistView(buffer, 0, n);
+}
 ```
 
 ## From 5.0.1 to 6.0.0

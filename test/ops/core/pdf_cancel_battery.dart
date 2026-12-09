@@ -43,7 +43,7 @@ class _ClosesCounted implements DataSink {
 }
 
 Future<Uint8List> _buildPages(Pdf pdf) =>
-    buildTextPages(pdf, count: _pageCount, label: 'cancel battery');
+    buildBulkyTextPages(pdf, count: _pageCount, label: 'cancel battery');
 
 /// [skipExtract] is a reason when the runner's engine makes no source read
 /// after open to mark that an op started (OPFS pre-copies its sources).
@@ -103,7 +103,13 @@ void registerCancelTests(
 
     test('render cancelled on the first frame stops the engine', () async {
       final pdf = createPdf();
-      final bytes = await pages200(pdf);
+      // Pages of ordinary size: a render of the bulky pages is far past the
+      // test's bound, and a render needs no source read after the open.
+      final bytes = await buildTextPages(
+        pdf,
+        count: _pageCount,
+        label: 'cancel battery',
+      );
       final doc = await pdf.open(PdfInput(src(bytes)));
       addTearDown(doc.dispose);
 

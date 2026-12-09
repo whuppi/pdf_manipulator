@@ -158,6 +158,7 @@ CONTENT RULES (never change)
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
 - **Breaking:** `search` reads its query as plain text, where it read a regular expression, and an invalid expression throws an `ArgumentError`, where it threw `PdfEngineFailed` → pass `regex: true` to keep the old reading; `caseSensitive: false` and `wholeWord: true` are new
+- **Breaking:** `DataSource.readAt` is asked for up to 1 MiB a call, where it was asked for 64 KiB at most; a source of 64 KiB or less, or one of many in a job, is still asked for 64 KiB → do not size a buffer or an assertion at 64 KiB: allocate the `count` you are given
 - Changed the engine to leave out its TIFF decoder, which no operation can reach as the API accepts PNG and JPEG images only; a native render engine is 0.3 MB smaller
 - Changed the engine to compile in the twelve fonts `convertToPdfA` embeds for Helvetica, Times and Courier compressed, so a native or web engine that carries them is 2.4 MB smaller; the embedded fonts are the same bytes
 - Fixed a native merge of two 1000-page PDFs asking its sources for the same 64 KiB 4042 times, and a watermark of 1000 pages 1022 times: the engine keeps the last blocks it read of each source, so they ask 38 and 16 times

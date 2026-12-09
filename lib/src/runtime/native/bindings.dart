@@ -140,9 +140,12 @@ external void executorSubmit(
 
 // ── Channel buffer helpers ───────────────────────────────────────
 
-/// Required size of a read-channel buffer, in bytes.
-@ffi.Native<ffi.Int32 Function()>(symbol: 'channel_read_buffer_size')
-external int channelReadBufferSize();
+/// The payload bytes of the read channel of a source of [length] bytes in a
+/// job of [sources] sources: the window the engine reads it in.
+@ffi.Native<ffi.Int32 Function(ffi.Int64, ffi.Int32)>(
+  symbol: 'channel_read_window',
+)
+external int channelReadWindow(int length, int sources);
 
 /// Required size of a write-channel buffer, in bytes.
 @ffi.Native<ffi.Int32 Function()>(symbol: 'channel_write_buffer_size')
