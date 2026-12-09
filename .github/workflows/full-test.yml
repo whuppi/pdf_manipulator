@@ -179,12 +179,15 @@ jobs:
           # host-specific difference (path handling, line endings, a
           # toolchain that builds differently) only surfaces when that host
           # builds the artifact it tests. Never hand these rows a
-          # Linux-built wasm.
+          # Linux-built wasm. Each Web row's timeout is its measured cold time
+          # (the wasm output cache missed, so the wasm is compiled in the job;
+          # no host engine is built) times 1.5: Linux 11.7 min, macOS 18.9,
+          # Windows 20.7.
           - { name: "pkg: Linux (ubuntu-x64)",      runner: ubuntu-24.04,        make: test-pkg-native,      cache: native,timeout: 30 }
           - { name: "pkg: macOS (macos-arm64)",     runner: macos-15,            make: test-pkg-native,      cache: native,timeout: 30 }
-          - { name: "pkg: Web (ubuntu-x64)",        runner: ubuntu-24.04,        make: test-ops-web,         cache: wasm,timeout: 60, chrome: true, headless-display: true, wasm-cache: true, wasm-build: true }
-          - { name: "pkg: Web (macos-arm64) [P]",       runner: macos-15,            make: test-ops-web,         cache: wasm,timeout: 90, chrome: true, wasm-cache: true, wasm-build: true, portability: true }
-          - { name: "pkg: Web (win-x64) [P]",           runner: windows-2025-vs2026, make: test-ops-web,         cache: wasm,timeout: 90, chrome: true, wasm-cache: true, wasm-build: true, portability: true }
+          - { name: "pkg: Web (ubuntu-x64)",        runner: ubuntu-24.04,        make: test-ops-web,         cache: wasm,timeout: 18, chrome: true, headless-display: true, wasm-cache: true, wasm-build: true }
+          - { name: "pkg: Web (macos-arm64) [P]",       runner: macos-15,            make: test-ops-web,         cache: wasm,timeout: 29, chrome: true, wasm-cache: true, wasm-build: true, portability: true }
+          - { name: "pkg: Web (win-x64) [P]",           runner: windows-2025-vs2026, make: test-ops-web,         cache: wasm,timeout: 32, chrome: true, wasm-cache: true, wasm-build: true, portability: true }
           - { name: "pkg: Windows (win-x64)",       runner: windows-2025-vs2026, make: test-pkg-native,      cache: native,timeout: 40 }
 
           # ── Integration tests ──
