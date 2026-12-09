@@ -127,6 +127,8 @@ Each section covers one release that broke something, newest first; a release th
 2. [A read of a source](#a-read-of-a-source) asks for up to 1 MiB, where it asked for 64 KiB.
 3. [An image a form draws](#an-image-a-form-draws) is listed by `pageImages` and moved by `setImageBounds`, named by its form path.
 4. [The fonts of an instance](#the-fonts-of-an-instance) are `PdfConfig.fonts`, and no font is read from the machine.
+5. [A render's sink factory](#a-renders-sink-factory) receives a `PdfRenderTarget`.
+6. [A conversion to PDF/A that cannot finish](#a-conversion-to-pdfa-that-cannot-finish) throws, where it returned an unmarked file.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -225,6 +227,43 @@ final instance = Pdf(
     ),
   ),
 );
+```
+
+### A render's sink factory
+
+**`render`** — The function you pass to `render` is called before a page is drawn, so it receives what is known then: the page and its size in pixels, as a `PdfRenderTarget`. What the render learns while it draws a page, the fonts it had to substitute, is on the `PdfRenderedPage` the task returns, in `substitutedFonts`. A closure whose parameter has no written type needs no change.
+
+Before:
+```dart
+final pages = await doc.render((PdfRenderedPage page) => FileSink.open(File('p${page.page}.png')));
+```
+After:
+```dart
+final pages = await doc.render((PdfRenderTarget target) => FileSink.open(File('p${target.page}.png')));
+for (final page in pages) {
+  for (final font in page.substitutedFonts) {
+    if (font.isMissing) print('${font.requested} drew boxes on page ${page.page}');
+  }
+}
+```
+
+### A conversion to PDF/A that cannot finish
+
+**`convertToPdfA`** — A conversion that leaves a problem it cannot fix throws `PdfAConversionRefused`, with the problems in `issues`, and one that needs a face for a font the file does not embed throws `PdfFontMissing`, with the font in `query`. Before, it returned and the file stayed unmarked, so a caller learned that only by validating it. The editor stands as it was after either, so nothing partial is saved. At `a1` it throws too, where it changed nothing.
+
+Before:
+```dart
+await editor.convertToPdfA();
+```
+After:
+```dart
+try {
+  await editor.convertToPdfA();
+} on PdfFontMissing catch (missing) {
+  print('add a family for ${missing.query.fontName} to PdfConfig.fonts');
+} on PdfAConversionRefused catch (refused) {
+  refused.issues.forEach(print);
+}
 ```
 
 ## From 5.0.1 to 6.0.0

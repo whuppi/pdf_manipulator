@@ -271,6 +271,57 @@ void main() {
       );
     });
 
+    test('kind 10 font missing carries the op and the query', () {
+      expect(
+        () => decodeResponse(
+          _buildErrorResponse(
+            10,
+            'no font',
+            extra: {
+              'op': 'convertToPdfA',
+              'fontName': 'Brand Sans',
+              'bold': true,
+              'italic': false,
+              'sampleText': 'abc',
+            },
+          ),
+        ),
+        throwsA(
+          isA<PdfFontMissing>()
+              .having((e) => e.op, 'op', 'convertToPdfA')
+              .having(
+                (e) => e.query,
+                'query',
+                const PdfFontQuery(
+                  fontName: 'Brand Sans',
+                  isBold: true,
+                  sampleText: 'abc',
+                ),
+              ),
+        ),
+      );
+    });
+
+    test('kind 11 PDF/A refused carries the issues', () {
+      expect(
+        () => decodeResponse(
+          _buildErrorResponse(
+            11,
+            'refused',
+            extra: {
+              'issues': ['one', 'two'],
+            },
+          ),
+        ),
+        throwsA(
+          isA<PdfAConversionRefused>().having((e) => e.issues, 'issues', [
+            'one',
+            'two',
+          ]),
+        ),
+      );
+    });
+
     test('unknown kind falls back to PdfEngineFailed', () {
       expect(
         () => decodeResponse(_buildErrorResponse(200, 'mystery')),

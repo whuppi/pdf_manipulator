@@ -118,6 +118,78 @@ class PdfIncrementalRefused extends PdfError {
   const PdfIncrementalRefused(super.message);
 }
 
+/// What an operation needed a font for: the face it asked [PdfFontMissing]
+/// to find, by the name the text uses, its style and the text itself.
+final class PdfFontQuery {
+  /// Creates a font query.
+  const PdfFontQuery({
+    required this.fontName,
+    this.isBold = false,
+    this.isItalic = false,
+    this.sampleText = '',
+  });
+
+  /// The font the text names, as the file or the call spells it.
+  final String fontName;
+
+  /// Whether the text asks for a bold face.
+  final bool isBold;
+
+  /// Whether the text asks for an italic face.
+  final bool isItalic;
+
+  /// Text the face has to draw, as far as it is known: the characters the
+  /// instance's fonts lack. Empty when the operation names no text.
+  final String sampleText;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PdfFontQuery &&
+      other.fontName == fontName &&
+      other.isBold == isBold &&
+      other.isItalic == isItalic &&
+      other.sampleText == sampleText;
+
+  @override
+  int get hashCode => Object.hash(fontName, isBold, isItalic, sampleText);
+
+  @override
+  String toString() =>
+      'PdfFontQuery($fontName${isBold ? ', bold' : ''}'
+      '${isItalic ? ', italic' : ''})';
+}
+
+/// An operation had to draw or embed text and no face of the instance's
+/// fonts supplies it. Nothing was written: the document stands as it was.
+///
+/// The machine's own fonts are never read, so the fix is in the instance:
+/// add a family named [query]'s font, or a fallback that covers its text, to
+/// `PdfConfig.fonts` and run the operation again. Carried on the wire as
+/// error kind fontMissing, never matched by message text.
+class PdfFontMissing extends PdfError {
+  /// Creates a missing-font error for [op].
+  const PdfFontMissing(super.message, {required this.op, required this.query});
+
+  /// The operation that needed the font, by its name (`convertToPdfA`).
+  final String op;
+
+  /// The font it needed.
+  final PdfFontQuery query;
+}
+
+/// A PDF/A conversion found problems it cannot fix and wrote nothing: the
+/// editor stands as it was, and a file is never marked as PDF/A that is not.
+/// A font with no face is [PdfFontMissing] instead, so the app can add the
+/// family. Carried on the wire as error kind pdfaRefused, never matched by
+/// message text.
+class PdfAConversionRefused extends PdfError {
+  /// Creates a refusal that lists the problems that remain.
+  const PdfAConversionRefused(super.message, {required this.issues});
+
+  /// One line for each problem the conversion could not fix.
+  final List<String> issues;
+}
+
 /// The operation was cancelled — its `Pdf` instance was disposed, or
 /// the task itself was cancelled. Carried on the wire as response
 /// status 2, never matched by message text.

@@ -13,6 +13,7 @@ import '../../harness/test_source_sink.dart';
 import '../core/pdf_doc_battery.dart';
 import '../core/pdf_editor_battery.dart';
 import '../core/pdf_form_battery.dart';
+import '../core/pdf_fonts_battery.dart';
 import '../core/pdf_form_encoding_battery.dart';
 import '../core/pdf_held_sources_battery.dart';
 import '../core/pdf_kept_encryption_battery.dart';
@@ -74,6 +75,10 @@ void main() {
     createPdfWithFonts: (fonts) => Pdf(config: PdfConfig(fonts: fonts)),
   );
   registerHeldSourceTests(() => pdf);
+  registerFontsTests(
+    () => pdf,
+    createPdfWithFonts: (fonts) => Pdf(config: PdfConfig(fonts: fonts)),
+  );
   registerKeptEncryptionTests(() => pdf);
   registerLzwTests(() => pdf);
   registerNamesTests(() => pdf);

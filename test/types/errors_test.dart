@@ -100,9 +100,15 @@ void main() {
         const PdfWrongPassword(),
         const PdfCryptoFailed('a'),
         const PdfIncrementalRefused('a'),
+        const PdfFontMissing(
+          'a',
+          op: 'o',
+          query: PdfFontQuery(fontName: 'f'),
+        ),
+        const PdfAConversionRefused('a', issues: ['i']),
         const PdfCancelled(),
       ];
-      expect(all.map(describe).toSet(), hasLength(11));
+      expect(all.map(describe).toSet(), hasLength(13));
     });
   });
 }
@@ -119,4 +125,6 @@ String describe(PdfError e) => switch (e) {
   PdfEngineFailed() => 'engine',
   PdfCancelled() => 'cancelled',
   PdfIncrementalRefused() => 'incremental refused',
+  PdfFontMissing() => 'font missing',
+  PdfAConversionRefused() => 'pdfa refused',
 };

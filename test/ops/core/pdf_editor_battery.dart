@@ -2580,7 +2580,13 @@ void registerEditorTests(Pdf Function() createPdf) {
     Future<bool> isMarked(Pdf pdf, Uint8List bytes) async {
       final editor = await pdf.edit(PdfInput(src(bytes)));
       addTearDown(editor.dispose);
-      await editor.convertToPdfA();
+      try {
+        await editor.convertToPdfA();
+      } on PdfAConversionRefused {
+        // Refused: the editor stands as it was, so the file is not marked.
+        await editor.dispose();
+        return false;
+      }
       final sink = TestSink();
       await editor.save(
         sink,
@@ -2645,12 +2651,19 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('convertToPdfA leaves a file with Symbol unmarked', () async {
       final pdf = createPdf();
-      final doc = await pdf.open(
-        PdfInput(src(await toPdfA(pdf, symbolFontPdf))),
+      final editor = await pdf.edit(PdfInput(src(symbolFontPdf)));
+      addTearDown(editor.dispose);
+      await expectLater(
+        editor.convertToPdfA(),
+        throwsA(
+          isA<PdfAConversionRefused>().having(
+            (e) => e.issues,
+            'issues',
+            isNotEmpty,
+          ),
+        ),
       );
-      addTearDown(doc.dispose);
-      expect((await doc.validatePdfA()).isCompliant, isFalse);
-      await doc.dispose();
+      await editor.dispose();
       expect(await isMarked(pdf, symbolFontPdf), isFalse);
     }, timeout: t(1));
 

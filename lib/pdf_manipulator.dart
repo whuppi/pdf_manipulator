@@ -71,7 +71,12 @@ export 'src/types/pdf_rect.dart';
 export 'src/types/pdf_redaction_overlay.dart' show PdfRedactionOverlay;
 export 'src/types/pdf_redaction_report.dart';
 export 'src/types/pdf_render.dart'
-    show PdfRenderFormat, PdfRenderSize, PdfRenderedPage;
+    show
+        PdfRenderFormat,
+        PdfRenderSize,
+        PdfRenderTarget,
+        PdfRenderedPage,
+        PdfSubstitutedFont;
 export 'src/types/pdf_search_hit.dart';
 export 'src/types/pdf_signature.dart';
 export 'src/types/pdf_split.dart' show PdfSplitPart, PdfSplitRule;

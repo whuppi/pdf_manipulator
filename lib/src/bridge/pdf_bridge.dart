@@ -142,9 +142,9 @@ abstract class BridgeDocHandle {
   });
 
   /// Renders the specified [pages], writing each to the sink [sinkFor]
-  /// returns for its descriptor.
+  /// returns for its target.
   PdfTask<List<PdfRenderedPage>> render(
-    FutureOr<DataSink> Function(PdfRenderedPage page) sinkFor, {
+    FutureOr<DataSink> Function(PdfRenderTarget target) sinkFor, {
     required PdfPages pages,
     required PdfRenderSize size,
     required PdfRenderFormat format,
