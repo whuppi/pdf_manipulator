@@ -776,6 +776,17 @@ before the call, and for a write it overwrites the chunk only after Dart has rea
 Dart never stores the word: a plain store can become visible on ARM before the bytes
 stored ahead of it.
 
+A reader keeps the last blocks the host answered (`host/read_blocks.rs`): 64 KiB each, fetched
+at an aligned offset, least recently used out, and a read inside one is a copy. The engine does
+not read a source front to back. A merge walks the page dictionaries and the content streams in
+two ascending runs far apart, and a watermark walks the streams from the last page to the
+first, so a reader that kept only the last window missed on every read and asked the host for
+the same block over and over: 4042 reads for a merge of two 1000-page PDFs and 1022 for a
+watermark of one, against 38 and 16 with the blocks. The readers of a job, and the readers a
+handle holds from its earlier jobs, share a 4 MiB budget; each keeps between one and four
+blocks, so the memory a source costs does not grow with the number of inputs past one block
+each. The `DataSource` is still asked for at most 64 KiB, at an aligned offset.
+
 ### Web I/O — four modes, auto-detected
 
 | Mode | Mechanism | Requires |

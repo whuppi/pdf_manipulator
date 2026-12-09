@@ -17,7 +17,10 @@ import 'package:test/test.dart';
 import '../../../harness/test_source_sink.dart';
 import '../../../harness/timeouts.dart';
 
-const _pageCount = 300;
+/// Enough pages for the file (about 330 bytes a page) to be larger than the
+/// four 64 KiB blocks a reader keeps, so a job that reads it all must ask the
+/// source again.
+const _pageCount = 1500;
 
 Future<Uint8List> _build(Pdf pdf) async {
   final builder = await pdf.build();
@@ -96,10 +99,7 @@ void registerNativeStaleAnswerTests() {
 
     final expectedDoc = await pdf.open(PdfInput(src(bytes)));
     final expectedSink = MemorySink();
-    await expectedDoc.extractText(
-      expectedSink,
-      pages: const PdfPages.single(0),
-    );
+    await expectedDoc.extractText(expectedSink, pages: const PdfPages.all());
     final expected = expectedSink.takeString();
     expect(expected, contains('stale answer page 0'));
     await expectedDoc.dispose();
@@ -116,8 +116,11 @@ void registerNativeStaleAnswerTests() {
     first.cancel();
     await expectLater(first, throwsA(isA<PdfCancelled>()));
 
+    // The second job reads the same pages, so it needs the block the first
+    // read was parked on: a block the reader already holds is never asked for
+    // again, and the second job would have no read to wait on.
     final sink = MemorySink();
-    final second = doc.extractText(sink, pages: const PdfPages.single(0));
+    final second = doc.extractText(sink, pages: const PdfPages.all());
     var secondDone = false;
     unawaited(second.then((_) => secondDone = true, onError: (_) {}));
     await source.secondRead.future; // the engine now waits on read 2
