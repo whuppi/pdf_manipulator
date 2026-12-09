@@ -677,7 +677,8 @@ JBIG2 images stay at one bit a pixel, and a stencil is kept the same way, so onl
 samples a band reaches become pixels. These limits hold:
 
 - A progressive JPEG and a JPEG 2000 image at full size are one raster (the `hugeJpeg` row
-  states the peak).
+  states the peak). A gray or RGB JPEG is read by MCU rows, holding three MCU rows of samples
+  and the raster at the reduction; a CMYK JPEG is still decoded whole.
 - A JPEG that no reduction covers is decoded from its stream at its size. jpeg-decoder holds a
   plane per channel beside the raster it returns, so the peak is about two rasters (the
   `hugeJpeg1to1` and `hugeCmykJpeg` rows); the file itself is never held.
