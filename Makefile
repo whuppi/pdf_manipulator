@@ -156,6 +156,8 @@ format:
 #                      - no image codec the API never accepts (TIFF) in a
 #                        shipped engine's dependency graph,
 #                        tool/check_codec_deps.sh
+#                      - no internal task or decision id in a comment, doc or test
+#                        name that ships, tool/check_internal_ids.sh
 #                      - no dart:io in tests (fixtures are imported Dart
 #                        source, so VM and browser consume identical
 #                        bytes; exempt: the hybrid asset server, native
@@ -201,6 +203,7 @@ test-guards: check-notices check-licenses
 	@./tool/check_cancel_polls.sh
 	@./tool/check_whole_buffers.sh
 	@./tool/check_codec_deps.sh
+	@./tool/check_internal_ids.sh
 	@bash tool/ci/inputs_changed_test.sh
 	@bad=$$(for f in $$(grep -rln "dart:io" test/ --include="*.dart"); do \
 	  grep -q "io-exempt:" "$$f" || echo "$$f"; \

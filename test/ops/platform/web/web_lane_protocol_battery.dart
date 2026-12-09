@@ -847,7 +847,7 @@ void registerWebLaneProtocolTests({
       expect(second.state, ExecutorState.leased);
     }, timeout: t(40));
 
-    test('t-493: a render of the first page of a large document, behind a '
+    test('a render of the first page of a large document, behind a '
         'slow disk and a create that does not answer once, finishes', () async {
       if (mode != PdfIoMode.opfs) {
         markTestSkipped('only OPFS mode pre-copies its sources');
