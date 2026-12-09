@@ -10,6 +10,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
 - **Breaking:** `search` reads its query as plain text, where it read a regular expression, and an invalid expression throws an `ArgumentError`, where it threw `PdfEngineFailed` → pass `regex: true` to keep the old reading; `caseSensitive: false` and `wholeWord: true` are new
+- **Breaking:** `DataSource.readAt` is asked for up to 1 MiB a call, where it was asked for 64 KiB at most; a source of 64 KiB or less, or one of many in a job, is still asked for 64 KiB → do not size a buffer or an assertion at 64 KiB: allocate the `count` you are given
 
 ## 6.0.17-dev.0
 

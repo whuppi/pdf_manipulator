@@ -1,7 +1,7 @@
 // O(1) memory I/O guards for test infrastructure.
 //
 // These guards enforce bounded chunk sizes at the Dart ↔ Rust transport
-// boundary. Any readAt > 64KB or write > 256KB throws immediately.
+// boundary. Any readAt > 1 MiB or write > 256KB throws immediately.
 //
 // WHAT THIS CATCHES:
 //   - Dart-side full-file reads (readAt(0, source.length))
@@ -21,8 +21,9 @@ import 'dart:typed_data';
 import 'package:pdf_manipulator/src/types/data_source.dart';
 import 'package:pdf_manipulator/src/types/data_sink.dart';
 
-/// Max bytes per readAt call. Matches the 64KB read buffer in Rust.
-const maxReadChunk = 64 * 1024;
+/// Max bytes per readAt call: the contract of `DataSource.readAt`, the engine's
+/// largest read window.
+const maxReadChunk = 1024 * 1024;
 
 /// Max bytes per write call. Matches the 256KB write buffer in Rust.
 const maxWriteChunk = 256 * 1024;

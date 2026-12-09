@@ -3,8 +3,9 @@
 Every Rust engine capability mapped to its Dart surface.
 
 **Bounded-buffer I/O — non-negotiable.** Every shipped op streams
-through fixed-size buffers (64KB read, 256KB write); every PLANNED op
-must too. The test guards (TestSource 64KB, TestSink 256KB) enforce the
+through fixed-size buffers (64KB to 1 MiB read by the source's length,
+256KB write); every PLANNED op must too. The test guards (TestSource 1 MiB,
+TestSink 256KB) enforce the
 *transport* limits, and `make test-memory` holds the engine's own peak
 under its ceiling (see **Test infrastructure gaps**). The memory promise
 and its exceptions are in [`ARCHITECTURE.md`](ARCHITECTURE.md) "Memory".

@@ -9,8 +9,10 @@ import 'dart:typed_data';
 /// that can only read sequentially cannot be a DataSource. Buffer the
 /// full content first, or use a backing store with random access.
 ///
-/// Memory is O(1) per read (64KB max per call). The full file is
-/// never buffered by the engine — only the backing store holds it.
+/// Memory is O(1) per read: [readAt] is asked for at most 1 MiB a call, and
+/// for no more than 64 KiB when the source is that small or a job has many
+/// sources. The full file is never buffered by the engine — only the backing
+/// store holds it. Do not assume a read is 64 KiB.
 ///
 /// Implement with your backing store: file (pread), memory
 /// (sublistView), HTTP (Range header), IndexedDB, web Blob.slice.

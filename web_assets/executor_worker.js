@@ -222,9 +222,11 @@ function hostReadAt(sourceIndex, offset, count, bufPtr) {
   if (!reader) return P.hostIoError;
 
   // A source the worker holds (a copy, a Blob, its own file) is served a whole
-  // read window at a time; one the page serves is bounded by the page's chunk.
+  // read window at a time. One the page serves is bounded by what the page
+  // answers: the read buffer of the job in Atomics mode, a window otherwise.
   const heldHere = reader.bytes || reader.blob || reader.opfsHandle;
-  const toRead = Math.min(count, reader.length - offset, heldHere ? P.readWindowMax : P.sabMaxChunk);
+  const pageWindow = ioMode === 'atomics' && activeSab ? activeSab.byteLength - P.sabHeaderBytes : P.readWindowMax;
+  const toRead = Math.min(count, reader.length - offset, heldHere ? P.readWindowMax : pageWindow);
   if (toRead <= 0) return 0;
 
   if (reader.bytes) return readFromBytes(reader.bytes, offset, toRead, bufPtr);

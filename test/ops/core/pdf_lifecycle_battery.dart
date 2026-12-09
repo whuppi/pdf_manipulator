@@ -165,7 +165,7 @@ void registerLifecycleTests(Pdf Function() createPdf) {
 
     test('merge reads every owning input until its save is done', () async {
       final pdf = createPdf();
-      // More than twice the engine's 64 KiB read buffer, so the save reads the
+      // More than twice the least read window of 64 KiB, so the save reads the
       // appended document again after its append returned.
       final first = ClosableSource(
         await buildTextPages(pdf, count: 60, label: 'first'),
@@ -173,7 +173,7 @@ void registerLifecycleTests(Pdf Function() createPdf) {
       final second = ClosableSource(
         await buildTextPages(pdf, count: 60, label: 'second'),
       );
-      expect(second.length, greaterThan(2 * maxReadChunk));
+      expect(second.length, greaterThan(2 * 64 * 1024));
       final sink = TestSink();
       await pdf.merge([
         PdfInput.owning(() => first),

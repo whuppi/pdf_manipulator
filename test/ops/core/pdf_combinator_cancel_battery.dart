@@ -19,7 +19,7 @@ import '../../harness/timeouts.dart';
 const _pageCount = 200;
 
 Future<Uint8List> _buildPages(Pdf pdf) =>
-    buildTextPages(pdf, count: _pageCount, label: 'combinator cancel');
+    buildBulkyTextPages(pdf, count: _pageCount, label: 'combinator cancel');
 
 /// How many source reads opening [bytes] makes: every read past it belongs to
 /// the op that follows the open.
