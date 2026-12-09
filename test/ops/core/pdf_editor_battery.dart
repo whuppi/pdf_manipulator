@@ -1277,6 +1277,57 @@ void registerEditorTests(Pdf Function() createPdf) {
       await reopened.dispose();
     }, timeout: t(1));
 
+    for (final algorithm in PdfEncryptionAlgorithm.values) {
+      test('setImageBounds moves an image a form draws in a file encrypted '
+          'with $algorithm, and the page renders it there', () async {
+        final pdf = createPdf();
+        PdfSave encrypt() => PdfSave.full(
+          encryption: PdfEncryption.password(
+            ownerPassword: 'owner',
+            userPassword: 'user',
+            algorithm: algorithm,
+          ),
+        );
+        final plain = await pdf.edit(PdfInput(src(formImagesPdf)));
+        final sealed = TestSink();
+        await plain.save(sealed, save: encrypt());
+        await plain.dispose();
+
+        final editor = await pdf.edit(
+          PdfInput(src(sealed.takeBytes()), password: 'user'),
+        );
+        const target = PdfRect(x: 200, y: 300, width: 40, height: 20);
+        await editor.setImageBounds(0, 'Im1', target, formPath: ['Fm1']);
+        final moved = TestSink();
+        await editor.save(moved, save: encrypt());
+        await editor.dispose();
+
+        final bytes = moved.takeBytes();
+        final reread = await pdf.edit(PdfInput(src(bytes), password: 'user'));
+        final images = {for (final i in await reread.pageImages(0)) i.name: i};
+        expect(images['Im1']!.bounds.x, closeTo(target.x, 0.01));
+        expect(images['Im1']!.bounds.y, closeTo(target.y, 0.01));
+        await reread.dispose();
+
+        final doc = await pdf.open(PdfInput(src(bytes), password: 'user'));
+        expect(doc.encryption, isNotNull);
+        // At 72 dpi a page of 600 x 800 points is 600 x 800 pixels, top row
+        // first: the gray image now covers the middle of its new place and no
+        // longer the middle of its old one.
+        final page = await doc.bitmap(
+          0,
+          size: const PdfRenderSize.dpi(72),
+          format: PdfRenderFormat.rgba,
+        );
+        int red(double x, double y) =>
+            page.bytes[((page.height - y.round()) * page.width + x.round()) *
+                4];
+        expect(red(220, 310), lessThan(200), reason: 'the image is there now');
+        expect(red(60, 45), greaterThan(240), reason: 'and no longer here');
+        await doc.dispose();
+      }, timeout: t(1));
+    }
+
     test('setImageBounds without the form path finds no image of a form, '
         'and a wrong path finds none', () async {
       final editor = await createPdf().edit(PdfInput(src(formImagesPdf)));
