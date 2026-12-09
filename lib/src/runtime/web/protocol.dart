@@ -62,6 +62,11 @@ abstract final class SabLayout {
   /// Total read-SAB size.
   static const readSabBytes = headerBytes + maxChunk;
 
+  /// The most bytes the worker serves in one read of a source it holds itself
+  /// (a copy, a Blob, its own file): the engine's `READ_WINDOW_MAX`. A source
+  /// the page serves stays at [maxChunk], what a `DataSource` is asked for.
+  static const readWindowMax = 1024 * 1024;
+
   /// Write-ack SAB is a single i32 status word.
   static const writeSabBytes = 4;
 
@@ -241,6 +246,7 @@ Map<String, int> laneProtocolCodes() => {
   'sabHeaderBytes': SabLayout.headerBytes,
   'sabLengthOffset': SabLayout.lengthOffset,
   'sabMaxChunk': SabLayout.maxChunk,
+  'readWindowMax': SabLayout.readWindowMax,
   'createHandleWaitMs': kCreateHandleWait.inMilliseconds,
   'asyncifyStackBytes': kAsyncifyStackBytes,
 };

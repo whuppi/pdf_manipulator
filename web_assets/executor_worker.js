@@ -221,7 +221,10 @@ function hostReadAt(sourceIndex, offset, count, bufPtr) {
   const reader = readers.get(readerId);
   if (!reader) return P.hostIoError;
 
-  const toRead = Math.min(count, reader.length - offset, P.sabMaxChunk);
+  // A source the worker holds (a copy, a Blob, its own file) is served a whole
+  // read window at a time; one the page serves is bounded by the page's chunk.
+  const heldHere = reader.bytes || reader.blob || reader.opfsHandle;
+  const toRead = Math.min(count, reader.length - offset, heldHere ? P.readWindowMax : P.sabMaxChunk);
   if (toRead <= 0) return 0;
 
   if (reader.bytes) return readFromBytes(reader.bytes, offset, toRead, bufPtr);
