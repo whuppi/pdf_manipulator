@@ -29,8 +29,8 @@ src/document.rs::open#1  # unreached: open(path), which a lane never calls becau
 src/editor/document_editor.rs::merge_from#1  # unreached: merge_from(path), which a lane never calls because it holds a DataSource
 src/extractors/auto.rs::http_fetch#1  # unreached: the OCR model download, behind a feature the package does not build
 src/extractors/auto.rs::prefetch_models#1  # unreached: the OCR model download, behind a feature the package does not build
-src/extractors/images.rs::decode_jbig2_bits#1  # table: a JBIG2 stream and globals (the embedded stream), which hayro-jbig2 takes as &[u8]
-src/extractors/images.rs::decode_jbig2_bits#2  # table: a JBIG2 stream and globals (the globals), which hayro-jbig2 takes as &[u8]
+src/extractors/images.rs::decode_jbig2_rows#1  # table: a JBIG2 stream and globals (the embedded stream), which hayro-jbig2 takes as &[u8]
+src/extractors/images.rs::decode_jbig2_rows#2  # table: a JBIG2 stream and globals (the globals), which hayro-jbig2 takes as &[u8]
 src/extractors/images.rs::decode_jpx_image#1  # table: a JPX codestream, which OpenJPEG takes as &[u8]
 src/extractors/images.rs::jpeg_file#1  # unreached: the library's file of a DCT image, read only when extract_image_from_xobject asks for it, and no lane calls that
 src/extractors/images.rs::resolve_icc_profile_from_obj#1  # table: an ICC profile
