@@ -30,16 +30,29 @@ String _moduleOf(PdfIoMode mode) =>
 
 String _partPath(String module, int n) => 'web_assets/$module.$n.wasm';
 
-void registerWebWasmPartsTests({
-  required String Function() workerUrl,
-  required PdfIoMode mode,
-}) {
+void registerWebWasmPartsTests({required PdfIoMode mode}) {
   final module = _moduleOf(mode);
   final other = mode == PdfIoMode.asyncify
       ? 'pdf_oxide_bg'
       : 'pdf_oxide_asyncify_bg';
 
   group('web wasm parts (${mode.name})', () {
+    // One server serves the group, and each test gets a location of its own on
+    // it (AuditedServer.begin), so the group needs nothing of the suite: it
+    // runs alone as well as in the battery.
+    late AuditedServer server;
+    late ({String? workerUrl, PdfIoMode? mode}) suiteDefaults;
+    setUpAll(() async {
+      // Instances here carry this server's URL, which becomes the page's
+      // inherited default; the suite's is put back after the group.
+      suiteDefaults = WebExecutorBooter.pageDefaults;
+      server = await AuditedServer.start(const []);
+    });
+    tearDownAll(() async {
+      WebExecutorBooter.pageDefaults = suiteDefaults;
+      await server.close();
+    });
+
     // A module is compiled once per page by its content; these tests watch
     // its parts being fetched, so each starts with nothing compiled, and the
     // page's compiled modules are put back after it.
@@ -47,25 +60,20 @@ void registerWebWasmPartsTests({
     setUp(() => aside = WebExecutorBooter.setCompiledModulesAside());
     tearDown(() => WebExecutorBooter.restoreCompiledModules(aside));
 
-    // Instances here carry their own server's URL, which becomes the page's
-    // inherited default; point it back at the suite's.
-    Future<void> restoreSuiteConfig() async {
-      final restored = Pdf(
-        config: PdfConfig(webWorkerUrl: workerUrl(), webIoMode: mode),
+    /// An instance on the test's location, disposed when the test ends
+    /// however it ends.
+    Pdf pdfOn() {
+      final pdf = Pdf(
+        config: PdfConfig(webWorkerUrl: server.workerUrl, webIoMode: mode),
       );
-      final doc = await restored.open(PdfInput(src(minimalPdf)));
-      await doc.dispose();
-      await restored.dispose();
+      addTearDown(pdf.dispose);
+      return pdf;
     }
-
-    Pdf pdfOn(AuditedServer server) => Pdf(
-      config: PdfConfig(webWorkerUrl: server.workerUrl, webIoMode: mode),
-    );
 
     test('the manifest is fetched once, the parts of one module once each, and '
         'no whole wasm', () async {
-      final server = await AuditedServer.start(const []);
-      final pdf = pdfOn(server);
+      await server.begin(const []);
+      final pdf = pdfOn();
       final doc = await pdf.open(PdfInput(src(minimalPdf)));
       expect(doc.pageCount, 1);
       expect(pdf.ioMode, mode);
@@ -95,8 +103,24 @@ void registerWebWasmPartsTests({
         isEmpty,
         reason: 'a whole wasm is never fetched',
       );
-      await restoreSuiteConfig();
     }, timeout: t(4));
+
+    // The proof that "never asked" means never asked: a request the server
+    // saw is in the log when settle returns, however late its event travels.
+    // A timed wait would return first and let every "never asks" test below
+    // pass on an empty log.
+    test('settle returns after the events of a slow channel', () async {
+      final slow = await AuditedServer.start(const [], eventDelayMs: 1000);
+      addTearDown(slow.close);
+      await slow.begin(const []);
+      final manifest = slow.workerUrl.replaceFirst(
+        'executor_worker.js',
+        'pdf_oxide_manifest.json',
+      );
+      await web.window.fetch(manifest.toJS).toDart;
+      await slow.settle();
+      expect(slow.asked('pdf_oxide_manifest.json'), ['GET $_manifestPath']);
+    }, timeout: t(12));
 
     for (final (fault, label) in [
       ('corrupt', 'a corrupt part'),
@@ -104,12 +128,12 @@ void registerWebWasmPartsTests({
     ]) {
       test('$label fails initialization with an error naming it', () async {
         final part = _partPath(module, 0);
-        final server = await AuditedServer.start(
+        await server.begin(
           const [],
           corrupt: fault == 'corrupt' ? [part] : const [],
           truncate: fault == 'truncate' ? [part] : const [],
         );
-        final pdf = pdfOn(server);
+        final pdf = pdfOn();
         await expectLater(
           pdf.open(PdfInput(src(minimalPdf))),
           throwsA(
@@ -123,7 +147,6 @@ void registerWebWasmPartsTests({
         await server.settle();
         // The host's error ends the boot: no worker fetches the part again.
         expect(server.asked('$module.0.wasm'), ['GET $part']);
-        await restoreSuiteConfig();
       }, timeout: t(12));
 
       test(
@@ -143,12 +166,12 @@ void registerWebWasmPartsTests({
           addTearDown(() => crypto.delete('subtle'.toJS));
           expect(crypto['subtle'], isNull);
           final part = _partPath(module, 0);
-          final server = await AuditedServer.start(
+          await server.begin(
             const [],
             corrupt: fault == 'corrupt' ? [part] : const [],
             truncate: fault == 'truncate' ? [part] : const [],
           );
-          final pdf = pdfOn(server);
+          final pdf = pdfOn();
           await expectLater(
             pdf.open(PdfInput(src(minimalPdf))),
             throwsA(
@@ -160,7 +183,6 @@ void registerWebWasmPartsTests({
           );
           await pdf.dispose();
           crypto.delete('subtle'.toJS);
-          await restoreSuiteConfig();
         },
         timeout: t(12),
       );
@@ -169,7 +191,7 @@ void registerWebWasmPartsTests({
         '$label fails the worker\'s own compile with an error naming it',
         () async {
           final part = _partPath(module, 0);
-          final server = await AuditedServer.start(
+          await server.begin(
             const [],
             corrupt: fault == 'corrupt' ? [part] : const [],
             truncate: fault == 'truncate' ? [part] : const [],
@@ -185,7 +207,7 @@ void registerWebWasmPartsTests({
     test(
       'the worker compiles its own module from the manifest entry',
       () async {
-        final server = await AuditedServer.start(const []);
+        await server.begin(const []);
         final outcome = await _bootWorker(server.workerUrl, module, mode);
         expect(outcome.type, 'ready', reason: outcome.message);
         await server.settle();
@@ -201,8 +223,8 @@ void registerWebWasmPartsTests({
 
     test('a host with no manifest is a typed error naming the file and '
         'the web setup', () async {
-      final server = await AuditedServer.start([_manifestPath]);
-      final pdf = pdfOn(server);
+      await server.begin([_manifestPath]);
+      final pdf = pdfOn();
       await expectLater(
         pdf.ensureInitialized(),
         throwsA(
@@ -223,8 +245,8 @@ void registerWebWasmPartsTests({
 
     test('a single-page-app host that answers the manifest with its HTML page '
         'is the same typed error', () async {
-      final server = await AuditedServer.start([_manifestPath], spa: true);
-      final pdf = pdfOn(server);
+      await server.begin([_manifestPath], spa: true);
+      final pdf = pdfOn();
       await expectLater(
         pdf.ensureInitialized(),
         throwsA(
@@ -245,7 +267,7 @@ void registerWebWasmPartsTests({
         'a manifest without the Asyncify entry, on a host that answers every '
         'unknown path with HTML, is a typed error and no part is requested',
         () async {
-          final server = await AuditedServer.start(
+          await server.begin(
             [
               _partPath('pdf_oxide_asyncify_bg', 0),
               _partPath('pdf_oxide_asyncify_bg', 1),
@@ -253,7 +275,7 @@ void registerWebWasmPartsTests({
             spa: true,
             manifestWithout: const ['pdf_oxide_asyncify_bg'],
           );
-          final pdf = pdfOn(server);
+          final pdf = pdfOn();
           await expectLater(
             pdf.ensureInitialized(),
             throwsA(
@@ -278,12 +300,12 @@ void registerWebWasmPartsTests({
         'a manifest without the Asyncify entry, on a host that answers every '
         'unknown path with HTML, never requests an Asyncify part',
         () async {
-          final server = await AuditedServer.start(
+          await server.begin(
             const [],
             spa: true,
             manifestWithout: const ['pdf_oxide_asyncify_bg'],
           );
-          final pdf = pdfOn(server);
+          final pdf = pdfOn();
           final doc = await pdf.open(PdfInput(src(minimalPdf)));
           expect(doc.pageCount, 1);
           expect(pdf.ioMode, mode);
@@ -292,7 +314,6 @@ void registerWebWasmPartsTests({
           await server.settle();
           expect(server.asked('pdf_oxide_asyncify_bg.0.wasm'), isEmpty);
           expect(server.asked('pdf_oxide_asyncify_bg.1.wasm'), isEmpty);
-          await restoreSuiteConfig();
         },
         timeout: t(4),
       );

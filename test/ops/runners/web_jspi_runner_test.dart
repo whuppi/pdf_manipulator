@@ -193,11 +193,7 @@ void main() {
     mode: PdfIoMode.jspi,
   );
 
-  registerWebWasmPartsTests(
-    workerUrl: () =>
-        'http://localhost:$serverPort/web_assets/executor_worker.js',
-    mode: PdfIoMode.jspi,
-  );
+  registerWebWasmPartsTests(mode: PdfIoMode.jspi);
 
   registerWebLargeOffsetTests(() => pdf);
 

@@ -193,11 +193,7 @@ void main() {
     mode: PdfIoMode.asyncify,
   );
 
-  registerWebWasmPartsTests(
-    workerUrl: () =>
-        'http://localhost:$serverPort/web_assets/executor_worker.js',
-    mode: PdfIoMode.asyncify,
-  );
+  registerWebWasmPartsTests(mode: PdfIoMode.asyncify);
 
   registerWebLargeOffsetTests(() => pdf);
 

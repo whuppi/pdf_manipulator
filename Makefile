@@ -1,4 +1,4 @@
-.PHONY: ci-setup check analyze check-keep-sets check-bindings analyze-floor platforms lint-shell format fixtures test-guards notices check-notices check-licenses bench bench-gate \
+.PHONY: ci-setup check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm compile-natives \
        test test-pkg-native test-unit test-audit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
@@ -31,7 +31,7 @@ VERBOSE := $(if $(CI),--verbose,)
 #
 # make check    Full local gate before PR.
 
-check: lint-shell analyze check-keep-sets check-bindings analyze-floor platforms verify-tarball test-guards test test-audit test-example
+check: lint-shell analyze check-keep-sets check-bindings test-floor platforms verify-tarball test-guards test test-audit test-example
 
 # make hooks    Activate the repo's git hooks (commit-msg, pre-commit).
 #               Run once after cloning — they stay dormant otherwise.
@@ -87,11 +87,27 @@ check-bindings:
 #                     sees lib, never your tests. Snapshots and restores the lock
 #                     so a local run leaves the tree clean.
 analyze-floor:
-	@cp pubspec.lock pubspec.lock.floorbak; \
-	$(DART) pub downgrade --no-example >/dev/null && $(DART) analyze --fatal-infos lib bin hook; rc=$$?; \
-	mv pubspec.lock.floorbak pubspec.lock; \
-	$(DART) pub get --no-example >/dev/null 2>&1 || true; \
-	exit $$rc
+	$(DART) tool/floor_finder.dart --check --analyze-only
+
+# make test-floor  analyze-floor, then the Dart-only tests (test/hook) with the
+#                  runtime dependencies at their floors. CI runs it on the
+#                  oldest Flutter (FLOOR_FLUTTER in tool/versions.env), so the
+#                  Dart floor of pubspec.yaml is tested too. Both run the floor
+#                  finder without the dev dependencies the guard tests need
+#                  (a newer analyzer wants a newer Dart than the floor, and no
+#                  consumer resolves dev dependencies).
+test-floor:
+	$(DART) tool/floor_finder.dart --check
+
+# make floors [NAME=...]  The floor finder: steps each runtime dependency's lower
+#                  bound down one release at a time until a check breaks, and
+#                  prints the lowest floor per dependency. FLOORS=--write puts
+#                  them in pubspec.yaml. On demand: it needs the network and
+#                  minutes, so it is in no gate. The SDK floor: run the finder
+#                  with --dart=PATH once per Dart SDK, newest first (see the
+#                  header of tool/floor_finder.dart).
+floors:
+	$(DART) tool/floor_finder.dart $(FLOORS) $(NAME)
 
 # make platforms  Gate pub.dev platform support: pana (the exact analyzer
 #                 pub.dev runs, pinned + radar-tracked) must still report all 6
@@ -492,6 +508,15 @@ test-ops-native:
 	@mkdir -p $(TEST_RESULTS_DIR)
 	$(DART) test $(TIMEOUT) test/ops/runners/native_runner_test.dart --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-native.json
 
+# The test runner started by its library, not by `dart test`: dartdev runs this
+# package's native build hook before it reads any argument, which compiles the
+# host engine no browser test loads (minutes on a cold row). Every `-p chrome`
+# run goes through this; test/guards/web_test_runner_test.dart refuses `dart
+# test` there and a test package that no longer has the library. Needs
+# .dart_tool/package_config.json, which `fixtures` (a prerequisite of every web
+# target) writes with `pub get`.
+TEST_NO_HOOK = $(DART) --packages=.dart_tool/package_config.json package:test/src/executable.dart
+
 # Each web mode runs its browser tests, then removes what killed browser
 # launches left behind on any OS (tool/clean_browser_leftovers.dart: never
 # while a Chrome runs). The command is an argument, so it holds no comma.
@@ -505,24 +530,24 @@ test-ops-web: fixtures test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asy
 test-ops-opfs: $(WASM_OUT)
 	@echo "=== Ops: Web OPFS ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(DART) test $(TIMEOUT) test/ops/runners/web_opfs_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-opfs.json)
+	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_opfs_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-opfs.json)
 
 test-ops-jspi: $(WASM_OUT)
 	@echo "=== Ops: Web JSPI ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(DART) test $(TIMEOUT) test/ops/runners/web_jspi_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-jspi.json)
+	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_jspi_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-jspi.json)
 
 test-ops-atomics: $(WASM_OUT)
 	@echo "=== Ops: Web Atomics ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(DART) test $(TIMEOUT) test/ops/runners/web_atomics_runner_test.dart -p chrome-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-atomics.json)
+	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_atomics_runner_test.dart -p chrome-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-atomics.json)
 
 test-ops-asyncify: $(ASYNCIFY_OUT)
 	@echo "=== Ops: Web Asyncify ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(DART) test $(ASYNCIFY_TIMEOUT) test/ops/runners/web_asyncify_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-asyncify.json)
-	$(call run_browser_tests,$(DART) test $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode.json)
-	$(call run_browser_tests,$(DART) test $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p chrome-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode-coi.json)
+	$(call run_browser_tests,$(TEST_NO_HOOK) $(ASYNCIFY_TIMEOUT) test/ops/runners/web_asyncify_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-asyncify.json)
+	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode.json)
+	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p chrome-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode-coi.json)
 
 # Keep guarantee verifier: core-only build must drop the heavy modules
 # (symbols absent, size under ceiling) and excluded ops must answer the

@@ -152,6 +152,10 @@ CONTENT RULES (never change)
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.16-dev.0
+
+- The package now resolves with older `hooks` (2.0.0), `code_assets` (1.1.0), `ffi` (2.0.1), `package_config` (2.0.0) and `web` (1.0.0), and states Flutter 3.38 with Dart 3.10 as its oldest release; CI analyzes and tests that release with every dependency at its floor
+
 ## 6.0.15-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
@@ -168,7 +172,6 @@ CONTENT RULES (never change)
 - `convertToPdfA` now embeds a colour profile under a permissive licence, in place of a profile whose licence did not allow this use; the converted files stay valid PDF/A
 - Fixed `validatePdfA` passing a file whose CID-keyed CFF font gives a glyph width that disagrees with the embedded program: it now checks the glyph widths of such fonts as it does for the other font programs
 - Fixed `convertToPdfA` leaving a file unmarked when it held a form widget written directly in a page's annotation list: the widget now gets an empty appearance, as it has no field to draw
-
 ## 6.0.13-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)

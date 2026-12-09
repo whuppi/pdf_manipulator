@@ -179,12 +179,15 @@ jobs:
           # host-specific difference (path handling, line endings, a
           # toolchain that builds differently) only surfaces when that host
           # builds the artifact it tests. Never hand these rows a
-          # Linux-built wasm.
+          # Linux-built wasm. Each Web row's timeout is its measured cold time
+          # (the wasm output cache missed, so the wasm is compiled in the job;
+          # no host engine is built) times 1.5: Linux 11.7 min, macOS 18.9,
+          # Windows 20.7.
           - { name: "pkg: Linux (ubuntu-x64)",      runner: ubuntu-24.04,        make: test-pkg-native,      cache: native,timeout: 30 }
           - { name: "pkg: macOS (macos-arm64)",     runner: macos-15,            make: test-pkg-native,      cache: native,timeout: 30 }
-          - { name: "pkg: Web (ubuntu-x64)",        runner: ubuntu-24.04,        make: test-ops-web,         cache: wasm, engine: pkg-web,timeout: 60, chrome: true, headless-display: true, wasm-cache: true, wasm-build: true }
-          - { name: "pkg: Web (macos-arm64) [P]",       runner: macos-15,            make: test-ops-web,         cache: wasm, engine: pkg-web,timeout: 90, chrome: true, wasm-cache: true, wasm-build: true, portability: true }
-          - { name: "pkg: Web (win-x64) [P]",           runner: windows-2025-vs2026, make: test-ops-web,         cache: wasm, engine: pkg-web,timeout: 90, chrome: true, wasm-cache: true, wasm-build: true, portability: true }
+          - { name: "pkg: Web (ubuntu-x64)",        runner: ubuntu-24.04,        make: test-ops-web,         cache: wasm,timeout: 18, chrome: true, headless-display: true, wasm-cache: true, wasm-build: true }
+          - { name: "pkg: Web (macos-arm64) [P]",       runner: macos-15,            make: test-ops-web,         cache: wasm,timeout: 29, chrome: true, wasm-cache: true, wasm-build: true, portability: true }
+          - { name: "pkg: Web (win-x64) [P]",           runner: windows-2025-vs2026, make: test-ops-web,         cache: wasm,timeout: 32, chrome: true, wasm-cache: true, wasm-build: true, portability: true }
           - { name: "pkg: Windows (win-x64)",       runner: windows-2025-vs2026, make: test-pkg-native,      cache: native,timeout: 40 }
 
           # ── Integration tests ──
@@ -305,9 +308,9 @@ jobs:
           # the macos-arm64 twin, alone in its family, took 3.6 min), and
           # the int: Android rows, whose debug hook build for the emulator
           # ABI recompiled from source (6.4 min) behind a 116 MB rust-cache
-          # tree that never held it, and the pkg: Web rows, where `dart test
-          # -p chrome` runs the HOST build hook first — 4.5 min of Linux
-          # engine compile (10 on Windows) that the wasm family never held.
+          # tree that never held it. The pkg: Web rows have none: their
+          # browser runs start the test runner by its library (Makefile
+          # TEST_NO_HOOK), so no host build hook runs and no host engine is built.
           rust-ghcr-target: ${{ matrix.engine && 'true' || 'false' }}
           # PR runs read; push-to-dev, dispatch and the weekly run write.
           # (The weekly run is cold — RUST_CACHE=false — so it writes

@@ -7,17 +7,26 @@ import 'package:test/test.dart';
 
 import '../../fixtures/generated/fixtures.dart';
 import '../../harness/test_source_sink.dart';
-import '../../harness/perf.dart';
+import '../../harness/stress.dart';
 
 void registerStandaloneStressTests(Pdf Function() createPdf) {
   group('stress standalone', tags: 'stress', () {
     final largePdf = fThousandPage;
 
-    // Worst ratio over 10 CI runs on every row: 4.66 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'keepPages first 10 from 1000-page',
-      createPdf,
-      ratio: 9.4,
+      web: const TransportCounts(
+        reads: 11,
+        bytesRead: 617604,
+        writes: 1,
+        bytesWritten: 5639,
+      ),
+      native: const TransportCounts(
+        reads: 11,
+        bytesRead: 660999,
+        writes: 1,
+        bytesWritten: 5639,
+      ),
       () async {
         final pdf = createPdf();
         final sink = TestSink();
