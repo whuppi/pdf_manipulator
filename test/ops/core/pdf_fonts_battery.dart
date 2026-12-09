@@ -19,6 +19,30 @@ import '../../fixtures/subset_fallback_font.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
 
+const _fieldName = 'Prüfstraße und Hausnr';
+
+/// [font] with the `fsType` licence flags of its OS/2 table set to [flags]:
+/// 0x0002 forbids embedding the font, 0x0100 forbids embedding a subset.
+Uint8List withFsType(Uint8List font, int flags) {
+  final out = Uint8List.fromList(font);
+  final data = ByteData.sublistView(out);
+  final tables = data.getUint16(4);
+  for (var i = 0; i < tables; i++) {
+    final record = 12 + 16 * i;
+    // The table tag 'OS/2', as its four bytes.
+    final isOs2 =
+        out[record] == 0x4F &&
+        out[record + 1] == 0x53 &&
+        out[record + 2] == 0x2F &&
+        out[record + 3] == 0x32;
+    if (isOs2) {
+      data.setUint16(data.getUint32(record + 8) + 8, flags);
+      return out;
+    }
+  }
+  throw StateError('the font has no OS/2 table');
+}
+
 const _twelve = [
   'Helvetica',
   'Helvetica-Bold',
@@ -160,5 +184,101 @@ void registerFontsTests(
       expect((await doc.validatePdfA()).isCompliant, isTrue);
       expect(latin1.decode(bytes), contains('FontFile2'));
     }, timeout: t(10));
+
+    group('a font whose licence forbids embedding', () {
+      Future<void> flattenCjk(Pdf pdf) async {
+        final editor = await pdf.edit(PdfInput(src(formUtf16NamePdf)));
+        addTearDown(editor.dispose);
+        await editor
+            .field(_fieldName)
+            .setValue(PdfFormFieldValue.text('東京都渋谷区 123'));
+        await editor.flattenForms();
+        await editor.save(TestSink());
+      }
+
+      for (final (label, flags) in [
+        ('restricted', 0x0002),
+        ('no-subsetting', 0x0100),
+      ]) {
+        test('is no fallback for a flatten and save: $label', () async {
+          final pdf = createPdfWithFonts(
+            PdfFonts(
+              fallbacks: [
+                PdfFont(src(withFsType(subsetCjkFallbackFont, flags))),
+              ],
+            ),
+          );
+          addTearDown(pdf.dispose);
+          await expectLater(
+            flattenCjk(pdf),
+            throwsA(
+              isA<PdfFontNotEmbeddable>()
+                  .having((e) => e.op, 'op', 'flattenForms')
+                  .having((e) => e.reason, 'reason', contains('licence')),
+            ),
+          );
+        });
+      }
+
+      test('flattens when the same font allows embedding', () async {
+        final pdf = createPdfWithFonts(
+          PdfFonts(fallbacks: [PdfFont(src(subsetCjkFallbackFont))]),
+        );
+        addTearDown(pdf.dispose);
+        await flattenCjk(pdf);
+      });
+
+      test('is refused by a PDF/A conversion, and the same font without '
+          'the flag is not', () async {
+        PdfFonts helveticaFrom(Uint8List font) => PdfFonts(
+          families: {'Helvetica': PdfFontFamily(regular: PdfFont(src(font)))},
+        );
+        final restricted = createPdfWithFonts(
+          helveticaFrom(withFsType(subsetCjkFallbackFont, 0x0002)),
+        );
+        addTearDown(restricted.dispose);
+        final editor = await restricted.edit(PdfInput(src(standard14TextPdf)));
+        addTearDown(editor.dispose);
+        await expectLater(
+          editor.convertToPdfA(),
+          throwsA(
+            isA<PdfFontNotEmbeddable>()
+                .having((e) => e.op, 'op', 'convertToPdfA')
+                .having((e) => e.fontName, 'fontName', isNotEmpty),
+          ),
+        );
+
+        // The same face without the flag gets past the licence check; it has
+        // no Latin glyphs, so the conversion is refused for that instead.
+        final open = createPdfWithFonts(helveticaFrom(subsetCjkFallbackFont));
+        addTearDown(open.dispose);
+        final other = await open.edit(PdfInput(src(standard14TextPdf)));
+        addTearDown(other.dispose);
+        await expectLater(
+          other.convertToPdfA(),
+          throwsA(isA<PdfAConversionRefused>()),
+        );
+      });
+
+      test('still draws a render', () async {
+        final pdf = createPdfWithFonts(
+          PdfFonts(
+            families: {
+              'Helvetica': PdfFontFamily(
+                regular: PdfFont(
+                  src(withFsType(subsetCjkFallbackFont, 0x0002)),
+                ),
+              ),
+            },
+          ),
+        );
+        addTearDown(pdf.dispose);
+        final fonts = {
+          for (final f in (await renderAll(pdf)).single.substitutedFonts)
+            f.requested: f,
+        };
+        expect(fonts['Helvetica']!.isMissing, isFalse);
+      }, timeout: t(10));
+    });
   });
 }

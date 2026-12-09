@@ -9,7 +9,7 @@
 //    through PdfError.
 // 3. Elsewhere under lib/src a core throw is on the allow-list with the
 //    reason it never reaches a caller as a runtime failure.
-// 4. The subtypes of PdfError are exactly the thirteen below, and none is named
+// 4. The subtypes of PdfError are exactly the fourteen below, and none is named
 //    for a kind of object ending in `Error`.
 //
 // io-exempt: the source-scan wall reads lib/src from disk.
@@ -42,6 +42,7 @@ const _subtypes = <String>{
   'PdfCryptoFailed',
   'PdfIncrementalRefused',
   'PdfFontMissing',
+  'PdfFontNotEmbeddable',
   'PdfAConversionRefused',
   'PdfCancelled',
 };
@@ -115,7 +116,7 @@ void main() {
     }
   });
 
-  test('the subtypes of PdfError are exactly the thirteen', () {
+  test('the subtypes of PdfError are exactly the fourteen', () {
     final found = errorSubtypes(
       File('lib/src/types/errors.dart').readAsStringSync(),
     );

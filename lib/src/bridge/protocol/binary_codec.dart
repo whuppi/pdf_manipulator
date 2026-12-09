@@ -57,7 +57,11 @@ enum WireErrorKind {
   fontMissing(10),
 
   /// Thrown as [PdfAConversionRefused], from the `issues` field.
-  pdfaRefused(11);
+  pdfaRefused(11),
+
+  /// Thrown as [PdfFontNotEmbeddable], from the `op`, `fontName` and `reason`
+  /// fields.
+  fontNotEmbeddable(12);
 
   const WireErrorKind(this.code);
 
@@ -130,6 +134,12 @@ Map<String, Object?> decodeResponse(Uint8List bytes) {
           isItalic: map['italic'] as bool? ?? false,
           sampleText: map['sampleText'] as String? ?? '',
         ),
+      ),
+      WireErrorKind.fontNotEmbeddable => PdfFontNotEmbeddable(
+        message,
+        op: map['op'] as String? ?? '',
+        fontName: map['fontName'] as String? ?? '',
+        reason: map['reason'] as String? ?? '',
       ),
       WireErrorKind.pdfaRefused => PdfAConversionRefused(
         message,

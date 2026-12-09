@@ -302,6 +302,28 @@ void main() {
       );
     });
 
+    test('kind 12 font not embeddable carries the op, font and reason', () {
+      expect(
+        () => decodeResponse(
+          _buildErrorResponse(
+            12,
+            'no',
+            extra: {
+              'op': 'flattenForms',
+              'fontName': 'Brand Sans',
+              'reason': 'its licence forbids embedding it in a file',
+            },
+          ),
+        ),
+        throwsA(
+          isA<PdfFontNotEmbeddable>()
+              .having((e) => e.op, 'op', 'flattenForms')
+              .having((e) => e.fontName, 'fontName', 'Brand Sans')
+              .having((e) => e.reason, 'reason', contains('forbids')),
+        ),
+      );
+    });
+
     test('kind 11 PDF/A refused carries the issues', () {
       expect(
         () => decodeResponse(

@@ -105,10 +105,11 @@ void main() {
           op: 'o',
           query: PdfFontQuery(fontName: 'f'),
         ),
+        const PdfFontNotEmbeddable('a', op: 'o', fontName: 'f', reason: 'r'),
         const PdfAConversionRefused('a', issues: ['i']),
         const PdfCancelled(),
       ];
-      expect(all.map(describe).toSet(), hasLength(13));
+      expect(all.map(describe).toSet(), hasLength(14));
     });
   });
 }
@@ -126,5 +127,6 @@ String describe(PdfError e) => switch (e) {
   PdfCancelled() => 'cancelled',
   PdfIncrementalRefused() => 'incremental refused',
   PdfFontMissing() => 'font missing',
+  PdfFontNotEmbeddable() => 'font not embeddable',
   PdfAConversionRefused() => 'pdfa refused',
 };

@@ -177,6 +177,33 @@ class PdfFontMissing extends PdfError {
   final PdfFontQuery query;
 }
 
+/// A font of the instance's `PdfConfig.fonts` may not be embedded in a file:
+/// the licence flags of its face (the OS/2 `fsType` of the font) forbid
+/// embedding it, or a subset of it, which the operation needs. Nothing was
+/// written: the document stands as it was.
+///
+/// Add a font whose licence allows embedding, in the family or the fallbacks.
+/// Carried on the wire as error kind fontNotEmbeddable, never matched by
+/// message text.
+class PdfFontNotEmbeddable extends PdfError {
+  /// Creates a not-embeddable error for [op].
+  const PdfFontNotEmbeddable(
+    super.message, {
+    required this.op,
+    required this.fontName,
+    required this.reason,
+  });
+
+  /// The operation that had to embed the font, by its name (`flattenForms`).
+  final String op;
+
+  /// The font, by its family name or the name the text asks for.
+  final String fontName;
+
+  /// Which licence flag forbids embedding it.
+  final String reason;
+}
+
 /// A PDF/A conversion found problems it cannot fix and wrote nothing: the
 /// editor stands as it was, and a file is never marked as PDF/A that is not.
 /// A font with no face is [PdfFontMissing] instead, so the app can add the

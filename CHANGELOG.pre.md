@@ -16,6 +16,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** text drawn in a font the document does not embed uses the bundled standard faces and the families you pass in `PdfFonts`, never the machine's fonts, so a render on a machine with Arial installed no longer differs from one without it → pass `PdfFonts(families: {'Arial': PdfFontFamily(regular: PdfFont(source))})` for a face of your own
 - **Breaking:** the sink factory of `render` receives a `PdfRenderTarget` (page and size), where it received a `PdfRenderedPage`, which `render` now returns with `substitutedFonts`, the fonts it drew with a face of `PdfConfig.fonts` and the ones that drew boxes (`isMissing`) → type the parameter `PdfRenderTarget`; an untyped `(page) => sink` needs no change
 - **Breaking:** `convertToPdfA` throws `PdfAConversionRefused`, listing what it could not fix, or `PdfFontMissing` for a font with no face in `PdfConfig.fonts`, where it returned an unmarked file, and at `a1` it throws, where it changed nothing; the editor stays as it was → catch both, and add a `PdfFonts` family for the font
+- **Breaking:** `flattenForms` and `convertToPdfA` throw `PdfFontNotEmbeddable` when a font of `PdfConfig.fonts` has a licence flag (`fsType`) that forbids embedding it or a subset of it, where they embedded it; a render still draws with it → give `PdfFonts` a font whose licence allows embedding
 
 ## 6.0.17-dev.0
 
