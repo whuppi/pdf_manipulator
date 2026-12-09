@@ -47,6 +47,7 @@ const _pdfManipulator = <String>[
   'PdfEngineFailed',
   'PdfError',
   'PdfFontMissing',
+  'PdfFontNotEmbeddable',
   'PdfFontQuery',
   'PdfIncrementalRefused',
   'PdfIoFailed',

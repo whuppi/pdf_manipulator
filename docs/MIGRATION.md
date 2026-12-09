@@ -129,6 +129,7 @@ Each section covers one release that broke something, newest first; a release th
 4. [The fonts of an instance](#the-fonts-of-an-instance) are `PdfConfig.fonts`, and no font is read from the machine.
 5. [A render's sink factory](#a-renders-sink-factory) receives a `PdfRenderTarget`.
 6. [A conversion to PDF/A that cannot finish](#a-conversion-to-pdfa-that-cannot-finish) throws, where it returned an unmarked file.
+7. [A font that may not be embedded](#a-font-that-may-not-be-embedded) is refused by `flattenForms` and `convertToPdfA`.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -263,6 +264,23 @@ try {
   print('add a family for ${missing.query.fontName} to PdfConfig.fonts');
 } on PdfAConversionRefused catch (refused) {
   refused.issues.forEach(print);
+}
+```
+
+### A font that may not be embedded
+
+**`flattenForms`, `convertToPdfA`** — A font in `PdfConfig.fonts` whose licence flags (the `fsType` of its OS/2 table) forbid embedding it, or a subset of it, is no longer embedded: the operation throws `PdfFontNotEmbeddable`, naming the font and the flag, and writes nothing. A render still draws with such a font, since drawing is not embedding. An office import skips a font like that when it picks a fallback.
+
+Before:
+```dart
+await editor.flattenForms();
+```
+After:
+```dart
+try {
+  await editor.flattenForms();
+} on PdfFontNotEmbeddable catch (refused) {
+  print('${refused.fontName}: ${refused.reason}');
 }
 ```
 
