@@ -83,12 +83,12 @@ fn limit(op: &str, input: &str) -> usize {
         // A 60 MiB image is read through its filters a strip of rows at a
         // time and resampled one row at a time to its 1275 x 1650 device size.
         ("render", "huge") => 16 * MIB,
-        // The ruled exception: a progressive JPEG is decoded whole, by the
-        // inverse DCT at the reduction that covers the footprint, so the host
-        // holds its coefficients and that one raster. The ceiling is the
-        // measured peak (53.3 MiB; the renderer before this held 170 MiB);
-        // the target is a decoder that streams progressive scans.
-        ("render", "hugeJpeg") => 56 * MIB,
+        // A progressive JPEG is read by MCU rows: the host holds one MCU row of
+        // coefficients and the one raster at the reduction that covers the
+        // footprint, three MCU rows of samples and nothing else. The ceiling is
+        // the measured peak (20.1 MiB; with the file decoded whole it was 51.9
+        // MiB, and 170 MiB before the reduction) rounded up to the next MiB.
+        ("render", "hugeJpeg") => 21 * MIB,
         // The 60 MiB image is read through its filters a strip of rows at a
         // time and written as PNG rows; the progressive JPEG goes through
         // byte for byte in 64 KiB reads and 256 KiB data frames.
@@ -125,9 +125,10 @@ fn limit(op: &str, input: &str) -> usize {
         // peaks rounded up to the next MiB.
         ("convertToPdf", "docx64") => 530 * MIB,
         ("convertToPdf", "pptx64") => 387 * MIB,
-        // The ruled exception again: the progressive JPEG is decoded whole, by
-        // the inverse DCT at the reduction that covers the placement.
-        ("reduceImages", "hugeJpeg") => 56 * MIB,
+        // The same progressive JPEG, read by MCU rows at the reduction that
+        // covers the placement: the measured peak is 18.1 MiB (it was 49.8
+        // MiB), rounded up to the next MiB.
+        ("reduceImages", "hugeJpeg") => 19 * MIB,
         // A baseline JPEG painted at its own size (4096 x 3072 RGB, 36 MiB of
         // raster) and a 4096 x 2048 CMYK one (32 MiB), each with a file larger
         // than its raster, are decoded from their streams and the file is
