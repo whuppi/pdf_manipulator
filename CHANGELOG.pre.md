@@ -12,6 +12,8 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** `search` reads its query as plain text, where it read a regular expression, and an invalid expression throws an `ArgumentError`, where it threw `PdfEngineFailed` → pass `regex: true` to keep the old reading; `caseSensitive: false` and `wholeWord: true` are new
 - **Breaking:** `DataSource.readAt` is asked for up to 1 MiB a call, where it was asked for 64 KiB at most; a source of 64 KiB or less, or one of many in a job, is still asked for 64 KiB → do not size a buffer or an assertion at 64 KiB: allocate the `count` you are given
 - **Breaking:** `pageImages` lists the images a form draws too, and `PdfImagePlacement` has a `formPath` naming the forms that lead to its image; `setImageBounds` takes the same `formPath` and moves the image on copies of those forms, for that page alone → pass `formPath: placement.formPath` with the placement's `name`; the default is the page's own content
+- **Breaking:** `registerFallbackFont` and `PdfFallbackFontKind` are gone, and fonts are `PdfConfig.fonts`, where `PdfConfig` is no longer `const` → pass `PdfConfig(fonts: PdfFonts(fallbacks: [PdfFont(source)]))` to `Pdf`; the engine picks the fallback by the glyphs it covers, so no kind is named
+- **Breaking:** text drawn in a font the document does not embed uses the bundled standard faces and the families you pass in `PdfFonts`, never the machine's fonts, so a render on a machine with Arial installed no longer differs from one without it → pass `PdfFonts(families: {'Arial': PdfFontFamily(regular: PdfFont(source))})` for a face of your own
 
 ## 6.0.17-dev.0
 

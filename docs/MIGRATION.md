@@ -126,6 +126,7 @@ Each section covers one release that broke something, newest first; a release th
 1. [A search query](#a-search-query) is plain text; a regular expression is an option.
 2. [A read of a source](#a-read-of-a-source) asks for up to 1 MiB, where it asked for 64 KiB.
 3. [An image a form draws](#an-image-a-form-draws) is listed by `pageImages` and moved by `setImageBounds`, named by its form path.
+4. [The fonts of an instance](#the-fonts-of-an-instance) are `PdfConfig.fonts`, and no font is read from the machine.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -191,6 +192,39 @@ for (final image in await editor.pageImages(0)) {
     formPath: image.formPath,
   );
 }
+```
+
+### The fonts of an instance
+
+**`registerFallbackFont`** — A fallback font is part of the instance's configuration, given when the `Pdf` is made, because the fonts belong to the instance from its first operation. `PdfFallbackFontKind` is gone: the engine tries the fallbacks in the order you list them and takes the first whose character map covers the text. `PdfConfig` holds `DataSource`s now, so it is no longer `const`.
+
+Before:
+```dart
+final instance = Pdf();
+await instance.registerFallbackFont(PdfFallbackFontKind.cjk, source);
+```
+After:
+```dart
+final instance = Pdf(
+  config: PdfConfig(fonts: PdfFonts(fallbacks: [PdfFont(source)])),
+);
+```
+
+**`PdfConfig`** — Text drawn in a font the document does not embed, and a font the PDF/A conversion embeds for one without a program, take their face from `PdfConfig.fonts`: the twelve bundled standard faces (Helvetica, Times and Courier and every name of their class), the families you name, then your fallbacks. The machine's fonts are never read, so a page renders the same on every machine; one that used to show an installed Arial now shows the bundled Liberation Sans. Pass a family of your own in `PdfFonts` to draw a name with its real face, `PdfStandardFonts.custom` to replace the standard faces, or `PdfStandardFonts.none` to draw only your own.
+
+Before:
+```dart
+final instance = Pdf(config: const PdfConfig());
+```
+After:
+```dart
+final instance = Pdf(
+  config: PdfConfig(
+    fonts: PdfFonts(
+      families: {'Brand Sans': PdfFontFamily(regular: PdfFont(source))},
+    ),
+  ),
+);
 ```
 
 ## From 5.0.1 to 6.0.0

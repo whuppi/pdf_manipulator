@@ -239,6 +239,7 @@ test-guards: check-notices check-licenses
 	@./tool/check_codec_deps.sh
 	@./tool/check_internal_ids.sh
 	@DART="$(DART)" ./tool/check_test_teardown.sh
+	@./tool/check_device_fonts.sh
 	@bash tool/ci/inputs_changed_test.sh
 	@bash tool/ci/floor_tree_test.sh
 	@bash tool/ci/release_assets_test.sh

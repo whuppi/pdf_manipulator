@@ -6,6 +6,7 @@
 // INTERNAL — used by the Pdf class to get a PdfBridge.
 
 import 'package:pdf_manipulator/src/bridge/pdf_bridge.dart';
+import 'package:pdf_manipulator/src/bridge/protocol/font_codec.dart';
 import 'package:pdf_manipulator/src/bridge/shared_bridge.dart';
 import 'package:pdf_manipulator/src/ops/handle_backstop.dart';
 import 'package:pdf_manipulator/src/runtime/host.dart';
@@ -18,9 +19,15 @@ import 'package:pdf_manipulator/src/types/pdf_config.dart';
 /// instance shares; the Router + SharedBridge wrapping is shared.
 PdfBridge createBridge({PdfConfig? config}) {
   final host = createBooter(config: config);
+  final fonts = config?.fonts;
   final router = Router(
     pool: ExecutorPool.of(host),
     maxLanes: config?.concurrency ?? host.defaultConcurrency,
+    // An instance with the default fonts sends nothing: its lanes start with
+    // the bundled standard faces.
+    fontsPrelude: fonts == null || fonts.isDefault
+        ? null
+        : () => encodeFonts(fonts),
   );
   final bridge = SharedBridge(router);
   // The bridge is held by the Pdf and by every handle and op in flight, so

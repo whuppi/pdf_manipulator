@@ -157,22 +157,6 @@ class Pdf {
     return _bridge.ensureInitialized();
   }
 
-  /// Registers a fallback font for baking form values the field's own font
-  /// cannot render (CJK or emoji) — used by `flattenForms` and the
-  /// `/NeedAppearances` regeneration paths.
-  ///
-  /// [font] holds a complete TTF/OTF face, which is read whole. It reaches
-  /// every current and future worker of this instance; register once, before
-  /// the operations that need it. Without a registered font (and without the
-  /// engine's optional compiled-in fallback) such values keep the plain `/DA`
-  /// appearance and the flatten records a warning.
-  PdfTask<void> registerFallbackFont(
-    PdfFallbackFontKind kind,
-    DataSource font,
-  ) {
-    return _bridge.registerFallbackFont(kind.wire, font);
-  }
-
   void _check() {
     if (_disposed) {
       throw StateError('This Pdf instance has been disposed');

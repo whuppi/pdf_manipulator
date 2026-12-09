@@ -211,26 +211,6 @@ class SharedBridge extends PdfBridge {
   });
 
   @override
-  PdfTask<void> registerFallbackFont(String kind, DataSource font) {
-    final hook = CancelHook();
-    final future = () async {
-      final bytes = await readAllBytes(font);
-      final req = bin.encodeRequest(EngineOp.registerFallbackFont.wire, {
-        'kind': kind,
-        'sourceLength': bytes.length,
-      });
-      final responses = await _transport.installPrelude(
-        req,
-        sourceBytes: bytes,
-      );
-      for (final r in responses) {
-        bin.decodeResponse(r);
-      }
-    }();
-    return PdfTask.internal(future, hook);
-  }
-
-  @override
   PdfTask<void> convertToOffice(
     DataSource source,
     DataSink output, {

@@ -67,7 +67,6 @@ const _pdfManipulator = <String>[
   'PdfDocumentKind',
   'PdfEncryptionAlgorithm',
   'PdfExtractionFormat',
-  'PdfFallbackFontKind',
   'PdfImageFit',
   'PdfIoMode',
   'PdfMarkupKind',
@@ -79,6 +78,14 @@ const _pdfManipulator = <String>[
   'PdfBitmap',
   // src/types/pdf_field_scripts.dart
   'PdfFieldScripts',
+  // src/types/pdf_fonts.dart
+  'PdfBundledStandardFonts',
+  'PdfCustomStandardFonts',
+  'PdfFont',
+  'PdfFontFamily',
+  'PdfFonts',
+  'PdfNoStandardFonts',
+  'PdfStandardFonts',
   // src/types/pdf_form_field.dart
   'PdfCheckedValue',
   'PdfChoiceValue',

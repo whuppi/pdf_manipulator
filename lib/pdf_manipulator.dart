@@ -37,6 +37,7 @@ export 'src/types/pdf_config.dart';
 export 'src/types/pdf_document_info.dart';
 export 'src/types/pdf_enums.dart';
 export 'src/types/pdf_field_scripts.dart';
+export 'src/types/pdf_fonts.dart';
 export 'src/types/pdf_form_field.dart';
 export 'src/types/pdf_image_info.dart';
 export 'src/types/pdf_image_page.dart' show PdfImagePage, PdfImagePageSize;

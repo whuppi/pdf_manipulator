@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:pdf_manipulator/src/types/errors.dart';
+
 /// Random-access byte source — any file, any backing store.
 ///
 /// The engine reads arbitrary offsets on demand (xref at end of file,
@@ -36,8 +38,23 @@ abstract interface class DataSource {
   FutureOr<void> close();
 }
 
-/// Read the entire DataSource into bytes. Used internally by the
-/// bridge when the FFI layer needs the full data (secondary inputs).
+/// Read the entire DataSource into bytes, in reads of at most 1 MiB, the
+/// most a source is asked for. Used internally for the inputs the engine needs
+/// whole (a font file).
 Future<Uint8List> readAllBytes(DataSource source) async {
-  return await source.readAt(0, source.length);
+  const bite = 1024 * 1024;
+  final length = source.length;
+  final whole = Uint8List(length);
+  for (var offset = 0; offset < length; offset += bite) {
+    final count = length - offset < bite ? length - offset : bite;
+    final chunk = await source.readAt(offset, count);
+    if (chunk.length != count) {
+      throw PdfIoFailed(
+        'source returned ${chunk.length} bytes for $count at offset $offset '
+        'of $length',
+      );
+    }
+    whole.setRange(offset, offset + count, chunk);
+  }
+  return whole;
 }

@@ -2126,7 +2126,7 @@ class _EditorTab extends StatefulWidget {
 
 class _EditorTabState extends State<_EditorTab>
     with _OpsRunner, _PdfPicker, AutomaticKeepAliveClientMixin {
-  final _pdf = Pdf();
+  Pdf _pdf = Pdf();
   bool _emojiFontLoaded = false;
 
   @override
@@ -2142,15 +2142,21 @@ class _EditorTabState extends State<_EditorTab>
         pick((p) => setState(() => status = 'Loaded (${fmtSize(p.length)})')),
       );
 
-  /// Registers the bundled Noto Emoji face once — the instance keeps it,
-  /// so repeat taps must not stack duplicate registrations.
+  /// Gives the screen an instance whose fonts hold the bundled Noto Emoji
+  /// face, once: fonts belong to an instance from its start, so the tab's
+  /// instance is replaced and the old one disposed.
   Future<void> _registerEmojiFont() async {
     if (_emojiFontLoaded) return;
     final font = await loadEmojiFont();
-    await _pdf.registerFallbackFont(
-      PdfFallbackFontKind.emoji,
-      DemoSource(font.buffer.asUint8List()),
+    final old = _pdf;
+    _pdf = Pdf(
+      config: PdfConfig(
+        fonts: PdfFonts(
+          fallbacks: [PdfFont(DemoSource(font.buffer.asUint8List()))],
+        ),
+      ),
     );
+    unawaited(old.dispose());
     _emojiFontLoaded = true;
   }
 
@@ -2478,7 +2484,7 @@ class _EditorTabState extends State<_EditorTab>
                     _Op(
                       icon: Icons.emoji_emotions_outlined,
                       title: 'Fill with emoji + flatten',
-                      subtitle: 'registerFallbackFont bakes what the '
+                      subtitle: 'a fallback in PdfConfig.fonts bakes what the '
                           'field font cannot draw',
                       loading: loading,
                       onRun: () => _edit('EmojiFill', (e) async {
