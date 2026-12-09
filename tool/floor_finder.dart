@@ -257,25 +257,19 @@ Future<Failure> check(String dart, {required bool tests}) async {
   return null;
 }
 
-/// The dev dependencies a floor check keeps: the test runner and the lint
-/// set the analysis options include. Every other one (the guard tests'
-/// analyzer, the fixture producers) can need a newer Dart than the floor
-/// and never reaches a consumer.
-const _keptDevDependencies = {'test', 'lints'};
-
-/// [text] without the dev dependencies a floor check does not need.
-String floorPubspec(String text) {
-  final out = <String>[];
-  var inDev = false;
-  for (final line in text.split('\n')) {
-    if (RegExp(r'^\S').hasMatch(line)) {
-      inDev = line.startsWith('dev_dependencies:');
-    }
-    final m = inDev ? _line.firstMatch(line) : null;
-    if (m != null && !_keptDevDependencies.contains(m[1])) continue;
-    out.add(line);
+/// [text] without the dev dependencies a floor check does not need: what
+/// tool/floor_pubspec.sh prints for it. That script is the one home of the
+/// rule, since the CI floor job applies it before the SDK resolves anything.
+Future<String> floorPubspec(String text) async {
+  final process = await Process.start('bash', ['tool/floor_pubspec.sh']);
+  process.stdin.write(text);
+  final stdinClosed = process.stdin.close();
+  final out = await utf8.decodeStream(process.stdout);
+  await stdinClosed;
+  if (await process.exitCode != 0) {
+    throw StateError('tool/floor_pubspec.sh failed');
   }
-  return out.join('\n');
+  return out;
 }
 
 /// The version of [name] that [lockText] (a pubspec.lock) resolves, or null.
@@ -349,7 +343,7 @@ Future<void> main(List<String> args) async {
 
   var failed = false;
   try {
-    pubspec.writeAsStringSync(floorPubspec(originalPubspec));
+    pubspec.writeAsStringSync(await floorPubspec(originalPubspec));
     if (args.contains('--check')) {
       final why = await check(dart, tests: tests);
       stdout.writeln(why == null ? 'the floors hold' : 'FAIL $why');
@@ -393,7 +387,7 @@ Future<void> main(List<String> args) async {
         String? why;
         for (final candidate in below) {
           pubspec.writeAsStringSync(
-            floorPubspec(
+            await floorPubspec(
               withConstraint(
                 originalPubspec,
                 dep.name,
@@ -421,7 +415,7 @@ Future<void> main(List<String> args) async {
         if (tests && passed.isNotEmpty) {
           for (final candidate in [...passed.reversed, dep.lower]) {
             pubspec.writeAsStringSync(
-              floorPubspec(
+              await floorPubspec(
                 withConstraint(
                   originalPubspec,
                   dep.name,
@@ -468,7 +462,7 @@ Future<void> main(List<String> args) async {
             r.dependency.constraint(r.floor),
           );
         }
-        pubspec.writeAsStringSync(floorPubspec(text));
+        pubspec.writeAsStringSync(await floorPubspec(text));
         lock.writeAsStringSync(originalLock ?? '');
         final failure = await check(dart, tests: tests);
         if (failure == null) pubspec.writeAsStringSync(text);

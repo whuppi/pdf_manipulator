@@ -1,7 +1,8 @@
 // The floor finder's reading and rewriting of pubspec.yaml: what it takes for
 // a lower bound and what it writes back.
 
-// io-exempt: imports the tool, which runs processes; no test here runs one.
+// io-exempt: imports the tool, which runs processes; the floor-pubspec test
+// runs tool/floor_pubspec.sh from the package root.
 @TestOn('vm')
 library;
 
@@ -96,15 +97,15 @@ packages:
   });
 
   test('a floor check keeps the test runner and lints, drops other dev '
-      'dependencies, and leaves the rest of the file alone', () {
-    final staged = floorPubspec(_pubspec);
+      'dependencies, and leaves the rest of the file alone', () async {
+    final staged = await floorPubspec(_pubspec);
     expect(staged, contains('  test: ^1.31.1'));
     expect(staged, contains('  hooks: ^2.0.2'));
     final extended = _pubspec.replaceFirst(
       '  test: ^1.31.1',
       '  test: ^1.31.1\n  analyzer: ^14.4.0\n  lints: ^6.1.0',
     );
-    final cut = floorPubspec(extended);
+    final cut = await floorPubspec(extended);
     expect(cut, isNot(contains('analyzer')));
     expect(cut, contains('  lints: ^6.1.0'));
     expect(cut.replaceFirst('  lints: ^6.1.0\n', ''), _pubspec);

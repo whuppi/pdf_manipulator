@@ -184,11 +184,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      # The action resolves pubspec.yaml on that SDK before the make target
+      # runs, and a dev dependency of the guard tests (the analyzer) needs a
+      # newer Dart than the floor: the file loses the dev dependencies the floor
+      # check does not use, as the finder does for itself. The action's
+      # `flutter pub get` also resolves example/, whose UI package needs a newer
+      # Dart still, and the floor check uses neither example.
       - name: Pin the oldest Flutter
         shell: bash
         run: |
           source tool/versions.env
           printf '{\n  "flutter": "%s"\n}\n' "$FLOOR_FLUTTER" > .fvmrc
+          bash tool/floor_pubspec.sh < pubspec.yaml > pubspec.floor
+          mv pubspec.floor pubspec.yaml
+          rm -rf example example_trimmed
       - uses: ./.github/actions/make-target
         with:
           make-target: test-floor
