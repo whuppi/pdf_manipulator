@@ -894,6 +894,22 @@ instrument; the rest are left as they are, and the pass is run by `bindgen_runne
   41 s in OPFS (pre-copy included), and a merge of two such files 16–19 s against 9–10 s: the
   source is read in many small pieces, and each costs a round trip. So the automatic order
   puts OPFS before Asyncify.
+- **What a held Blob costs in each mode.** A `BlobSource` of 332,754,357 bytes (6741 pages),
+  Chrome on the 4-core machine, opened and then rendered at page 1, in milliseconds, first
+  run (cold) and second (warm):
+
+  | Mode | Open, cold / warm | Render page 1, cold / warm |
+  |---|---|---|
+  | JSPI | 107 / 5 | 67 / 42 |
+  | Atomics | 128 / 5 | 57 / 41 |
+  | Asyncify | 95 / 7 | 78 / 53 |
+  | OPFS | 659 / 627 | 65 / 55 |
+
+  The worker reads the Blob in place in the three streaming modes, so opening it costs the
+  file's tail and the page's own bytes. OPFS copies the whole file to disk first, which is the
+  difference in the open column. The measurement does not move the automatic order above:
+  the modes are close for one page, and JSPI and Atomics stay first because they start
+  fastest and never copy.
 
 **Web hold registry.** Each web executor keeps a reader map. A kept reader belongs to a group: the
 id of the job that created the handle. A later job on that handle that keeps a source (an

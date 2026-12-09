@@ -18,6 +18,9 @@
 // -DMEASURE_COPY=true times the main-thread copy of a MemorySource into the
 // buffer a job transfers, at 1, 4 and 16 MiB.
 //
+// A Blob of 250 MB or more built from one part fails to read with
+// FileReaderSync in Chrome, so a large Blob here is built from 8 MiB parts.
+//
 // Each line is `MEASURE mode source bytes open+extract merge reads ...`. The
 // PDF is built once in memory, as uncompressed text pages, so extraction does
 // real work on every page.
@@ -162,7 +165,13 @@ void main() {
     final port = (await channel.stream.first as double).toInt();
     workerUrl = 'http://localhost:$port/web_assets/executor_worker.js';
     big = _bigPdf(_megabytes);
-    blob = web.Blob([big.toJS].toJS);
+    const part = 8 * 1024 * 1024;
+    blob = web.Blob(
+      [
+        for (var at = 0; at < big.length; at += part)
+          big.sublist(at, at + part > big.length ? big.length : at + part).toJS,
+      ].toJS,
+    );
   });
 
   final modes = [
