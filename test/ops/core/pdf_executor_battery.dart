@@ -274,5 +274,34 @@ void registerExecutorTests(
         reason: 'the second instance baked the first one\'s font',
       );
     }, timeout: t(10));
+
+    test(
+      'two live instances with different fonts each bake their own',
+      () async {
+        final a = createPdf(
+          fonts: PdfFonts(fallbacks: [PdfFont(src(subsetCjkFallbackFont))]),
+        );
+        final b = createPdf();
+        addTearDown(a.dispose);
+        addTearDown(b.dispose);
+        // Interleaved while both are alive, so an env shared by the process
+        // shows in whichever instance asks second.
+        for (var i = 0; i < 2; i++) {
+          final fromA = await flattened(a);
+          final fromB = await flattened(b);
+          expect(
+            fromA,
+            contains('東京都渋谷区'),
+            reason: 'round $i: a lost its font',
+          );
+          expect(
+            fromB,
+            isNot(contains('東京都渋谷区')),
+            reason: 'round $i: b baked the font of a live instance beside it',
+          );
+        }
+      },
+      timeout: t(20),
+    );
   });
 }
