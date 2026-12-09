@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../../fixtures/generated/fixtures.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/perf.dart';
+import '../../harness/timeouts.dart';
 
 void registerSugarStressTests(Pdf Function() createPdf) {
   group('stress sugar', tags: 'stress', () {
@@ -193,6 +194,25 @@ void registerSugarStressTests(Pdf Function() createPdf) {
         expect(doc.pageCount, 2000);
         await doc.dispose();
       },
+    );
+
+    // The engine walks the page dictionaries and the content streams of a merge
+    // in turn: two ascending runs far apart in each source. A source of ten
+    // 64 KiB blocks is asked for each block about once; 64 reads for both
+    // sources leaves three times the blocks, where the reader that kept one
+    // window asked more than four thousand times.
+    test(
+      'merge of two 1000-page PDFs reads each source in a few trips',
+      () async {
+        var reads = 0;
+        final pdf = createPdf();
+        await pdf.merge([
+          PdfInput(TestSource(largePdf, onRead: (_, _) => reads++)),
+          PdfInput(TestSource(largePdf, onRead: (_, _) => reads++)),
+        ], TestSink());
+        expect(reads, lessThanOrEqualTo(64));
+      },
+      timeout: t(120),
     );
 
     // Worst ratio over 10 CI runs on every row: 1.75 (Linux (ubuntu-x64)). Budget: twice that.
