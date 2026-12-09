@@ -164,7 +164,6 @@ CONTENT RULES (never change)
 - Changed the engine's check for a two-column page to copy no text run: reading the runs of a 20,000-run page peaks at 528 B a run over its start, from 644
 - Changed the engine to join and sort the text runs of a page without holding a second copy of them, so the read pass of a 20,000-run page peaks at 458 B a run, from 619
 - Changed the engine to sort and reorder the characters, spans and blocks of a page in place, so sorting 20,000 spans takes 0.16 MB, from 3.8 MB
-- Changed the engine to drop the runs a table takes over, and to lift a margin rail out of a page, in the list the page's runs are in: a 20,000-run page holds 3.8 MB less while either runs
 
 ## 6.0.15-dev.0
 
