@@ -140,6 +140,7 @@ List<PdfImagePlacement> decodePageImages(Map<String, Object?> r) {
     double n(String k) => (m[k] as num).toDouble();
     return PdfImagePlacement(
       name: m['name'] as String? ?? '',
+      formPath: [...?(m['formPath'] as List?)?.cast<String>()],
       bounds: PdfRect(
         x: n('x'),
         y: n('y'),

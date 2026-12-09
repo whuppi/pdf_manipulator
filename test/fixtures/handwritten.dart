@@ -2053,6 +2053,41 @@ final Uint8List imageInFormPdf = _offsetPdf([
   _streamBody('', 'q 1 0 0 1 100 100 cm /Fx1 Do Q\n'),
 ]);
 
+/// Two pages that draw the same form `Fm1`. `Fm1` draws the image `Im1` at
+/// (10, 20), 100 × 50, and the form `Fm2`, which sits at (300, 400) and draws
+/// the image `Im2` at 20 × 20. Moving an image of `Fm1` for one page must leave
+/// the other page's forms as they are.
+final Uint8List formImagesPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+  // 3, 4: the pages, each drawing Fm1
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /XObject << /Fm1 6 0 R >> >> /Contents 7 0 R >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /XObject << /Fm1 6 0 R >> >> /Contents 8 0 R >>',
+  // 5: the image — 1×1 gray
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 1 /Height 1 '
+    '/ColorSpace /DeviceGray /BitsPerComponent 8',
+    String.fromCharCode(128),
+  ),
+  // 6: Fm1
+  _streamBody(
+    '/Type /XObject /Subtype /Form /BBox [0 0 600 800] '
+        '/Resources << /XObject << /Im1 5 0 R /Fm2 9 0 R >> >>',
+    'q 100 0 0 50 10 20 cm /Im1 Do Q /Fm2 Do\n',
+  ),
+  // 7, 8: the page contents
+  _streamBody('', '/Fm1 Do\n'),
+  _streamBody('', '/Fm1 Do\n'),
+  // 9: Fm2
+  _streamBody(
+    '/Type /XObject /Subtype /Form /BBox [0 0 600 800] '
+        '/Matrix [1 0 0 1 300 400] /Resources << /XObject << /Im2 5 0 R >> >>',
+    'q 20 0 0 20 0 0 cm /Im2 Do Q\n',
+  ),
+]);
+
 /// One 32×32 DeviceGray XObject (`/Im1`) shared by two pages through
 /// inherited `/Resources`, drawn at 32 pt (72 ppi) on page 0 and 8 pt
 /// (288 ppi) on page 1. Proves a shared image is decided once, not once

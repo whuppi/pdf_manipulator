@@ -325,15 +325,20 @@ class _SharedEditorHandle extends BridgeEditorHandle {
   ).map(codec.decodePageImages);
 
   @override
-  PdfTask<void> setImageBounds(int page, String imageName, PdfRect bounds) =>
-      _mutate('setImageBounds', {
-        'page': page,
-        'imageName': imageName,
-        'x': bounds.x,
-        'y': bounds.y,
-        'width': bounds.width,
-        'height': bounds.height,
-      });
+  PdfTask<void> setImageBounds(
+    int page,
+    String imageName,
+    PdfRect bounds, {
+    required List<String> formPath,
+  }) => _mutate('setImageBounds', {
+    'page': page,
+    'imageName': imageName,
+    'formPath': formPath,
+    'x': bounds.x,
+    'y': bounds.y,
+    'width': bounds.width,
+    'height': bounds.height,
+  });
 
   // ── Form field properties ──
 

@@ -125,6 +125,7 @@ Each section covers one release that broke something, newest first; a release th
 
 1. [A search query](#a-search-query) is plain text; a regular expression is an option.
 2. [A read of a source](#a-read-of-a-source) asks for up to 1 MiB, where it asked for 64 KiB.
+3. [An image a form draws](#an-image-a-form-draws) is listed by `pageImages` and moved by `setImageBounds`, named by its form path.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -165,6 +166,30 @@ Future<Uint8List> read(RandomAccessFile file, int offset, int count) async {
   await file.setPosition(offset);
   final n = await file.readInto(buffer);
   return Uint8List.sublistView(buffer, 0, n);
+}
+```
+
+### An image a form draws
+
+**`pageImages`** — The list holds every image the page draws, the ones its forms draw too: a page that draws a form which draws a logo now lists the logo, where it listed nothing. Each `PdfImagePlacement` has a `formPath`, the names of the forms between the page and the image, empty for an image the page's content draws. A loop that moves every listed image by its `name` alone now fails with `PdfNotFound` for an image of a form: pass its `formPath` too. `setImageBounds` moves such an image on copies of the forms on its path, so only that page changes; a form the page draws more than once changes in each draw.
+
+Before:
+```dart
+final editor = await pdf.edit(PdfInput(source));
+for (final image in await editor.pageImages(0)) {
+  await editor.setImageBounds(0, image.name, image.bounds);
+}
+```
+After:
+```dart
+final editor = await pdf.edit(PdfInput(source));
+for (final image in await editor.pageImages(0)) {
+  await editor.setImageBounds(
+    0,
+    image.name,
+    image.bounds,
+    formPath: image.formPath,
+  );
 }
 ```
 

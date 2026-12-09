@@ -1237,6 +1237,61 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
     }, timeout: t(1));
 
+    test('pageImages lists the images a form draws, with the forms that lead '
+        'to them', () async {
+      final editor = await createPdf().edit(PdfInput(src(formImagesPdf)));
+      for (final page in [0, 1]) {
+        final images = await editor.pageImages(page);
+        final byName = {for (final i in images) i.name: i};
+        expect(byName.keys, unorderedEquals(['Im1', 'Im2']));
+        expect(byName['Im1']!.formPath, ['Fm1']);
+        expect(byName['Im1']!.bounds.x, closeTo(10, 0.01));
+        expect(byName['Im1']!.bounds.width, closeTo(100, 0.01));
+        expect(byName['Im2']!.formPath, ['Fm1', 'Fm2']);
+        expect(byName['Im2']!.bounds.x, closeTo(300, 0.01));
+        expect(byName['Im2']!.bounds.y, closeTo(400, 0.01));
+      }
+      await editor.dispose();
+    }, timeout: t(1));
+
+    test('setImageBounds moves an image a form draws on that page alone, '
+        'through the forms it is named by', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(formImagesPdf)));
+      const target = PdfRect(x: 50, y: 60, width: 10, height: 12);
+      await editor.setImageBounds(0, 'Im2', target, formPath: ['Fm1', 'Fm2']);
+      final sink = TestSink();
+      await editor.save(sink);
+      await editor.dispose();
+
+      final reopened = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      final first = {for (final i in await reopened.pageImages(0)) i.name: i};
+      expect(first['Im2']!.bounds.x, closeTo(target.x, 0.01));
+      expect(first['Im2']!.bounds.y, closeTo(target.y, 0.01));
+      expect(first['Im2']!.bounds.width, closeTo(target.width, 0.01));
+      expect(first['Im2']!.bounds.height, closeTo(target.height, 0.01));
+      expect(first['Im1']!.bounds.x, closeTo(10, 0.01));
+      final second = {for (final i in await reopened.pageImages(1)) i.name: i};
+      expect(second['Im2']!.bounds.x, closeTo(300, 0.01));
+      expect(second['Im2']!.bounds.width, closeTo(20, 0.01));
+      await reopened.dispose();
+    }, timeout: t(1));
+
+    test('setImageBounds without the form path finds no image of a form, '
+        'and a wrong path finds none', () async {
+      final editor = await createPdf().edit(PdfInput(src(formImagesPdf)));
+      const target = PdfRect(x: 1, y: 2, width: 3, height: 4);
+      await expectLater(
+        editor.setImageBounds(0, 'Im1', target),
+        throwsA(isA<PdfNotFound>()),
+      );
+      await expectLater(
+        editor.setImageBounds(0, 'Im1', target, formPath: ['Fm2']),
+        throwsA(isA<PdfNotFound>()),
+      );
+      await editor.dispose();
+    }, timeout: t(1));
+
     // ── Reduce images ──
 
     test('reduceImages screen preset downsamples a 288 ppi image to 72 ppi '
