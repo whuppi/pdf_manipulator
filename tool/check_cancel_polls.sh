@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Loop poll lint (d-126 step 6): a loop over a document-scale collection polls
+# Loop poll lint: a loop over a document-scale collection polls
 # for a cancel.
 #
 # On web without SharedArrayBuffer the cancel check is the only way to stop a

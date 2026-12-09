@@ -3,7 +3,7 @@
 // file of its own). Run: dart test test/ops/runners/web_auto_mode_test.dart -p chrome
 //
 // The order is Atomics, JSPI, OPFS, Asyncify: Atomics measured faster than JSPI
-// on every source (t-562), and Asyncify about 2.2 times slower than OPFS, so it is chosen only where OPFS cannot run and the app
+// on every source, and Asyncify about 2.2 times slower than OPFS, so it is chosen only where OPFS cannot run and the app
 // shipped the Asyncify wasm (its entry in pdf_oxide_manifest.json). OPFS can
 // run when `navigator.storage.getDirectory()` resolves. Chrome has no switch
 // for JSPI, so the tests take `WebAssembly.Suspending` away from the page, as

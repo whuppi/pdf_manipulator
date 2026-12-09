@@ -124,7 +124,7 @@ for file in CHANGELOG.md CHANGELOG.pre.md; do
 done
 
 if [ "$bad" -ne 0 ]; then
-  echo "docs/MIGRATION.md must cover every breaking change of the newest release (d-127)."
+  echo "docs/MIGRATION.md must cover every breaking change of the newest release."
   exit 1
 fi
 echo "every breaking change of the newest release has its migration"

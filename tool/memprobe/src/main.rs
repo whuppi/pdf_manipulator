@@ -60,7 +60,7 @@ fn limit(op: &str, input: &str) -> usize {
         ("open", "thousand_page") => 16 * MIB,
         // The text is read as operators, one token at a time.
         ("extractAll", "content-fl" | "content-a85" | "content-lzw" | "forms") => 16 * MIB,
-        // One page's text is a table whole by nature (d-130): the ceiling is
+        // One page's text is a table whole by nature: the ceiling is
         // the per-op 16 MiB plus the declared bytes for each piece of the one
         // page being read (pdf_oxide::host::piece_budget). 20,000 fonts, each
         // with a ToUnicode CMap of its own, each shown once: a run and a font
@@ -3504,7 +3504,7 @@ fn generate_huge_stencil(path: &Path) -> Result<(), String> {
 /// A one-page Letter PDF filled by one 20000 x 20000 JBIG2 image: the picture
 /// `generate_huge_fax` draws, in one immediate generic region coded with MMR
 /// (T.6), beside the page-information segment that declares the size. This is
-/// the ruled exception (d-122): JBIG2 composes the page bitmap before its
+/// the ruled exception: JBIG2 composes the page bitmap before its
 /// callback runs, so the page bitmap is held.
 fn generate_huge_jbig2(path: &Path) -> Result<(), String> {
     const W: u32 = 20000;
