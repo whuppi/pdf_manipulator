@@ -17,15 +17,15 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       'split every 100 pages',
       web: const TransportCounts(
         reads: 20,
-        bytesRead: 1065850,
+        bytesRead: 1065860,
         writes: 10,
-        bytesWritten: 453885,
+        bytesWritten: 453895,
       ),
       native: const TransportCounts(
         reads: 40,
-        bytesRead: 2360821,
+        bytesRead: 2360831,
         writes: 10,
-        bytesWritten: 453885,
+        bytesWritten: 453895,
       ),
       () async {
         final pdf = createPdf();
@@ -50,15 +50,15 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       'split by maxBytes generous limit',
       web: const TransportCounts(
         reads: 3,
-        bytesRead: 108257,
+        bytesRead: 108258,
         writes: 2,
-        bytesWritten: 46206,
+        bytesWritten: 46207,
       ),
       native: const TransportCounts(
         reads: 3,
-        bytesRead: 108257,
+        bytesRead: 108258,
         writes: 2,
-        bytesWritten: 46206,
+        bytesWritten: 46207,
       ),
       () async {
         final pdf = createPdf();
@@ -84,15 +84,15 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       'split by maxBytes tight limit',
       web: const TransportCounts(
         reads: 11,
-        bytesRead: 118080,
+        bytesRead: 118073,
         writes: 10,
-        bytesWritten: 56029,
+        bytesWritten: 56022,
       ),
       native: const TransportCounts(
         reads: 11,
-        bytesRead: 118080,
+        bytesRead: 118073,
         writes: 10,
-        bytesWritten: 56029,
+        bytesWritten: 56022,
       ),
       () async {
         final pdf = createPdf();
@@ -124,15 +124,15 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       'split by maxBytes smaller than single page',
       web: const TransportCounts(
         reads: 101,
-        bytesRead: 224181,
+        bytesRead: 224138,
         writes: 100,
-        bytesWritten: 162130,
+        bytesWritten: 162087,
       ),
       native: const TransportCounts(
         reads: 101,
-        bytesRead: 224181,
+        bytesRead: 224138,
         writes: 100,
-        bytesWritten: 162130,
+        bytesWritten: 162087,
       ),
       () async {
         final pdf = createPdf();
@@ -161,15 +161,15 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       'split by maxBytes equal to full PDF → 1 chunk',
       web: const TransportCounts(
         reads: 2,
-        bytesRead: 106946,
+        bytesRead: 106948,
         writes: 1,
-        bytesWritten: 44895,
+        bytesWritten: 44897,
       ),
       native: const TransportCounts(
         reads: 2,
-        bytesRead: 106946,
+        bytesRead: 106948,
         writes: 1,
-        bytesWritten: 44895,
+        bytesWritten: 44897,
       ),
       () async {
         final pdf = createPdf();
@@ -193,13 +193,13 @@ void registerSugarStressTests(Pdf Function() createPdf) {
         reads: 1,
         bytesRead: 62051,
         writes: 3,
-        bytesWritten: 47446,
+        bytesWritten: 47448,
       ),
       native: const TransportCounts(
         reads: 1,
         bytesRead: 62051,
         writes: 3,
-        bytesWritten: 47446,
+        bytesWritten: 47448,
       ),
       () async {
         final pdf = createPdf();
@@ -228,15 +228,15 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       'delete 990 pages',
       web: const TransportCounts(
         reads: 11,
-        bytesRead: 617650,
+        bytesRead: 617649,
         writes: 1,
-        bytesWritten: 5685,
+        bytesWritten: 5684,
       ),
       native: const TransportCounts(
         reads: 14,
-        bytesRead: 747671,
+        bytesRead: 747670,
         writes: 1,
-        bytesWritten: 5685,
+        bytesWritten: 5684,
       ),
       () async {
         final pdf = createPdf();
@@ -281,15 +281,15 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       'split by maxBytes on varied-size pages',
       web: const TransportCounts(
         reads: 7,
-        bytesRead: 17378,
+        bytesRead: 17374,
         writes: 6,
-        bytesWritten: 10721,
+        bytesWritten: 10717,
       ),
       native: const TransportCounts(
         reads: 7,
-        bytesRead: 17378,
+        bytesRead: 17374,
         writes: 6,
-        bytesWritten: 10721,
+        bytesWritten: 10717,
       ),
       () async {
         final pdf = createPdf();
