@@ -159,6 +159,7 @@ CONTENT RULES (never change)
 - Changed the engine to compile in the twelve fonts `convertToPdfA` embeds for Helvetica, Times and Courier compressed, so a native or web engine that carries them is 2.4 MB smaller; the embedded fonts are the same bytes
 - Fixed a native merge of two 1000-page PDFs asking its sources for the same 64 KiB 4042 times, and a watermark of 1000 pages 1022 times: the engine keeps the last blocks it read of each source, so they ask 38 and 16 times
 - Changed the web engine to read a Blob, a copy or a file of a document in windows of up to 1 MiB, from 64 KiB, so a merge of two 150 MB Blobs on JSPI takes 1017 ms, from 2483 ms; a job with many sources shares 4 MiB of windows between them
+- Changed the engine to read a JBIG2 image's rows off the decoder's page bitmap and to take `hayro-jbig2` 0.5: rendering a 20000 x 20000 JBIG2 page peaks at 57 MB, from 102 MB, and a page past 256 MiB fails with a resource-limit error
 
 ## 6.0.14-dev.0
 

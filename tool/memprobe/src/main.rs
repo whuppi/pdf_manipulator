@@ -110,13 +110,14 @@ fn limit(op: &str, input: &str) -> usize {
         // and reduce alike.
         ("render" | "reduceImages", "hugeStencil") => 16 * MIB,
         // The ruled exception: JBIG2 composes the page bitmap before its
-        // callback runs (d-122), so the host holds the codestream, its
-        // globals, the decoder's 1-bit page bitmap and the packed copy its
-        // callback fills before that bitmap is freed. The targets are
-        // the measured peaks rounded up to the next MiB; a decoder that
-        // streams regions is the task that stops it being an exception.
-        ("render", "hugeJbig2") => 98 * MIB,
-        ("extractImages", "hugeJbig2") => 96 * MIB,
+        // rows are read, so the host holds the codestream, its
+        // globals and the decoder's 1-bit page bitmap (50 MB for the huge
+        // page), and a row is read off that bitmap, never copied into a packed
+        // second one. The targets are the measured peaks rounded up to the
+        // next MiB; a decoder that streams regions is the task that stops it
+        // being an exception.
+        ("render", "hugeJbig2") => 55 * MIB,
+        ("extractImages", "hugeJbig2") => 49 * MIB,
         // Converting an Office file to PDF is the one operation outside the
         // ceiling: office_oxide parses the whole document into its model, so
         // the conversion costs that model, in proportion to the file. Nothing
