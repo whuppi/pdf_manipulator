@@ -9,6 +9,7 @@ import '../../fixtures/generated/fixtures.dart';
 import '../../harness/extract_text.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/perf.dart';
+import '../../harness/timeouts.dart';
 
 void registerEditorStressTests(Pdf Function() createPdf) {
   group('stress editor', tags: 'stress', () {
@@ -53,6 +54,22 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       );
       await doc.dispose();
     });
+
+    // A watermark rewrites the content of every page, and the engine walks the
+    // streams of the source from its last page to its first. The source is ten
+    // 64 KiB blocks: 40 reads leaves four times that, where the reader that
+    // kept one window asked more than a thousand times.
+    test('watermark of 1000 pages reads the source in a few trips', () async {
+      var reads = 0;
+      final pdf = createPdf();
+      await pdf
+          .editOnce(
+            PdfInput(TestSource(largePdf, onRead: (_, _) => reads++)),
+            TestSink(),
+          )
+          .addWatermark('CONFIDENTIAL', layer: PdfWatermarkLayer.background);
+      expect(reads, lessThanOrEqualTo(40));
+    }, timeout: t(120));
 
     // Worst ratio over 10 CI runs on every row: 35.67 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
