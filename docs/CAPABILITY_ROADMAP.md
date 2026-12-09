@@ -108,7 +108,7 @@ changes one.
 | Unembed standard fonts | `edit_unembed_standard_fonts` | `unembedStandardFonts` | DONE |
 | Add attachment | `edit_embed_file` | `addAttachment` | DONE — after save, `attachments` reads back the name, the description, the mime type and the declared size, and `extractAttachment` returns its bytes; checked by `pdfdetach -list` and `-save` in `make test-audit ONLY=decorate` |
 | Crop margins | `edit_crop_margins` | `cropMargins` | DONE; checked by `pdfinfo -box` in `make test-audit ONLY=decorate` |
-| Set image bounds | `edit_set_image_bounds` | `setImageBounds` | DONE — `pageImages` supplies the XObject name and the same `PdfRect`; an unknown name throws `PdfNotFound`; verified through `pageImages` after save |
+| Set image bounds | `edit_set_image_bounds` | `setImageBounds` | DONE — `pageImages` supplies the XObject name, its `formPath` and the same `PdfRect`; an unknown name or path throws `PdfNotFound`; an image a form draws moves on copies of the forms on its path, for that page alone; verified through `pageImages` after save |
 | Sanitize document | `edit_sanitize` | `sanitize` | DONE — `stripMetadata`, `stripJavaScript` and `stripAttachments`; the scrub of the metadata alone is `sanitize(stripJavaScript: false)` |
 
 ---
@@ -125,7 +125,7 @@ queues redactions and edits form fields. The handle saves and disposes.
 | Is modified | `edit_is_modified` | `isModified` | DONE |
 | Metadata | `edit_get_metadata` | `metadata` | DONE |
 | Page facts (size, crop box, rotation, label) | `edit_page_info` | `pageInfo` | DONE — the handwritten `croppedPagePdf` truth (x 72, y 72, w 468, h 648) proves `cropBox` is the page's own and not the inherited MediaBox; `null` when the page has no `/CropBox` |
-| List images on a page | `edit_page_images` | `pageImages` | DONE — name, placement bounds and the full transform per image XObject on a page; checked by pdfimages in `make test-audit ONLY=images`: the count per page equals `pdfimages -list` on seven of eight fixtures. Hollow: an image drawn through a form XObject is not listed (`imageInFormPdf`: 0, pdfimages 1) |
+| List images on a page | `edit_page_images` | `pageImages` | DONE — name, placement bounds and the full transform per image XObject on a page; checked by pdfimages in `make test-audit ONLY=images`: the count per page equals `pdfimages -list` on every fixture, an image drawn through a form XObject included (`imageInFormPdf`, `formImagesPdf`), listed with the `formPath` of forms that leads to it |
 | Append pages of another PDF | `merge_document` | `appendPages` | DONE — the appended document's `/AcroForm /Fields` come with its pages, so `formFields` lists `fullname` and `agree` after appending a form to `minimalPdf`; appending page `[1]` of `fThreePageMarkers` to `minimalPdf` gives 2 pages whose page 1 extracts `MARKER-TWO` and neither other marker; an out-of-range index throws `PdfEngineFailed` |
 | Mark a redaction | `edit_add_redaction` | `markRedaction` | DONE — queues one mark per region |
 | Count queued marks of a page | `edit_redaction_count` | `redactionCount` | DONE |

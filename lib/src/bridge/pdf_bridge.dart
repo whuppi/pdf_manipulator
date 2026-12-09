@@ -350,7 +350,12 @@ abstract class BridgeEditorHandle {
   PdfTask<List<PdfImagePlacement>> pageImages(int page);
 
   /// Moves and resizes an embedded image on [page] by [imageName].
-  PdfTask<void> setImageBounds(int page, String imageName, PdfRect bounds);
+  PdfTask<void> setImageBounds(
+    int page,
+    String imageName,
+    PdfRect bounds, {
+    required List<String> formPath,
+  });
 
   // ── Form field properties ──
 

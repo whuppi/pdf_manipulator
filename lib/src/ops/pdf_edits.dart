@@ -228,17 +228,42 @@ abstract base class PdfEdits {
 
   /// Moves and resizes the named image on [page] to [bounds] in points in
   /// one edit. Names come from `PdfEditor.pageImages`, whose `bounds` this
-  /// mirrors. A name the page has no image for fails with [PdfNotFound].
-  PdfTask<void> setImageBounds(int page, String imageName, PdfRect bounds) =>
-      _run(
-        (handle) => PdfTask.group((hook) async {
-          final images = await hook.guard(handle.pageImages(page));
-          if (!images.any((image) => image.name == imageName)) {
-            throw PdfNotFound(kind: 'image', name: imageName);
-          }
-          await hook.guard(handle.setImageBounds(page, imageName, bounds));
-        }),
+  /// mirrors. An image a form draws is named by its [formPath] too, the
+  /// `PdfImagePlacement.formPath` that `pageImages` gives it.
+  ///
+  /// An image a form draws is moved on copies of the forms on its path: this
+  /// page draws the copies, and every other page keeps the forms it had. A
+  /// form the page draws more than once is one form, so the image moves in
+  /// each of its draws, and [bounds] is where it lands in the first. A name the
+  /// page has no image for fails with [PdfNotFound].
+  PdfTask<void> setImageBounds(
+    int page,
+    String imageName,
+    PdfRect bounds, {
+    List<String> formPath = const [],
+  }) => _run(
+    (handle) => PdfTask.group((hook) async {
+      final images = await hook.guard(handle.pageImages(page));
+      final drawn = images.any(
+        (image) =>
+            image.name == imageName &&
+            image.formPath.length == formPath.length &&
+            [
+              for (var i = 0; i < formPath.length; i++)
+                image.formPath[i] == formPath[i],
+            ].every((same) => same),
       );
+      if (!drawn) {
+        throw PdfNotFound(
+          kind: 'image',
+          name: [...formPath, imageName].join('/'),
+        );
+      }
+      await hook.guard(
+        handle.setImageBounds(page, imageName, bounds, formPath: formPath),
+      );
+    }),
+  );
 
   /// Strips what [stripMetadata], [stripJavaScript] and [stripAttachments]
   /// name: document, XMP and image metadata; document and field JavaScript
