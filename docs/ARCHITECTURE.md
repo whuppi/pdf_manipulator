@@ -577,7 +577,7 @@ instead of reset. The next job boots a replacement. The line is one resident doc
 `CONTENT_CACHE_BYTES`, its fonts `DOCUMENT_FONT_BYTES`) plus one operation, which peaks at
 most the ceiling above its own baseline. The rows of `limit()` that hold a whole raster or
 model are exceptions with their own ceilings: `hugeJpeg`, `hugeJpeg1to1` and `hugeCmykJpeg`
-(render, reduceImages), `hugeJbig2` (render, extractImages), `convertToPdfA xmp64` (the
+(render, reduceImages), `hugeJbig2` (render, extractImages: the decoder's 1-bit page bitmap, read a row at a time; a page that needs more than `DECODED_IMAGE_LIMIT`, 256 MiB, is a resource-limit error), `convertToPdfA xmp64` (the
 ceiling plus the packet) and `convertToPdf docx64` and `pptx64`. Their executors are retired
 by design. Dart's `kKeepBytes` mirrors the constant, and
 `keep_bytes_test.dart` reads `heap.rs` and compares them.
