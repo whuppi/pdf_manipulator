@@ -53,6 +53,9 @@ const boolVerbs = <String, String>{
   'italic': 'a style flag of PdfTextStyle, as in CSS',
   'header': 'a table option, as in HTML',
   'repeatHeader': 'a table option',
+  'regex': 'a search option: the query is a regular expression',
+  'caseSensitive': 'a search option, as in every editor',
+  'wholeWord': 'a search option, as in every editor',
 };
 
 /// Exported names ending `Options`, to the reason (N5).

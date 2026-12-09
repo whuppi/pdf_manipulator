@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/refused_argument.dart';
 
 // Wire types — same values the Rust parser expects.
 const _tNull = 0;
@@ -98,7 +99,10 @@ Map<String, Object?> decodeResponse(Uint8List bytes) {
     final kind = WireErrorKind.fromByte(byte);
     throw switch (kind) {
       WireErrorKind.engine => PdfEngineFailed(message),
-      WireErrorKind.invalidArgument => PdfEngineFailed(message),
+      WireErrorKind.invalidArgument => PdfEngineFailed(
+        message,
+        cause: const RefusedArgument(),
+      ),
       WireErrorKind.io => PdfIoFailed(message),
       WireErrorKind.corrupted => PdfCorrupted(message),
       WireErrorKind.unsupported => PdfUnsupported(message),

@@ -119,20 +119,27 @@ class _SharedDocHandle extends BridgeDocHandle {
   PdfTask<List<PdfSearchHit>> search({
     required String query,
     required PdfPages pages,
+    required bool regex,
+    required bool caseSensitive,
+    required bool wholeWord,
   }) {
+    final mode = <String, Object?>{
+      'query': query,
+      'regex': regex,
+      'caseInsensitive': !caseSensitive,
+      'wholeWord': wholeWord,
+    };
     return PdfTask.group((hook) async {
       if (pages is PdfPagesAll) {
         return codec.decodeSearchHits(
-          await hook.guard(_exec(EngineOp.search, {'query': query})),
+          await hook.guard(_exec(EngineOp.search, mode)),
         );
       }
       final all = <PdfSearchHit>[];
       for (final page in _pageList(pages)) {
         all.addAll(
           codec.decodeSearchHits(
-            await hook.guard(
-              _exec(EngineOp.search, {'query': query, 'page': page}),
-            ),
+            await hook.guard(_exec(EngineOp.search, {...mode, 'page': page})),
           ),
         );
       }

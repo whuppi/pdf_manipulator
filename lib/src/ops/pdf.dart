@@ -59,6 +59,7 @@ import 'package:pdf_manipulator/src/types/pdf_field_scripts.dart';
 import 'package:pdf_manipulator/src/types/pdf_task.dart';
 import 'package:pdf_manipulator/src/types/pdf_text_style.dart';
 import 'package:pdf_manipulator/src/types/pdf_xfa_info.dart';
+import 'package:pdf_manipulator/src/types/refused_argument.dart';
 import 'package:pdf_manipulator/src/types/pdf_search_hit.dart';
 
 part 'pdf_builder.dart';

@@ -20,13 +20,10 @@
 //   covers read as no text.
 // - A list box shows its options, a combo box its value alone: ISO 32000-1
 //   12.7.4.4 (Table 230, the Combo flag).
-// - `search` takes a regular expression, matched case-sensitively (the doc of
+// - `search` reads its query as plain text, case-sensitively, unless the call
+//   asks for a regular expression, no case or a whole word (the doc of
 //   `search`, lib/src/ops/pdf_reads.dart). The audit counts the matches of
-//   the same pattern in pdftotext's text with Dart's RegExp. The probe words
-//   are plain words, and on those the syntax of Dart's RegExp and Rust's
-//   `regex` crate agree; `dotAll` is set because pdftotext ends a line with
-//   a newline where the search text has a space, and Rust's `.` matches a
-//   space.
+//   the same query in pdftotext's text with Dart's RegExp, for each mode.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -114,10 +111,42 @@ List<String> _surplus(Map<String, int> a, Map<String, int> b) => [
     for (var i = 0; i < e.value - (b[e.key] ?? 0); i++) e.key,
 ];
 
-/// The matches of the pattern [word] in [text], as `search` counts them: a
-/// case-sensitive regular expression whose `.` crosses a line end.
-int _occurrences(String text, String word) =>
-    RegExp(word, dotAll: true).allMatches(text).length;
+/// What a `search` call asks: the options of its modes.
+typedef _Mode = ({bool regex, bool caseSensitive, bool wholeWord});
+
+/// The four modes the audit covers: plain text (the default), a regular
+/// expression, plain text without case, and a whole word.
+const _modes = <String, _Mode>{
+  'plain': (regex: false, caseSensitive: true, wholeWord: false),
+  'regex': (regex: true, caseSensitive: true, wholeWord: false),
+  'nocase': (regex: false, caseSensitive: false, wholeWord: false),
+  'whole': (regex: false, caseSensitive: true, wholeWord: true),
+};
+
+/// The matches of [word] in [text] in [mode], counted with Dart's `RegExp`
+/// and not with the engine's code: the plain text is escaped, a regular
+/// expression is the word itself (the probe words are plain words, where the
+/// syntax of Dart's `RegExp` and Rust's `regex` crate agree), and a whole
+/// word asks for no letter, digit or underscore beside an edge of the word
+/// that is one. `dotAll` is set because pdftotext ends a line with a newline
+/// where the search text has a space, and the engine's `.` matches a space.
+int _occurrences(String text, String word, _Mode mode) {
+  var pattern = mode.regex ? word : RegExp.escape(word);
+  if (mode.wholeWord) {
+    final wordChar = RegExp(r'[\p{L}\p{N}_]', unicode: true);
+    final lead = wordChar.hasMatch(String.fromCharCode(word.runes.first));
+    final trail = wordChar.hasMatch(String.fromCharCode(word.runes.last));
+    pattern =
+        '${lead ? r'(?<![\p{L}\p{N}_])' : ''}$pattern'
+        '${trail ? r'(?![\p{L}\p{N}_])' : ''}';
+  }
+  return RegExp(
+    pattern,
+    dotAll: true,
+    caseSensitive: mode.caseSensitive,
+    unicode: true,
+  ).allMatches(text).length;
+}
 
 Future<void> _text(Ctx ctx, Uint8List bytes) async {
   final file = ctx.output('in.pdf', bytes);
@@ -146,8 +175,15 @@ Future<void> _text(Ctx ctx, Uint8List bytes) async {
   await ctx.pdf.read(input(bytes), (doc) async {
     ours = await doc.text();
     for (final e in probes.entries) {
-      final found = await doc.search(e.value);
-      hits[e.key] = [for (final h in found) h.page + 1];
+      for (final m in _modes.entries) {
+        final found = await doc.search(
+          e.value,
+          regex: m.value.regex,
+          caseSensitive: m.value.caseSensitive,
+          wholeWord: m.value.wholeWord,
+        );
+        hits['${e.key}-${m.key}'] = [for (final h in found) h.page + 1];
+      }
     }
   });
   ctx.output('ours.txt', Uint8List.fromList(utf8.encode(ours)));
@@ -190,33 +226,38 @@ Future<void> _text(Ctx ctx, Uint8List bytes) async {
 
   for (final e in probes.entries) {
     final word = e.value;
-    final wantPages = <int, int>{
-      for (final p in perPage.entries)
-        if (_occurrences(p.value, word) > 0) p.key: _occurrences(p.value, word),
-    };
-    final gotPages = <int, int>{};
-    for (final p in hits[e.key]!) {
-      gotPages[p] = (gotPages[p] ?? 0) + 1;
+    for (final m in _modes.entries) {
+      final key = '${e.key}-${m.key}';
+      final wantPages = <int, int>{
+        for (final p in perPage.entries)
+          if (_occurrences(p.value, word, m.value) > 0)
+            p.key: _occurrences(p.value, word, m.value),
+      };
+      final gotPages = <int, int>{};
+      for (final p in hits[key]!) {
+        gotPages[p] = (gotPages[p] ?? 0) + 1;
+      }
+      final wantTotal = wantPages.values.fold(0, (a, b) => a + b);
+      ctx.expect(
+        'search-$key-count',
+        hits[key]!.length == wantTotal,
+        '"$word": ${hits[key]!.length} hits, pdftotext '
+            '${_occurrences(theirs, word, m.value)} occurrences '
+            '($wantTotal over the pages)',
+      );
+      final wantText =
+          (wantPages.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
+              .map((p) => '${p.key}x${p.value}')
+              .join(',');
+      final gotText =
+          (gotPages.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
+              .map((p) => '${p.key}x${p.value}')
+              .join(',');
+      ctx.expect(
+        'search-$key-pages',
+        wantText == gotText,
+        '"$word": hits on pages $gotText, pdftotext finds it on $wantText',
+      );
     }
-    final wantTotal = wantPages.values.fold(0, (a, b) => a + b);
-    ctx.expect(
-      'search-${e.key}-count',
-      hits[e.key]!.length == wantTotal,
-      '"$word": ${hits[e.key]!.length} hits, pdftotext ${_occurrences(theirs, word)} '
-          'occurrences ($wantTotal over the pages)',
-    );
-    final wantText =
-        (wantPages.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
-            .map((p) => '${p.key}x${p.value}')
-            .join(',');
-    final gotText =
-        (gotPages.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
-            .map((p) => '${p.key}x${p.value}')
-            .join(',');
-    ctx.expect(
-      'search-${e.key}-pages',
-      wantText == gotText,
-      '"$word": hits on pages $gotText, pdftotext finds it on $wantText',
-    );
   }
 }

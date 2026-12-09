@@ -56,6 +56,12 @@ const throwExclusions = <String, Map<String, ThrowReason>>{
     ),
   },
   'pdf_reads.dart': {
+    'ArgumentError': (
+      count: 1,
+      reason:
+          'a regular expression only the engine can parse: the engine refuses '
+          'it and the dialects of Dart and Rust differ',
+    ),
     'PdfNotFound': (
       count: 1,
       reason: 'a name only the document knows: the engine has no kind for it',
