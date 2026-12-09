@@ -164,7 +164,7 @@ CONTENT RULES (never change)
 - Changed the engine's check for a two-column page to copy no text run: reading the runs of a 20,000-run page peaks at 528 B a run over its start, from 644
 - Changed the engine to join and sort the text runs of a page without holding a second copy of them, so the read pass of a 20,000-run page peaks at 458 B a run, from 619
 - Changed the engine to sort and reorder the characters, spans and blocks of a page in place, so sorting 20,000 spans takes 0.16 MB, from 3.8 MB
-- Changed the engine to hold the structure of a tagged page with no spare room, and to build its table of bare marked-content ids only for a page that needs it: extracting the text of a 600,000-run tagged page peaks at 355 MB, from 409 MB
+- Changed the engine to hold the structure of a tagged page with no spare room, to build its table of bare marked-content ids only for a page that needs it, and to keep the ids it has emitted as bits: extracting the text of a 600,000-run tagged page peaks at 327 MB, from 409 MB
 
 ## 6.0.15-dev.0
 
