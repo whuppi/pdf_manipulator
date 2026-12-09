@@ -428,7 +428,11 @@ final class ChunkData<H> extends ChunkFrame<H> {
 /// The last frame of an item.
 final class ChunkEnd<H> extends ChunkFrame<H> {
   /// Creates an end frame.
-  const ChunkEnd();
+  const ChunkEnd(this.fields);
+
+  /// What the end frame carries: what the item knew only after its last
+  /// byte (the fonts a page was drawn with), empty for an item with nothing.
+  final Map<String, Object?> fields;
 }
 
 /// Decodes a chunked frame from a response map by its `kind`; [item] builds
@@ -442,14 +446,14 @@ ChunkFrame<H> decodeChunkFrame<H>(
   return switch (kind) {
     'header' => ChunkHeader<H>(item(data)),
     'data' => ChunkData<H>(_extractBytes(data['data'])),
-    'end' => ChunkEnd<H>(),
+    'end' => ChunkEnd<H>(data),
     _ => throw PdfEngineFailed('unknown $what frame "$kind" on the wire'),
   };
 }
 
-/// Decodes a chunked-render frame: its pages carry [PdfRenderedPage]
-/// descriptors.
-ChunkFrame<PdfRenderedPage> decodeRenderFrame(Map<String, Object?> data) =>
+/// Decodes a chunked-render frame: its pages carry [PdfRenderTarget]
+/// descriptors, which [finishRenderedPage] completes at the end frame.
+ChunkFrame<PdfRenderTarget> decodeRenderFrame(Map<String, Object?> data) =>
     decodeChunkFrame(data, (header) {
       // The format is the caller's own choice; the engine echoes it, and an
       // unknown one is a wire fault.
@@ -458,12 +462,38 @@ ChunkFrame<PdfRenderedPage> decodeRenderFrame(Map<String, Object?> data) =>
         header['format'],
         'render format',
       );
-      return PdfRenderedPage(
+      return PdfRenderTarget(
         page: header['page'] as int? ?? 0,
         width: header['width'] as int? ?? 0,
         height: header['height'] as int? ?? 0,
       );
     }, 'render');
+
+/// The page [target] drew, with the fonts its end frame names: each font the
+/// page asked for that no embedded program drew, with the family of the face
+/// that drew it, or none when boxes stand for its glyphs.
+PdfRenderedPage finishRenderedPage(
+  PdfRenderTarget target,
+  Map<String, Object?> end,
+) {
+  final names = (end['fontNames'] as List?)?.cast<String>() ?? const [];
+  final drawn = (end['fontDrawnWith'] as List?)?.cast<String>() ?? const [];
+  if (names.length != drawn.length) {
+    throw const PdfEngineFailed('a render end frame names fonts unevenly');
+  }
+  return PdfRenderedPage(
+    page: target.page,
+    width: target.width,
+    height: target.height,
+    substitutedFonts: [
+      for (var i = 0; i < names.length; i++)
+        PdfSubstitutedFont(
+          requested: names[i],
+          drawnWith: drawn[i].isEmpty ? null : drawn[i],
+        ),
+    ],
+  );
+}
 
 /// Decodes a chunked-extraction frame: its items carry [PdfImageInfo]
 /// descriptors.

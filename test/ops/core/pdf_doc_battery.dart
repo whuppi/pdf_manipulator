@@ -927,11 +927,14 @@ void registerDocTests(Pdf Function() createPdf) {
     }, timeout: t(1));
 
     test(
-      'convertToPdfA leaves a file unmarked, and its metadata whole, when a property cannot be fixed',
+      'convertToPdfA refuses a file whose property it cannot fix, and leaves its metadata whole',
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(pdfaUnmarkedBadDatePdf)));
-        await editor.convertToPdfA();
+        await expectLater(
+          editor.convertToPdfA(),
+          throwsA(isA<PdfAConversionRefused>()),
+        );
         final sink = TestSink();
         await editor.save(
           sink,
@@ -996,6 +999,38 @@ void registerDocTests(Pdf Function() createPdf) {
       return sink.takeBytes();
     }
 
+    /// The saved bytes of a file the conversion refused: the editor stands
+    /// as it was, so they hold none of its fixes, and the refusal lists what
+    /// it could not fix.
+    Future<Uint8List> refusedAtA2(
+      Uint8List source, [
+      PdfALevel level = PdfALevel.a2,
+    ]) async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(source)));
+      await expectLater(
+        editor.convertToPdfA(level: level),
+        throwsA(
+          isA<PdfAConversionRefused>().having(
+            (e) => e.issues,
+            'issues',
+            isNotEmpty,
+          ),
+        ),
+      );
+      final sink = TestSink();
+      await editor.save(
+        sink,
+        save: const PdfSave.full(
+          deflate: PdfDeflate.none,
+          garbageCollect: false,
+          useObjectStreams: false,
+        ),
+      );
+      await editor.dispose();
+      return sink.takeBytes();
+    }
+
     Future<bool> compliantA2(
       Uint8List bytes, [
       PdfALevel level = PdfALevel.a2,
@@ -1037,9 +1072,9 @@ void registerDocTests(Pdf Function() createPdf) {
     );
 
     test(
-      'convertToPdfA leaves a marked file with a bad property as it is',
+      'convertToPdfA refuses a marked file with a bad property, and leaves it as it is',
       () async {
-        final bytes = await convertedToA2(pdfaBadDatePdf);
+        final bytes = await refusedAtA2(pdfaBadDatePdf);
         final text = latin1.decode(bytes);
         expect(text, contains('<xmp:CreateDate>yesterday</xmp:CreateDate>'));
         expect(RegExp('(?<!/)pdfaid:part[=>]').allMatches(text), hasLength(1));
@@ -1075,7 +1110,7 @@ void registerDocTests(Pdf Function() createPdf) {
     }, timeout: t(1));
 
     test(
-      'convertToPdfA fixes the annotations, actions and forms it can, and leaves the others unmarked',
+      'convertToPdfA fixes the annotations, actions and forms it can, and refuses the others',
       () async {
         for (final source in [
           pdfaNoFlagsAnnotationPdf,
@@ -1094,7 +1129,7 @@ void registerDocTests(Pdf Function() createPdf) {
           pdfaScreenAnnotationPdf,
           pdfaXfaPdf,
         ]) {
-          expect(await compliantA2(await convertedToA2(source)), isFalse);
+          expect(await compliantA2(await refusedAtA2(source)), isFalse);
         }
       },
       timeout: t(1),
@@ -1119,7 +1154,7 @@ void registerDocTests(Pdf Function() createPdf) {
     }, timeout: t(1));
 
     test(
-      'convertToPdfA fixes the graphics it can, and leaves the others unmarked',
+      'convertToPdfA fixes the graphics it can, and refuses the others',
       () async {
         for (final source in [
           pdfaTransferFunctionPdf,
@@ -1135,16 +1170,16 @@ void registerDocTests(Pdf Function() createPdf) {
           pdfaDeviceCmykPdf,
           pdfaFormWithoutResourcesPdf,
         ]) {
-          final bytes = await convertedToA2(source);
+          final bytes = await refusedAtA2(source);
           expect(await compliantA2(bytes), isFalse);
           expect(latin1.decode(bytes), isNot(contains('OutputIntents')));
         }
         // A save writes the name's bytes as they were, raw or escaped, so
-        // the converted file still holds the name that is no UTF-8 and stays
+        // the refused file still holds the name that is no UTF-8 and stays
         // unmarked.
         for (final source in [pdfaColorantNamePdf, pdfaColorantRawNamePdf]) {
           expect(
-            latin1.decode(await convertedToA2(source)),
+            latin1.decode(await refusedAtA2(source)),
             isNot(contains('OutputIntents')),
           );
         }
@@ -1195,7 +1230,7 @@ void registerDocTests(Pdf Function() createPdf) {
     }, timeout: t(1));
 
     test(
-      'convertToPdfA fixes the font keys it can, and leaves the others unmarked',
+      'convertToPdfA fixes the font keys it can, and refuses the others',
       () async {
         for (final source in [pdfaNoCidMapPdf, pdfaShortCidSetPdf]) {
           expect(await compliantA2(await convertedToA2(source)), isTrue);
@@ -1211,7 +1246,7 @@ void registerDocTests(Pdf Function() createPdf) {
           pdfaSymbolicEncodingPdf,
           pdfaType3WrongWidthPdf,
         ]) {
-          final bytes = await convertedToA2(source);
+          final bytes = await refusedAtA2(source);
           expect(await compliantA2(bytes), isFalse);
           expect(latin1.decode(bytes), isNot(contains('OutputIntents')));
         }
@@ -1290,14 +1325,14 @@ void registerDocTests(Pdf Function() createPdf) {
     }, timeout: t(1));
 
     test(
-      'convertToPdfA leaves the bytes of a file to a full rewrite, and the values it cannot change unmarked',
+      'convertToPdfA leaves the bytes of a file to a full rewrite, and refuses the values it cannot change',
       () async {
         for (final source in [...rewriteFixed, pdfaPermissionsPdf]) {
           expect(await compliantA2(await convertedToA2(source)), isTrue);
         }
         final unfixable = [...valueFaults, pdfaLzwInlineImagePdf];
         for (var i = 0; i < unfixable.length; i++) {
-          final bytes = await convertedToA2(unfixable[i]);
+          final bytes = await refusedAtA2(unfixable[i]);
           expect(await compliantA2(bytes), isFalse, reason: 'source $i');
           expect(latin1.decode(bytes), isNot(contains('OutputIntents')));
         }

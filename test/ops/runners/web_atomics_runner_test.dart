@@ -16,6 +16,7 @@ import '../../harness/test_source_sink.dart';
 import '../core/pdf_doc_battery.dart';
 import '../core/pdf_editor_battery.dart';
 import '../core/pdf_form_battery.dart';
+import '../core/pdf_fonts_battery.dart';
 import '../core/pdf_form_encoding_battery.dart';
 import '../core/pdf_kept_encryption_battery.dart';
 import '../core/pdf_lzw_battery.dart';
@@ -88,6 +89,17 @@ void main() {
   registerDocTests(() => pdf);
   registerEditorTests(() => pdf);
   registerFormEncodingTests(
+    () => pdf,
+    createPdfWithFonts: (fonts) => Pdf(
+      config: PdfConfig(
+        webWorkerUrl:
+            'http://localhost:$serverPort/web_assets/executor_worker.js',
+        webIoMode: PdfIoMode.atomics,
+        fonts: fonts,
+      ),
+    ),
+  );
+  registerFontsTests(
     () => pdf,
     createPdfWithFonts: (fonts) => Pdf(
       config: PdfConfig(

@@ -40,11 +40,14 @@ const _pdfManipulator = <String>[
   // src/types/data_source.dart
   'DataSource',
   // src/types/errors.dart
+  'PdfAConversionRefused',
   'PdfCancelled',
   'PdfCorrupted',
   'PdfCryptoFailed',
   'PdfEngineFailed',
   'PdfError',
+  'PdfFontMissing',
+  'PdfFontQuery',
   'PdfIncrementalRefused',
   'PdfIoFailed',
   'PdfNotFound',
@@ -160,7 +163,9 @@ const _pdfManipulator = <String>[
   // src/types/pdf_render.dart
   'PdfRenderFormat',
   'PdfRenderSize',
+  'PdfRenderTarget',
   'PdfRenderedPage',
+  'PdfSubstitutedFont',
   // src/types/pdf_search_hit.dart
   'PdfSearchHit',
   // src/types/pdf_signature.dart

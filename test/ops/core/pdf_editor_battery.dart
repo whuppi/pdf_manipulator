@@ -2257,7 +2257,10 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('convertToPdfA changes nothing at a1', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fFormFields)));
-      await editor.convertToPdfA(level: PdfALevel.a1);
+      await expectLater(
+        editor.convertToPdfA(level: PdfALevel.a1),
+        throwsA(isA<PdfAConversionRefused>()),
+      );
       expect(await editor.isModified(), isFalse);
       await editor.dispose();
     }, timeout: t(1));
@@ -2274,7 +2277,13 @@ void registerEditorTests(Pdf Function() createPdf) {
     // The converted file saved plain, so the XMP packet reads as bytes.
     Future<bool> isMarked(Pdf pdf, Uint8List bytes) async {
       final editor = await pdf.edit(PdfInput(src(bytes)));
-      await editor.convertToPdfA();
+      try {
+        await editor.convertToPdfA();
+      } on PdfAConversionRefused {
+        // Refused: the editor stands as it was, so the file is not marked.
+        await editor.dispose();
+        return false;
+      }
       final sink = TestSink();
       await editor.save(
         sink,
@@ -2337,11 +2346,18 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('convertToPdfA leaves a file with Symbol unmarked', () async {
       final pdf = createPdf();
-      final doc = await pdf.open(
-        PdfInput(src(await toPdfA(pdf, symbolFontPdf))),
+      final editor = await pdf.edit(PdfInput(src(symbolFontPdf)));
+      await expectLater(
+        editor.convertToPdfA(),
+        throwsA(
+          isA<PdfAConversionRefused>().having(
+            (e) => e.issues,
+            'issues',
+            isNotEmpty,
+          ),
+        ),
       );
-      expect((await doc.validatePdfA()).isCompliant, isFalse);
-      await doc.dispose();
+      await editor.dispose();
       expect(await isMarked(pdf, symbolFontPdf), isFalse);
     }, timeout: t(1));
 

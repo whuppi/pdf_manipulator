@@ -343,24 +343,52 @@ void main() {
         'height': 600,
         'format': 'rgba',
       });
-      expect(frame, isA<ChunkHeader<PdfRenderedPage>>());
+      expect(frame, isA<ChunkHeader<PdfRenderTarget>>());
       expect(
-        (frame as ChunkHeader<PdfRenderedPage>).item,
-        const PdfRenderedPage(page: 3, width: 800, height: 600),
+        (frame as ChunkHeader<PdfRenderTarget>).item,
+        const PdfRenderTarget(page: 3, width: 800, height: 600),
       );
     });
 
     test('a data frame carries its bytes', () {
       final bytes = Uint8List.fromList([1, 2, 3]);
       final frame = decodeRenderFrame({'kind': 'data', 'data': bytes});
-      expect(frame, isA<ChunkData<PdfRenderedPage>>());
-      expect((frame as ChunkData<PdfRenderedPage>).bytes, [1, 2, 3]);
+      expect(frame, isA<ChunkData<PdfRenderTarget>>());
+      expect((frame as ChunkData<PdfRenderTarget>).bytes, [1, 2, 3]);
     });
 
-    test('an end frame has no fields', () {
+    test('an end frame carries what the page learned while it was drawn', () {
+      final frame = decodeRenderFrame({
+        'kind': 'end',
+        'fontNames': ['Arial', 'Garamond'],
+        'fontDrawnWith': ['Liberation Sans', ''],
+      });
+      expect(frame, isA<ChunkEnd<PdfRenderTarget>>());
+      final page = finishRenderedPage(
+        const PdfRenderTarget(page: 3, width: 800, height: 600),
+        (frame as ChunkEnd<PdfRenderTarget>).fields,
+      );
+      expect(page.substitutedFonts, const [
+        PdfSubstitutedFont(requested: 'Arial', drawnWith: 'Liberation Sans'),
+        PdfSubstitutedFont(requested: 'Garamond'),
+      ]);
+      expect(page.substitutedFonts.last.isMissing, isTrue);
+    });
+
+    test('an end frame that names fonts unevenly is an engine error', () {
+      final frame =
+          decodeRenderFrame({
+                'kind': 'end',
+                'fontNames': ['Arial'],
+                'fontDrawnWith': <String>[],
+              })
+              as ChunkEnd<PdfRenderTarget>;
       expect(
-        decodeRenderFrame({'kind': 'end'}),
-        isA<ChunkEnd<PdfRenderedPage>>(),
+        () => finishRenderedPage(
+          const PdfRenderTarget(page: 0, width: 1, height: 1),
+          frame.fields,
+        ),
+        throwsA(isA<PdfEngineFailed>()),
       );
     });
 

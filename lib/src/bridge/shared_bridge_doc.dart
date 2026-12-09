@@ -154,7 +154,7 @@ class _SharedDocHandle extends BridgeDocHandle {
   /// closes the sink of the page in flight; pages already delivered stand.
   @override
   PdfTask<List<PdfRenderedPage>> render(
-    FutureOr<DataSink> Function(PdfRenderedPage page) sinkFor, {
+    FutureOr<DataSink> Function(PdfRenderTarget target) sinkFor, {
     required PdfPages pages,
     required PdfRenderSize size,
     required PdfRenderFormat format,
@@ -167,6 +167,7 @@ class _SharedDocHandle extends BridgeDocHandle {
     },
     sinkFor,
     codec.decodeRenderFrame,
+    codec.finishRenderedPage,
   );
 
   /// The engine writes each image as a header, data frames and an end frame,
@@ -181,18 +182,20 @@ class _SharedDocHandle extends BridgeDocHandle {
     {'pageIndices': _pageList(pages)},
     sinkFor,
     codec.decodeImageFrame,
+    (image, _) => image,
   );
 
   /// Runs [op] with a [_ChunkDelivery] as its sink and resolves with the
-  /// items delivered.
-  PdfTask<List<H>> _deliver<H>(
+  /// items delivered, each as [finish] completes it from its end frame.
+  PdfTask<List<R>> _deliver<H, R>(
     EngineOp op,
     Map<String, Object?> arguments,
     FutureOr<DataSink> Function(H item) sinkFor,
     codec.ChunkFrame<H> Function(Map<String, Object?> frame) decode,
+    R Function(H item, Map<String, Object?> end) finish,
   ) {
     return PdfTask.group((hook) async {
-      final delivery = _ChunkDelivery<H>(sinkFor, hook, decode);
+      final delivery = _ChunkDelivery<H, R>(sinkFor, hook, decode, finish);
       try {
         final res = await _bridge._transport.execute(
           bin.encodeRequest(op.wire, {
@@ -326,8 +329,11 @@ class _SharedDocHandle extends BridgeDocHandle {
 /// so a slow caller sink slows the engine (back-pressure). A frame is at
 /// most one data frame (256 KiB) plus a few bytes, and a chunk is the
 /// transport's 256 KiB buffer, so what waits here is bounded by both.
-class _ChunkDelivery<H> implements DataSink {
-  _ChunkDelivery(this._sinkFor, this._hook, this._decode);
+class _ChunkDelivery<H, R> implements DataSink {
+  _ChunkDelivery(this._sinkFor, this._hook, this._decode, this._finish);
+
+  /// Completes an item with what its end frame carries.
+  final R Function(H item, Map<String, Object?> end) _finish;
 
   final FutureOr<DataSink> Function(H item) _sinkFor;
 
@@ -338,7 +344,7 @@ class _ChunkDelivery<H> implements DataSink {
   final CancelHook _hook;
 
   /// The items whose end frame arrived: their sinks are closed.
-  final items = <H>[];
+  final items = <R>[];
 
   /// The first error the caller's factory or sink threw, if any.
   ({Object error, StackTrace stack})? failure;
@@ -404,7 +410,7 @@ class _ChunkDelivery<H> implements DataSink {
           throw const PdfEngineFailed('a data frame came before its header');
         }
         await sink.write(bytes);
-      case codec.ChunkEnd<H>():
+      case codec.ChunkEnd<H>(:final fields):
         final sink = _open;
         if (sink == null) {
           throw const PdfEngineFailed('an end frame came before its header');
@@ -413,7 +419,7 @@ class _ChunkDelivery<H> implements DataSink {
         _open = null;
         _openItem = null;
         await sink.close();
-        items.add(item);
+        items.add(_finish(item, fields));
     }
   }
 

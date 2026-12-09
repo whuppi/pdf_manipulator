@@ -202,7 +202,7 @@ void registerRenderTests(Pdf Function() createPdf) {
       final doc = await createPdf().open(PdfInput(src(fThreePageMarkers)));
       final journal = <String>[];
       final sinks = <_JournalSink>[];
-      final seen = <PdfRenderedPage>[];
+      final seen = <PdfRenderTarget>[];
       final pages = await doc.render(
         (page) {
           seen.add(page);
@@ -214,7 +214,12 @@ void registerRenderTests(Pdf Function() createPdf) {
         pages: const PdfPages.all(),
         size: const PdfRenderSize.fit(maxWidth: 160, maxHeight: 160),
       );
-      expect(pages, seen);
+      // The target holds what was known before a pixel; the returned page
+      // adds what only its end knew, so the two share page and size.
+      expect(
+        pages.map((p) => (p.page, p.width, p.height)),
+        seen.map((t) => (t.page, t.width, t.height)),
+      );
       expect(pages.map((p) => p.page), [0, 1, 2]);
       for (var i = 0; i < 3; i++) {
         final firstEvent = journal.indexWhere((e) => e.startsWith('p$i '));

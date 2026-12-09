@@ -126,8 +126,10 @@ abstract base class PdfReads {
   /// returns for it, in page order; resolves with the pages written.
   /// Every page by default.
   ///
-  /// [sinkFor] receives the page's descriptor, with its pixel size, before
-  /// any pixel is written. The sink it returns is the library's: it is
+  /// [sinkFor] receives the page's [PdfRenderTarget], with its pixel size,
+  /// before any pixel is written; what the render learns while it draws the
+  /// page (the fonts it substituted) is only on the [PdfRenderedPage] the
+  /// task returns. The sink it returns is the library's: it is
   /// closed after its page, and on an error or a cancel the sink of the page
   /// in flight is aborted, then closed. Pages already delivered stand. Each write
   /// is awaited before the engine goes on, so a slow sink slows the render;
@@ -139,14 +141,14 @@ abstract base class PdfReads {
   ///
   /// ```dart
   /// final pages = await doc.render(
-  ///   (page) => FileSink.open(File('page-${page.page}.png')),
+  ///   (target) => FileSink.open(File('page-${target.page}.png')),
   /// );
   /// ```
   ///
   /// Cancelling the task aborts and closes the current page's sink, stops the
   /// render and resolves the task with [PdfCancelled].
   PdfTask<List<PdfRenderedPage>> render(
-    FutureOr<DataSink> Function(PdfRenderedPage page) sinkFor, {
+    FutureOr<DataSink> Function(PdfRenderTarget target) sinkFor, {
     PdfPages pages = const PdfPages.all(),
     PdfRenderSize size = const PdfRenderSize.dpi(150),
     PdfRenderFormat format = PdfRenderFormat.png,

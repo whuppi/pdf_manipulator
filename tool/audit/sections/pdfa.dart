@@ -12,6 +12,8 @@
 //   1. conformant: the output is marked as PDF/A and veraPDF passes it.
 //   2. unmarked: the output is not marked, veraPDF fails it and validatePdfA
 //      does not pass it.
+//   2b. refused: the conversion throws PdfAConversionRefused or PdfFontMissing,
+//      and nothing is converted.
 //   3. a marked output passes veraPDF, whatever the row says.
 //   4. no false pass: validatePdfA passing the source or the output implies
 //      veraPDF passes it.
@@ -65,6 +67,9 @@ class _Run {
   final PdfALevel level;
   Uint8List? output;
   String? convertError;
+
+  /// The error type that refused the conversion, if it did.
+  String? refusal;
   bool? sourceCompliant;
   bool? outputCompliant;
 
@@ -92,9 +97,19 @@ Future<SectionResult> _run(SectionRun r) async {
       run.sourceCompliant = await _engineVerdict(pdf, bytes, level);
       try {
         final sink = MemorySink();
-        await pdf
-            .editOnce(PdfInput(MemorySource(bytes)), sink)
-            .convertToPdfA(level: level);
+        try {
+          await pdf
+              .editOnce(PdfInput(MemorySource(bytes)), sink)
+              .convertToPdfA(level: level);
+        } on PdfAConversionRefused catch (e) {
+          run.refusal = e.runtimeType.toString();
+          runs.add(run);
+          continue;
+        } on PdfFontMissing catch (e) {
+          run.refusal = e.runtimeType.toString();
+          runs.add(run);
+          continue;
+        }
         run.output = sink.takeBytes();
         File('$out/$fixture.${level.wire}.pdf').writeAsBytesSync(run.output!);
         run.outputCompliant = await _engineVerdict(pdf, run.output!, level);
@@ -131,7 +146,11 @@ Future<SectionResult> _run(SectionRun r) async {
       stdout.writeln(
         '${run.fixture} ${run.level.wire} '
         'source=$source engine=${_word(run.sourceCompliant)} '
-        'output=${run.convertError != null ? 'convert-error:${run.convertError}' : output} '
+        'output=${run.refusal != null
+            ? 'refused:${run.refusal}'
+            : run.convertError != null
+            ? 'convert-error:${run.convertError}'
+            : output} '
         'engine=${_word(run.outputCompliant)} '
         'marked=${_yesNo(run.marked)} '
         'bytes=${run.output?.length ?? 'none'}',
@@ -151,7 +170,11 @@ Future<SectionResult> _run(SectionRun r) async {
     final sourceBytes = _registry[row.fixture]!.length;
     final outputBytes = run.output?.length;
     final problems = <String>[];
-    if (run.convertError != null) {
+    if (row.expect == 'refused') {
+      if (run.refusal == null) problems.add('the conversion was not refused');
+    } else if (run.refusal != null) {
+      problems.add('conversion refused: ${run.refusal}');
+    } else if (run.convertError != null) {
       problems.add('conversion threw ${run.convertError}');
     } else {
       if (row.expect == 'conformant') {
@@ -253,7 +276,9 @@ List<_Row> _readTable(String path) {
     if (cells.length != 4 ||
         level.isEmpty ||
         growth == null ||
-        (expect != 'conformant' && expect != 'unmarked')) {
+        (expect != 'conformant' &&
+            expect != 'unmarked' &&
+            expect != 'refused')) {
       stderr.writeln('bad row in $path: $line');
       exit(2);
     }

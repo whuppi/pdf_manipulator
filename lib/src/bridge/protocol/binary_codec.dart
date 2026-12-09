@@ -50,7 +50,14 @@ enum WireErrorKind {
   pageRange(8),
 
   /// Thrown as [PdfIncrementalRefused].
-  incrementalRefused(9);
+  incrementalRefused(9),
+
+  /// Thrown as [PdfFontMissing], from the `op`, `fontName`, `bold`, `italic`
+  /// and `sampleText` fields.
+  fontMissing(10),
+
+  /// Thrown as [PdfAConversionRefused], from the `issues` field.
+  pdfaRefused(11);
 
   const WireErrorKind(this.code);
 
@@ -114,6 +121,20 @@ Map<String, Object?> decodeResponse(Uint8List bytes) {
         pageCount: map['pageCount'] as int? ?? 0,
       ),
       WireErrorKind.incrementalRefused => PdfIncrementalRefused(message),
+      WireErrorKind.fontMissing => PdfFontMissing(
+        message,
+        op: map['op'] as String? ?? '',
+        query: PdfFontQuery(
+          fontName: map['fontName'] as String? ?? '',
+          isBold: map['bold'] as bool? ?? false,
+          isItalic: map['italic'] as bool? ?? false,
+          sampleText: map['sampleText'] as String? ?? '',
+        ),
+      ),
+      WireErrorKind.pdfaRefused => PdfAConversionRefused(
+        message,
+        issues: (map['issues'] as List?)?.cast<String>() ?? const [],
+      ),
     };
   }
   // Status 2 = cancelled (dispose or task cancel). Thrown here so

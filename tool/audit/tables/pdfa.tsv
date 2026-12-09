@@ -6,66 +6,69 @@
 #   expect      conformant: the output is marked as PDF/A and veraPDF passes it
 #               unmarked:   the conversion does not claim the file: the output is not
 #                           marked, veraPDF fails it and validatePdfA does not pass it
+#               refused:    the conversion throws PdfAConversionRefused or PdfFontMissing and
+#                           the editor stays as it was: nothing is converted, so nothing is
+#                           marked, and the source fails veraPDF
 #   max_growth  the most bytes the output may exceed its source by
 # Every source is also held to fail veraPDF (none of today's sources is already
 # conformant), and a marked output must pass veraPDF whatever its row says.
-minimalPdf	a1	unmarked	8192
+minimalPdf	a1	refused	8192
 minimalPdf	a2	conformant	8192
 minimalPdf	a3	conformant	8192
-letterPdf	a1	unmarked	8192
+letterPdf	a1	refused	8192
 letterPdf	a2	conformant	8192
 letterPdf	a3	conformant	8192
-leakProbePdf	a1	unmarked	8192
+leakProbePdf	a1	refused	8192
 leakProbePdf	a2	conformant	65536
 leakProbePdf	a3	conformant	65536
-dashTextThreePagePdf	a1	unmarked	8192
+dashTextThreePagePdf	a1	refused	8192
 dashTextThreePagePdf	a2	conformant	65536
 dashTextThreePagePdf	a3	conformant	65536
-imageAndFontPdf	a1	unmarked	8192
+imageAndFontPdf	a1	refused	8192
 imageAndFontPdf	a2	conformant	65536
 imageAndFontPdf	a3	conformant	65536
-formPdfdocNamePdf	a1	unmarked	8192
+formPdfdocNamePdf	a1	refused	8192
 formPdfdocNamePdf	a2	conformant	65536
 formPdfdocNamePdf	a3	conformant	65536
-splitRangeCmapsPdf	a1	unmarked	8192
-splitRangeCmapsPdf	a2	unmarked	65536
-splitRangeCmapsPdf	a3	unmarked	65536
-openActionJavaScriptPdf	a1	unmarked	8192
+splitRangeCmapsPdf	a1	refused	8192
+splitRangeCmapsPdf	a2	refused	65536
+splitRangeCmapsPdf	a3	refused	65536
+openActionJavaScriptPdf	a1	refused	8192
 openActionJavaScriptPdf	a2	conformant	65536
 openActionJavaScriptPdf	a3	conformant	65536
-attachmentPdf	a1	unmarked	8192
+attachmentPdf	a1	refused	8192
 attachmentPdf	a2	conformant	8192
 attachmentPdf	a3	conformant	8192
-fileIdPdf	a1	unmarked	8192
+fileIdPdf	a1	refused	8192
 fileIdPdf	a2	conformant	8192
 fileIdPdf	a3	conformant	8192
-standard14TextPdf	a1	unmarked	8192
+standard14TextPdf	a1	refused	8192
 standard14TextPdf	a2	conformant	524288
 standard14TextPdf	a3	conformant	524288
-standardEncodingQuotesPdf	a1	unmarked	8192
+standardEncodingQuotesPdf	a1	refused	8192
 standardEncodingQuotesPdf	a2	conformant	65536
 standardEncodingQuotesPdf	a3	conformant	65536
-differencesPdf	a1	unmarked	8192
+differencesPdf	a1	refused	8192
 differencesPdf	a2	conformant	65536
 differencesPdf	a3	conformant	65536
-symbolFontPdf	a1	unmarked	8192
-symbolFontPdf	a2	unmarked	65536
-symbolFontPdf	a3	unmarked	65536
-fFormFields	a1	unmarked	8192
+symbolFontPdf	a1	refused	8192
+symbolFontPdf	a2	refused	65536
+symbolFontPdf	a3	refused	65536
+fFormFields	a1	refused	8192
 fFormFields	a2	conformant	65536
 fFormFields	a3	conformant	65536
-fUnicode	a1	unmarked	8192
+fUnicode	a1	refused	8192
 fUnicode	a2	conformant	65536
 fUnicode	a3	conformant	65536
-fType0Heading	a1	unmarked	8192
+fType0Heading	a1	refused	8192
 fType0Heading	a2	conformant	8192
 fType0Heading	a3	conformant	8192
-fImages	a1	unmarked	8192
+fImages	a1	refused	8192
 fImages	a2	conformant	65536
 fImages	a3	conformant	65536
-fAnnotations	a1	unmarked	8192
+fAnnotations	a1	refused	8192
 fAnnotations	a2	conformant	65536
 fAnnotations	a3	conformant	65536
-uaConformingPdf	a1	unmarked	8192
+uaConformingPdf	a1	refused	8192
 uaConformingPdf	a2	conformant	65536
 uaConformingPdf	a3	conformant	65536
