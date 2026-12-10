@@ -1150,6 +1150,8 @@ tool/                                       ← .sh = orchestration wrappers; .d
 ├── analyze.sh                              ← format + Dart + Rust static analysis
 ├── check_cancel_polls.sh                   ← the loop poll lint (in make test-guards)
 ├── check_whole_buffers.sh                  ← the whole-buffer lint (in make test-guards)
+├── check_test_teardown.sh                  ← the test teardown wall (in make test-guards)
+├── test_teardown.dart                      ← its logic, and the codemod that fixes a failure (`fix`)
 ├── nextest.toml                            ← the Rust suites' leak rule, and on CI the per-test limit
 ├── compile.dart                            ← Rust → native / wasm / per-target / both
 ├── asyncify_list.dart                      ← the Asyncify list of a built wasm, with its counts
