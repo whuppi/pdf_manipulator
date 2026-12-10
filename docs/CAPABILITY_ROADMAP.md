@@ -237,7 +237,7 @@ Each row is a member of `Pdf`.
 | Convert PDF to Office (DOCX/PPTX/XLSX) | `convert_to_format_writer` | `convertToOffice` | DONE |
 | Convert Office to PDF | `convert_from_format_writer` | `convertFromOffice` | DONE |
 | Convert XFA to AcroForm | `convert_xfa_to_acroform` | `convertXfaToAcroForm` | DONE — converting `xfaFormPdf` yields a document that opens with a page and whose `formFields` lists `given` and `agree`; a document without XFA throws `PdfEngineFailed` |
-| Configure an instance's fonts | `configureFonts` | `PdfConfig.fonts` | DONE — the bundled, none or custom standard faces, families by name and an ordered list of fallbacks, replayed on every lane at its start; the machine's fonts are never read; form baking picks the fallback that covers the text; checked through a built page in `make test-audit ONLY=build`; hollow: a builder page written with a fallback reads back from `pdftotext` as `????????` for `東京都渋谷区やあ`, so the face does not reach builder text |
+| Configure an instance's fonts | `configureFonts` | `PdfConfig.fonts` | DONE — the bundled, none or custom standard faces, families by name and an ordered list of fallbacks, replayed on every lane at its start; the machine's fonts are never read; form baking picks the fallback that covers the text; builder and office-import text is drawn from the same list in every path that writes text, and a character no face covers throws `PdfFontMissing`; checked through a built page in `make test-audit ONLY=build` |
 
 ---
 

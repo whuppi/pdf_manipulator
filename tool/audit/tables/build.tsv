@@ -10,4 +10,4 @@ build-checkbox	pass
 build-combo-box	pass
 build-push-button	pass
 build-radio-group	pass
-build-fallback-font	hollow
+build-fallback-font	pass

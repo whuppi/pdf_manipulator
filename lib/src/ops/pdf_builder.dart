@@ -98,6 +98,12 @@ final class PdfBuilderHandle extends PdfBuilder implements _Handle {
 /// A link, a markup, a field script or a footnote's anchor is an argument of
 /// the call that writes what it attaches to; the builder keeps no "last
 /// written" target.
+///
+/// Text a standard font cannot encode is drawn from the first face of
+/// `PdfConfig.fonts` that has a glyph for it, in every call that writes text.
+/// When no face covers a character, the call or the save throws
+/// [PdfFontMissing] naming the font and the characters; a script that needs
+/// shaping (Arabic, Hebrew, the Indic scripts, Thai) throws [PdfUnsupported].
 class PdfPageBuilder {
   /// Internal constructor — [PdfBuilder.addPage] creates instances.
   @internal
