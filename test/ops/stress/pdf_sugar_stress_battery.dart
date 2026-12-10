@@ -28,6 +28,7 @@ void registerSugarStressTests(Pdf Function() createPdf) {
         final bytes = s.takeBytes();
         expect(bytes.length, greaterThan(0));
         final doc = await pdf.open(PdfInput(src(bytes)));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 100);
         await doc.dispose();
       }
@@ -51,6 +52,7 @@ void registerSugarStressTests(Pdf Function() createPdf) {
         var totalPages = 0;
         for (final s in sinks) {
           final doc = await pdf.open(PdfInput(src(s.takeBytes())));
+          addTearDown(doc.dispose);
           totalPages += doc.pageCount;
           await doc.dispose();
         }
@@ -76,6 +78,7 @@ void registerSugarStressTests(Pdf Function() createPdf) {
         var totalPages = 0;
         for (final s in sinks) {
           final doc = await pdf.open(PdfInput(src(s.takeBytes())));
+          addTearDown(doc.dispose);
           totalPages += doc.pageCount;
           await doc.dispose();
         }
@@ -109,6 +112,7 @@ void registerSugarStressTests(Pdf Function() createPdf) {
           final bytes = s.takeBytes();
           expect(bytes.length, greaterThan(0));
           final doc = await pdf.open(PdfInput(src(bytes)));
+          addTearDown(doc.dispose);
           totalPages += doc.pageCount;
           expect(doc.pageCount, greaterThanOrEqualTo(1));
           await doc.dispose();
@@ -133,6 +137,7 @@ void registerSugarStressTests(Pdf Function() createPdf) {
         }, by: PdfSplitRule.maxBytes(smallPdf.length * 2));
         expect(sinks.length, 1);
         final doc = await pdf.open(PdfInput(src(sinks.first.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 100);
         await doc.dispose();
       },
@@ -174,6 +179,7 @@ void registerSugarStressTests(Pdf Function() createPdf) {
           .editOnce(PdfInput(src(largePdf)), sink)
           .removePages(PdfPages.list(List.generate(990, (i) => i)));
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 10);
       await doc.dispose();
     });
@@ -191,6 +197,7 @@ void registerSugarStressTests(Pdf Function() createPdf) {
           PdfInput(src(largePdf)),
         ], sink);
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 2000);
         await doc.dispose();
       },
@@ -232,6 +239,7 @@ void registerSugarStressTests(Pdf Function() createPdf) {
         var totalPages = 0;
         for (final s in sinks) {
           final doc = await pdf.open(PdfInput(src(s.takeBytes())));
+          addTearDown(doc.dispose);
           totalPages += doc.pageCount;
           await doc.dispose();
         }

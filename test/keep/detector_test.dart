@@ -26,9 +26,11 @@ Future<void> use(Pdf pdf, DataSource src, DataSink out) async {
       credentials: const PdfSigningCredentials.pem('c', 'k'));   // signatures
   await pdf.convertToOffice(src, out, format: PdfOfficeFormat.docx); // office
   final doc = await pdf.open(src);
+  addTearDown(doc.dispose);
   await doc.extractText(out);                                       // extract
   await doc.dispose();
   final e = await pdf.edit(src);
+  addTearDown(e.dispose);
   await e.convertToPdfA();                                       // pdfa
   await e.dispose();
 }

@@ -34,12 +34,14 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('open → pageCount → dispose', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       expect(await editor.pageCount(), 1);
       await editor.dispose();
     }, timeout: t(1));
 
     test('double dispose is safe and stays disposed', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.dispose();
       await editor.dispose();
       expect(
@@ -50,6 +52,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('isModified false before mutation, true after', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       expect(await editor.isModified(), isFalse);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(title: 'Modified'),
@@ -65,6 +68,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('setTitle writes title into output', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(title: 'Behavioral Test Title'),
       );
@@ -73,6 +77,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
       final output = sink.takeBytes();
       final e2 = await pdf.edit(PdfInput(src(output)));
+      addTearDown(e2.dispose);
       expect(
         (await e2.metadata()).title,
         contains('Behavioral Test Title'),
@@ -87,6 +92,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       // Prepare input with verified metadata (set+get is proven above),
       // then prove sanitize removes it SEMANTICALLY from the saved bytes.
       final prep = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(prep.dispose);
       await prep.setMetadata(
         (await prep.metadata()).copyWith(title: 'ScrubMeTitle'),
       );
@@ -99,15 +105,18 @@ void registerEditorTests(Pdf Function() createPdf) {
       final metaPdf = prepSink.takeBytes();
 
       final check = await pdf.edit(PdfInput(src(metaPdf)));
+      addTearDown(check.dispose);
       expect((await check.metadata()).title, contains('ScrubMeTitle'));
       await check.dispose();
 
       final editor = await pdf.edit(PdfInput(src(metaPdf)));
+      addTearDown(editor.dispose);
       await editor.sanitize(stripMetadata: true, stripJavaScript: false);
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final after = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(after.dispose);
       expect(
         (await after.metadata()).title,
         isNot(contains('ScrubMeTitle')),
@@ -119,6 +128,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('author roundtrips through setMetadata', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(author: 'Test Author'),
       );
@@ -129,6 +139,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('setSubject + subject roundtrips', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(subject: 'Test Subject'),
       );
@@ -139,6 +150,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('setKeywords + keywords roundtrips', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(keywords: 'dart, pdf, test'),
       );
@@ -149,6 +161,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('setProducer + producer roundtrips', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(producer: 'pdf_manipulator'),
       );
@@ -160,6 +173,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('setProducer writes producer into output', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(producer: 'Behavioral Producer'),
       );
@@ -167,6 +181,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final e2 = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(e2.dispose);
       expect(
         (await e2.metadata()).producer,
         contains('Behavioral Producer'),
@@ -177,6 +192,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('setCreationDate + creationDate roundtrips', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(
           creationDate: DateTime.utc(2024, 1, 1, 12),
@@ -190,6 +206,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('PdfDocument surfaces producer/creator/creationDate', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(producer: 'Doc-Read Producer'),
       );
@@ -203,6 +220,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
 
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(
         doc.metadata.producer,
         contains('Doc-Read Producer'),
@@ -231,17 +249,20 @@ void registerEditorTests(Pdf Function() createPdf) {
       final twoPage = mergeSink.takeBytes();
 
       final editor = await pdf.edit(PdfInput(src(twoPage)));
+      addTearDown(editor.dispose);
       await editor.removePages(PdfPages.single(0));
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
 
     test('pageMediaBox returns correct A4 dimensions', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       final box = (await editor.pageInfo(
         pages: PdfPages.single(0),
       )).single.mediaBox;
@@ -252,6 +273,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('pageCropBox is null when the page has no CropBox', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       expect(
         (await editor.pageInfo(pages: PdfPages.single(0))).single.cropBox,
         isNull,
@@ -261,6 +283,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('pageCropBox reports the CropBox truth on croppedPagePdf', () async {
       final editor = await createPdf().edit(PdfInput(src(croppedPagePdf)));
+      addTearDown(editor.dispose);
       final box = (await editor.pageInfo(
         pages: PdfPages.single(0),
       )).single.cropBox;
@@ -277,6 +300,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+        addTearDown(editor.dispose);
         const box = PdfRect(x: 10, y: 20, width: 300, height: 400);
         await editor.setCropBox(box, pages: PdfPages.single(0));
         final read = (await editor.pageInfo(
@@ -291,6 +315,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         await editor.save(sink);
         await editor.dispose();
         final reopened = await pdf.edit(PdfInput(src(sink.takeBytes())));
+        addTearDown(reopened.dispose);
         final reread = (await reopened.pageInfo(
           pages: PdfPages.single(0),
         )).single.cropBox;
@@ -305,12 +330,14 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('setMediaBox then save → pageInfo reads it back', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       const box = PdfRect(x: 5, y: 15, width: 400, height: 500);
       await editor.setMediaBox(box, pages: PdfPages.single(0));
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final reopened = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(reopened.dispose);
       final read = (await reopened.pageInfo(
         pages: PdfPages.single(0),
       )).single.mediaBox;
@@ -324,12 +351,14 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('setRotation is absolute, not additive', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.setRotation(PdfRotation.r90, pages: PdfPages.single(0));
       await editor.setRotation(PdfRotation.r90, pages: PdfPages.single(0));
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect((await doc.pageInfo())[0].rotation, PdfRotation.r90);
       await doc.dispose();
     }, timeout: t(1));
@@ -337,6 +366,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('appendPages increases page count', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       expect(await editor.pageCount(), 1);
       await editor.appendPages(PdfInput(src(letterPdf)));
       expect(await editor.pageCount(), 2);
@@ -344,6 +374,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       await doc.dispose();
     }, timeout: t(1));
@@ -359,11 +390,13 @@ void registerEditorTests(Pdf Function() createPdf) {
       final threePage = mergeSink.takeBytes();
 
       final editor = await pdf.edit(PdfInput(src(threePage)));
+      addTearDown(editor.dispose);
       await editor.keepPages(PdfPages.list([0, 2]));
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       await doc.dispose();
     }, timeout: t(1));
@@ -378,6 +411,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final twoPage = mergeSink.takeBytes();
 
       final editor = await pdf.edit(PdfInput(src(twoPage)));
+      addTearDown(editor.dispose);
       final boxBefore = (await editor.pageInfo(
         pages: PdfPages.single(0),
       )).single.mediaBox;
@@ -386,6 +420,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(
         (await doc.pageInfo())[0].width,
         isNot(closeTo(boxBefore.width, 1)),
@@ -399,6 +434,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       final formBytes = fFormFields;
       final editor = await pdf.edit(PdfInput(src(formBytes)));
+      addTearDown(editor.dispose);
 
       expect(await editor.redactionCount(0), 0);
       await editor.markRedaction(0, [
@@ -415,6 +451,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('addRedaction + applyRedactions produces valid PDF', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.markRedaction(0, [
         const PdfRect(x: 50, y: 650, width: 300, height: 100),
       ]);
@@ -423,6 +460,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -430,6 +468,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('applyRedactions removes glyphs and reports the count', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(croppedPagePdf)));
+      addTearDown(editor.dispose);
       await editor.markRedaction(0, [
         const PdfRect(x: 90, y: 385, width: 200, height: 40),
       ]);
@@ -443,6 +482,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(text, isNot(contains('CROP')));
       await doc.dispose();
@@ -453,6 +493,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(redactionCountsPdf)));
+        addTearDown(editor.dispose);
         const box = PdfRect(x: 20, y: 20, width: 100, height: 100);
         await editor.markRedaction(0, [box]);
         await editor.markRedaction(1, [box]);
@@ -485,6 +526,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(openActionJavaScriptPdf)));
+        addTearDown(editor.dispose);
         await editor.sanitize(
           stripMetadata: false,
           stripJavaScript: true,
@@ -494,6 +536,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         await editor.save(sink);
         await editor.dispose();
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 1);
         final text = await extractTextToString(
           doc,
@@ -513,6 +556,7 @@ void registerEditorTests(Pdf Function() createPdf) {
           'pages$name', () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(source)));
+        addTearDown(editor.dispose);
         for (var i = pagePruneTruth.pageCount - 1; i >= 1; i--) {
           await editor.removePages(PdfPages.single(i));
         }
@@ -566,9 +610,11 @@ void registerEditorTests(Pdf Function() createPdf) {
         final original = await pdf.open(
           PdfInput(src(source), password: password),
         );
+        addTearDown(original.dispose);
         final editor = await pdf.edit(
           PdfInput(src(source), password: password),
         );
+        addTearDown(editor.dispose);
         final sink = TestSink();
         await editor.save(
           sink,
@@ -576,6 +622,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         );
         await editor.dispose();
         final rewritten = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(rewritten.dispose);
         expect(rewritten.pageCount, original.pageCount);
         final before = await renderPages(original);
         final after = await renderPages(rewritten);
@@ -623,11 +670,13 @@ void registerEditorTests(Pdf Function() createPdf) {
       test('incremental setTitle appends to $name', () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(source)));
+        addTearDown(editor.dispose);
         await editor.setMetadata(
           (await editor.metadata()).copyWith(title: 'Appended'),
         );
         final out = await saveIncremental(editor, source);
         final doc = await pdf.open(PdfInput(src(out)));
+        addTearDown(doc.dispose);
         expect(doc.metadata.title, 'Appended');
         await doc.dispose();
       }, timeout: t(1));
@@ -636,10 +685,12 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('incremental form fill and page rotation read back', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fFormFields)));
+      addTearDown(editor.dispose);
       await editor.field('fullname').setValue(PdfFormFieldValue.text('Ada'));
       await editor.setRotation(PdfRotation.r90, pages: PdfPages.single(0));
       final out = await saveIncremental(editor, fFormFields);
       final doc = await pdf.open(PdfInput(src(out)));
+      addTearDown(doc.dispose);
       expect((await doc.pageInfo()).first.rotation, PdfRotation.r90);
       final fields = await doc.formFields();
       final field = fields.where((f) => f.name == 'fullname');
@@ -665,6 +716,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       expect(covered, signed.length, reason: 'the signature covers the file');
 
       final editor = await pdf.edit(PdfInput(src(signed)));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(title: 'After signing'),
       );
@@ -672,6 +724,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       // so the digest over the signed ranges is unchanged too.
       final out = await saveIncremental(editor, signed);
       final doc = await pdf.open(PdfInput(src(out)));
+      addTearDown(doc.dispose);
       expect(doc.metadata.title, 'After signing');
       expect(await doc.signatures(), isNotEmpty);
       expect(await doc.verifySignatures(), isTrue);
@@ -695,6 +748,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       test('incremental save refuses after $name', () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(pagePrunePdf)));
+        addTearDown(editor.dispose);
         await edit(editor);
         final sink = TestSink();
         await expectLater(
@@ -713,6 +767,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('a DocMDP level 1 certification refuses even a field value', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(certifiedPdf(1))));
+      addTearDown(editor.dispose);
       await editor.field('name').setValue(PdfFormFieldValue.text('Ada'));
       await expectLater(
         editor.save(TestSink(), save: const PdfSave.incremental()),
@@ -725,9 +780,11 @@ void registerEditorTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       final source = certifiedPdf(2);
       final editor = await pdf.edit(PdfInput(src(source)));
+      addTearDown(editor.dispose);
       await editor.field('name').setValue(PdfFormFieldValue.text('Ada'));
       final out = await saveIncremental(editor, source);
       final doc = await pdf.open(PdfInput(src(out)));
+      addTearDown(doc.dispose);
       final fields = await doc.formFields();
       final field = fields.where((f) => f.name == 'name');
       expect((field.single.value as PdfTextValue?)?.text, 'Ada');
@@ -737,6 +794,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('a DocMDP level 2 certification refuses a metadata change', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(certifiedPdf(2))));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(title: 'Nope'),
       );
@@ -750,6 +808,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('incremental save refuses a source it had to repair', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(staleStartxrefPdf)));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(title: 'Nope'),
       );
@@ -771,6 +830,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final editor = await pdf.edit(
         PdfInput(src(tpEncrypted), password: tpEncryptedTruth.userPassword),
       );
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(title: 'Nope'),
       );
@@ -788,6 +848,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(noSizePdf)));
+        addTearDown(editor.dispose);
         await editor.setMetadata(
           (await editor.metadata()).copyWith(title: 'NoSizeTitle'),
         );
@@ -802,6 +863,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         await editor.dispose();
         final out = sink.takeBytes();
         final e2 = await pdf.edit(PdfInput(src(out)));
+        addTearDown(e2.dispose);
         expect(await e2.pageCount(), 1);
         expect(
           (await e2.metadata()).title,
@@ -810,6 +872,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         );
         await e2.dispose();
         final doc = await pdf.open(PdfInput(src(out)));
+        addTearDown(doc.dispose);
         final text = await extractTextToString(
           doc,
           pages: const PdfPages.all(),
@@ -824,6 +887,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('a full rewrite writes every reference at generation 0', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(genOnePdf)));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(title: 'GenOne'),
       );
@@ -836,6 +900,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       // treat it as null.
       expect(String.fromCharCodes(out), isNot(contains(' 1 R')));
       final doc = await pdf.open(PdfInput(src(out)));
+      addTearDown(doc.dispose);
       expect(
         await extractTextToString(doc, pages: const PdfPages.all()),
         contains('genonemark'),
@@ -846,10 +911,12 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('free xref entries survive a full rewrite (GC off)', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(freeEntryPdf)));
+      addTearDown(editor.dispose);
       final sink = TestSink();
       await editor.save(sink, save: const PdfSave.full(garbageCollect: false));
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -859,6 +926,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(brokenObjectPdf)));
+        addTearDown(editor.dispose);
         await expectLater(
           editor.save(
             TestSink(),
@@ -876,6 +944,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('save with encryption config applies encryption', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       final sink = TestSink();
       await editor.save(
         sink,
@@ -885,6 +954,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       );
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.encryption, isNotNull);
       await doc.dispose();
     }, timeout: t(1));
@@ -892,6 +962,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('save with encryption remove strips encryption', () async {
       final pdf = createPdf();
       final editor1 = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor1.dispose);
       final encSink = TestSink();
       await editor1.save(
         encSink,
@@ -903,10 +974,12 @@ void registerEditorTests(Pdf Function() createPdf) {
       final encrypted = encSink.takeBytes();
 
       final encDoc = await pdf.open(PdfInput(src(encrypted), password: 'pw'));
+      addTearDown(encDoc.dispose);
       expect(encDoc.encryption, isNotNull);
       await encDoc.dispose();
 
       final editor2 = await pdf.edit(PdfInput(src(encrypted), password: 'pw'));
+      addTearDown(editor2.dispose);
       final decSink = TestSink();
       await editor2.save(
         decSink,
@@ -914,6 +987,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       );
       await editor2.dispose();
       final doc = await pdf.open(PdfInput(src(decSink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.encryption, isNull);
       await doc.dispose();
     }, timeout: t(1));
@@ -924,6 +998,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         'xref stream', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(title: 'Packed'),
       );
@@ -942,6 +1017,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       // The title sits in a packed object, not as a plain string.
       expect(text, isNot(contains('Packed')));
       final reread = await pdf.edit(PdfInput(src(out)));
+      addTearDown(reread.dispose);
       expect((await reread.metadata()).title, 'Packed');
       expect(await reread.pageCount(), 1);
       await reread.dispose();
@@ -951,6 +1027,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     Future<void> expectSourceInfo(Pdf pdf, Uint8List out, String reason) async {
       final doc = await pdf.open(PdfInput(src(out)));
+      addTearDown(doc.dispose);
       expect(doc.metadata.title, 'Source Title', reason: '$reason: title');
       expect(doc.metadata.author, 'Source Author', reason: '$reason: author');
       expect(
@@ -964,6 +1041,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('a full rewrite keeps the source document information', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(infoPdf)));
+      addTearDown(editor.dispose);
       final sink = TestSink();
       await editor.save(sink, save: const PdfSave.full());
       await editor.dispose();
@@ -975,6 +1053,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(infoPdf)));
+        addTearDown(editor.dispose);
         final sink = TestSink();
         await editor.save(
           sink,
@@ -992,6 +1071,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         final pdf = createPdf();
         Future<int> savedLength(PdfDeflate deflate) async {
           final editor = await pdf.edit(PdfInput(src(repeatedStreamPdf(5000))));
+          addTearDown(editor.dispose);
           final sink = TestSink();
           await editor.save(sink, save: PdfSave.full(deflate: deflate));
           await editor.dispose();
@@ -1027,12 +1107,14 @@ void registerEditorTests(Pdf Function() createPdf) {
           final editor = await pdf.edit(
             PdfInput(src(repeatedStreamPdf(20000))),
           );
+          addTearDown(editor.dispose);
           await editor.addWatermark('DRAFT', pages: PdfPages.single(0));
           final first = await saveBytes(editor, options);
           final second = await saveBytes(editor, options);
           await editor.dispose();
 
           final fresh = await pdf.edit(PdfInput(src(repeatedStreamPdf(20000))));
+          addTearDown(fresh.dispose);
           await fresh.addWatermark('DRAFT', pages: PdfPages.single(0));
           final freshBytes = await saveBytes(fresh, options);
           await fresh.dispose();
@@ -1049,12 +1131,14 @@ void registerEditorTests(Pdf Function() createPdf) {
       final sizes = <PdfDeflate, int>{};
       for (final deflate in PdfDeflate.values) {
         final editor = await pdf.edit(PdfInput(src(repeatedStreamPdf(5000))));
+        addTearDown(editor.dispose);
         final sink = TestSink();
         await editor.save(sink, save: PdfSave.full(deflate: deflate));
         await editor.dispose();
         final bytes = sink.takeBytes();
         sizes[deflate] = bytes.length;
         final doc = await pdf.open(PdfInput(src(bytes)));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 1, reason: '$deflate');
         await doc.dispose();
       }
@@ -1078,6 +1162,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(infoPdf)));
+        addTearDown(editor.dispose);
         await editor.setMetadata(
           (await editor.metadata()).copyWith(title: 'New Title'),
         );
@@ -1085,6 +1170,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         await editor.save(sink, save: const PdfSave.full());
         await editor.dispose();
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.metadata.title, 'New Title');
         expect(doc.metadata.author, 'Source Author');
         expect(doc.metadata.creator, 'Source Creator');
@@ -1098,6 +1184,7 @@ void registerEditorTests(Pdf Function() createPdf) {
           'object streams', () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+        addTearDown(editor.dispose);
         await editor.setMetadata(
           (await editor.metadata()).copyWith(title: 'Secret Title'),
         );
@@ -1121,6 +1208,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         );
 
         final doc = await pdf.open(PdfInput(src(out), password: 'user'));
+        addTearDown(doc.dispose);
         expect(doc.encryption, isNotNull);
         expect(doc.metadata.title, 'Secret Title');
         expect(doc.pageCount, 1);
@@ -1128,6 +1216,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
         // Keeping the source's encryption writes the same layout.
         final again = await pdf.edit(PdfInput(src(out), password: 'user'));
+        addTearDown(again.dispose);
         expect((await again.metadata()).title, 'Secret Title');
         final keptSink = TestSink();
         await again.save(keptSink, save: const PdfSave.full());
@@ -1135,6 +1224,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         final kept = await pdf.open(
           PdfInput(src(keptSink.takeBytes()), password: 'user'),
         );
+        addTearDown(kept.dispose);
         expect(kept.metadata.title, 'Secret Title');
         expect(kept.pageCount, 1);
         await kept.dispose();
@@ -1148,6 +1238,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(fImages)));
+        addTearDown(editor.dispose);
         // One embedded PNG per page, placed axis-aligned by dart-pdf.
         for (var page = 0; page < fImagesTruth.pages; page++) {
           final images = await editor.pageImages(page);
@@ -1180,6 +1271,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         await editor.save(sink);
         await editor.dispose();
         final reopened = await pdf.edit(PdfInput(src(sink.takeBytes())));
+        addTearDown(reopened.dispose);
         final after = (await reopened.pageImages(0)).single;
         expect(after.name, before.name);
         expect(after.bounds.width, closeTo(before.bounds.width / 2, 0.01));
@@ -1192,6 +1284,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('setImageBounds moves a listed image and resizes it', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fImages)));
+      addTearDown(editor.dispose);
       final first = (await editor.pageImages(0)).single;
       await editor.setImageBounds(
         0,
@@ -1210,6 +1303,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final reopened = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(reopened.dispose);
       final moved = (await reopened.pageImages(0)).single;
       expect(moved.bounds.x, closeTo(first.bounds.x + 20, 0.01));
       expect(moved.bounds.y, closeTo(first.bounds.y - 30, 0.01));
@@ -1227,6 +1321,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         'them', () async {
       // The fixture draws /Fx1 (a form) after /Im1; both are `Do` operators.
       final editor = await createPdf().edit(PdfInput(src(imageAndFormPdf)));
+      addTearDown(editor.dispose);
       final images = await editor.pageImages(0);
       expect(images.map((i) => i.name), ['Im1']);
       final bounds = images.single.bounds;
@@ -1243,6 +1338,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         'and keeps its placement', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fImagesHires)));
+      addTearDown(editor.dispose);
       final before = await editor.pageImages(0);
       final report = await editor.reduceImages(PdfImagePolicy.screen);
       final row = report.images.single;
@@ -1262,6 +1358,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final saved = sink.takeBytes();
       expect(saved.length, lessThan(fImagesHires.length));
       final reopened = await pdf.edit(PdfInput(src(saved)));
+      addTearDown(reopened.dispose);
       final after = await reopened.pageImages(0);
       expect(after.single.name, before.single.name);
       expect(after.single.bounds.x, closeTo(before.single.bounds.x, 0.01));
@@ -1271,6 +1368,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       );
       await reopened.dispose();
       final doc = await pdf.open(PdfInput(src(saved)));
+      addTearDown(doc.dispose);
       final images = await extractedImages(
         doc,
         pages: const PdfPages.single(0),
@@ -1295,6 +1393,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         double? minPpi,
       }) async {
         final editor = await pdf.edit(PdfInput(src(bytes)));
+        addTearDown(editor.dispose);
         final row = (await editor.reduceImages(
           PdfImagePolicy.lossless,
         )).images.single;
@@ -1322,6 +1421,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       );
 
       final jpegEditor = await pdf.edit(PdfInput(src(fImagesJpeg)));
+      addTearDown(jpegEditor.dispose);
       final jpegReport = await jpegEditor.reduceImages(PdfImagePolicy.lossless);
       expect(jpegReport.images, hasLength(2));
       for (final row in jpegReport.images) {
@@ -1465,6 +1565,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(fImagesJpeg)));
+        addTearDown(editor.dispose);
         // screen's resolutions without its recompressJpeg.
         final report = await editor.reduceImages(
           const PdfImagePolicy(
@@ -1490,6 +1591,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         await editor.dispose();
         final saved = sink.takeBytes();
         final doc = await pdf.open(PdfInput(src(saved)));
+        addTearDown(doc.dispose);
         final page0 = await extractedImages(
           doc,
           pages: const PdfPages.single(0),
@@ -1507,6 +1609,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         await doc.dispose();
 
         final freshEditor = await pdf.edit(PdfInput(src(fImagesJpeg)));
+        addTearDown(freshEditor.dispose);
         final losslessReport = await freshEditor.reduceImages(
           PdfImagePolicy.lossless,
         );
@@ -1522,6 +1625,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('reduceImages co-resamples the soft mask with its image', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fImagesSmask)));
+      addTearDown(editor.dispose);
       final report = await editor.reduceImages(PdfImagePolicy.screen);
       final row = report.images.single;
       expect(row.action, PdfImageAction.downsampled);
@@ -1532,6 +1636,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
       final saved = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(saved)));
+      addTearDown(doc.dispose);
       final images = await extractedImages(
         doc,
         pages: const PdfPages.single(0),
@@ -1549,6 +1654,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         'under print', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(tpKindCmykJpeg)));
+      addTearDown(editor.dispose);
       final report = await editor.reduceImages(PdfImagePolicy.screen);
       final row = report.images.single;
       expect(row.action, PdfImageAction.downsampled);
@@ -1557,6 +1663,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final images = await extractedImages(
         doc,
         pages: const PdfPages.single(0),
@@ -1567,6 +1674,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await doc.dispose();
 
       final printEditor = await pdf.edit(PdfInput(src(tpKindCmykJpeg)));
+      addTearDown(printEditor.dispose);
       final printReport = await printEditor.reduceImages(PdfImagePolicy.print);
       final printRow = printReport.images.single;
       expect(printRow.action, PdfImageAction.kept);
@@ -1579,6 +1687,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final pdf = createPdf();
 
       final editor = await pdf.edit(PdfInput(src(bilevelRawPdf)));
+      addTearDown(editor.dispose);
       final report = await editor.reduceImages(PdfImagePolicy.screen);
       final row = report.images.single;
       expect(row.action, PdfImageAction.recompressed);
@@ -1587,6 +1696,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
       final saved = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(saved)));
+      addTearDown(doc.dispose);
       final images = await extractedImages(
         doc,
         pages: const PdfPages.single(0),
@@ -1601,6 +1711,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       expect(_psnr(before, after), double.infinity);
 
       final g4Editor = await pdf.edit(PdfInput(src(tpKindBilevelG4)));
+      addTearDown(g4Editor.dispose);
       final g4Report = await g4Editor.reduceImages(PdfImagePolicy.screen);
       final g4Row = g4Report.images.single;
       expect(g4Row.action, PdfImageAction.downsampled);
@@ -1610,6 +1721,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await g4Editor.dispose();
 
       final stencilEditor = await pdf.edit(PdfInput(src(stencilImageMaskPdf)));
+      addTearDown(stencilEditor.dispose);
       final stencilReport = await stencilEditor.reduceImages(
         PdfImagePolicy.screen,
       );
@@ -1627,6 +1739,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('reduceImages downsamples a gray image to a gray JPEG', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(tpKindGray)));
+      addTearDown(editor.dispose);
       final row = (await editor.reduceImages(
         PdfImagePolicy.screen,
       )).images.single;
@@ -1636,6 +1749,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final image = (await extractedImages(
         doc,
         pages: const PdfPages.single(0),
@@ -1657,6 +1771,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       ];
       for (final (name, bytes) in fixtures) {
         final editor = await pdf.edit(PdfInput(src(bytes)));
+        addTearDown(editor.dispose);
         final report = await editor.reduceImages(PdfImagePolicy.lossless);
         for (final row in report.images) {
           expect(
@@ -1692,6 +1807,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       }
 
       final gray16Editor = await pdf.edit(PdfInput(src(gray16RawPdf)));
+      addTearDown(gray16Editor.dispose);
       final gray16Report = await gray16Editor.reduceImages(
         PdfImagePolicy.lossless,
       );
@@ -1701,6 +1817,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await gray16Editor.save(gray16Sink);
       await gray16Editor.dispose();
       final doc = await pdf.open(PdfInput(src(gray16Sink.takeBytes())));
+      addTearDown(doc.dispose);
       final images = await extractedImages(
         doc,
         pages: const PdfPages.single(0),
@@ -1717,6 +1834,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         PdfImageKeepReason reason,
       ) async {
         final editor = await pdf.edit(PdfInput(src(bytes)));
+        addTearDown(editor.dispose);
         final report = await editor.reduceImages(PdfImagePolicy.screen);
         final row = report.images.single;
         expect(row.action, PdfImageAction.kept);
@@ -1739,12 +1857,14 @@ void registerEditorTests(Pdf Function() createPdf) {
       );
 
       final editor = await pdf.edit(PdfInput(src(separationImagePdf)));
+      addTearDown(editor.dispose);
       final before = (await editor.pageImages(0)).single;
       await editor.reduceImages(PdfImagePolicy.screen);
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final reopened = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(reopened.dispose);
       final after = (await reopened.pageImages(0)).single;
       expect(after.name, before.name);
       expect(after.bounds.width, closeTo(before.bounds.width, 0.01));
@@ -1755,6 +1875,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('reduceImages decides once for a shared XObject', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(sharedImagePdf)));
+      addTearDown(editor.dispose);
       final beforePage0 = await editor.pageImages(0);
       final beforePage1 = await editor.pageImages(1);
       final report = await editor.reduceImages(PdfImagePolicy.screen);
@@ -1768,6 +1889,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final reopened = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(reopened.dispose);
       final afterPage0 = await reopened.pageImages(0);
       final afterPage1 = await reopened.pageImages(1);
       expect(afterPage0.single.name, beforePage0.single.name);
@@ -1797,6 +1919,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         minPixels: 8,
       );
       final editor = await pdf.edit(PdfInput(src(imageInFormPdf)));
+      addTearDown(editor.dispose);
       final report = await editor.reduceImages(policy);
       final row = report.images.single;
       expect(row.action, PdfImageAction.downsampled);
@@ -1805,6 +1928,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final images = await extractedImages(
         doc,
         pages: const PdfPages.single(0),
@@ -1814,6 +1938,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await doc.dispose();
 
       final freshEditor = await pdf.edit(PdfInput(src(imageInFormPdf)));
+      addTearDown(freshEditor.dispose);
       final screenReport = await freshEditor.reduceImages(
         PdfImagePolicy.screen,
       );
@@ -1831,6 +1956,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         // the policy demands a saving no JPEG can deliver.
         final pdf = createPdf();
         final greedy = await pdf.edit(PdfInput(src(fImages)));
+        addTearDown(greedy.dispose);
         final refused = await greedy.reduceImages(
           const PdfImagePolicy(jpegQuality: 60, minSavingsRatio: 0.999),
         );
@@ -1841,6 +1967,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         );
         await greedy.dispose();
         final willing = await pdf.edit(PdfInput(src(fImages)));
+        addTearDown(willing.dispose);
         final accepted = await willing.reduceImages(
           const PdfImagePolicy(jpegQuality: 60, minSavingsRatio: 0),
         );
@@ -1860,6 +1987,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       const asked = PdfImagePolicy(jpegQuality: 50, recompressJpeg: true);
       final editor = await pdf.edit(PdfInput(src(fImagesJpeg)));
+      addTearDown(editor.dispose);
       final report = await editor.reduceImages(asked);
       final page0 = report.images.first;
       expect(page0.action, PdfImageAction.recompressed, reason: '$page0');
@@ -1871,6 +1999,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final saved = sink.takeBytes();
       // The default leaves a stored JPEG alone unless it is downsampled.
       final quiet = await pdf.edit(PdfInput(src(fImagesJpeg)));
+      addTearDown(quiet.dispose);
       final untouched = await quiet.reduceImages(
         const PdfImagePolicy(jpegQuality: 50),
       );
@@ -1878,6 +2007,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await quiet.dispose();
       // A second pass at the same quality finds nothing worth the trade.
       final again = await pdf.edit(PdfInput(src(saved)));
+      addTearDown(again.dispose);
       expect(
         (await again.reduceImages(asked)).images.first.action,
         PdfImageAction.kept,
@@ -1890,6 +2020,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       // neither preset downsamples.
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fImagesJpeg)));
+      addTearDown(editor.dispose);
       final screen = await editor.reduceImages(PdfImagePolicy.screen);
       final page0 = screen.images.first;
       expect(page0.action, PdfImageAction.recompressed, reason: '$page0');
@@ -1898,12 +2029,14 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final ebook = await pdf.edit(PdfInput(src(fImagesJpeg)));
+      addTearDown(ebook.dispose);
       expect(
         (await ebook.reduceImages(PdfImagePolicy.ebook)).images.first.action,
         PdfImageAction.kept,
       );
       await ebook.dispose();
       final again = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(again.dispose);
       expect(
         (await again.reduceImages(PdfImagePolicy.screen)).images.first.action,
         PdfImageAction.kept,
@@ -1914,11 +2047,13 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('reduceImages is idempotent', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fImagesHires)));
+      addTearDown(editor.dispose);
       await editor.reduceImages(PdfImagePolicy.screen);
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final reopened = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(reopened.dispose);
       final report = await reopened.reduceImages(PdfImagePolicy.screen);
       expect(report.changed, 0);
       for (final row in report.images) {
@@ -1941,6 +2076,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(fImagesHires)));
+        addTearDown(editor.dispose);
         await editor.reduceImages(PdfImagePolicy.screen);
         final second = await editor.reduceImages(PdfImagePolicy.screen);
         expect(second.changed, 0);
@@ -1948,6 +2084,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         await editor.save(sink);
         await editor.dispose();
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         final images = await extractedImages(
           doc,
           pages: const PdfPages.single(0),
@@ -1961,12 +2098,14 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('pageImages on an imageless page is empty', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       expect(await editor.pageImages(0), isEmpty);
       await editor.dispose();
     }, timeout: t(1));
 
     test('pageImages with an out-of-range page throws typed error', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await expectLater(
         editor.pageImages(99),
         throwsA(
@@ -1986,6 +2125,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       // is exactly 0. Any positive count means the engine invented
       // work; isA<int>() would have accepted that lie.
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       final count = await editor.unembedStandardFonts();
       expect(count, 0);
       await editor.dispose();
@@ -2000,6 +2140,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('stamp after watermark keeps both', () async {
       final e = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(e.dispose);
       await e.addWatermark('COMPOWM', pages: PdfPages.single(0));
       await e.addStamp(
         PdfStamp.draft,
@@ -2013,11 +2154,13 @@ void registerEditorTests(Pdf Function() createPdf) {
       // both appearance texts must come back out of extraction.
       final pdf2 = createPdf();
       final flat = await pdf2.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(flat.dispose);
       await flat.flattenAnnotations();
       final flatSink = TestSink();
       await flat.save(flatSink);
       await flat.dispose();
       final doc = await pdf2.open(PdfInput(src(flatSink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(
         text,
@@ -2030,6 +2173,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('watermark after stamp keeps both', () async {
       final e = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(e.dispose);
       await e.addStamp(
         PdfStamp.draft,
         bounds: const PdfRect(x: 50, y: 50, width: 200, height: 60),
@@ -2041,11 +2185,13 @@ void registerEditorTests(Pdf Function() createPdf) {
       await e.dispose();
       final pdf2 = createPdf();
       final flat = await pdf2.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(flat.dispose);
       await flat.flattenAnnotations();
       final flatSink = TestSink();
       await flat.save(flatSink);
       await flat.dispose();
       final doc = await pdf2.open(PdfInput(src(flatSink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(text, contains('COMPOWM'));
       expect(text.toUpperCase(), contains('DRAFT'));
@@ -2055,6 +2201,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('watermark + title + rotation all survive one save', () async {
       final pdf = createPdf();
       final e = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(e.dispose);
       // Background layer draws into content — extraction proves it.
       await e.addWatermark(
         'TRIPLEWM',
@@ -2068,15 +2215,18 @@ void registerEditorTests(Pdf Function() createPdf) {
       await e.dispose();
       final out = sink.takeBytes();
       final wmDoc = await pdf.open(PdfInput(src(out)));
+      addTearDown(wmDoc.dispose);
       expect(
         await extractTextToString(wmDoc, pages: const PdfPages.all()),
         contains('TRIPLEWM'),
       );
       await wmDoc.dispose();
       final doc = await pdf.open(PdfInput(src(out)));
+      addTearDown(doc.dispose);
       expect((await doc.pageInfo())[0].rotation, PdfRotation.r90);
       await doc.dispose();
       final e2 = await pdf.edit(PdfInput(src(out)));
+      addTearDown(e2.dispose);
       expect((await e2.metadata()).title, contains('Triple Edit'));
       await e2.dispose();
     }, timeout: t(1));
@@ -2086,11 +2236,13 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('flattenAnnotations produces valid PDF', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.flattenAnnotations();
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -2101,11 +2253,13 @@ void registerEditorTests(Pdf Function() createPdf) {
       // page's text content.
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fAnnotations)));
+      addTearDown(editor.dispose);
       await editor.flattenAnnotations();
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, fAnnotationsTruth.pages);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(
@@ -2122,12 +2276,14 @@ void registerEditorTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       final formBytes = fFormFields;
       final editor = await pdf.edit(PdfInput(src(formBytes)));
+      addTearDown(editor.dispose);
       await editor.cropMargins(left: 50, right: 50, top: 50, bottom: 50);
       expect(await editor.isModified(), isTrue);
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -2136,12 +2292,14 @@ void registerEditorTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       final formBytes = fFormFields;
       final editor = await pdf.edit(PdfInput(src(formBytes)));
+      addTearDown(editor.dispose);
       await editor.convertToPdfA();
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final output = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       final validation = await doc.validatePdfA();
       expect(validation.errorCount, 0);
@@ -2160,6 +2318,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       PdfSave save = const PdfSave.full(),
     ]) async {
       final editor = await pdf.edit(PdfInput(src(bytes)));
+      addTearDown(editor.dispose);
       await editor.convertToPdfA(level: PdfALevel.a1);
       final sink = TestSink();
       await editor.save(sink, save: save);
@@ -2169,6 +2328,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     Future<PdfValidationReport> validateA1(Pdf pdf, Uint8List bytes) async {
       final doc = await pdf.open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final report = await doc.validatePdfA(level: PdfALevel.a1);
       await doc.dispose();
       return report;
@@ -2177,6 +2337,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     // The conversion at a1 saved plain, so the XMP packet reads as bytes.
     Future<String> plainA1(Pdf pdf, Uint8List bytes) async {
       final editor = await pdf.edit(PdfInput(src(bytes)));
+      addTearDown(editor.dispose);
       await editor.convertToPdfA(level: PdfALevel.a1);
       final sink = TestSink();
       await editor.save(
@@ -2239,6 +2400,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('an incremental save of a file converted at a1 is refused', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fFormFields)));
+      addTearDown(editor.dispose);
       await editor.convertToPdfA(level: PdfALevel.a1);
       final sink = TestSink();
       await expectLater(
@@ -2260,6 +2422,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       // The page is 16000 units tall, which PDF/A-1 does not allow and no
       // conversion changes, so the file stays unmarked; only its LZW is fixed.
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc);
       await doc.dispose();
       expect(text, contains(lzwPageTokens.first));
@@ -2299,6 +2462,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     Future<Uint8List> toPdfA(Pdf pdf, Uint8List bytes) async {
       final editor = await pdf.edit(PdfInput(src(bytes)));
+      addTearDown(editor.dispose);
       await editor.convertToPdfA();
       final sink = TestSink();
       await editor.save(sink);
@@ -2309,6 +2473,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     // The converted file saved plain, so the XMP packet reads as bytes.
     Future<bool> isMarked(Pdf pdf, Uint8List bytes) async {
       final editor = await pdf.edit(PdfInput(src(bytes)));
+      addTearDown(editor.dispose);
       await editor.convertToPdfA();
       final sink = TestSink();
       await editor.save(
@@ -2327,6 +2492,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     Future<String> textOf(Pdf pdf, Uint8List bytes) async {
       final doc = await pdf.open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc);
       await doc.dispose();
       return text;
@@ -2360,6 +2526,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final doc = await pdf.open(
         PdfInput(src(await toPdfA(pdf, leakProbePdf))),
       );
+      addTearDown(doc.dispose);
       final pages = await renderToMemory(doc, pages: PdfPages.single(0));
       await doc.dispose();
       final bitmap = img.decodePng(pages.single.data)!;
@@ -2375,6 +2542,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final doc = await pdf.open(
         PdfInput(src(await toPdfA(pdf, symbolFontPdf))),
       );
+      addTearDown(doc.dispose);
       expect((await doc.validatePdfA()).isCompliant, isFalse);
       await doc.dispose();
       expect(await isMarked(pdf, symbolFontPdf), isFalse);
@@ -2395,6 +2563,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(attachmentPdf)));
+        addTearDown(editor.dispose);
         await editor.convertToPdfA(level: PdfALevel.a3);
         final sink = TestSink();
         await editor.save(
@@ -2421,6 +2590,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     Future<Uint8List> fullResave(Pdf pdf, Uint8List bytes) async {
       final editor = await pdf.edit(PdfInput(src(bytes)));
+      addTearDown(editor.dispose);
       final sink = TestSink();
       await editor.save(sink, save: const PdfSave.full());
       await editor.dispose();
@@ -2447,6 +2617,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('addWatermark with tiled position', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.addWatermark(
         'TILED',
         pages: PdfPages.single(0),
@@ -2457,11 +2628,13 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
       final output = sink.takeBytes();
       final flat = await pdf.edit(PdfInput(src(output)));
+      addTearDown(flat.dispose);
       await flat.flattenAnnotations();
       final flatSink = TestSink();
       await flat.save(flatSink);
       await flat.dispose();
       final doc = await pdf.open(PdfInput(src(flatSink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(
@@ -2477,6 +2650,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('addWatermark with background layer', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.addWatermark(
         'BG',
         pages: PdfPages.single(0),
@@ -2486,6 +2660,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       expect(
         await extractTextToString(doc, pages: const PdfPages.all()),
@@ -2503,6 +2678,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       final formBytes = fFormFields;
       final editor = await pdf.edit(PdfInput(src(formBytes)));
+      addTearDown(editor.dispose);
       await editor
           .field('fullname')
           .setValue(PdfFormFieldValue.text('Jane Roe'));
@@ -2511,6 +2687,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(
@@ -2525,6 +2702,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       // Session 1: fill and save, WITHOUT flattening.
       final e1 = await pdf.edit(PdfInput(src(fFormFields)));
+      addTearDown(e1.dispose);
       await e1.field('fullname').setValue(PdfFormFieldValue.text('Jane Roe'));
       final filledSink = TestSink();
       await e1.save(filledSink);
@@ -2534,11 +2712,13 @@ void registerEditorTests(Pdf Function() createPdf) {
       // regenerate the appearance from the persisted /V (the save path set
       // /NeedAppearances) instead of baking the stale placeholder appearance.
       final e2 = await pdf.edit(PdfInput(src(filledSink.takeBytes())));
+      addTearDown(e2.dispose);
       await e2.flattenForms();
       final flatSink = TestSink();
       await e2.save(flatSink);
       await e2.dispose();
       final doc = await pdf.open(PdfInput(src(flatSink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(
         text,
@@ -2569,6 +2749,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       double right = 1,
     }) async {
       final doc = await pdf.open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final frames = await renderToMemory(
         doc,
         pages: const PdfPages.single(0),
@@ -2596,6 +2777,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('uncheckedButtonForm starts with every button off', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(uncheckedButtonForm)));
+      addTearDown(editor.dispose);
       await editor.flattenForms();
       final sink = TestSink();
       await editor.save(sink);
@@ -2622,6 +2804,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         // The literal repro from issue #215: a string value on a /Btn field.
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(uncheckedButtonForm)));
+        addTearDown(editor.dispose);
         await editor.field('agree').setValue(PdfFormFieldValue.text('Yes'));
         await editor.flattenForms();
         final sink = TestSink();
@@ -2643,6 +2826,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       // entry in its /AP /N and leaves the box blank.
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(uncheckedButtonForm)));
+      addTearDown(editor.dispose);
       await editor.field('optin').setValue(PdfFormFieldValue.text('On'));
       await editor.flattenForms();
       final sink = TestSink();
@@ -2660,6 +2844,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('setFormFieldValue selects a radio kid', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(uncheckedButtonForm)));
+      addTearDown(editor.dispose);
       await editor.field('color').setValue(PdfFormFieldValue.text('Red'));
       await editor.flattenForms();
       final sink = TestSink();
@@ -2677,12 +2862,14 @@ void registerEditorTests(Pdf Function() createPdf) {
       // in-session field map and must read the persisted /V + /AS.
       final pdf = createPdf();
       final e1 = await pdf.edit(PdfInput(src(uncheckedButtonForm)));
+      addTearDown(e1.dispose);
       await e1.field('agree').setValue(PdfFormFieldValue.text('Yes'));
       final filled = TestSink();
       await e1.save(filled);
       await e1.dispose();
 
       final e2 = await pdf.edit(PdfInput(src(filled.takeBytes())));
+      addTearDown(e2.dispose);
       await e2.flattenForms();
       final flat = TestSink();
       await e2.save(flat);
@@ -2699,6 +2886,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('setCheckboxFieldValue checks a box named /Yes', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(uncheckedButtonForm)));
+      addTearDown(editor.dispose);
       await editor.field('agree').setValue(PdfFormFieldValue.checked(true));
       await editor.flattenForms();
       final sink = TestSink();
@@ -2716,6 +2904,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       // supply it. A hardcoded /Yes leaves this box blank.
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(uncheckedButtonForm)));
+      addTearDown(editor.dispose);
       await editor.field('optin').setValue(PdfFormFieldValue.checked(true));
       await editor.flattenForms();
       final sink = TestSink();
@@ -2734,12 +2923,14 @@ void registerEditorTests(Pdf Function() createPdf) {
       // Round trip both ways: check, save, reopen, clear, flatten.
       final pdf = createPdf();
       final e1 = await pdf.edit(PdfInput(src(uncheckedButtonForm)));
+      addTearDown(e1.dispose);
       await e1.field('agree').setValue(PdfFormFieldValue.checked(true));
       final checked = TestSink();
       await e1.save(checked);
       await e1.dispose();
 
       final e2 = await pdf.edit(PdfInput(src(checked.takeBytes())));
+      addTearDown(e2.dispose);
       await e2.field('agree').setValue(PdfFormFieldValue.checked(false));
       await e2.flattenForms();
       final flat = TestSink();
@@ -2761,6 +2952,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       for (final word in const ['Off', 'off', 'No', 'false', '0']) {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(uncheckedButtonForm)));
+        addTearDown(editor.dispose);
         await editor.field('agree').setValue(PdfFormFieldValue.text('Yes'));
         await editor.field('agree').setValue(PdfFormFieldValue.text(word));
         await editor.flattenForms();
@@ -2780,6 +2972,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(uncheckedButtonForm)));
+        addTearDown(editor.dispose);
         await editor.field('agree').setValue(PdfFormFieldValue.text('Maybe'));
         await editor.flattenForms();
         final sink = TestSink();
@@ -2802,6 +2995,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       // 200..260 on a 612pt page.
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(uncheckedButtonForm)));
+      addTearDown(editor.dispose);
       await editor.field('color').setValue(PdfFormFieldValue.text('Red'));
       await editor.flattenForms();
       final sink = TestSink();
@@ -2841,6 +3035,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       // can only mean "off" once the widget has said it offers no such state.
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(yesNoRadioForm)));
+      addTearDown(editor.dispose);
       await editor.field('answer').setValue(PdfFormFieldValue.text('No'));
       await editor.flattenForms();
       final sink = TestSink();
@@ -2883,6 +3078,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       // answer for an ambiguous word.
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(uncheckedButtonForm)));
+      addTearDown(editor.dispose);
       await editor.field('color').setValue(PdfFormFieldValue.text('on'));
       await editor.flattenForms();
       final sink = TestSink();
@@ -2922,11 +3118,13 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('rotatePages sets rotation on specific page', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.rotatePages(by: PdfRotation.r90, pages: PdfPages.single(0));
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect((await doc.pageInfo())[0].rotation, PdfRotation.r90);
       await doc.dispose();
     }, timeout: t(1));
@@ -2939,6 +3137,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         PdfInput(src(minimalPdf)),
       ], mergeSink);
       final editor = await pdf.edit(PdfInput(src(mergeSink.takeBytes())));
+      addTearDown(editor.dispose);
       await editor.rotatePages(
         by: PdfRotation.r180,
         pages: const PdfPages.all(),
@@ -2947,6 +3146,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final pages = await doc.pageInfo();
       expect(pages[0].rotation, PdfRotation.r180);
       expect(pages[1].rotation, PdfRotation.r180);
@@ -2958,6 +3158,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('addStamp increases output size', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.addStamp(
         PdfStamp.approved,
         bounds: const PdfRect(x: 50, y: 50, width: 200, height: 60),
@@ -2969,6 +3170,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final output = sink.takeBytes();
       expect(output.length, greaterThan(minimalPdf.length));
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -2976,6 +3178,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('addStamp is listed by annotations with the placed rect', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       const rect = PdfRect(x: 50, y: 650, width: 200, height: 60);
       await editor.addStamp(
         PdfStamp.approved,
@@ -2986,6 +3189,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final rows = await doc.annotations(0);
       await doc.dispose();
       expect(rows, hasLength(1));
@@ -3001,6 +3205,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('addImageStamp embeds image data', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.addImageStamp(
         src(minimalPng),
         bounds: const PdfRect(x: 50, y: 50, width: 100, height: 100),
@@ -3020,6 +3225,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         // Stamp a page whose /Annots is an indirect reference to an array
         // holding one filled text widget (Datum = 01.01.2030).
         final e1 = await pdf.edit(PdfInput(src(indirectAnnotsForm)));
+        addTearDown(e1.dispose);
         await e1.addImageStamp(
           src(minimalPng),
           bounds: const PdfRect(x: 210, y: 478, width: 300, height: 45),
@@ -3031,11 +3237,13 @@ void registerEditorTests(Pdf Function() createPdf) {
         // Semantic proof: flatten the reopened doc — the widget's appearance
         // becomes page content only if the stamp left it attached to the page.
         final e2 = await pdf.edit(PdfInput(src(stamped.takeBytes())));
+        addTearDown(e2.dispose);
         await e2.flattenForms();
         final flatSink = TestSink();
         await e2.save(flatSink);
         await e2.dispose();
         final doc = await pdf.open(PdfInput(src(flatSink.takeBytes())));
+        addTearDown(doc.dispose);
         final text = await extractTextToString(
           doc,
           pages: const PdfPages.all(),
@@ -3059,12 +3267,14 @@ void registerEditorTests(Pdf Function() createPdf) {
       // have drawn nothing. Proof is SEMANTIC — rendered pixels.
       final pdf = createPdf();
       final e1 = await pdf.edit(PdfInput(src(emptyApTextForm)));
+      addTearDown(e1.dispose);
       await e1.field('field').setValue(PdfFormFieldValue.text('JANEROE'));
       final filled = TestSink();
       await e1.save(filled);
       await e1.dispose();
 
       final doc = await pdf.open(PdfInput(src(filled.takeBytes())));
+      addTearDown(doc.dispose);
       final pages = await renderToMemory(
         doc,
         pages: const PdfPages.single(0),
@@ -3106,6 +3316,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       //     through. A dropped alpha renders it BLACK, so white ≈ 0.
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fBlankA4)));
+      addTearDown(editor.dispose);
       await editor.addImageStamp(
         src(transparentPng),
         bounds: const PdfRect(x: 0, y: 0, width: 600, height: 850),
@@ -3116,6 +3327,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
 
       final doc = await pdf.open(PdfInput(src(stamped.takeBytes())));
+      addTearDown(doc.dispose);
       final pages = await renderToMemory(
         doc,
         pages: const PdfPages.single(0),
@@ -3169,6 +3381,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('addAttachment increases output size', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       final fileData = Uint8List.fromList('Hello from embed test!'.codeUnits);
       await editor.addAttachment('test.txt', src(fileData));
       final sink = TestSink();
@@ -3180,6 +3393,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('addAttachment writes description, mime type and bytes', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       final fileData = Uint8List.fromList(utf8.encode('hello notes'));
       await editor.addAttachment(
         'notes.txt',
@@ -3193,6 +3407,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
 
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final files = await doc.attachments();
       expect(files, hasLength(1));
       expect(files.single.name, 'notes.txt');
@@ -3209,6 +3424,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       final formBytes = fFormFields;
       final editor = await pdf.edit(PdfInput(src(formBytes)));
+      addTearDown(editor.dispose);
       await editor.redact(0, [
         const PdfRect(x: 50, y: 700, width: 200, height: 30),
       ], overlay: const PdfRedactionOverlay.none());
@@ -3216,6 +3432,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -3230,6 +3447,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
         Future<String> eraseThenExtract(PdfRect region) async {
           final editor = await pdf.edit(PdfInput(src(croppedPagePdf)));
+          addTearDown(editor.dispose);
           await editor.redact(0, [
             region,
           ], overlay: const PdfRedactionOverlay.none());
@@ -3237,6 +3455,7 @@ void registerEditorTests(Pdf Function() createPdf) {
           await editor.save(sink);
           await editor.dispose();
           final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+          addTearDown(doc.dispose);
           final text = await extractTextToString(
             doc,
             pages: const PdfPages.all(),
@@ -3266,11 +3485,13 @@ void registerEditorTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       final formBytes = fFormFields;
       final editor = await pdf.edit(PdfInput(src(formBytes)));
+      addTearDown(editor.dispose);
       await editor.flattenForms();
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -3288,6 +3509,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final merged = mergeSink.takeBytes();
 
       final before = await pdf.open(PdfInput(src(merged)));
+      addTearDown(before.dispose);
       final beforeFields = await before.formFields();
       await before.dispose();
       expect(
@@ -3297,6 +3519,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       );
 
       final editor = await pdf.edit(PdfInput(src(merged)));
+      addTearDown(editor.dispose);
       expect(await editor.pageCount(), 2);
       await editor.flattenForms(pages: PdfPages.single(0));
       final sink = TestSink();
@@ -3304,6 +3527,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
 
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       final afterFields = await doc.formFields();
       await doc.dispose();
@@ -3331,6 +3555,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         PdfInput(src(minimalPdf)),
       ], mergeSink);
       final editor = await pdf.edit(PdfInput(src(mergeSink.takeBytes())));
+      addTearDown(editor.dispose);
       expect(await editor.pageCount(), 2);
       const rect = PdfRect(x: 50, y: 650, width: 200, height: 60);
       await editor.addStamp(
@@ -3343,6 +3568,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final page0 = await extractTextToString(
         doc,
         pages: const PdfPages.single(0),
@@ -3375,6 +3601,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         PdfInput(src(minimalPdf)),
       ], mergeSink);
       final editor = await pdf.edit(PdfInput(src(mergeSink.takeBytes())));
+      addTearDown(editor.dispose);
       const rect = PdfRect(x: 50, y: 650, width: 200, height: 60);
       await editor.addStamp(
         PdfStamp.approved,
@@ -3392,6 +3619,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
       final stampedBytes = stamped.takeBytes();
       final before = await pdf.open(PdfInput(src(stampedBytes)));
+      addTearDown(before.dispose);
       expect(await before.annotations(0), hasLength(1));
       expect(
         (await before.annotations(0)).single.subtype,
@@ -3405,12 +3633,14 @@ void registerEditorTests(Pdf Function() createPdf) {
       await before.dispose();
 
       final flat = await pdf.edit(PdfInput(src(stampedBytes)));
+      addTearDown(flat.dispose);
       await flat.flattenAnnotations(pages: PdfPages.single(0));
       final sink = TestSink();
       await flat.save(sink);
       await flat.dispose();
 
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final page0 = (await extractTextToString(
         doc,
         pages: const PdfPages.single(0),
@@ -3445,6 +3675,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('appendPages(pages:) appends only the pages named', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.appendPages(
         PdfInput(src(fThreePageMarkers)),
         pages: PdfPages.list([1]),
@@ -3453,6 +3684,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       final page1 = await extractTextToString(
         doc,
@@ -3468,6 +3700,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       'appendPages(pages:) past the last page of the other document errors',
       () async {
         final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+        addTearDown(editor.dispose);
         await expectLater(
           editor.appendPages(
             PdfInput(src(fThreePageMarkers)),
@@ -3483,6 +3716,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('appendPages carries the merged document\'s form fields', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.appendPages(PdfInput(src(fFormFields)));
       final merged = TestSink();
       await editor.save(merged);
@@ -3490,6 +3724,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final mergedBytes = merged.takeBytes();
 
       final doc = await pdf.open(PdfInput(src(mergedBytes)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       final names = (await doc.formFields()).map((f) => f.name).toSet();
       await doc.dispose();
@@ -3502,6 +3737,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       // A listed field is a reachable field: fill it, flatten, read it back
       // out of the page content.
       final filler = await pdf.edit(PdfInput(src(mergedBytes)));
+      addTearDown(filler.dispose);
       await filler
           .field('fullname')
           .setValue(PdfFormFieldValue.text('MERGEDFILL'));
@@ -3510,6 +3746,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await filler.save(filled);
       await filler.dispose();
       final out = await pdf.open(PdfInput(src(filled.takeBytes())));
+      addTearDown(out.dispose);
       final text = await extractTextToString(out, pages: const PdfPages.all());
       await out.dispose();
       expect(text, contains('MERGEDFILL'));
@@ -3520,6 +3757,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('a merged page keeps its text', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.appendPages(
         PdfInput(src(fThreePageMarkers)),
         pages: PdfPages.list([2]),
@@ -3529,6 +3767,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
 
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       final text = await extractTextToString(
         doc,
@@ -3541,6 +3780,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('a merged page keeps its link', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.appendPages(
         PdfInput(src(pagePrunePdf)),
         pages: PdfPages.list([2]),
@@ -3550,6 +3790,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
 
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       final annots = await doc.annotations(1);
       await doc.dispose();
@@ -3565,6 +3806,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       // both come from the /Pages node above them.
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.appendPages(
         PdfInput(src(pagePrunePdf)),
         pages: PdfPages.list([2]),
@@ -3574,6 +3816,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
 
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final (width, height) = pagePruneTruth.mediaBox;
       final pages = await doc.pageInfo();
       expect(pages[1].width, closeTo(width, 0.5));
@@ -3607,6 +3850,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         // The link on page 2 of pagePrunePdf points at page 3.
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+        addTearDown(editor.dispose);
         await editor.appendPages(
           PdfInput(src(pagePrunePdf)),
           pages: PdfPages.list([2]),
@@ -3616,6 +3860,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         await editor.dispose();
 
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 2, reason: 'no source page tree came along');
         await doc.dispose();
       },
@@ -3627,6 +3872,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+        addTearDown(editor.dispose);
         await editor.appendPages(
           PdfInput(src(pagePrunePdf)),
           pages: PdfPages.list([2]),
@@ -3640,6 +3886,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         await editor.dispose();
 
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         final pages = await doc.pageInfo();
         expect(pages[0].rotation, PdfRotation.r0);
         expect(pages[1].rotation, PdfRotation.r90);
@@ -3650,6 +3897,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('content edits on a merged page throw PdfUnsupported', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.appendPages(
         PdfInput(src(pagePrunePdf)),
         pages: PdfPages.list([2]),
@@ -3670,6 +3918,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+        addTearDown(editor.dispose);
         await editor.appendPages(
           PdfInput(src(pagePrunePdf)),
           pages: PdfPages.list([2]),
@@ -3686,6 +3935,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         await editor.dispose();
 
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         final pages = await doc.pageInfo();
         expect(pages[0].width, closeTo(before.width, 0.5));
         expect(pages[0].height, closeTo(before.height, 0.5));
@@ -3699,6 +3949,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('redaction, erase and form flattening on a merged page throw '
         'PdfUnsupported while the source page stays editable', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.appendPages(
         PdfInput(src(pagePrunePdf)),
         pages: PdfPages.list([2]),
@@ -3726,12 +3977,14 @@ void registerEditorTests(Pdf Function() createPdf) {
         'page tree', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.appendPages(PdfInput(src(inheritedPageAttrsPdf)));
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
 
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       final pages = await doc.pageInfo();
       expect(pages[1].width, closeTo(300, 0.5));
@@ -3748,6 +4001,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('a failed appendPages leaves the editor unchanged', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await expectLater(
         editor.appendPages(
           PdfInput(src(fThreePageMarkers)),
@@ -3760,6 +4014,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -3767,6 +4022,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('deleting a merged page takes its form field with it', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.appendPages(PdfInput(src(fFormFields)));
       await editor.appendPages(PdfInput(src(fFormFieldsDe)));
       await editor.removePages(PdfPages.single(2));
@@ -3775,6 +4031,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
 
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       final names = (await doc.formFields()).map((f) => f.name).toSet();
       await doc.dispose();
@@ -3784,6 +4041,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('deleting every merged page leaves the source pages', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fTwoPageMarkers)));
+      addTearDown(editor.dispose);
       await editor.appendPages(PdfInput(src(fThreePageMarkers)));
       for (var i = 0; i < fThreePageMarkersTruth.markers.length; i++) {
         await editor.removePages(PdfPages.single(2));
@@ -3793,6 +4051,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
 
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       await doc.dispose();
@@ -3806,6 +4065,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('rotateAllPages reaches every page of a nested page tree', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(nestedPageTreePdf)));
+      addTearDown(editor.dispose);
       await editor.rotatePages(
         by: PdfRotation.r90,
         pages: const PdfPages.all(),
@@ -3815,6 +4075,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
 
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 3);
       expect(
         [for (final p in await doc.pageInfo()) p.rotation],
@@ -3835,6 +4096,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     Future<PdfEditorHandle> editorWithMergedMarkers(Pdf pdf) async {
       final editor = await pdf.edit(PdfInput(src(fTwoPageMarkers)));
+      addTearDown(editor.dispose);
       await editor.appendPages(PdfInput(src(fThreePageMarkers)));
       return editor;
     }
@@ -3842,6 +4104,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     /// The marker found on each page of [bytes], in page order.
     Future<List<String>> markersOf(Pdf pdf, Uint8List bytes) async {
       final doc = await pdf.open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final found = <String>[];
       for (var page = 0; page < doc.pageCount; page++) {
         final text = await extractTextToString(
@@ -3921,6 +4184,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('clearRedactions drops every queued mark and applies none', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(croppedPagePdf)));
+      addTearDown(editor.dispose);
       await editor.markRedaction(0, [
         const PdfRect(x: 90, y: 385, width: 200, height: 40),
       ]);
@@ -3936,6 +4200,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(
         await extractTextToString(doc, pages: const PdfPages.all()),
         contains('CROP'),
@@ -3946,6 +4211,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('redact removes the text and reports it', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(croppedPagePdf)));
+      addTearDown(editor.dispose);
       final report = await editor.redact(0, [
         const PdfRect(x: 90, y: 385, width: 200, height: 40),
       ]);
@@ -3955,6 +4221,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(
         await extractTextToString(doc, pages: const PdfPages.all()),
         isNot(contains('CROP')),
@@ -3966,6 +4233,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         'and a later apply keeps its removal', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(croppedPagePdf)));
+      addTearDown(editor.dispose);
       const away = PdfRect(x: 90, y: 100, width: 200, height: 40);
       await editor.markRedaction(0, [away]);
       await editor.redact(0, [
@@ -3982,6 +4250,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(
         await extractTextToString(doc, pages: const PdfPages.all()),
         isNot(contains('CROP')),
@@ -3992,6 +4261,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('redact with no region throws and queues nothing', () async {
       final editor = await createPdf().edit(PdfInput(src(croppedPagePdf)));
+      addTearDown(editor.dispose);
       expect(() => editor.redact(0, const []), throwsA(isA<ArgumentError>()));
       expect(await editor.isModified(), isFalse);
       await editor.dispose();
@@ -4001,6 +4271,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       Future<int> inkAfter(PdfRedactionOverlay? overlay) async {
         final editor = await pdf.edit(PdfInput(src(croppedPagePdf)));
+        addTearDown(editor.dispose);
         if (overlay != null) {
           await editor.redact(0, [
             const PdfRect(x: 90, y: 385, width: 200, height: 40),
@@ -4010,6 +4281,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         await editor.save(sink);
         await editor.dispose();
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         final frames = await renderToMemory(
           doc,
           pages: const PdfPages.single(0),
@@ -4039,6 +4311,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('a stamp over a page set lands on those pages only', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(dashTextThreePagePdf)));
+      addTearDown(editor.dispose);
       await editor.addStamp(
         PdfStamp.draft,
         bounds: const PdfRect(x: 50, y: 50, width: 100, height: 40),
@@ -4053,6 +4326,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       for (var page = 0; page < 3; page++) {
         final stamps = (await doc.annotations(
           page,
@@ -4065,6 +4339,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('a stamp or a flatten over a bad page set changes no page', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(dashTextThreePagePdf)));
+      addTearDown(editor.dispose);
       const rect = PdfRect(x: 50, y: 50, width: 100, height: 40);
       await expectLater(
         editor.addStamp(
@@ -4095,12 +4370,14 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('a saved name holding a delimiter still finds its font', () async {
       final pdf = createPdf();
       final source = await pdf.open(PdfInput(src(delimiterNamePdf)));
+      addTearDown(source.dispose);
       expect(
         (await extractTextToString(source, pages: const PdfPages.all())).trim(),
         'X',
       );
       await source.dispose();
       final editor = await pdf.edit(PdfInput(src(delimiterNamePdf)));
+      addTearDown(editor.dispose);
       await editor.addStamp(
         PdfStamp.draft,
         bounds: const PdfRect(x: 50, y: 50, width: 100, height: 40),
@@ -4110,6 +4387,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(text, contains('X'));
       expect(text, isNot(contains('!')));
@@ -4124,6 +4402,7 @@ void registerEditorTests(Pdf Function() createPdf) {
           .redact(0, [const PdfRect(x: 90, y: 385, width: 200, height: 40)]);
       expect(report.glyphsRemoved, greaterThan(0));
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(
         await extractTextToString(doc, pages: const PdfPages.all()),
         isNot(contains('CROP')),
@@ -4138,6 +4417,7 @@ void registerEditorTests(Pdf Function() createPdf) {
             pages: const PdfPages.all(),
           );
       final out = await pdf.open(PdfInput(src(stamped.takeBytes())));
+      addTearDown(out.dispose);
       for (var page = 0; page < 3; page++) {
         expect(await out.annotations(page), hasLength(1), reason: 'page $page');
       }
@@ -4149,11 +4429,13 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+        addTearDown(editor.dispose);
         await editor.clearRedactions();
         final sink = TestSink();
         await editor.save(sink);
         await editor.dispose();
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 1);
         await doc.dispose();
       },
@@ -4165,6 +4447,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('incremental save produces valid output', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(title: 'Incremental'),
       );
@@ -4172,6 +4455,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.save(sink, save: const PdfSave.incremental());
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -4180,6 +4464,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       final formBytes = fFormFields;
       final editor = await pdf.edit(PdfInput(src(formBytes)));
+      addTearDown(editor.dispose);
       final sink = TestSink();
       await editor.save(
         sink,
@@ -4190,6 +4475,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       );
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -4197,6 +4483,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('a full rewrite copies an unchanged image stream raw', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(rampImagePdf)));
+      addTearDown(editor.dispose);
       final sink = TestSink();
       await editor.save(
         sink,
@@ -4210,10 +4497,12 @@ void registerEditorTests(Pdf Function() createPdf) {
         reason: 'raw copy must keep the bytes', // bytegrep-exempt
       );
       final reopened = await pdf.edit(PdfInput(src(out)));
+      addTearDown(reopened.dispose);
       final images = await reopened.pageImages(0);
       expect(images, hasLength(1));
       await reopened.dispose();
       final doc = await pdf.open(PdfInput(src(out)));
+      addTearDown(doc.dispose);
       expect(
         await extractedImages(doc, pages: const PdfPages.all()),
         hasLength(1),
@@ -4226,6 +4515,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(rampImagePdf)));
+        addTearDown(editor.dispose);
         final sink = TestSink();
         await editor.save(
           sink,
@@ -4246,6 +4536,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('version returns non-empty string', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       final v = await editor.version();
       expect(v, contains('.'));
       await editor.dispose();
@@ -4253,6 +4544,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('title roundtrips with setTitle', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.setMetadata(
         (await editor.metadata()).copyWith(title: 'RoundtripTitle'),
       );
@@ -4266,6 +4558,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final sink = TestSink();
       await editor.save(sink);
       final doc = await createPdf().open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final infos = await doc.pageInfo();
       await doc.dispose();
       return infos;
@@ -4273,6 +4566,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('rotatePages turns the pages named and no others', () async {
       final editor = await createPdf().edit(PdfInput(src(fThreePageMarkers)));
+      addTearDown(editor.dispose);
       await editor.rotatePages(
         by: PdfRotation.r90,
         pages: PdfPages.list([0, 2]),
@@ -4289,6 +4583,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('setRotation over every page replaces what each had', () async {
       final editor = await createPdf().edit(PdfInput(src(fThreePageMarkers)));
+      addTearDown(editor.dispose);
       await editor.rotatePages(by: PdfRotation.r90, pages: PdfPages.single(1));
       await editor.setRotation(PdfRotation.r270, pages: const PdfPages.all());
       final infos = await savedPageInfo(editor);
@@ -4298,6 +4593,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('a page list with a bad page changes nothing', () async {
       final editor = await createPdf().edit(PdfInput(src(fThreePageMarkers)));
+      addTearDown(editor.dispose);
       await expectLater(
         editor.rotatePages(
           by: PdfRotation.r90,
@@ -4337,6 +4633,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('removePages removes a list at once; every page is refused', () async {
       final editor = await createPdf().edit(PdfInput(src(fThreePageMarkers)));
+      addTearDown(editor.dispose);
       await expectLater(
         editor.removePages(const PdfPages.all()),
         throwsA(isA<PdfEngineFailed>()),
@@ -4355,6 +4652,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       'pageInfo reports the media box, the crop box and the edits',
       () async {
         final editor = await createPdf().edit(PdfInput(src(croppedPagePdf)));
+        addTearDown(editor.dispose);
         final before = (await editor.pageInfo()).single;
         expect(before.cropBox, isNotNull);
         expect(before.mediaBox.width, before.width);
@@ -4378,6 +4676,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('setCropBox with null removes the crop box through a save', () async {
       final editor = await createPdf().edit(PdfInput(src(croppedPagePdf)));
+      addTearDown(editor.dispose);
       expect((await editor.pageInfo()).single.cropBox, isNotNull);
       await editor.setCropBox(null, pages: const PdfPages.all());
       expect((await editor.pageInfo()).single.cropBox, isNull);
@@ -4400,6 +4699,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       'setMetadata replaces the standard fields; a null field goes',
       () async {
         final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+        addTearDown(editor.dispose);
         await editor.setMetadata(
           PdfMetadata(
             title: 'T',
@@ -4421,6 +4721,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         final sink = TestSink();
         await editor.save(sink);
         final doc = await createPdf().open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.metadata.title, 'Only');
         expect(doc.metadata.author, isNull);
         expect(doc.metadata.creationDate, isNull);
@@ -4434,6 +4735,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('appendPages takes a PdfPages and defaults to every page', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.appendPages(PdfInput(src(fThreePageMarkers)));
       expect(await editor.pageCount(), 4);
       await editor.appendPages(
@@ -4446,6 +4748,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
     test('appendPages opens an encrypted source with the password', () async {
       final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+      addTearDown(editor.dispose);
       await editor.appendPages(
         PdfInput(src(tpEncrypted), password: tpEncryptedTruth.userPassword),
       );
@@ -4485,6 +4788,7 @@ int _indexOfRamp(Uint8List out) {
 /// close enough) across a save/reopen round trip.
 Future<img.Image> _renderFirstPage(Pdf pdf, Uint8List bytes) async {
   final doc = await pdf.open(PdfInput(src(bytes)));
+  addTearDown(doc.dispose);
   final frames = await renderToMemory(
     doc,
     pages: const PdfPages.single(0),

@@ -28,6 +28,7 @@ Future<int> _readsAtOpen(Pdf pdf, Uint8List bytes) async {
   final doc = await pdf.open(
     PdfInput(TestSource(bytes, onRead: (_, _) => reads++)),
   );
+  addTearDown(doc.dispose);
   await doc.dispose();
   return reads;
 }

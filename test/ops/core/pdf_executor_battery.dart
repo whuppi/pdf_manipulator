@@ -240,6 +240,7 @@ void registerExecutorTests(
     /// Fills the form with a CJK value, flattens it and reads the result.
     Future<String> flattened(Pdf pdf) async {
       final editor = await pdf.edit(PdfInput(src(formUtf16NamePdf)));
+      addTearDown(editor.dispose);
       await editor
           .field(_fieldName)
           .setValue(PdfFormFieldValue.text('東京都渋谷区 123'));
@@ -248,6 +249,7 @@ void registerExecutorTests(
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       await doc.dispose();
       return text;

@@ -40,6 +40,7 @@ void registerOneShotTests(Pdf Function() createPdf) {
           .editOnce(PdfInput(src(minimalPdf)), out)
           .rotatePages(by: PdfRotation.r90, pages: PdfPages.single(0));
       final doc = await pdf.open(PdfInput(src(out.takeBytes())));
+      addTearDown(doc.dispose);
       expect((await doc.pageInfo())[0].rotation, PdfRotation.r90);
       await doc.dispose();
     }, timeout: t(1));
@@ -51,6 +52,7 @@ void registerOneShotTests(Pdf Function() createPdf) {
           .editOnce(PdfInput(src(fTwoPageMarkers)), out)
           .addWatermark('ONESHOTMARK', pages: PdfPages.single(0));
       final doc = await pdf.open(PdfInput(src(out.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, fTwoPageMarkersTruth.pages);
       final hits = await doc.search(
         fTwoPageMarkersTruth.page0Marker,
@@ -84,6 +86,7 @@ void registerOneShotTests(Pdf Function() createPdf) {
       );
       await first;
       final doc = await pdf.open(PdfInput(src(out.takeBytes())));
+      addTearDown(doc.dispose);
       expect(
         (await doc.pageInfo())[0].rotation,
         PdfRotation.r90,
@@ -109,6 +112,7 @@ void registerOneShotTests(Pdf Function() createPdf) {
       final out = TestSink();
       await pdf.resave(PdfInput(src(fTwoPageMarkers)), out);
       final doc = await pdf.open(PdfInput(src(out.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, fTwoPageMarkersTruth.pages);
       await doc.dispose();
     }, timeout: t(1));
@@ -144,6 +148,7 @@ void registerOneShotTests(Pdf Function() createPdf) {
         final pdf = createPdf();
         final info = await pdf.info(PdfInput(src(fTwoPageMarkers)));
         final doc = await pdf.open(PdfInput(src(fTwoPageMarkers)));
+        addTearDown(doc.dispose);
         expect(info.pageCount, doc.pageCount);
         expect(info.version, doc.version);
         expect(info.metadata.title, doc.metadata.title);
@@ -196,6 +201,7 @@ void registerOneShotTests(Pdf Function() createPdf) {
         throwsA(isA<StateError>()),
       );
       final doc = await pdf.open(PdfInput(src(out.takeBytes())));
+      addTearDown(doc.dispose);
       expect((await doc.pageInfo())[0].rotation, PdfRotation.r90);
       expect(doc.metadata.title, 'Rewritten');
       await doc.dispose();
@@ -240,6 +246,7 @@ void registerOneShotTests(Pdf Function() createPdf) {
         throwsA(isA<StateError>()),
       );
       final doc = await pdf.open(PdfInput(src(out.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -317,6 +324,7 @@ void registerOneShotTests(Pdf Function() createPdf) {
 
       test('an undisposed editor is released and logged', () async {
         final pdf = createPdf();
+        // teardown-exempt: the test leaves it undisposed for the backstop, and a teardown would find it gone.
         final editor = await pdf.edit(PdfInput(src(minimalPdf)));
         await HandleBackstop.finalizeNow(editor);
         expect(
@@ -336,6 +344,7 @@ void registerOneShotTests(Pdf Function() createPdf) {
 
       test('an undisposed doc is released and logged', () async {
         final pdf = createPdf();
+        // teardown-exempt: the test leaves it undisposed for the backstop, and a teardown would find it gone.
         final doc = await pdf.open(PdfInput(src(minimalPdf)));
         await HandleBackstop.finalizeNow(doc);
         await expectLater(
@@ -352,6 +361,7 @@ void registerOneShotTests(Pdf Function() createPdf) {
 
       test('an undisposed builder is released and logged', () async {
         final pdf = createPdf();
+        // teardown-exempt: the test leaves it undisposed for the backstop, and a teardown would find it gone.
         final builder = await pdf.build();
         await HandleBackstop.finalizeNow(builder);
         await expectLater(builder.addPage(), throwsA(isA<PdfError>()));
@@ -368,6 +378,7 @@ void registerOneShotTests(Pdf Function() createPdf) {
         () async {
           final pdf = createPdf();
           final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+          addTearDown(editor.dispose);
           await editor.dispose();
           await expectLater(
             HandleBackstop.finalizeNow(editor),

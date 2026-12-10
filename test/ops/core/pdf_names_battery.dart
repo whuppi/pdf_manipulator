@@ -65,6 +65,7 @@ void registerNamesTests(Pdf Function() createPdf) {
 
     Future<Uint8List> fullSave(Uint8List bytes) async {
       final editor = await createPdf().edit(PdfInput(src(bytes)));
+      addTearDown(editor.dispose);
       final sink = TestSink();
       await editor.save(sink, save: const PdfSave.full());
       await editor.dispose();
@@ -82,6 +83,7 @@ void registerNamesTests(Pdf Function() createPdf) {
 
     Future<Uint8List> toPdfA(Uint8List bytes) async {
       final editor = await createPdf().edit(PdfInput(src(bytes)));
+      addTearDown(editor.dispose);
       await editor.convertToPdfA();
       final sink = TestSink();
       await editor.save(sink, save: const PdfSave.full());
@@ -175,6 +177,7 @@ void registerNamesTests(Pdf Function() createPdf) {
         final pdf = createPdf();
         expect(await textOf(escapedNamesPdf), 'X\nY', reason: 'the source');
         final editor = await pdf.edit(PdfInput(src(escapedNamesPdf)));
+        addTearDown(editor.dispose);
         await editor.markRedaction(0, [
           const PdfRect(x: 60, y: 700, width: 100, height: 40),
         ]);
@@ -194,6 +197,7 @@ void registerNamesTests(Pdf Function() createPdf) {
     test('a radio export value written as text is a UTF-8 name', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.radioGroup('pick', const [
         PdfRadioOption('é', PdfRect(x: 50, y: 700, width: 14, height: 14)),
@@ -207,6 +211,7 @@ void registerNamesTests(Pdf Function() createPdf) {
       expect(plain, contains('/V /#C3#A9'));
       expect(plain, isNot(contains('#E9')));
       final doc = await pdf.open(PdfInput(src(saved)));
+      addTearDown(doc.dispose);
       final fields = {for (final f in await doc.formFields()) f.name: f};
       expect(fields['pick']!.value, const PdfChoiceValue('é'));
       await doc.dispose();
@@ -215,6 +220,7 @@ void registerNamesTests(Pdf Function() createPdf) {
     test('text that matches an existing Latin-1 state selects it', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(latin1StateRadioPdf)));
+      addTearDown(editor.dispose);
       await editor.field('r').setValue(const PdfFormFieldValue.choice('é'));
       final sink = TestSink();
       await editor.save(sink);
@@ -225,6 +231,7 @@ void registerNamesTests(Pdf Function() createPdf) {
       expect(plain, contains('/AS /#E9'));
       expect(plain, isNot(contains('#C3#A9')));
       final doc = await pdf.open(PdfInput(src(saved)));
+      addTearDown(doc.dispose);
       final fields = {for (final f in await doc.formFields()) f.name: f};
       expect(fields['r']!.value, const PdfChoiceValue('é'));
       await doc.dispose();
@@ -235,6 +242,7 @@ void registerNamesTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(imageNamePdf('Imé'))));
+        addTearDown(editor.dispose);
         final before = (await editor.pageImages(0)).single;
         expect(before.name, 'Imé');
         await editor.setImageBounds(
@@ -246,6 +254,7 @@ void registerNamesTests(Pdf Function() createPdf) {
         await editor.save(sink);
         await editor.dispose();
         final reopened = await pdf.edit(PdfInput(src(sink.takeBytes())));
+        addTearDown(reopened.dispose);
         final after = (await reopened.pageImages(0)).single;
         expect(after.name, before.name);
         expect(after.bounds.x, closeTo(10, 0.01));

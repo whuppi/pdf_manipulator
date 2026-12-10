@@ -25,6 +25,7 @@ void registerStandaloneStressTests(Pdf Function() createPdf) {
             .editOnce(PdfInput(src(largePdf)), sink)
             .keepPages(PdfPages.range(0, 10));
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 10);
         await doc.dispose();
       },

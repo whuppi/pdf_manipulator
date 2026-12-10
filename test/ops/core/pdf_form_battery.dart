@@ -32,6 +32,7 @@ void registerFormTests(Pdf Function() createPdf) {
   group('form', () {
     test('the form fixture opens with its declared page count', () async {
       final doc = await createPdf().open(PdfInput(src(fFormFields)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, fFormFieldsTruth.pages);
       await doc.dispose();
     }, timeout: t(1));
@@ -41,6 +42,7 @@ void registerFormTests(Pdf Function() createPdf) {
     test('formFields exposes names and the text field default value', () async {
       final pdf = createPdf();
       final doc = await pdf.open(PdfInput(src(fFormFields)));
+      addTearDown(doc.dispose);
       final fields = await doc.formFields();
       expect(
         fields.map((f) => f.name).toSet(),
@@ -59,6 +61,7 @@ void registerFormTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final doc = await pdf.open(PdfInput(src(fFormFieldsProps)));
+        addTearDown(doc.dispose);
         final city = await formFieldNamed(doc, 'city');
         expect(city, isNotNull);
         expect(city!.maxLength, fFormFieldsPropsTruth.cityMaxLength);
@@ -71,6 +74,7 @@ void registerFormTests(Pdf Function() createPdf) {
     test('a checkbox field is typed checkbox', () async {
       final pdf = createPdf();
       final doc = await pdf.open(PdfInput(src(fFormFieldsProps)));
+      addTearDown(doc.dispose);
       final ok = await formFieldNamed(doc, 'ok');
       expect(ok, isNotNull);
       expect(ok!.kind, PdfFormFieldKind.checkbox);
@@ -80,6 +84,7 @@ void registerFormTests(Pdf Function() createPdf) {
     test('formField returns null for a name that does not exist', () async {
       final pdf = createPdf();
       final doc = await pdf.open(PdfInput(src(fFormFieldsProps)));
+      addTearDown(doc.dispose);
       expect(await formFieldNamed(doc, 'nope'), isNull);
       await doc.dispose();
     }, timeout: t(1));
@@ -89,11 +94,13 @@ void registerFormTests(Pdf Function() createPdf) {
     test('setFormFieldTooltip roundtrips through save', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fFormFieldsProps)));
+      addTearDown(editor.dispose);
       await editor.field('city').setTooltip('Updated tooltip');
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final city = await formFieldNamed(doc, 'city');
       expect(city!.tooltip, 'Updated tooltip');
       await doc.dispose();
@@ -102,6 +109,7 @@ void registerFormTests(Pdf Function() createPdf) {
     test('a tooltip and a max length set to null are removed', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fFormFieldsProps)));
+      addTearDown(editor.dispose);
       await editor.field('city').setTooltip('Set first');
       await editor.field('city').setMaxLength(7);
       await editor.field('city').setTooltip(null);
@@ -110,6 +118,7 @@ void registerFormTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final city = await formFieldNamed(doc, 'city');
       expect(city!.tooltip, isNull, reason: 'the tooltip is gone');
       expect(city.maxLength, isNull, reason: 'the limit is gone');
@@ -119,6 +128,7 @@ void registerFormTests(Pdf Function() createPdf) {
     test('a colour set to null is removed and the field still saves', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fFormFieldsProps)));
+      addTearDown(editor.dispose);
       await editor.field('notes').setBackgroundColor(PdfColor.red);
       await editor.field('notes').setBorderColor(PdfColor.red);
       await editor.field('notes').setBackgroundColor(null);
@@ -127,6 +137,7 @@ void registerFormTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(await formFieldNamed(doc, 'notes'), isNotNull);
       await doc.dispose();
     }, timeout: t(1));
@@ -134,12 +145,14 @@ void registerFormTests(Pdf Function() createPdf) {
     test('setFormFieldBounds roundtrips through save', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fFormFieldsProps)));
+      addTearDown(editor.dispose);
       const bounds = PdfRect(x: 10, y: 20, width: 100, height: 30);
       await editor.field('city').setBounds(bounds);
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final city = await formFieldNamed(doc, 'city');
       expect(city!.bounds!.x, closeTo(bounds.x, 0.01));
       expect(city.bounds!.y, closeTo(bounds.y, 0.01));
@@ -151,11 +164,13 @@ void registerFormTests(Pdf Function() createPdf) {
     test('setFormFieldMaxLength roundtrips through save', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fFormFieldsProps)));
+      addTearDown(editor.dispose);
       await editor.field('city').setMaxLength(5);
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final city = await formFieldNamed(doc, 'city');
       expect(
         city!.maxLength,
@@ -168,11 +183,13 @@ void registerFormTests(Pdf Function() createPdf) {
     test('setFormFieldAlignment roundtrips through save', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fFormFieldsProps)));
+      addTearDown(editor.dispose);
       await editor.field('city').setAlignment(PdfAlignment.center);
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final city = await formFieldNamed(doc, 'city');
       expect(city!.alignment, PdfAlignment.center);
       await doc.dispose();
@@ -183,12 +200,14 @@ void registerFormTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(fFormFieldsProps)));
+        addTearDown(editor.dispose);
         await editor.field('city').setReadOnly(true);
         await editor.field('city').setRequired(true);
         final sink = TestSink();
         await editor.save(sink);
         await editor.dispose();
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         final city = await formFieldNamed(doc, 'city');
         expect(city!.isReadOnly, isTrue);
         expect(city.isRequired, isTrue);
@@ -200,6 +219,7 @@ void registerFormTests(Pdf Function() createPdf) {
     test('setFormFieldFlags sets readOnly and required together', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fFormFieldsProps)));
+      addTearDown(editor.dispose);
       await editor.field('city').setFlags({
         PdfFormFieldFlag.readOnly,
         PdfFormFieldFlag.required,
@@ -208,6 +228,7 @@ void registerFormTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final city = await formFieldNamed(doc, 'city');
       expect(city!.isReadOnly, isTrue);
       expect(city.isRequired, isTrue);
@@ -219,6 +240,7 @@ void registerFormTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(fFormFieldsProps)));
+        addTearDown(editor.dispose);
         await editor.field('notes').setFlags({PdfFormFieldFlag.multiline});
         final sink1 = TestSink();
         await editor.save(sink1);
@@ -226,6 +248,7 @@ void registerFormTests(Pdf Function() createPdf) {
         final saved = sink1.takeBytes();
 
         final check = await pdf.open(PdfInput(src(saved)));
+        addTearDown(check.dispose);
         expect(
           await formFieldNamed(check, 'notes'),
           isNotNull,
@@ -234,11 +257,13 @@ void registerFormTests(Pdf Function() createPdf) {
         await check.dispose();
 
         final editor2 = await pdf.edit(PdfInput(src(saved)));
+        addTearDown(editor2.dispose);
         await editor2.flattenForms();
         final sink2 = TestSink();
         await editor2.save(sink2);
         await editor2.dispose();
         final flatDoc = await pdf.open(PdfInput(src(sink2.takeBytes())));
+        addTearDown(flatDoc.dispose);
         expect(flatDoc.pageCount, fFormFieldsPropsTruth.pages);
         await flatDoc.dispose();
       },
@@ -248,11 +273,13 @@ void registerFormTests(Pdf Function() createPdf) {
     test('removeFormField removes the field and leaves the others', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fFormFieldsProps)));
+      addTearDown(editor.dispose);
       await editor.field('city').remove();
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(
         await formFieldNamed(doc, 'city'),
         isNull,
@@ -269,6 +296,7 @@ void registerFormTests(Pdf Function() createPdf) {
       final baseline = await _renderFirstPage(pdf, fFormFieldsProps);
 
       final editor = await pdf.edit(PdfInput(src(fFormFieldsProps)));
+      addTearDown(editor.dispose);
       await editor
           .field('notes')
           .setBackgroundColor(const PdfColor(0.9, 0.9, 0.2));
@@ -289,6 +317,7 @@ void registerFormTests(Pdf Function() createPdf) {
       final flattened = sink.takeBytes();
 
       final doc = await pdf.open(PdfInput(src(flattened)));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(text, contains('Styled'));
       await doc.dispose();
@@ -308,12 +337,14 @@ void registerFormTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(fFormFields)));
+        addTearDown(editor.dispose);
         await editor.field('fullname').setValue(PdfFormFieldValue.text('Ada'));
         final sink = TestSink();
         await editor.save(sink);
         await editor.dispose();
 
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         final xfdfSink = TestSink();
         await doc.exportFormData(xfdfSink, format: PdfFormDataFormat.xfdf);
         await doc.dispose();
@@ -329,12 +360,14 @@ void registerFormTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(fFormFields)));
+        addTearDown(editor.dispose);
         await editor.field('fullname').setValue(PdfFormFieldValue.text('Ada'));
         final sink = TestSink();
         await editor.save(sink);
         await editor.dispose();
 
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         final fdfSink = TestSink();
         await doc.exportFormData(fdfSink, format: PdfFormDataFormat.fdf);
         await doc.dispose();
@@ -354,11 +387,13 @@ void registerFormTests(Pdf Function() createPdf) {
     ) async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(choiceFormPdf)));
+      addTearDown(editor.dispose);
       await edit(editor);
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final fields = {for (final f in await doc.formFields()) f.name: f};
       await doc.dispose();
       return fields;
@@ -414,6 +449,7 @@ void registerFormTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(choiceFormPdf)));
+        addTearDown(editor.dispose);
         for (final (name, value) in [
           ('combo', const PdfFormFieldValue.choice('purple')),
           ('list', const PdfFormFieldValue.choice('purple')),
@@ -438,6 +474,7 @@ void registerFormTests(Pdf Function() createPdf) {
     test('a choice value of a text field throws', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fFormFields)));
+      addTearDown(editor.dispose);
       await expectLater(
         editor.field('fullname').setValue(const PdfFormFieldValue.choice('x')),
         throwsA(isA<PdfEngineFailed>()),
@@ -448,6 +485,7 @@ void registerFormTests(Pdf Function() createPdf) {
     test('a set choice is drawn in the rendered page', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(choiceFormPdf)));
+      addTearDown(editor.dispose);
       await editor
           .field('multi')
           .setValue(const PdfFormFieldValue.choices(['green', 'amber']));
@@ -456,6 +494,7 @@ void registerFormTests(Pdf Function() createPdf) {
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       await doc.dispose();
       expect(text, allOf(contains('green'), contains('amber')));
@@ -467,6 +506,7 @@ void registerFormTests(Pdf Function() createPdf) {
 /// form styling test that must prove pixels changed after save + reopen.
 Future<img.Image> _renderFirstPage(Pdf pdf, Uint8List bytes) async {
   final doc = await pdf.open(PdfInput(src(bytes)));
+  addTearDown(doc.dispose);
   final frames = await renderToMemory(
     doc,
     pages: const PdfPages.single(0),

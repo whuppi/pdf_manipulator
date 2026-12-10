@@ -79,6 +79,7 @@ void main() {
 
   test('verify I/O mode is asyncify', () async {
     final doc = await pdf.open(PdfInput(src(minimalPdf)));
+    addTearDown(doc.dispose);
     await doc.dispose();
     expect(pdf.ioMode, PdfIoMode.asyncify);
   }, timeout: t(1));

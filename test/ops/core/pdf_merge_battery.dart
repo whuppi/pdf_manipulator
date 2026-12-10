@@ -102,6 +102,7 @@ void registerMergeTests(Pdf Function() createPdf) {
       Future<void> Function(PdfEditor editor)? edit,
     }) async {
       final editor = await createPdf().edit(PdfInput(src(base)));
+      addTearDown(editor.dispose);
       await editor.appendPages(
         PdfInput(src(source)),
         pages: pages ?? const PdfPages.all(),
@@ -174,6 +175,7 @@ void registerMergeTests(Pdf Function() createPdf) {
     test('a merge imports no outline and lists the merged fields', () async {
       final bytes = await mergedSave(minimalPdf, mergeSourcePdf);
       final doc = await createPdf().open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final names = [for (final f in await doc.formFields()) f.name];
       await doc.dispose();
       expect(names, ['mergedfield']);

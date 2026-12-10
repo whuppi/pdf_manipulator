@@ -18,6 +18,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
     // Worst ratio over 10 CI runs on every row: 0.17 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest('open 1000-page PDF', createPdf, ratio: 0.4, () async {
       final doc = await createPdf().open(PdfInput(src(largePdf)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, fThousandPageTruth.pages);
       await doc.dispose();
     });
@@ -29,6 +30,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
       ratio: 250.2,
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
+        addTearDown(doc.dispose);
         final text = await extractTextToString(
           doc,
           pages: const PdfPages.all(),
@@ -46,6 +48,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
       ratio: 116.8,
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
+        addTearDown(doc.dispose);
         final text = await extractTextToString(
           doc,
           pages: const PdfPages.single(100),
@@ -74,6 +77,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
       ratio: 252.5,
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
+        addTearDown(doc.dispose);
         final results = await doc.search('Lorem', pages: const PdfPages.all());
         expect(results.length, greaterThanOrEqualTo(1000));
         for (final r in results) {
@@ -91,6 +95,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
     // Worst ratio over 10 CI runs on every row: 1.70 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest('render first page', createPdf, ratio: 3.4, () async {
       final doc = await createPdf().open(PdfInput(src(largePdf)));
+      addTearDown(doc.dispose);
       final pages = await renderToMemory(doc, pages: const PdfPages.single(0));
       expect(pages, hasLength(1));
       expect(pages.single.width, greaterThan(0));
@@ -100,6 +105,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
     // Worst ratio over 10 CI runs on every row: 16.37 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest('render pages 100-109', createPdf, ratio: 32.8, () async {
       final doc = await createPdf().open(PdfInput(src(largePdf)));
+      addTearDown(doc.dispose);
       final pages = await renderToMemory(
         doc,
         pages: PdfPages.list(List.generate(10, (i) => 100 + i)),

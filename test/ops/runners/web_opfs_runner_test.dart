@@ -76,6 +76,7 @@ void main() {
 
   test('verify I/O mode is opfs', () async {
     final doc = await pdf.open(PdfInput(src(minimalPdf)));
+    addTearDown(doc.dispose);
     await doc.dispose();
     expect(pdf.ioMode, PdfIoMode.opfs);
   }, timeout: t(1));

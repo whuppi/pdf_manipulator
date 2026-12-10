@@ -85,6 +85,7 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
         final bytes = await _bulky(pdf);
         final source = _FlakySource(bytes);
         final doc = await pdf.open(PdfInput(source));
+        addTearDown(doc.dispose);
         final afterOpen = source.reads;
         await doc.text(pages: const PdfPages.single(_midPage));
         final lastRead = source.reads;
@@ -100,6 +101,7 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
         for (var read = afterOpen + 1; read <= lastRead; read++) {
           final flaky = _FlakySource(bytes, failing: {read});
           final failing = await pdf.open(PdfInput(flaky));
+          addTearDown(failing.dispose);
           await expectLater(
             failing.text(pages: const PdfPages.single(_midPage)),
             throwsA(isA<PdfIoFailed>()),

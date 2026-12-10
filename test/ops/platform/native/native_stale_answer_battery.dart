@@ -24,6 +24,7 @@ const _pageCount = 1500;
 
 Future<Uint8List> _build(Pdf pdf) async {
   final builder = await pdf.build();
+  addTearDown(builder.dispose);
   for (var i = 0; i < _pageCount; i++) {
     final page = await builder.addPage(PdfPageSize.points(612, 792));
     await page.text('stale answer page $i');

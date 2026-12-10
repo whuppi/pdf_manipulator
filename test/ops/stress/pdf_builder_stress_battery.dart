@@ -24,6 +24,7 @@ void registerBuilderStressTests(Pdf Function() createPdf) {
         // is this battery's subject, so the builder feeds itself.
         final pdf = createPdf();
         final builder = await pdf.build();
+        addTearDown(builder.dispose);
         for (var i = 0; i < 10; i++) {
           final page = await builder.addPage();
           await page.setFont('Helvetica', 12);
@@ -38,6 +39,7 @@ void registerBuilderStressTests(Pdf Function() createPdf) {
         await builder.dispose();
 
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 10);
         final images = await extractToMemory(doc, pages: const PdfPages.all());
         for (final (:image, :data) in images) {

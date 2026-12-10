@@ -34,6 +34,7 @@ void registerSugarTests(Pdf Function() createPdf) {
         PdfInput(src(minimalPdf)),
       ], sink);
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       await doc.dispose();
     }, timeout: t(1));
@@ -47,6 +48,7 @@ void registerSugarTests(Pdf Function() createPdf) {
         PdfInput(src(minimalPdf)),
       ], sink);
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 3);
       await doc.dispose();
     }, timeout: t(1));
@@ -59,6 +61,7 @@ void registerSugarTests(Pdf Function() createPdf) {
         PdfInput(src(letterPdf)),
       ], sink);
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       await doc.dispose();
     }, timeout: t(1));
@@ -99,6 +102,7 @@ void registerSugarTests(Pdf Function() createPdf) {
         PdfInput(encrypted, password: 'user-pw'),
       ], later);
       final laterDoc = await pdf.open(PdfInput(src(later.takeBytes())));
+      addTearDown(laterDoc.dispose);
       expect(laterDoc.pageCount, 2);
       await laterDoc.dispose();
 
@@ -110,6 +114,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       final firstDoc = await pdf.open(
         PdfInput(src(first.takeBytes()), password: 'user-pw'),
       );
+      addTearDown(firstDoc.dispose);
       expect(firstDoc.pageCount, 2);
       await firstDoc.dispose();
     }, timeout: t(1));
@@ -151,6 +156,7 @@ void registerSugarTests(Pdf Function() createPdf) {
           .editOnce(PdfInput(src(minimalPdf)), sink)
           .rotatePages(by: PdfRotation.r90, pages: const PdfPages.all());
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect((await doc.pageInfo())[0].rotation, PdfRotation.r90);
       await doc.dispose();
     }, timeout: t(1));
@@ -162,6 +168,7 @@ void registerSugarTests(Pdf Function() createPdf) {
           .editOnce(PdfInput(src(minimalPdf)), sink)
           .rotatePages(by: PdfRotation.r90, pages: const PdfPages.single(0));
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect((await doc.pageInfo())[0].rotation, PdfRotation.r90);
       await doc.dispose();
     }, timeout: t(1));
@@ -175,6 +182,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       await pdf.editOnce(PdfInput(src(formBytes)), sink).flattenForms();
       final output = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, fFormFieldsTruth.pages);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(
@@ -196,6 +204,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       await pdf.compress(PdfInput(src(multiPage)), sink);
       final output = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 3);
       expect(output.length, lessThanOrEqualTo(multiPage.length * 2));
       await doc.dispose();
@@ -226,6 +235,7 @@ void registerSugarTests(Pdf Function() createPdf) {
         final doc = await pdf.open(
           PdfInput(src(sink.takeBytes()), password: 'user-pw'),
         );
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 3);
         await doc.dispose();
       },
@@ -262,7 +272,9 @@ void registerSugarTests(Pdf Function() createPdf) {
       expect(output.length, lessThan(alone.length * 1.3));
 
       final before = await pdf.open(PdfInput(src(merged)));
+      addTearDown(before.dispose);
       final after = await pdf.open(PdfInput(src(output)));
+      addTearDown(after.dispose);
       expect(after.pageCount, 3);
       final text = await extractTextToString(
         after,
@@ -323,6 +335,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       );
 
       final editor = await pdf.edit(PdfInput(src(merged)));
+      addTearDown(editor.dispose);
       final kept = TestSink();
       await editor.save(kept, save: const PdfSave.full(mergeDuplicates: false));
       final merging = TestSink();
@@ -347,6 +360,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       final pruned = sink.takeBytes();
 
       final editor = await pdf.edit(PdfInput(src(unusedResourcesPdf)));
+      addTearDown(editor.dispose);
       final keptSink = TestSink();
       await editor.save(
         keptSink,
@@ -358,7 +372,9 @@ void registerSugarTests(Pdf Function() createPdf) {
       expect(pruned.length, lessThan(kept.length - 16 * 1024));
 
       final before = await pdf.open(PdfInput(src(unusedResourcesPdf)));
+      addTearDown(before.dispose);
       final after = await pdf.open(PdfInput(src(pruned)));
+      addTearDown(after.dispose);
       final text = await extractTextToString(
         after,
         pages: const PdfPages.all(),
@@ -441,6 +457,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       // The counting save and the writing save are two saves of one
       // editor: the bytes counted are the bytes a fresh editor saves.
       final editor = await pdf.edit(PdfInput(src(source)));
+      addTearDown(editor.dispose);
       final fresh = TestSink();
       await editor.save(fresh, save: const PdfSave.full());
       await editor.dispose();
@@ -478,6 +495,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       final output = sink.takeBytes();
       expect(output.length, lessThan(fImagesHires.length ~/ 4));
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       final images = await extractedImages(
         doc,
@@ -505,6 +523,7 @@ void registerSugarTests(Pdf Function() createPdf) {
         reason: 'no argument means the lossless policy',
       );
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       final images = await extractedImages(
         doc,
         pages: const PdfPages.single(0),
@@ -529,6 +548,7 @@ void registerSugarTests(Pdf Function() createPdf) {
           .editOnce(PdfInput(src(twoPage)), deleteSink)
           .removePages(const PdfPages.single(0));
       final doc = await pdf.open(PdfInput(src(deleteSink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -543,6 +563,7 @@ void registerSugarTests(Pdf Function() createPdf) {
           .editOnce(PdfInput(src(multiPage)), sink)
           .reorderPages(PdfPageOrder([2, 1, 0]));
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 3);
       await doc.dispose();
     }, timeout: t(1));
@@ -564,6 +585,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       final threePages = s2.takeBytes();
 
       final before = await pdf.open(PdfInput(src(threePages)));
+      addTearDown(before.dispose);
       final letterWidth = (await before.pageInfo())[1].width;
       await before.dispose();
 
@@ -572,6 +594,7 @@ void registerSugarTests(Pdf Function() createPdf) {
           .editOnce(PdfInput(src(threePages)), sink)
           .movePage(from: 1, to: 0);
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 3);
       expect((await doc.pageInfo())[0].width, closeTo(letterWidth, 1.0));
       await doc.dispose();
@@ -598,6 +621,7 @@ void registerSugarTests(Pdf Function() createPdf) {
         ]);
         for (var i = 0; i < sinks.length; i++) {
           final doc = await pdf.open(PdfInput(src(sinks[i].takeBytes())));
+          addTearDown(doc.dispose);
           expect(doc.pageCount, 1);
           final text = await extractTextToString(
             doc,
@@ -630,6 +654,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       var totalPages = 0;
       for (final s in sinks) {
         final doc = await pdf.open(PdfInput(src(s.takeBytes())));
+        addTearDown(doc.dispose);
         totalPages += doc.pageCount;
         await doc.dispose();
       }
@@ -681,6 +706,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       ]);
       for (final s in sinks) {
         final doc = await pdf.open(PdfInput(src(s.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 1);
         await doc.dispose();
       }
@@ -739,6 +765,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       expect(parts.map((p) => p.pageCount), everyElement(2));
       for (var i = 0; i < sinks.length; i++) {
         final doc = await pdf.open(PdfInput(src(sinks[i].takeBytes())));
+        addTearDown(doc.dispose);
         expect(
           doc.pageCount,
           2,
@@ -768,6 +795,7 @@ void registerSugarTests(Pdf Function() createPdf) {
         await e.applyRedactions();
       });
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, fTwoPageMarkersTruth.pages);
       await doc.dispose();
     }, timeout: t(1));
@@ -783,6 +811,7 @@ void registerSugarTests(Pdf Function() createPdf) {
           .addAttachment('test.txt', src(fileContent));
       final output = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
       expect(
@@ -805,6 +834,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       ], overlay: const PdfRedactionOverlay.none());
       final output = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       // No size assertion: erase REMOVES content, so the output may
       // legitimately be smaller than the input. The destructive
@@ -826,6 +856,7 @@ void registerSugarTests(Pdf Function() createPdf) {
           );
       final output = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
       // Semantic presence: flatten the stamp annotation into page
@@ -833,6 +864,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       final flatSink = TestSink();
       await pdf.editOnce(PdfInput(src(output)), flatSink).flattenAnnotations();
       final flat = await pdf.open(PdfInput(src(flatSink.takeBytes())));
+      addTearDown(flat.dispose);
       final text = await extractTextToString(flat, pages: const PdfPages.all());
       expect(
         text.toUpperCase(),
@@ -856,6 +888,7 @@ void registerSugarTests(Pdf Function() createPdf) {
           );
       final output = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
       expect(output.length, greaterThan(minimalPdf.length));
@@ -874,6 +907,7 @@ void registerSugarTests(Pdf Function() createPdf) {
           .editOnce(PdfInput(src(fTwoPageMarkers)), sink)
           .addWatermark('CONFIDENTIAL', layer: PdfWatermarkLayer.background);
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, fTwoPageMarkersTruth.pages);
       for (var p = 0; p < fTwoPageMarkersTruth.pages; p++) {
         final text = await extractTextToString(doc, pages: PdfPages.single(p));
@@ -904,6 +938,7 @@ void registerSugarTests(Pdf Function() createPdf) {
             .addWatermark('POS', position: entry.value);
         final output = sink.takeBytes();
         final doc = await pdf.open(PdfInput(src(output)));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 2, reason: '${entry.key}: page count preserved');
         await doc.dispose();
         // The foreground layer is an annotation: flatten it into the page
@@ -913,6 +948,7 @@ void registerSugarTests(Pdf Function() createPdf) {
             .editOnce(PdfInput(src(output)), flatSink)
             .flattenAnnotations();
         final flat = await pdf.open(PdfInput(src(flatSink.takeBytes())));
+        addTearDown(flat.dispose);
         final text = await extractTextToString(
           flat,
           pages: const PdfPages.all(),
@@ -940,6 +976,7 @@ void registerSugarTests(Pdf Function() createPdf) {
             .editOnce(PdfInput(src(input)), sink)
             .addWatermark('LAYER', layer: layer);
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(
           doc.pageCount,
           fTwoPageMarkersTruth.pages,
@@ -978,6 +1015,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       final encDoc = await pdf.open(
         PdfInput(src(encrypted), password: 'owner'),
       );
+      addTearDown(encDoc.dispose);
       expect(encDoc.encryption, isNotNull);
       await encDoc.dispose();
       final decSink = TestSink();
@@ -988,6 +1026,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       );
       final decrypted = decSink.takeBytes();
       final decDoc = await pdf.open(PdfInput(src(decrypted)));
+      addTearDown(decDoc.dispose);
       expect(decDoc.pageCount, 1);
       await decDoc.dispose();
     }, timeout: t(1));
@@ -1000,6 +1039,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       final sink = TestSink();
       await pdf.editOnce(PdfInput(src(formBytes)), sink).convertToPdfA();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -1011,6 +1051,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       final sink = TestSink();
       await pdf.imagesToPdf([src(minimalPng)], sink);
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -1026,6 +1067,7 @@ void registerSugarTests(Pdf Function() createPdf) {
         ),
       );
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       final pages = await doc.pageInfo();
       expect(pages[0].width, closeTo(200, 2));
@@ -1048,6 +1090,7 @@ void registerSugarTests(Pdf Function() createPdf) {
           .editOnce(PdfInput(src(twoPage)), sink)
           .reorderPages(PdfPageOrder([1, 0]));
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final first = await extractTextToString(
         doc,
         pages: const PdfPages.single(0),
@@ -1072,6 +1115,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       final sink = TestSink();
       await pdf.editOnce(PdfInput(src(twoPage)), sink).movePage(from: 0, to: 1);
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final first = await extractTextToString(
         doc,
         pages: const PdfPages.single(0),
@@ -1089,6 +1133,7 @@ void registerSugarTests(Pdf Function() createPdf) {
           .editOnce(PdfInput(src(twoPage)), sink)
           .removePages(const PdfPages.single(0));
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(
         text,
@@ -1122,6 +1167,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       final sink = TestSink();
       await pdf.editOnce(PdfInput(src(twoPage)), sink).addWatermark('OVERLAY');
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(text, contains(fTwoPageMarkersTruth.page0Marker));
       expect(text, contains(fTwoPageMarkersTruth.page1Marker));
@@ -1134,6 +1180,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       final sink = TestSink();
       await pdf.compress(PdfInput(src(twoPage)), sink);
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(text, contains(fTwoPageMarkersTruth.page0Marker));
       expect(text, contains(fTwoPageMarkersTruth.page1Marker));
@@ -1175,6 +1222,7 @@ void registerSugarTests(Pdf Function() createPdf) {
       );
       // And the content survives the round trip.
       final doc = await pdf.open(PdfInput(src(enc), password: 'user-pw'));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(text, contains(leakProbeMarker));
       await doc.dispose();
@@ -1190,6 +1238,7 @@ void registerSugarTests(Pdf Function() createPdf) {
           const PdfRect(x: 0, y: 0, width: 612, height: 792),
         ], overlay: const PdfRedactionOverlay.none());
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         final first = await extractTextToString(
           doc,
           pages: const PdfPages.single(0),

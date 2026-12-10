@@ -268,6 +268,7 @@ void registerWebPlatformTests({
         final pages =
             await () async {
               final doc = await fresh.open(PdfInput(src(minimalPdf)));
+              addTearDown(doc.dispose);
               return doc.pageInfo();
             }().timeout(
               const Duration(seconds: 10),

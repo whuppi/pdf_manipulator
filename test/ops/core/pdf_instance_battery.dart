@@ -39,6 +39,7 @@ void registerInstanceTests(Pdf Function() createPdf) {
       test('an undisposed Pdf is released and logged', () async {
         final pdf = createPdf();
         final doc = await pdf.open(PdfInput(src(minimalPdf)));
+        addTearDown(doc.dispose);
         await doc.dispose();
         await HandleBackstop.finalizeNow(HandleBackstop.ownerOf(pdf));
         await expectLater(

@@ -23,6 +23,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(largePdf)));
+        addTearDown(editor.dispose);
         for (var page = 0; page < 100; page++) {
           expect(await editor.pageImages(page), isEmpty, reason: 'page $page');
         }
@@ -42,6 +43,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       final out = sink.takeBytes();
       expect(out.length, greaterThan(largePdf.length));
       final doc = await pdf.open(PdfInput(src(out)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1000);
       final midPage = await extractTextToString(
         doc,
@@ -96,6 +98,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
           save: const PdfSave.full(encryption: PdfEncryption.remove()),
         );
         final doc = await pdf.open(PdfInput(src(decSink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 1000);
         await doc.dispose();
       },
@@ -109,6 +112,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(largePdf)));
+        addTearDown(editor.dispose);
         // Background layer draws into page content, so extraction can
         // prove every page took its edit.
         for (var i = 0; i < 10; i++) {
@@ -123,6 +127,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
         await editor.dispose();
         final out = sink.takeBytes();
         final doc = await pdf.open(PdfInput(src(out)));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 1000);
         final firstTen = await extractTextToString(
           doc,
@@ -145,6 +150,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(largePdf)));
+        addTearDown(editor.dispose);
         final before = await editor.pageImages(0);
         await editor.reduceImages(PdfImagePolicy.screen);
         final after = await editor.pageImages(0);
@@ -159,6 +165,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       final sink = TestSink();
       await pdf.compress(PdfInput(src(largePdf)), sink);
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1000, reason: 'compression must never cost a page');
       await doc.dispose();
     });
@@ -170,6 +177,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       final sink = TestSink();
       await pdf.editOnce(PdfInput(src(formPdf)), sink).flattenForms();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     });
