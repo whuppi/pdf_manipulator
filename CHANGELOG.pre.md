@@ -18,6 +18,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** `convertToPdfA` throws `PdfAConversionRefused`, listing what it could not fix, or `PdfFontMissing` for a font with no face in `PdfConfig.fonts`, where it returned an unmarked file, and at `a1` it throws, where it changed nothing; the editor stays as it was → catch both, and add a `PdfFonts` family for the font
 - **Breaking:** `flattenForms` and `convertToPdfA` throw `PdfFontNotEmbeddable` when a font of `PdfConfig.fonts` has a licence flag (`fsType`) that forbids embedding it or a subset of it, where they embedded it; a render still draws with it → give `PdfFonts` a font whose licence allows embedding
 - **Breaking:** the web engine fetches the twelve faces that draw an unembedded standard font from `fonts/` beside its worker, where its wasm carried them → run `flutter pub run pdf_manipulator:setup` again, and when you host the worker yourself, host `fonts/` beside it; the wasm is 1.9 MB smaller, 18.9 MB from 20.9 MB
+- **Breaking:** `convertToPdfA` returns a `PdfAConversionReport`, the level it claims and each fix with its kind and the clauses of the standard it cleared, where it returned nothing, and it never returns a file it has not claimed → read the result instead of validating the file, or ignore it as before
 
 ## 6.0.17-dev.0
 

@@ -143,8 +143,18 @@ abstract base class PdfEdits {
   PdfTask<void> flattenAnnotations({PdfPages pages = const PdfPages.all()}) =>
       _run((handle) => handle.flattenAnnotations(pages));
 
-  /// Converts the document to PDF/A at conformance [level]. The file is marked as PDF/A only when every problem found was fixed. A file converted at `a1` is saved as PDF 1.4 with a classic cross-reference table and no object streams, whatever the save options say, and an incremental save of it is refused.
-  PdfTask<void> convertToPdfA({PdfALevel level = PdfALevel.a2}) {
+  /// Converts the document to PDF/A at conformance [level] and returns what it
+  /// fixed and the level the file now claims. A file converted at `a1` is saved
+  /// as PDF 1.4 with a classic cross-reference table and no object streams,
+  /// whatever the save options say, and an incremental save of it is refused.
+  ///
+  /// A conversion either claims its file or changes nothing and throws: a
+  /// problem it cannot fix is [PdfAConversionRefused], listing each; a font no
+  /// face of `PdfConfig.fonts` stands for is [PdfFontMissing]; a font whose
+  /// licence forbids embedding it is [PdfFontNotEmbeddable].
+  PdfTask<PdfAConversionReport> convertToPdfA({
+    PdfALevel level = PdfALevel.a2,
+  }) {
     KeepRecord.op('pdfa');
     return _run((handle) => handle.convertToPdfA(level: level));
   }

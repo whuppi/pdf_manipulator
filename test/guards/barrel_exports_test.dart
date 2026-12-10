@@ -130,6 +130,10 @@ const _pdfManipulator = <String>[
   'PdfMetadata',
   // src/types/pdf_image_placement.dart
   'PdfImagePlacement',
+  // src/types/pdf_pdfa_conversion_report.dart
+  'PdfAConversionReport',
+  'PdfAFix',
+  'PdfAFixKind',
   // src/types/pdf_page_info.dart
   'PdfPageInfo',
   // src/types/pdf_page_size.dart

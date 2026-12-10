@@ -12,6 +12,7 @@ import 'package:pdf_manipulator/src/types/pdf_attachment.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
 import 'package:pdf_manipulator/src/types/pdf_field_scripts.dart';
 import 'package:pdf_manipulator/src/types/pdf_link.dart';
+import 'package:pdf_manipulator/src/types/pdf_pdfa_conversion_report.dart';
 import 'package:pdf_manipulator/src/types/pdf_point.dart';
 import 'package:pdf_manipulator/src/types/pdf_radio_option.dart';
 import 'package:pdf_manipulator/src/types/pdf_form_field.dart';
@@ -340,7 +341,7 @@ abstract class BridgeEditorHandle {
   });
 
   /// Converts the document to PDF/A conformance at [level].
-  PdfTask<void> convertToPdfA({PdfALevel level = PdfALevel.a2});
+  PdfTask<PdfAConversionReport> convertToPdfA({PdfALevel level = PdfALevel.a2});
 
   /// Lists the image XObjects placed on [page].
   PdfTask<List<PdfImagePlacement>> pageImages(int page);

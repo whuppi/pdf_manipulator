@@ -45,6 +45,7 @@ import '../stress/pdf_builder_stress_battery.dart';
 import '../stress/pdf_instance_stress_battery.dart';
 import '../platform/native/native_finalizer_battery.dart';
 import '../platform/native/native_lane_protocol_battery.dart';
+import '../platform/native/native_pdfa_contract_battery.dart';
 import '../platform/native/native_stale_answer_battery.dart';
 import '../../harness/timeouts.dart';
 
@@ -115,5 +116,6 @@ void main() {
   // Native-only platform tests
   registerNativeFinalizerTests();
   registerNativeStaleAnswerTests();
+  registerNativePdfaContractTests(() => pdf);
   registerNativeLaneProtocolTests();
 }

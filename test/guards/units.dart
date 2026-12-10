@@ -48,6 +48,7 @@ const units = <String, String>{
   'end': 'index',
   'errorCount': 'count',
   'f': 'scalar',
+  'fixCount': 'count',
   'g': 'scalar',
   'bits': 'tally',
   'fieldCount': 'tally',
