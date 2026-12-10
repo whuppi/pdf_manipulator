@@ -257,6 +257,7 @@ void registerLifecycleTests(Pdf Function() createPdf) {
         final editor = await pdf.edit(
           PdfInput(src(source), password: 'user-pw'),
         );
+        addTearDown(editor.dispose);
         await editor.setMetadata(
           (await editor.metadata()).copyWith(title: 'kept'),
         );

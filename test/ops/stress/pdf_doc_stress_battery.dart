@@ -21,6 +21,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
       native: const TransportCounts(reads: 4, bytesRead: 262144),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, fThousandPageTruth.pages);
         await doc.dispose();
       },
@@ -32,6 +33,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
       native: const TransportCounts(reads: 183, bytesRead: 11736385),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
+        addTearDown(doc.dispose);
         final text = await extractTextToString(
           doc,
           pages: const PdfPages.all(),
@@ -48,6 +50,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
       native: const TransportCounts(reads: 44, bytesRead: 2838102),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
+        addTearDown(doc.dispose);
         final text = await extractTextToString(
           doc,
           pages: const PdfPages.single(100),
@@ -75,6 +78,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
       native: const TransportCounts(reads: 183, bytesRead: 11736385),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
+        addTearDown(doc.dispose);
         final results = await doc.search('Lorem', pages: const PdfPages.all());
         expect(results.length, greaterThanOrEqualTo(1000));
         for (final r in results) {
@@ -95,6 +99,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
       native: const TransportCounts(reads: 6, bytesRead: 393216),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
+        addTearDown(doc.dispose);
         final pages = await renderToMemory(
           doc,
           pages: const PdfPages.single(0),
@@ -111,6 +116,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
       native: const TransportCounts(reads: 23, bytesRead: 1507328),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
+        addTearDown(doc.dispose);
         final pages = await renderToMemory(
           doc,
           pages: PdfPages.list(List.generate(10, (i) => 100 + i)),

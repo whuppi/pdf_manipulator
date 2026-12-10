@@ -199,6 +199,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
         );
         addTearDown(pdf.dispose);
         final doc = await pdf.open(PdfInput(src(minimalPdf)));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 1);
         await doc.dispose();
       },
@@ -386,6 +387,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
         );
         final pdf = pdfOn();
         final doc = await pdf.open(PdfInput(src(minimalPdf)));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 1);
         await doc.dispose();
         expect(about(), isEmpty);

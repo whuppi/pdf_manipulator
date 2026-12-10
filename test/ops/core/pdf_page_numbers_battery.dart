@@ -172,6 +172,7 @@ void registerPageNumberTests(Pdf Function() createPdf) {
         final editor = await createPdf().edit(
           PdfInput(src(distinctPagesPdf(turned: true))),
         );
+        addTearDown(editor.dispose);
         await order.apply(editor);
         return editor;
       }
@@ -202,6 +203,7 @@ void registerPageNumberTests(Pdf Function() createPdf) {
           await editor.dispose();
         }
         final doc = await createPdf().open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(
           (await doc.pageInfo())[order.n].rotation,
           PdfRotation.values[(turn + 1) % 4],

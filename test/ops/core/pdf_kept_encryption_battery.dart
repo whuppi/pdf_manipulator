@@ -65,6 +65,7 @@ void registerKeptEncryptionTests(Pdf Function() createPdf) {
       final out = await keepSave(keptEncryptionPdf());
 
       final doc = await createPdf().open(PdfInput(src(out)));
+      addTearDown(doc.dispose);
       expect(doc.encryption?.algorithm, PdfEncryptionAlgorithm.aesKey256);
       expect(doc.pageCount, 1);
       await doc.dispose();
@@ -94,6 +95,7 @@ void registerKeptEncryptionTests(Pdf Function() createPdf) {
       final doc = await createPdf().open(
         PdfInput(src(await keepSave(minimalPdf))),
       );
+      addTearDown(doc.dispose);
       expect(doc.encryption, isNull);
       expect(doc.pageCount, 1);
       await doc.dispose();

@@ -40,6 +40,7 @@ Future<Uint8List> _saved(
   Future<void> Function(PdfEditor editor) prepare,
 ) async {
   final editor = await pdf.edit(PdfInput(src(source)));
+  addTearDown(editor.dispose);
   await prepare(editor);
   final sink = TestSink();
   await editor.save(sink);
@@ -52,6 +53,7 @@ void registerAbortTests(Pdf Function() createPdf) {
     test('a save that succeeds never aborts its sink', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fTwoPageMarkers)));
+      addTearDown(editor.dispose);
       final sink = CountingSink();
       await editor.save(sink);
       await sink.close();
@@ -66,6 +68,7 @@ void registerAbortTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(fTwoPageMarkers)));
+        addTearDown(editor.dispose);
         final sink = CountingSink();
         final task = editor.save(sink);
         task.cancel();
@@ -82,6 +85,7 @@ void registerAbortTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(fTwoPageMarkers)));
+        addTearDown(editor.dispose);
         final sink = CountingSink();
         // The engine refuses an incremental save of a document with a page
         // removed, before it writes a byte.
@@ -153,6 +157,7 @@ void registerAbortTests(Pdf Function() createPdf) {
     test('a cancelled extractText aborts its sink once', () async {
       final pdf = createPdf();
       final doc = await pdf.open(PdfInput(src(fTwoPageMarkers)));
+      addTearDown(doc.dispose);
       final sink = CountingSink();
       final task = doc.extractText(sink);
       task.cancel();
@@ -165,6 +170,7 @@ void registerAbortTests(Pdf Function() createPdf) {
     test('a failed extractText aborts its sink once', () async {
       final pdf = createPdf();
       final doc = await pdf.open(PdfInput(src(fTwoPageMarkers)));
+      addTearDown(doc.dispose);
       final sink = CountingSink(failOnWrite: 1);
       await expectLater(
         doc.extractText(sink),
@@ -184,6 +190,7 @@ void registerAbortTests(Pdf Function() createPdf) {
       final expected = await _saved(pdf, fTwoPageMarkers, stage);
 
       final editor = await pdf.edit(PdfInput(src(fTwoPageMarkers)));
+      addTearDown(editor.dispose);
       await stage(editor);
       final cancelled = editor.save(CountingSink());
       cancelled.cancel();
@@ -206,6 +213,7 @@ void registerAbortTests(Pdf Function() createPdf) {
         final expected = await _saved(pdf, fImagesHires, (_) async {});
 
         final editor = await pdf.edit(PdfInput(src(fImagesHires)));
+        addTearDown(editor.dispose);
         final task = start(editor);
         task.cancel();
         await expectLater(task, throwsA(isA<PdfCancelled>()));
@@ -337,6 +345,7 @@ void registerAbortTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final doc = await pdf.open(PdfInput(src(fTwoPageMarkers)));
+        addTearDown(doc.dispose);
         final sinks = <CountingSink>[];
         late final PdfTask<List<PdfRenderedPage>> task;
         task = doc.render((page) {

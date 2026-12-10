@@ -85,6 +85,7 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
         final bytes = await _bulky(pdf);
         final source = _FlakySource(bytes);
         final doc = await pdf.open(PdfInput(source));
+        addTearDown(doc.dispose);
         final afterOpen = source.reads;
         await doc.text(pages: const PdfPages.single(_midPage));
         final lastRead = source.reads;
@@ -100,6 +101,7 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
         for (var read = afterOpen + 1; read <= lastRead; read++) {
           final flaky = _FlakySource(bytes, failing: {read});
           final failing = await pdf.open(PdfInput(flaky));
+          addTearDown(failing.dispose);
           await expectLater(
             failing.text(pages: const PdfPages.single(_midPage)),
             throwsA(isA<PdfIoFailed>()),
@@ -117,11 +119,13 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
         final pdf = createPdf();
         final probe = _FlakySource(spreadPagesPdf);
         final whole = await pdf.edit(PdfInput(TestSource(minimalPdf)));
+        addTearDown(whole.dispose);
         await whole.appendPages(PdfInput(probe), pages: const PdfPages.all());
         await whole.dispose();
         expect(probe.reads, greaterThan(1));
         for (var read = 1; read <= probe.reads; read++) {
           final editor = await pdf.edit(PdfInput(TestSource(minimalPdf)));
+          addTearDown(editor.dispose);
           await expectLater(
             editor.appendPages(
               PdfInput(_FlakySource(spreadPagesPdf, failing: {read})),
@@ -134,6 +138,7 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
           await editor.save(sink);
           await editor.dispose();
           final saved = await pdf.open(PdfInput(TestSource(sink.takeBytes())));
+          addTearDown(saved.dispose);
           expect(saved.pageCount, 1, reason: 'nothing of read $read stayed');
           await saved.dispose();
         }

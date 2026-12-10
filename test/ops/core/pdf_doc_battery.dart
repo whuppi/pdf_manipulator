@@ -30,18 +30,21 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('open returns pageCount 1 for minimal PDF', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
 
     test('open returns version containing dot', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       expect(doc.version, contains('.'));
       await doc.dispose();
     }, timeout: t(1));
 
     test('A4 dimensions are 595×842', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       final pages = await doc.pageInfo();
       expect(pages, hasLength(1));
       expect(pages[0].width, closeTo(595, 1));
@@ -51,6 +54,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('Letter dimensions are 612×792', () async {
       final doc = await createPdf().open(PdfInput(src(letterPdf)));
+      addTearDown(doc.dispose);
       final pages = await doc.pageInfo();
       expect(pages[0].width, closeTo(612, 1));
       expect(pages[0].height, closeTo(792, 1));
@@ -59,6 +63,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('isEncrypted false for unencrypted PDF', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       expect(doc.encryption, isNull);
       await doc.dispose();
     }, timeout: t(1));
@@ -66,6 +71,7 @@ void registerDocTests(Pdf Function() createPdf) {
     test('multi-page PDF has correct page count', () async {
       final bytes = fTwoPageMarkers;
       final doc = await createPdf().open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       await doc.dispose();
     }, timeout: t(1));
@@ -85,6 +91,7 @@ void registerDocTests(Pdf Function() createPdf) {
       final encBytes = encSink.takeBytes();
 
       final doc = await pdf.open(PdfInput(src(encBytes), password: 'testpw'));
+      addTearDown(doc.dispose);
       expect(doc.encryption, isNotNull);
       expect(doc.pageCount, 1);
       await doc.dispose();
@@ -117,6 +124,7 @@ void registerDocTests(Pdf Function() createPdf) {
       final doc = await pdf.open(
         PdfInput(src(encSink.takeBytes()), password: 'user-pw'),
       );
+      addTearDown(doc.dispose);
       final read = doc.encryption!.permissions;
       await doc.dispose();
       expect(read.canPrint, isTrue);
@@ -193,6 +201,7 @@ void registerDocTests(Pdf Function() createPdf) {
         ),
       );
       final doc = await pdf.open(PdfInput(src(encSink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.encryption, isNotNull);
       expect(doc.pageCount, 1);
       await doc.dispose();
@@ -206,6 +215,7 @@ void registerDocTests(Pdf Function() createPdf) {
         // The sink is the caller's: the library writes to it and leaves it
         // open, so the caller can write more or close it itself.
         final doc = await createPdf().open(PdfInput(src(fTwoPageMarkers)));
+        addTearDown(doc.dispose);
         final sink = _KeepsBytes();
         await doc.extractText(sink);
         expect(sink.closes, 0, reason: 'the library never closes the sink');
@@ -222,6 +232,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('extract from blank page returns empty', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(
         doc,
         pages: const PdfPages.single(0),
@@ -235,6 +246,7 @@ void registerDocTests(Pdf Function() createPdf) {
       // is dart-pdf's idea of a blank page (it still carries fonts and
       // resources). Emptiness must hold for both producers.
       final doc = await createPdf().open(PdfInput(src(fBlankA4)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, fBlankA4Truth.pages);
       final pages = await doc.pageInfo();
       expect(pages[0].width, closeTo(fBlankA4Truth.width, 1));
@@ -253,6 +265,7 @@ void registerDocTests(Pdf Function() createPdf) {
     test('extract all pages returns text from both pages', () async {
       final bytes = fTwoPageMarkers;
       final doc = await createPdf().open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(text, contains(fTwoPageMarkersTruth.page0Marker));
       expect(text, contains(fTwoPageMarkersTruth.page1Marker));
@@ -261,6 +274,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('text returns the same string extractText writes to a sink', () async {
       final doc = await createPdf().open(PdfInput(src(fTwoPageMarkers)));
+      addTearDown(doc.dispose);
       final viaSink = await extractTextToString(doc);
       final text = await doc.text();
       expect(text, viaSink);
@@ -285,6 +299,7 @@ void registerDocTests(Pdf Function() createPdf) {
           final doc = await createPdf().open(
             PdfInput(src(dashTextThreePagePdf)),
           );
+          addTearDown(doc.dispose);
           final all = await extractTextToString(
             doc,
             pages: const PdfPages.all(),
@@ -310,6 +325,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('extract all markdown holds exactly two page separators', () async {
       final doc = await createPdf().open(PdfInput(src(dashTextThreePagePdf)));
+      addTearDown(doc.dispose);
       final md = await extractTextToString(
         doc,
         pages: const PdfPages.all(),
@@ -322,6 +338,7 @@ void registerDocTests(Pdf Function() createPdf) {
     test('extract single page returns only that page text', () async {
       final bytes = fTwoPageMarkers;
       final doc = await createPdf().open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final page0 = await extractTextToString(
         doc,
         pages: const PdfPages.single(0),
@@ -340,6 +357,7 @@ void registerDocTests(Pdf Function() createPdf) {
     test('extract range returns subset', () async {
       final bytes = fTwoPageMarkers;
       final doc = await createPdf().open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final range = await extractTextToString(
         doc,
         pages: const PdfPages.range(0, 1),
@@ -352,6 +370,7 @@ void registerDocTests(Pdf Function() createPdf) {
     test('extract markdown format returns content', () async {
       final bytes = fFormFields;
       final doc = await createPdf().open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final md = await extractTextToString(
         doc,
         pages: const PdfPages.all(),
@@ -366,6 +385,7 @@ void registerDocTests(Pdf Function() createPdf) {
     for (final format in PdfExtractionFormat.values) {
       test('a Type0 heading keeps its word spaces (${format.name})', () async {
         final doc = await createPdf().open(PdfInput(src(fType0Heading)));
+        addTearDown(doc.dispose);
         final text = await extractTextToString(
           doc,
           pages: const PdfPages.all(),
@@ -379,6 +399,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('a Type0 heading is a markdown heading', () async {
       final doc = await createPdf().open(PdfInput(src(fType0Heading)));
+      addTearDown(doc.dispose);
       final md = await extractTextToString(
         doc,
         pages: const PdfPages.all(),
@@ -391,6 +412,7 @@ void registerDocTests(Pdf Function() createPdf) {
     test('extract HTML format returns content', () async {
       final bytes = fFormFields;
       final doc = await createPdf().open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final html = await extractTextToString(
         doc,
         pages: const PdfPages.single(0),
@@ -405,6 +427,7 @@ void registerDocTests(Pdf Function() createPdf) {
     test('search finds text with page and bounds', () async {
       final bytes = fFormFields;
       final doc = await createPdf().open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final results = await doc.search(
         'Application',
         pages: const PdfPages.all(),
@@ -420,6 +443,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('search for nonexistent term returns empty', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       final results = await doc.search(
         'xyznonexistent',
         pages: const PdfPages.all(),
@@ -433,6 +457,7 @@ void registerDocTests(Pdf Function() createPdf) {
     test('search respects page scope', () async {
       final bytes = fTwoPageMarkers;
       final doc = await createPdf().open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final allHits = await doc.search('ALPHA', pages: const PdfPages.all());
       final page0Hits = await doc.search(
         'ALPHA',
@@ -457,6 +482,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('render single page yields one image with dimensions', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       final pages = await renderToMemory(doc, pages: const PdfPages.single(0));
       expect(pages, hasLength(1));
       expect(pages[0].width, greaterThan(0));
@@ -469,6 +495,7 @@ void registerDocTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       final bytes = fTwoPageMarkers;
       final doc = await pdf.open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final pages = await renderToMemory(doc, pages: const PdfPages.all());
       expect(pages, hasLength(2));
       await doc.dispose();
@@ -477,6 +504,7 @@ void registerDocTests(Pdf Function() createPdf) {
     test('a ToUnicode CMap is read whatever its line breaks and ranges per '
         'line', () async {
       final doc = await createPdf().open(PdfInput(src(splitRangeCmapsPdf)));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       final lines = text
           .split('\n')
@@ -496,12 +524,14 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('extractImages from blank PDF returns empty', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       expect(await extractToMemory(doc, pages: const PdfPages.all()), isEmpty);
       await doc.dispose();
     }, timeout: t(1));
 
     test('extractImages finds every foreign-embedded XObject image', () async {
       final doc = await createPdf().open(PdfInput(src(fImages)));
+      addTearDown(doc.dispose);
       final images = await extractToMemory(doc, pages: const PdfPages.all());
       expect(
         images,
@@ -530,6 +560,7 @@ void registerDocTests(Pdf Function() createPdf) {
       'extractImages passes a JPEG through byte for byte, never decoded',
       () async {
         final doc = await createPdf().open(PdfInput(src(fImagesJpeg)));
+        addTearDown(doc.dispose);
         final images = await extractToMemory(doc, pages: const PdfPages.all());
         expect(images, isNotEmpty);
         for (final (:image, :data) in images) {
@@ -550,6 +581,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('extractImages closes every sink it opened, on every path', () async {
       final doc = await createPdf().open(PdfInput(src(fImages)));
+      addTearDown(doc.dispose);
       final sinks = <_ClosesCounted>[];
       _ClosesCounted open(PdfImageInfo image) {
         final sink = _ClosesCounted();
@@ -589,6 +621,7 @@ void registerDocTests(Pdf Function() createPdf) {
       'extractImages cancelled keeps the images already delivered',
       () async {
         final doc = await createPdf().open(PdfInput(src(fImages)));
+        addTearDown(doc.dispose);
         final sinks = <_ClosesCounted>[];
         late final PdfTask<List<PdfImageInfo>> task;
         task = doc.extractImages((image) {
@@ -632,6 +665,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('validatePdfA on minimal returns non-compliant with errors', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       final result = await doc.validatePdfA();
       expect(result.isCompliant, isFalse);
       expect(result.errorCount, greaterThan(0));
@@ -643,6 +677,7 @@ void registerDocTests(Pdf Function() createPdf) {
       PdfALevel level = PdfALevel.a2,
     ]) async {
       final doc = await createPdf().open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final count = (await doc.validatePdfA(level: level)).errorCount;
       await doc.dispose();
       return count;
@@ -673,6 +708,7 @@ void registerDocTests(Pdf Function() createPdf) {
       PdfSave save = const PdfSave.full(),
     }) async {
       final editor = await pdf.edit(PdfInput(src(bytes)));
+      addTearDown(editor.dispose);
       if (convert) await editor.convertToPdfA(level: PdfALevel.a1);
       final sink = TestSink();
       await editor.save(sink, save: save);
@@ -685,6 +721,7 @@ void registerDocTests(Pdf Function() createPdf) {
       final doc = await pdf.open(
         PdfInput(src(await savedA1(pdf, fType0Heading))),
       );
+      addTearDown(doc.dispose);
       expect((await doc.validatePdfA(level: PdfALevel.a1)).isCompliant, isTrue);
       expect((await doc.validatePdfA()).isCompliant, isFalse);
       await doc.dispose();
@@ -716,6 +753,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('validatePdfUa on minimal returns non-compliant', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       final result = await doc.validatePdfUa();
       expect(result.isCompliant, isFalse);
       await doc.dispose();
@@ -723,6 +761,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     Future<PdfValidationReport> pdfUaReport(Uint8List bytes) async {
       final doc = await createPdf().open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final report = await doc.validatePdfUa();
       await doc.dispose();
       return report;
@@ -878,6 +917,7 @@ void registerDocTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(pdfaUnmarkedBadDatePdf)));
+        addTearDown(editor.dispose);
         await editor.convertToPdfA();
         final sink = TestSink();
         await editor.save(
@@ -903,6 +943,7 @@ void registerDocTests(Pdf Function() createPdf) {
         final editor = await pdf.edit(
           PdfInput(src(pdfaAttributeIdentifiedPdf)),
         );
+        addTearDown(editor.dispose);
         await editor.convertToPdfA();
         final sink = TestSink();
         await editor.save(
@@ -917,6 +958,7 @@ void registerDocTests(Pdf Function() createPdf) {
         final bytes = sink.takeBytes();
         expect('pdfaid:part'.allMatches(latin1.decode(bytes)), hasLength(1));
         final doc = await pdf.open(PdfInput(src(bytes)));
+        addTearDown(doc.dispose);
         expect((await doc.validatePdfA()).isCompliant, isTrue);
         await doc.dispose();
       },
@@ -929,6 +971,7 @@ void registerDocTests(Pdf Function() createPdf) {
     ]) async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(source)));
+      addTearDown(editor.dispose);
       await editor.convertToPdfA(level: level);
       final sink = TestSink();
       await editor.save(
@@ -948,6 +991,7 @@ void registerDocTests(Pdf Function() createPdf) {
       PdfALevel level = PdfALevel.a2,
     ]) async {
       final doc = await createPdf().open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final compliant = (await doc.validatePdfA(level: level)).isCompliant;
       await doc.dispose();
       return compliant;
@@ -1261,6 +1305,7 @@ void registerDocTests(Pdf Function() createPdf) {
         ]) {
           final pdf = createPdf();
           final editor = await pdf.edit(PdfInput(src(source)));
+          addTearDown(editor.dispose);
           await editor.convertToPdfA();
           final save = editor.save(
             TestSink(),
@@ -1282,11 +1327,13 @@ void registerDocTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(uaConformingPdf)));
+        addTearDown(editor.dispose);
         await editor.convertToPdfA();
         final sink = TestSink();
         await editor.save(sink);
         await editor.dispose();
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect((await doc.validatePdfA()).isCompliant, isTrue);
         await doc.dispose();
       },
@@ -1295,6 +1342,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('validate on a damaged file never reports it compliant', () async {
       final doc = await createPdf().open(PdfInput(src(brokenObjectPdf)));
+      addTearDown(doc.dispose);
       final a = await doc.validatePdfA();
       expect(a.isCompliant, isFalse);
       expect(
@@ -1310,6 +1358,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('classifyPages names what every page holds', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       final result = await doc.classifyPages();
       expect(result, hasLength(1));
       expect(result.first.page, 0);
@@ -1319,6 +1368,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('classifyDocument names what the document holds', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       final result = await doc.classifyDocument();
       expect(result, isA<PdfDocumentKind>());
       await doc.dispose();
@@ -1328,12 +1378,14 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('signatures empty for unsigned PDF', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       expect(await doc.signatures(), isEmpty);
       await doc.dispose();
     }, timeout: t(1));
 
     test('verifySignatures false for unsigned PDF', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       expect(await doc.verifySignatures(), isFalse);
       await doc.dispose();
     }, timeout: t(1));
@@ -1342,6 +1394,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('bookmarkRanges reads a handwritten outline', () async {
       final doc = await createPdf().open(PdfInput(src(bookmarkedPdf)));
+      addTearDown(doc.dispose);
       final splits = await doc.bookmarkRanges();
       expect(splits.length, 2);
       expect(splits[0].title, contains('Chapter 1'));
@@ -1354,6 +1407,7 @@ void registerDocTests(Pdf Function() createPdf) {
       // Same op, different producer — dart-pdf builds its outline
       // through anchors + a real /Outlines tree.
       final doc = await createPdf().open(PdfInput(src(fOutlineChapters)));
+      addTearDown(doc.dispose);
       final splits = await doc.bookmarkRanges();
       expect(splits, hasLength(fOutlineChaptersTruth.chapters.length));
       for (var i = 0; i < splits.length; i++) {
@@ -1372,6 +1426,7 @@ void registerDocTests(Pdf Function() createPdf) {
         final doc = await pdf.open(
           PdfInput(src(tpEncrypted), password: tpEncryptedTruth.userPassword),
         );
+        addTearDown(doc.dispose);
         expect(doc.encryption, isNotNull);
         expect(doc.pageCount, tpEncryptedTruth.pages);
         final text = await extractTextToString(
@@ -1397,6 +1452,7 @@ void registerDocTests(Pdf Function() createPdf) {
       test('legacy-encrypted fixture (qpdf): ${legacy.name} opens without a '
           'password', () async {
         final doc = await createPdf().open(PdfInput(src(legacy.bytes)));
+        addTearDown(doc.dispose);
         expect(doc.encryption, isNotNull);
         expect(doc.pageCount, tpEncryptedLegacyTruth.pages);
         final text = await extractTextToString(
@@ -1410,6 +1466,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('unicode text survives extraction intact', () async {
       final doc = await createPdf().open(PdfInput(src(fUnicode)));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(
         text,
@@ -1425,6 +1482,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('xfa reports the packet\'s field count and types', () async {
       final doc = await createPdf().open(PdfInput(src(xfaFormPdf)));
+      addTearDown(doc.dispose);
       final xfa = await doc.xfa();
       await doc.dispose();
       expect(xfa, isNotNull);
@@ -1435,6 +1493,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('xfa is null on a document with no XFA', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       expect(await doc.xfa(), isNull);
       await doc.dispose();
     }, timeout: t(1));
@@ -1443,6 +1502,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('attachments lists the embedded file with its metadata', () async {
       final doc = await createPdf().open(PdfInput(src(attachmentPdf)));
+      addTearDown(doc.dispose);
       final files = await doc.attachments();
       await doc.dispose();
       expect(files, hasLength(1));
@@ -1454,6 +1514,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('attachments is empty on a document with no embedded files', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       expect(await doc.attachments(), isEmpty);
       await doc.dispose();
     }, timeout: t(1));
@@ -1462,12 +1523,14 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('annotations lists nothing on a page with no /Annots', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       expect(await doc.annotations(0), isEmpty);
       await doc.dispose();
     }, timeout: t(1));
 
     test('annotations past the end throws PdfPageOutOfRange', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       await expectLater(
         doc.annotations(1),
         throwsA(
@@ -1498,6 +1561,7 @@ void registerDocTests(Pdf Function() createPdf) {
     for (final entry in docPageOps.entries) {
       test('${entry.key} past the end throws PdfPageOutOfRange', () async {
         final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+        addTearDown(doc.dispose);
         await expectLater(
           entry.value(doc),
           throwsA(
@@ -1549,6 +1613,7 @@ void registerDocTests(Pdf Function() createPdf) {
         'editor ${entry.key} past the end throws PdfPageOutOfRange',
         () async {
           final editor = await createPdf().edit(PdfInput(src(minimalPdf)));
+          addTearDown(editor.dispose);
           await expectLater(
             entry.value(editor),
             throwsA(
@@ -1566,6 +1631,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('annotations lists every form widget with its field name', () async {
       final doc = await createPdf().open(PdfInput(src(fFormFields)));
+      addTearDown(doc.dispose);
       final rows = await doc.annotations(0);
       await doc.dispose();
       expect(rows, isNotEmpty);
@@ -1589,6 +1655,7 @@ void registerDocTests(Pdf Function() createPdf) {
         final doc = await createPdf().open(
           PdfInput(src(inheritedFieldAttrsForm)),
         );
+        addTearDown(doc.dispose);
         final fields = {for (final f in await doc.formFields()) f.name: f};
         await doc.dispose();
         // Neither the nameless grandparent (it carries /FT) nor the two
@@ -1608,6 +1675,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('formFields ends a /Kids cycle and lists each field once', () async {
       final doc = await createPdf().open(PdfInput(src(kidsCycleForm)));
+      addTearDown(doc.dispose);
       final names = [for (final f in await doc.formFields()) f.name];
       await doc.dispose();
       expect(names, unorderedEquals(['a', 'a.b']));
@@ -1615,6 +1683,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('extractAttachment round-trips the embedded bytes', () async {
       final doc = await createPdf().open(PdfInput(src(attachmentPdf)));
+      addTearDown(doc.dispose);
       final sink = TestSink();
       await doc.extractAttachment('notes.txt', sink);
       await doc.dispose();
@@ -1623,6 +1692,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('extractAttachment on an unknown name errors', () async {
       final doc = await createPdf().open(PdfInput(src(attachmentPdf)));
+      addTearDown(doc.dispose);
       await expectLater(
         doc.extractAttachment('absent.txt', TestSink()),
         throwsA(
@@ -1636,6 +1706,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
     test('pre-rotated pages report their foreign-set rotation', () async {
       final doc = await createPdf().open(PdfInput(src(fRotated)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, fRotatedTruth.pages);
       final pages = await doc.pageInfo();
       for (var i = 0; i < fRotatedTruth.pages; i++) {
@@ -1666,6 +1737,7 @@ void registerDocTests(Pdf Function() createPdf) {
         PdfSigningCredentials.pkcs12(src(testPkcs12), 'changeit'),
       );
       final doc = await pdf.open(PdfInput(src(signed)));
+      addTearDown(doc.dispose);
       expect(await doc.verifySignatures(), isTrue);
       final sigs = await doc.signatures();
       expect(sigs, hasLength(1));
@@ -1694,6 +1766,7 @@ void registerDocTests(Pdf Function() createPdf) {
       final tampered = Uint8List.fromList(signed);
       tampered[at + 7] = 0x35; // '4' -> '5'
       final doc = await pdf.open(PdfInput(src(tampered)));
+      addTearDown(doc.dispose);
       expect(await doc.verifySignatures(), isFalse);
       expect((await doc.signatures()).single.isValid, isFalse);
       await doc.dispose();
@@ -1702,6 +1775,7 @@ void registerDocTests(Pdf Function() createPdf) {
     test('unsigned document does not verify', () async {
       final pdf = createPdf();
       final doc = await pdf.open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       expect(await doc.verifySignatures(), isFalse);
       expect(await doc.signatures(), isEmpty);
       await doc.dispose();
@@ -1716,6 +1790,7 @@ void registerDocTests(Pdf Function() createPdf) {
           PdfSigningCredentials.pkcs12(src(testPkcs12), 'changeit'),
         );
         final editor = await pdf.edit(PdfInput(src(signed)));
+        addTearDown(editor.dispose);
         await editor.setMetadata(
           (await editor.metadata()).copyWith(title: 'x'),
         );
@@ -1724,6 +1799,7 @@ void registerDocTests(Pdf Function() createPdf) {
         await editor.dispose();
 
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(await doc.verifySignatures(), isTrue);
         expect((await doc.signatures()).single.coversWholeDocument, isFalse);
         await doc.dispose();
@@ -1738,12 +1814,14 @@ void registerDocTests(Pdf Function() createPdf) {
         PdfSigningCredentials.pkcs12(src(testPkcs12), 'changeit'),
       );
       final editor = await pdf.edit(PdfInput(src(signed)));
+      addTearDown(editor.dispose);
       await editor.setMetadata((await editor.metadata()).copyWith(title: 'x'));
       final sink = TestSink();
       await editor.save(sink, save: const PdfSave.full());
       await editor.dispose();
 
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(await doc.verifySignatures(), isFalse);
       await doc.dispose();
     }, timeout: t(1));
@@ -1755,6 +1833,7 @@ void registerDocTests(Pdf Function() createPdf) {
         const PdfSigningCredentials.pem(testCertPem, testKeyPem),
       );
       final doc = await pdf.open(PdfInput(src(signed)));
+      addTearDown(doc.dispose);
       expect(await doc.verifySignatures(), isTrue);
       await doc.dispose();
     }, timeout: t(1));
