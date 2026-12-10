@@ -31,6 +31,18 @@ expected=(
   wasm-pdf_oxide_asyncify_bg.0.wasm
   wasm-pdf_oxide_asyncify_bg.1.wasm
   wasm-executor_worker.js
+  wasm-LiberationMono-Bold.ttf.br
+  wasm-LiberationMono-BoldItalic.ttf.br
+  wasm-LiberationMono-Italic.ttf.br
+  wasm-LiberationMono-Regular.ttf.br
+  wasm-LiberationSans-Bold.ttf.br
+  wasm-LiberationSans-BoldItalic.ttf.br
+  wasm-LiberationSans-Italic.ttf.br
+  wasm-LiberationSans-Regular.ttf.br
+  wasm-LiberationSerif-Bold.ttf.br
+  wasm-LiberationSerif-BoldItalic.ttf.br
+  wasm-LiberationSerif-Italic.ttf.br
+  wasm-LiberationSerif-Regular.ttf.br
   NOTICES.txt
 )
 missing=()

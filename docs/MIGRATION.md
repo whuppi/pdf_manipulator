@@ -130,6 +130,7 @@ Each section covers one release that broke something, newest first; a release th
 5. [A render's sink factory](#a-renders-sink-factory) receives a `PdfRenderTarget`.
 6. [A conversion to PDF/A that cannot finish](#a-conversion-to-pdfa-that-cannot-finish) throws, where it returned an unmarked file.
 7. [A font that may not be embedded](#a-font-that-may-not-be-embedded) is refused by `flattenForms` and `convertToPdfA`.
+8. [The faces of the web engine](#the-faces-of-the-web-engine) are files beside the worker.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -282,6 +283,22 @@ try {
 } on PdfFontNotEmbeddable catch (refused) {
   print('${refused.fontName}: ${refused.reason}');
 }
+```
+
+### The faces of the web engine
+
+**`fonts/`** — The web engine no longer carries the twelve Liberation faces that draw a non-embedded Helvetica, Times or Courier and that `convertToPdfA` embeds for one. They are files in `fonts/` beside `executor_worker.js`, which the worker fetches the first time a face is needed and checks against the engine's own hash. Run `flutter pub run pdf_manipulator:setup` again and it installs them. If you copy the worker by hand or serve it from elsewhere, serve `fonts/` beside it, or a render reports those fonts as missing in `PdfRenderedPage.substitutedFonts` and `convertToPdfA` throws `PdfFontMissing`. The wasm is 1.9 MB smaller. Native builds change in nothing.
+
+Before:
+```text
+web/pdf_manipulator/executor_worker.js
+web/pdf_manipulator/pdf_oxide_bg.0.wasm
+```
+After:
+```text
+web/pdf_manipulator/executor_worker.js
+web/pdf_manipulator/pdf_oxide_bg.0.wasm
+web/pdf_manipulator/fonts/LiberationSans-Regular.ttf.br   (twelve files)
 ```
 
 ## From 5.0.1 to 6.0.0

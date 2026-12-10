@@ -25,6 +25,8 @@
 //   eventDelayMs     every message to the test side waits this long, in
 //                    order: a slow channel, which the harness's own proof
 //                    uses.
+//   swap             a map from a path to the path whose file is served in its
+//                    place: a valid file that is the wrong one;
 //
 // Messages from the test side:
 //
@@ -70,6 +72,10 @@ class _Faults {
       corrupt = _paths(options, 'corrupt'),
       truncate = _paths(options, 'truncate'),
       without = _paths(options, 'manifestWithout'),
+      swap = {
+        for (final e in ((options['swap'] as Map?) ?? const {}).entries)
+          '${e.key}': '${e.value}',
+      },
       dropped = _paths(options, 'drop'),
       stalled = _paths(options, 'stall'),
       record = options['record'] as String?,
@@ -80,6 +86,7 @@ class _Faults {
   final Set<String> corrupt;
   final Set<String> truncate;
   final Set<String> without;
+  final Map<String, String> swap;
   final Set<String> dropped;
   final Set<String> stalled;
   final String? record;
@@ -161,8 +168,14 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
         headers: {..._headers, 'content-type': 'application/json'},
       );
     }
+    final served = now.swap[path];
     final response = (await files(
-      request,
+      served == null
+          ? request
+          : Request(
+              request.method,
+              request.requestedUri.replace(path: '/$served'),
+            ),
     )).change(headers: {..._headers, ...cache});
     if (response.statusCode == 404 && now.spa) return page();
     if (response.statusCode != 200 || request.method != 'GET') return response;

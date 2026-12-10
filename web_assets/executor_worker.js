@@ -318,6 +318,42 @@ function readViaJspi(sourceIndex, offset, count, bufPtr) {
 // host_cancelled — called by WASM from inside the engine's CPU loops
 // ═══════════════════════════════════════════════════════════════════
 
+// host_face_size / host_face_read — called by WASM. The twelve faces a
+// non-embedded standard font is drawn with are files beside this worker
+// (fonts/<file>), never in the wasm. The engine asks for one the first time a
+// font needs it: the size call fetches the file with a synchronous request and
+// holds it, the read call copies it into the engine's memory and lets it go.
+// Both are synchronous in every mode (never in JSPI_ASYNC_IMPORTS, never in the
+// Asyncify list): neither suspends. The engine checks the bytes against the
+// hash of its catalogue, so a wrong or short file is refused there.
+const heldFaces = new Map();
+
+function hostFaceSize(file) {
+  try {
+    let bytes = heldFaces.get(file);
+    if (!bytes) {
+      const request = new XMLHttpRequest();
+      request.open('GET', wasmBaseUrl + 'fonts/' + file, false);
+      request.responseType = 'arraybuffer';
+      request.send(null);
+      if (request.status !== 200) return -1;
+      bytes = new Uint8Array(request.response);
+      heldFaces.set(file, bytes);
+    }
+    return bytes.length;
+  } catch (_) {
+    return -1;
+  }
+}
+
+function hostFaceRead(file, bufPtr, count) {
+  const bytes = heldFaces.get(file);
+  if (!bytes || bytes.length !== count) return -1;
+  new Uint8Array(wasm.memory.buffer, bufPtr, count).set(bytes);
+  heldFaces.delete(file);
+  return count;
+}
+
 // Synchronous in every mode (never in JSPI_ASYNC_IMPORTS): it reads
 // the job's cancel word, or polls its cancel URL, and never suspends.
 function hostCancelled() {
@@ -395,6 +431,8 @@ async function ensureInit() {
   self.host_read_at = hostReadAt;
   self.host_write_chunk = hostWriteChunk;
   self.host_cancelled = hostCancelled;
+  self.host_face_size = hostFaceSize;
+  self.host_face_read = hostFaceRead;
 
   const jsModule = await import(wasmBaseUrl + 'pdf_oxide.js');
 

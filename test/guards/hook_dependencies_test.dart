@@ -6,9 +6,11 @@
 //
 // The guard reads each literal `packageRoot.resolve('<path>')` in hook/ and
 // lib/src/hook/ and expects the path in `_registerDependencies`, either by
-// name or as a config file of a vendored crate it registers. Two reads are
+// name or as a config file of a vendored crate it registers. Three reads are
 // exempt: `.gitmodules`, which only decides whether to fetch the vendored
-// sources, and `web_assets/`, which the web setup reads outside the runner.
+// sources, `web_assets/`, which the web setup reads outside the runner, and the
+// folder of the stored faces, which only the web setup copies from and which
+// the native hook already registers file by file under the crate's `src/`.
 //
 // io-exempt: reads the hook's sources from disk.
 
@@ -21,7 +23,11 @@ import 'package:test/test.dart';
 
 final _resolve = RegExp(r"packageRoot\.resolve\(\s*'([^'$]+)'\s*\)");
 
-const _exempt = {'.gitmodules', 'web_assets'};
+const _exempt = {
+  '.gitmodules',
+  'web_assets',
+  'vendor/pdf_oxide/src/compliance/fonts',
+};
 
 const _crates = [
   'vendor/pdf_oxide',
