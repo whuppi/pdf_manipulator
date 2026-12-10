@@ -15,7 +15,9 @@ import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
 
 import '../../fixtures/handwritten.dart';
+import '../../fixtures/handwritten_docx.dart';
 import '../../fixtures/subset_fallback_font.dart';
+import '../../harness/extract_text.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
 
@@ -307,6 +309,205 @@ void registerFontsTests(
             f.requested: f,
         };
         expect(fonts['Helvetica']!.isMissing, isFalse);
+      }, timeout: t(10));
+    });
+
+    group('builder text the standard fonts cannot encode', () {
+      const japanese = '東京都渋谷区やあ';
+
+      Pdf withCjkFallback() => createPdfWithFonts(
+        PdfFonts(fallbacks: [PdfFont(src(subsetCjkFallbackFont))]),
+      );
+
+      Future<Uint8List> built(
+        Pdf pdf,
+        Future<void> Function(PdfPageBuilder page) draw, {
+        bool deflate = true,
+      }) async {
+        final sink = TestSink();
+        await pdf.buildTo(sink, (b) async {
+          await draw(await b.addPage(const PdfPageSize.a4()));
+        }, deflate: deflate);
+        return sink.takeBytes();
+      }
+
+      test('is drawn with the fallback that covers it, in every line of a '
+          'paragraph that wraps', () async {
+        final pdf = withCjkFallback();
+        addTearDown(pdf.dispose);
+        final bytes = await built(
+          pdf,
+          (page) => page.paragraph('Latin ${japanese * 14} Latin'),
+        );
+        final doc = await pdf.open(PdfInput(src(bytes)));
+        addTearDown(doc.dispose);
+        final text = await extractTextToString(
+          doc,
+          pages: const PdfPages.all(),
+        );
+        expect(text, contains(japanese), reason: 'not drawn as ?s: $text');
+        expect(text, isNot(contains('?')));
+        expect(text, contains('Latin'));
+        // 14 repeats of 8 characters at 12 pt overrun one line of A4: the
+        // paragraph breaks between characters, where there is no space.
+        final lines = text.split('\n').where((l) => l.trim().isNotEmpty);
+        expect(lines.length, greaterThan(1), reason: text);
+      }, timeout: t(10));
+
+      test('names the embedded face by its own subset name, never one of '
+          'ours', () async {
+        final pdf = withCjkFallback();
+        addTearDown(pdf.dispose);
+        final bytes = await built(
+          pdf,
+          (page) => page.paragraph(japanese),
+          deflate: false,
+        );
+        final text = latin1.decode(bytes);
+        expect(text, isNot(contains('Pdfox')));
+        expect(text, isNot(contains('fallback:')));
+        expect(
+          text,
+          isNot(contains('+Unknown')),
+          reason: 'a face named by nothing',
+        );
+        expect(
+          RegExp(r'/BaseFont /[A-Z]{6}\+\S+').hasMatch(text),
+          isTrue,
+          reason: 'a subset font named by a generated tag and the face',
+        );
+      }, timeout: t(10));
+
+      test('no fallback covering a character fails the call that writes it '
+          'with the font and the characters', () async {
+        final pdf = createPdf();
+        await expectLater(
+          built(pdf, (page) => page.paragraph('Hi $japanese')),
+          throwsA(
+            isA<PdfFontMissing>()
+                .having((e) => e.op, 'op', 'paragraph')
+                .having((e) => e.query.fontName, 'font', 'Helvetica')
+                .having((e) => e.query.sampleText, 'characters', japanese),
+          ),
+        );
+      }, timeout: t(10));
+
+      test('a script that needs shaping is refused by name, and a licence '
+          'that forbids a subset leaves no fallback', () async {
+        final pdf = withCjkFallback();
+        addTearDown(pdf.dispose);
+        await expectLater(
+          built(pdf, (page) => page.paragraph('مرحبا')),
+          throwsA(
+            isA<PdfUnsupported>().having(
+              (e) => e.message,
+              'message',
+              contains('Arabic'),
+            ),
+          ),
+        );
+        final restricted = createPdfWithFonts(
+          PdfFonts(
+            fallbacks: [
+              PdfFont(src(withFsType(subsetCjkFallbackFont, 0x0002))),
+            ],
+          ),
+        );
+        addTearDown(restricted.dispose);
+        await expectLater(
+          built(restricted, (page) => page.paragraph(japanese)),
+          throwsA(isA<PdfFontMissing>()),
+        );
+      }, timeout: t(10));
+    });
+
+    group('an office import with text the standard fonts cannot encode', () {
+      const japanese = '東京都渋谷区やあ';
+
+      Future<Uint8List> imported(Pdf pdf, String text) async {
+        final sink = TestSink();
+        await pdf.convertFromOffice(
+          src(buildParagraphDocx(text)),
+          sink,
+          format: PdfOfficeFormat.docx,
+        );
+        return sink.takeBytes();
+      }
+
+      test('draws it with the fallback that covers it', () async {
+        final pdf = createPdfWithFonts(
+          PdfFonts(fallbacks: [PdfFont(src(subsetCjkFallbackFont))]),
+        );
+        addTearDown(pdf.dispose);
+        final bytes = await imported(pdf, 'Latin $japanese Latin');
+        final doc = await pdf.open(PdfInput(src(bytes)));
+        addTearDown(doc.dispose);
+        final text = await extractTextToString(
+          doc,
+          pages: const PdfPages.all(),
+        );
+        expect(text, contains(japanese), reason: text);
+        expect(text, isNot(contains('?')));
+      }, timeout: t(10));
+
+      test('draws Greek and Cyrillic with the standard sans, no fallback '
+          'set', () async {
+        final pdf = createPdf();
+        final bytes = await imported(pdf, 'Привет κόσμε');
+        final doc = await pdf.open(PdfInput(src(bytes)));
+        addTearDown(doc.dispose);
+        final text = await extractTextToString(
+          doc,
+          pages: const PdfPages.all(),
+        );
+        expect(text, contains('Привет'));
+        expect(text, contains('κόσμε'));
+      }, timeout: t(10));
+
+      test('throws PdfFontMissing when no allowed font covers a glyph, '
+          'never writing a ?', () async {
+        final pdf = createPdf();
+        await expectLater(
+          imported(pdf, 'Hello $japanese'),
+          throwsA(
+            isA<PdfFontMissing>()
+                .having((e) => e.op, 'op', 'convertToPdf')
+                .having((e) => e.query.sampleText, 'characters', japanese),
+          ),
+        );
+      }, timeout: t(10));
+
+      test('skips a fallback whose licence forbids a subset, and throws when '
+          'no other covers the glyph', () async {
+        final pdf = createPdfWithFonts(
+          PdfFonts(
+            fallbacks: [
+              PdfFont(src(withFsType(subsetCjkFallbackFont, 0x0100))),
+            ],
+          ),
+        );
+        addTearDown(pdf.dispose);
+        await expectLater(
+          imported(pdf, japanese),
+          throwsA(isA<PdfFontMissing>()),
+        );
+      }, timeout: t(10));
+
+      test('refuses a script that needs shaping by name', () async {
+        final pdf = createPdfWithFonts(
+          PdfFonts(fallbacks: [PdfFont(src(subsetCjkFallbackFont))]),
+        );
+        addTearDown(pdf.dispose);
+        await expectLater(
+          imported(pdf, 'مرحبا'),
+          throwsA(
+            isA<PdfUnsupported>().having(
+              (e) => e.message,
+              'message',
+              contains('Arabic'),
+            ),
+          ),
+        );
       }, timeout: t(10));
     });
   });

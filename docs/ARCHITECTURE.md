@@ -833,6 +833,18 @@ holds no face. A render notes, per page, each font it drew with a face of the en
 embed a face the env lacks throws `PdfFontMissing`; one whose face has a licence flag
 (`fsType`) that forbids embedding throws `PdfFontNotEmbeddable`.
 
+Builder and office-import text goes through one router (`host/builder_fonts.rs`), run by the
+writer before it subsets its fonts: every `ShowText` whose font cannot encode a character splits
+into runs, each shown from the first candidate that has a glyph for it (the env's fallbacks,
+then the standard sans) and may be embedded, so a table cell, a header, a footnote and a
+structure's children are routed alike. Layout measures each character in the face that draws it.
+A watermark, a free text and a form field draw from an appearance stream the writer builds the
+same way. An editable field names a whole copy of its face in its `DA` and in the form's
+resources, which one object serves every field; a read-only field and every appearance use a
+subset. A character no candidate covers fails the call or the save with `FontMissing`, and a
+script that needs shaping fails with `Unsupported`; a `?` is never written, and the writer's
+record of a character it could not encode fails any build the router did not reach.
+
 The twelve faces behind Helvetica, Times and Courier are Liberation 2, stored brotli-compressed
 (1.9 MB). The catalogue (`host/font_embed/faces.rs`) names each with its family, weight, style,
 file, size and SHA-256 and a test proves every row against its file. The face database of the

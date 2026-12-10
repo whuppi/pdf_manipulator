@@ -131,6 +131,7 @@ Each section covers one release that broke something, newest first; a release th
 6. [A conversion to PDF/A that cannot finish](#a-conversion-to-pdfa-that-cannot-finish) throws, where it returned an unmarked file.
 7. [A font that may not be embedded](#a-font-that-may-not-be-embedded) is refused by `flattenForms` and `convertToPdfA`.
 8. [The faces of the web engine](#the-faces-of-the-web-engine) are files beside the worker.
+9. [Text the builder and an office import draw](#text-the-builder-and-an-office-import-draw) uses your fallbacks, or throws.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -305,6 +306,31 @@ After:
 web/pdf_manipulator/executor_worker.js
 web/pdf_manipulator/pdf_oxide_bg.0.wasm
 web/pdf_manipulator/fonts/LiberationSans-Regular.ttf.br   (twelve files)
+```
+
+### Text the builder and an office import draw
+
+**`PdfPageBuilder`, `convertToPdf`** — Text a standard font cannot encode (Han, kana, Hangul, emoji, Greek, Cyrillic) was written as `?`. It is now drawn from the first face of `PdfConfig.fonts` that has a glyph for it and may be embedded, and the bundled sans draws Greek, Cyrillic and Latin Extended with no fallback of yours, for every call that draws text: paragraphs, tables, headers and footers, watermarks, free text and the text of form fields. A paragraph wraps by the width of each character in the face that draws it. When no face covers a character, the call or the save throws `PdfFontMissing` naming the font and the characters, and an office import skips a font whose licence forbids embedding it and throws when no other face covers the glyph. A script that needs shaping (Arabic, Hebrew, the Indic scripts, Thai and the like) throws `PdfUnsupported` naming the script, as the builder does not shape.
+
+A form field a user can edit embeds the whole face once, so a character typed later has a glyph: with a CJK fallback that adds about 4.5 MB to the file, however many fields use it.
+
+Before:
+```dart
+await pdf.buildTo(output, (builder) async {
+  final page = await builder.addPage(const PdfPageSize.a4());
+  await page.paragraph('東京'); // drew '??'
+});
+```
+After:
+```dart
+try {
+  await pdf.buildTo(output, (builder) async {
+    final page = await builder.addPage(const PdfPageSize.a4());
+    await page.paragraph('東京');
+  });
+} on PdfFontMissing catch (missing) {
+  print('add a family or a fallback for ${missing.query.fontName} to PdfConfig.fonts');
+}
 ```
 
 ## From 5.0.1 to 6.0.0
