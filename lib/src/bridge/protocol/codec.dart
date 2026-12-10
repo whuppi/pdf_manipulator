@@ -26,6 +26,7 @@ import 'package:pdf_manipulator/src/types/pdf_image_placement.dart';
 import 'package:pdf_manipulator/src/types/pdf_page_info.dart';
 import 'package:pdf_manipulator/src/types/pdf_pages.dart';
 import 'package:pdf_manipulator/src/types/pdf_params.dart';
+import 'package:pdf_manipulator/src/types/pdf_pdfa_conversion_report.dart';
 import 'package:pdf_manipulator/src/types/pdf_rect.dart';
 import 'package:pdf_manipulator/src/types/pdf_redaction_overlay.dart';
 import 'package:pdf_manipulator/src/types/pdf_redaction_report.dart';
@@ -580,6 +581,22 @@ PdfRedactionReport decodeRedactionReport(Map<String, Object?> r) =>
       imagesRemoved: r['imagesRemoved'] as int? ?? 0,
       pathsPruned: r['pathsPruned'] as int? ?? 0,
       xobjectsSpecialized: r['xobjectsSpecialized'] as int? ?? 0,
+    );
+
+/// Decodes the report of a `convertToPdfA` response: the level it claims and
+/// the fixes it made.
+PdfAConversionReport decodePdfaConversionReport(Map<String, Object?> r) =>
+    PdfAConversionReport(
+      level: _enumByWireName(PdfALevel.values, r['level'], 'PDF/A level'),
+      fixes: [
+        for (final fix
+            in (r['fixes'] as List?)?.cast<Map<String, Object?>>() ?? const [])
+          PdfAFix(
+            kind: _enumByWireName(PdfAFixKind.values, fix['kind'], 'PDF/A fix'),
+            description: fix['description'] as String? ?? '',
+            clauses: (fix['clauses'] as List?)?.cast<String>() ?? const [],
+          ),
+      ],
     );
 
 /// Decodes the handle ID from an editor-open response.

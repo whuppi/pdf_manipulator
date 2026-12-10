@@ -316,8 +316,12 @@ class _SharedEditorHandle extends BridgeEditorHandle {
     'bottom': bottom,
   });
   @override
-  PdfTask<void> convertToPdfA({PdfALevel level = PdfALevel.a2}) =>
-      _mutate('convertToPdfA', {'level': codec.putEnum(level)});
+  PdfTask<PdfAConversionReport> convertToPdfA({
+    PdfALevel level = PdfALevel.a2,
+  }) => _exec(EngineOp.editorMutate, {
+    'editOp': 'convertToPdfA',
+    'level': codec.putEnum(level),
+  }).map(codec.decodePdfaConversionReport);
   @override
   PdfTask<List<PdfImagePlacement>> pageImages(int page) => _exec(
     EngineOp.editorPageImages,

@@ -173,6 +173,35 @@ void registerFontsTests(
       expect(text, isNot(contains('FontFile')), reason: 'no font was staged');
     }, timeout: t(10));
 
+    test('a PDF/A conversion reports the level it claims and each fix with '
+        'its clauses', () async {
+      final pdf = createPdf();
+      for (final level in [PdfALevel.a2, PdfALevel.a3]) {
+        final editor = await pdf.edit(PdfInput(src(standard14TextPdf)));
+        addTearDown(editor.dispose);
+        final report = await editor.convertToPdfA(level: level);
+        expect(report.level, level);
+        expect(report.fixCount, report.fixes.length);
+        final fonts = report.fixes.where((f) => f.kind == PdfAFixKind.font);
+        expect(fonts, hasLength(12), reason: 'a fix for each font it embedded');
+        for (final fix in report.fixes) {
+          expect(fix.description, isNotEmpty);
+          for (final clause in fix.clauses) {
+            expect(clause, matches(RegExp(r'^\d+(\.\d+)+$')));
+          }
+        }
+        expect(
+          fonts.every((f) => f.clauses.isNotEmpty),
+          isTrue,
+          reason: 'a font problem is a problem of a clause',
+        );
+        expect(
+          report.fixes.map((f) => f.kind),
+          containsAll([PdfAFixKind.xmpMetadata, PdfAFixKind.outputIntent]),
+        );
+      }
+    }, timeout: t(10));
+
     test('a PDF/A conversion embeds the faces of the instance', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(standard14TextPdf)));

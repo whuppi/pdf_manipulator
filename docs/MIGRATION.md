@@ -251,7 +251,9 @@ for (final page in pages) {
 
 ### A conversion to PDF/A that cannot finish
 
-**`convertToPdfA`** — A conversion that leaves a problem it cannot fix throws `PdfAConversionRefused`, with the problems in `issues`, and one that needs a face for a font the file does not embed throws `PdfFontMissing`, with the font in `query`. Before, it returned and the file stayed unmarked, so a caller learned that only by validating it. The editor stands as it was after either, so nothing partial is saved. At `a1` it throws too, where it changed nothing.
+**`convertToPdfA`** — A conversion that leaves a problem it cannot fix throws `PdfAConversionRefused`, with the problems in `issues`, and one that needs a face for a font the file does not embed throws `PdfFontMissing`, with the font in `query`. Before, it returned and the file stayed unmarked, so a caller learned that only by validating it. The editor stands as it was after either, so nothing partial is saved.
+
+A conversion either claims its file or throws. What it returns, where it returned nothing, is a `PdfAConversionReport`: the `level` the file now claims and each `PdfAFix`, with its kind, a sentence and the `clauses` of ISO 19005 that the problems it cleared broke. Code that ignored the result needs no change.
 
 Before:
 ```dart
@@ -260,7 +262,11 @@ await editor.convertToPdfA();
 After:
 ```dart
 try {
-  await editor.convertToPdfA();
+  final report = await editor.convertToPdfA();
+  print('${report.level.wire}: ${report.fixCount} fixes');
+  for (final fix in report.fixes) {
+    print('${fix.kind.wire} ${fix.clauses.join(', ')}: ${fix.description}');
+  }
 } on PdfFontMissing catch (missing) {
   print('add a family for ${missing.query.fontName} to PdfConfig.fonts');
 } on PdfAConversionRefused catch (refused) {

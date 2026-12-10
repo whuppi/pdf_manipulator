@@ -49,6 +49,7 @@ export 'src/types/pdf_link.dart' show PdfLink, PdfMarkup;
 export 'src/types/pdf_matrix.dart';
 export 'src/types/pdf_metadata.dart';
 export 'src/types/pdf_page_info.dart';
+export 'src/types/pdf_pdfa_conversion_report.dart';
 export 'src/types/pdf_page_size.dart' show PdfPageSize;
 export 'src/types/pdf_pages.dart' show PdfPageOrder, PdfPages;
 export 'src/types/pdf_params.dart'
