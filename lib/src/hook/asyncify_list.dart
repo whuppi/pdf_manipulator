@@ -19,7 +19,8 @@
 import 'dart:typed_data';
 
 /// The imports the executor worker suspends: the source read and the sink
-/// write. `host_cancelled` is polled and never suspends.
+/// write. `host_cancelled` is polled and the two `host_face_*` imports fetch a
+/// shipped face with a synchronous request: none of them suspends.
 const asyncifyPauseImports = ['host_read_at', 'host_write_chunk'];
 
 /// The comma-separated `module.name` of the imports of [wasm] that pause, for

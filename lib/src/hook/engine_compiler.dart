@@ -339,7 +339,7 @@ String? _latestVersionSubdir(String base) {
 
 /// Builds the web assets of the engine into [outDir]: `pdf_oxide.js`, and the
 /// parts and manifest of the normal wasm, with [asyncify] those of the
-/// Asyncify wasm too. The whole modules exist only in a temp folder for the
+/// Asyncify wasm too, and the shipped faces in `fonts/`. The whole modules exist only in a temp folder for the
 /// time of the build. Any Asyncify module [outDir] held is gone unless
 /// [asyncify] builds it again, because it is a function of the normal one.
 Future<void> buildWasmParts({
@@ -368,6 +368,7 @@ Future<void> buildWasmParts({
       module: normalWasmModule,
       outDir: outDir,
     );
+    writeShippedFaces(packageRoot: packageRoot, outDir: outDir);
     if (asyncify) {
       writeWasmParts(
         wasm: File(p.join(whole.path, '$asyncifyWasmModule.wasm')),

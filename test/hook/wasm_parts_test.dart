@@ -191,4 +191,61 @@ void main() {
       contains(contains('pdf_oxide_bg.1.wasm')),
     );
   });
+
+  group('the shipped faces', () {
+    final root = Uri.directory(Directory.current.path);
+    final constants = BuildConstants.load(root);
+    final source = Directory('vendor/pdf_oxide/src/compliance/fonts');
+
+    test('build.json lists exactly the stored faces of the engine source, '
+        'each as fonts/<file> and as a wasm- release asset', () {
+      final stored = [
+        for (final f in source.listSync().whereType<File>())
+          if (f.path.endsWith('.br')) f.uri.pathSegments.last,
+      ]..sort();
+      expect(stored, hasLength(12));
+      expect(shippedFaceNames(constants)..sort(), [
+        for (final name in stored) 'fonts/$name',
+      ]);
+      for (final name in shippedFaceNames(constants)) {
+        expect(constants.webAssets[name], 'wasm-${name.split('/').last}');
+        expect(
+          constants.wasmBuildOutputs,
+          contains(name),
+          reason:
+              'the release hashes it from the API digest, as a build output',
+        );
+      }
+    });
+
+    test('writeShippedFaces copies each face into fonts/, byte for byte', () {
+      writeShippedFaces(packageRoot: root, outDir: out);
+      for (final name in shippedFaceNames(constants)) {
+        expect(
+          File('${out.path}/$name').readAsBytesSync(),
+          orderedEquals(
+            File('${source.path}/${name.split('/').last}').readAsBytesSync(),
+          ),
+          reason: name,
+        );
+      }
+      expect(shippedFaceProblems(out, constants), isEmpty);
+    });
+
+    test('a missing face is named, in the web folder and in a release', () {
+      writeShippedFaces(packageRoot: root, outDir: out);
+      File('${out.path}/fonts/LiberationSans-Bold.ttf.br').deleteSync();
+      expect(shippedFaceProblems(out, constants), [
+        contains('fonts/LiberationSans-Bold.ttf.br'),
+      ]);
+      // A release folder holds them flat.
+      expect(shippedFaceProblems(out, constants, flat: true), hasLength(12));
+    });
+
+    test('no face reaches the size a file may not reach', () {
+      for (final f in source.listSync().whereType<File>()) {
+        expect(f.lengthSync(), lessThan(maxWebAssetBytes), reason: f.path);
+      }
+    });
+  });
 }

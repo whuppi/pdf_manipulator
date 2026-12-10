@@ -62,7 +62,7 @@ runtime, the Rust host layer, the web executor script and every document.
 | **instance** | One `Pdf()`: a router and its lanes. |
 | **executor** | The platform resource: one Rust thread with its engine state (native), or one Web Worker with its wasm instance (web). The pool owns it. Its states are booting, idle, leased, draining, dead. |
 | **engine state** | What one executor holds between resets: open documents, editors, builders, the handle counter and the engine caches. Rust `EngineState`. |
-| **engine caches** | The parsed fonts, the CMaps and the registered fallback fonts of one executor. Rust `EngineCaches`, owned by the engine state. |
+| **engine caches** | The parsed fonts, the CMaps, the font environment and the report of the fonts a render substituted, of one executor. Rust `EngineCaches`, owned by the engine state. |
 | **pool** | The one owner of the executors of a platform configuration, page- or process-wide: budget, idle set, order, prewarm, keep line. `ExecutorPool`. |
 | **booter** | The per-platform object that boots executors and reports the I/O mode, the default concurrency and the pool key. `ExecutorBooter`. |
 | **boot** | Start an executor until it is ready for a lease. On web the handshake is booted → init → ready. |
@@ -88,7 +88,7 @@ runtime, the Rust host layer, the web executor script and every document.
 | **dead** | An executor whose engine trapped or panicked. It is never leased again. |
 | **keep line** | The heap peak at which a returned executor is retired instead of reset. `KEEP_BYTES`. |
 | **heap** | An executor's peak live bytes since its last reset. `Executor.heapBytes`, wire field `peak`. |
-| **prelude** | A job the router replays on every new lease before the user's jobs. A registered fallback font is one. |
+| **prelude** | A job the router replays on every new lease before the user's jobs. The instance's fonts (`configureFonts`) are one. |
 | **pin** | A handle bound to the lane whose executor holds its engine handle. |
 | **engine handle** | The id of a document, editor or builder in one executor's engine state. Ids collide across executors. |
 | **global handle id** | The router's id for a pinned handle. It never collides. |
@@ -343,24 +343,24 @@ registry before it posts. So no thread calls a closed callback (a fatal abort on
 ### Engine state and reset
 
 `EngineState` holds an executor's documents, editors, builders, handle counter and
-`EngineCaches`: parsed fonts, CMaps and registered fallback fonts. `EngineState::new`
+`EngineCaches`: parsed fonts, CMaps, the font environment and the fonts a render substituted. `EngineState::new`
 installs the caches in a thread-local pointer for its life, so no upstream signature
 changed. With none installed (the bindings, upstream tests) `caches::with` uses one process
 default. On wasm32 a `thread_local!` is a plain static, so the same source is per executor
 on both platforms.
 
 A **reset** drops the engine state and makes a new one. Documents, editors, builders, caches
-and registered fonts go; the thread or Web Worker and the wasm instance stay. `install` also
+and the font environment go; the thread or Web Worker and the wasm instance stay. `install` also
 empties the thread-locals the engine keeps (warning sink, resolving stack, office context,
 rasteriser fill count) and starts the heap peak over. A reset is refused while a job is
 outstanding (`executorBusyMessage`).
 
-Registered fonts are per executor, so the router keeps each registration as a **prelude**
-and replays it at every lease. `engine_proofs/shared_state.txt` lists every
+The font environment (`PdfConfig.fonts`) is per executor, so the router keeps it as a **prelude**
+(`configureFonts`) and replays it at every lease. `engine_proofs/shared_state.txt` lists every
 static and thread-local of the engine with its class (`executor`, `thread`, `machine`,
 `registry`, `upstream-binding`); `shared_state.rs` fails on one that is not listed. The
-machine's own caches (system fonts, the renderer's font and face caches, the PDF/A font
-database) stay process-wide and are counted to the process (`heap::process_owned`).
+machine's own caches (the shipped faces, the bundled face database, the renderer's font and
+face caches) stay process-wide and are counted to the process (`heap::process_owned`).
 
 ### Thread budget and registry (native)
 
@@ -821,6 +821,30 @@ completes the job cancelled before its exec is posted, and a read that returns f
 than asked fails the job. A `File` changed on disk makes `FileReaderSync` throw, which the
 host reports as an I/O error to the engine.
 
+### The font environment and the shipped faces
+
+An executor draws and embeds with one immutable `FontEnv` (`host/font_env.rs`): the standard
+faces (`bundled`, `none` or the caller's own), the caller's families by name, and an ordered
+list of fallbacks, all from `PdfConfig.fonts`. The router replays it as the `configureFonts`
+prelude on every lease. No font is read from the machine: `tool/check_device_fonts.sh` fails
+a source of the shipped path that scans a font folder, and a proof renders with an env that
+holds no face. A render notes, per page, each font it drew with a face of the env or with none
+(boxes), and the end frame of the page carries it (`substitutedFonts`). A write that must
+embed a face the env lacks throws `PdfFontMissing`; one whose face has a licence flag
+(`fsType`) that forbids embedding throws `PdfFontNotEmbeddable`.
+
+The twelve faces behind Helvetica, Times and Courier are Liberation 2, stored brotli-compressed
+(1.9 MB). The catalogue (`host/font_embed/faces.rs`) names each with its family, weight, style,
+file, size and SHA-256 and a test proves every row against its file. The face database of the
+bundled env is built from the catalogue and reads no face: a face is decoded once for the
+process when something first draws with it. A native engine has the stored files compiled in.
+The web wasm has none: the worker imports `host_face_size` and `host_face_read`, which fetch
+`fonts/<file>` beside the worker with a synchronous request in every mode (neither pauses, so
+the Asyncify list does not name them), and the engine refuses a file that is not the catalogue's
+by size and hash. A file that is missing or wrong is a face the render does not have: the page
+reports the font missing. `build.json` lists the files, `writeShippedFaces` copies them from the
+engine source into `web_assets/fonts/`, and the release ships them as `wasm-<file>` assets.
+
 ### Web assets — the manifest and the parts
 
 Static hosts cap each uploaded file (Cloudflare Pages and Workers: 25 MiB), not the size of
@@ -1182,7 +1206,7 @@ vendor/pdf_oxide/src/
 │   ├── binary_codec.rs                     ← wire format parser and encoder
 │   ├── dispatch.rs                         ← every op as a typed function
 │   ├── engine_state.rs                     ← EngineState: the state of one executor (no locks)
-│   ├── caches.rs                           ← EngineCaches: fonts, CMaps and fallback fonts per executor
+│   ├── caches.rs                           ← EngineCaches: fonts, CMaps, font environment and substituted-font report per executor
 │   ├── heap.rs                             ← the counting allocator, heap, KEEP_BYTES
 │   ├── font_budget.rs                      ← byte budgets of the font caches
 │   ├── constants.rs                        ← buffer sizes, host I/O codes

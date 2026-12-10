@@ -13,7 +13,19 @@
     "pdf_oxide_asyncify_bg.1.wasm": "wasm-pdf_oxide_asyncify_bg.1.wasm",
     "pdf_oxide_manifest.json": "wasm-pdf_oxide_manifest.json",
     "pdf_oxide.js": "wasm-pdf_oxide.js",
-    "executor_worker.js": "wasm-executor_worker.js"
+    "executor_worker.js": "wasm-executor_worker.js",
+    "fonts/LiberationMono-Bold.ttf.br": "wasm-LiberationMono-Bold.ttf.br",
+    "fonts/LiberationMono-BoldItalic.ttf.br": "wasm-LiberationMono-BoldItalic.ttf.br",
+    "fonts/LiberationMono-Italic.ttf.br": "wasm-LiberationMono-Italic.ttf.br",
+    "fonts/LiberationMono-Regular.ttf.br": "wasm-LiberationMono-Regular.ttf.br",
+    "fonts/LiberationSans-Bold.ttf.br": "wasm-LiberationSans-Bold.ttf.br",
+    "fonts/LiberationSans-BoldItalic.ttf.br": "wasm-LiberationSans-BoldItalic.ttf.br",
+    "fonts/LiberationSans-Italic.ttf.br": "wasm-LiberationSans-Italic.ttf.br",
+    "fonts/LiberationSans-Regular.ttf.br": "wasm-LiberationSans-Regular.ttf.br",
+    "fonts/LiberationSerif-Bold.ttf.br": "wasm-LiberationSerif-Bold.ttf.br",
+    "fonts/LiberationSerif-BoldItalic.ttf.br": "wasm-LiberationSerif-BoldItalic.ttf.br",
+    "fonts/LiberationSerif-Italic.ttf.br": "wasm-LiberationSerif-Italic.ttf.br",
+    "fonts/LiberationSerif-Regular.ttf.br": "wasm-LiberationSerif-Regular.ttf.br"
   },
   "wasmBuildOutputs": [
     "pdf_oxide_bg.0.wasm",
@@ -21,6 +33,18 @@
     "pdf_oxide_asyncify_bg.0.wasm",
     "pdf_oxide_asyncify_bg.1.wasm",
     "pdf_oxide_manifest.json",
-    "pdf_oxide.js"
+    "pdf_oxide.js",
+    "fonts/LiberationMono-Bold.ttf.br",
+    "fonts/LiberationMono-BoldItalic.ttf.br",
+    "fonts/LiberationMono-Italic.ttf.br",
+    "fonts/LiberationMono-Regular.ttf.br",
+    "fonts/LiberationSans-Bold.ttf.br",
+    "fonts/LiberationSans-BoldItalic.ttf.br",
+    "fonts/LiberationSans-Italic.ttf.br",
+    "fonts/LiberationSans-Regular.ttf.br",
+    "fonts/LiberationSerif-Bold.ttf.br",
+    "fonts/LiberationSerif-BoldItalic.ttf.br",
+    "fonts/LiberationSerif-Italic.ttf.br",
+    "fonts/LiberationSerif-Regular.ttf.br"
   ]
 }

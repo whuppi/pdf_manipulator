@@ -284,6 +284,13 @@ Future<void> _doWasm() async {
     for (final f in ['pdf_oxide.js', wasmManifestFile, ...manifest.files]) {
       File(p.join(webAssets.path, f)).copySync(p.join(wasmOut.path, f));
     }
+    // The shipped faces go flat: a release asset is a file name, and the
+    // asset name in build.json says which web path it is installed to.
+    for (final name in shippedFaceNames(c)) {
+      File(
+        p.join(webAssets.path, name),
+      ).copySync(p.join(wasmOut.path, p.basename(name)));
+    }
     _checkWasm(wasmOut, c);
     stderr.writeln('Copied to ${wasmOut.path}');
   }
@@ -322,6 +329,7 @@ void _checkWasm(Directory dir, BuildConstants c) {
   final problems = [
     ...wasmWallProblems(dir),
     ...buildJsonPartProblems(dir, c, complete: true),
+    ...shippedFaceProblems(dir, c, flat: true),
   ];
   if (problems.isNotEmpty) {
     throw StateError(

@@ -26,7 +26,6 @@ import 'package:test/test.dart';
 import 'package:web/web.dart' as web;
 import 'package:web/web.dart' show EventStreamProviders;
 
-import '../../../fixtures/generated/fixtures.dart';
 import '../../../fixtures/handwritten.dart';
 import '../../../harness/slow_source.dart';
 import '../../../harness/test_source_sink.dart';
@@ -482,7 +481,10 @@ void registerWebBackingTests({
       addTearDown(executor.terminate);
       final lane = executor.beginLane() as WebLease;
 
-      final source = _blobOf(fThousandPage);
+      // Larger than the blocks a reader keeps (four windows of up to 1 MiB):
+      // a smaller document would be held whole by the open, and the save would
+      // need no read of the Blob to fail.
+      final source = _blobOf(randomStreamPdf(6 * 1024 * 1024));
       void arm(String type) => executor.js.postMessage(
         JSObject()
           ..['type'] = type.toJS

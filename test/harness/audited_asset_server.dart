@@ -11,7 +11,9 @@
 //   manifestWithout  module names the served pdf_oxide_manifest.json leaves
 //                    out, as the manifest of an app that did not ship them;
 //   corrupt          paths whose served body has one byte changed;
-//   truncate         paths whose served body lacks its last bytes.
+//   truncate         paths whose served body lacks its last bytes;
+//   swap             a map from a path to the path whose file is served in its
+//                    place: a valid file that is the wrong one.
 //
 // The channel carries the port first, then one string per request,
 // `METHOD path`, in the order the server saw them.
@@ -45,6 +47,10 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
   final corrupt = paths('corrupt');
   final truncate = paths('truncate');
   final without = paths('manifestWithout');
+  final swap = <String, String>{
+    for (final e in ((options['swap'] as Map?) ?? const {}).entries)
+      '${e.key}': '${e.value}',
+  };
   final spa = options['spa'] == true;
   final server = await HttpServer.bind('localhost', 0);
   final files = createStaticHandler('.');
@@ -61,7 +67,15 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
     if (hidden.contains(path)) {
       return spa ? page() : Response.notFound('hidden', headers: _headers);
     }
-    final response = (await files(request)).change(headers: _headers);
+    final served = swap[path];
+    final response = (await files(
+      served == null
+          ? request
+          : Request(
+              request.method,
+              request.requestedUri.replace(path: '/$served'),
+            ),
+    )).change(headers: _headers);
     if (response.statusCode == 404 && spa) return page();
     if (response.statusCode != 200 || request.method != 'GET') return response;
     if (path == _manifest && without.isNotEmpty) {

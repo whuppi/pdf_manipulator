@@ -390,7 +390,9 @@ Future<int> _installCustomWeb({
         if (!name.endsWith('.wasm') && name != wasmManifestFile) name,
     ];
     for (final name in files) {
-      File('${built.path}/$name').copySync('${destDir.path}/$name');
+      final dest = File('${destDir.path}/$name');
+      dest.parent.createSync(recursive: true);
+      File('${built.path}/$name').copySync(dest.path);
     }
     for (final name in constants.webAssets.keys) {
       if (constants.wasmBuildOutputs.contains(name)) continue;
@@ -575,6 +577,11 @@ Future<Directory> _defaultWebOutputs(
       built.modules.containsKey(normalWasmModule) &&
       verifyWasmParts(webAssets, built).isEmpty &&
       File('${webAssets.path}/pdf_oxide.js').existsSync();
+  // The faces are copies of engine source files, not a product of the
+  // compile: a folder that lacks some gets them without a rebuild.
+  if (shippedFaceProblems(webAssets, constants).isNotEmpty) {
+    writeShippedFaces(packageRoot: packageRoot, outDir: webAssets);
+  }
   if (!intact) {
     await buildWasmParts(
       packageRoot: packageRoot,

@@ -302,7 +302,16 @@ WASM_INPUTS := $(shell find vendor \( -name target -o -name .git \) -prune -o \
 	lib/src/hook/engine_compiler.dart lib/src/hook/build_constants.dart \
 	lib/src/hook/wasm_parts.dart
 
-$(WASM_OUT): $(WASM_INPUTS)
+# The twelve faces a web engine fetches beside its worker, copies of the files
+# the native engine compiles in. An order-only prerequisite of the wasm: the
+# web test targets get them, and they never make the wasm rebuild.
+WEB_FACES := $(patsubst vendor/pdf_oxide/src/compliance/fonts/%,web_assets/fonts/%,$(wildcard vendor/pdf_oxide/src/compliance/fonts/*.br))
+
+web_assets/fonts/%.br: vendor/pdf_oxide/src/compliance/fonts/%.br
+	@mkdir -p web_assets/fonts
+	@cp $< $@
+
+$(WASM_OUT): $(WASM_INPUTS) | $(WEB_FACES)
 	$(DART) tool/compile.dart wasm
 
 # The Asyncify wasm is a function of the normal one and of the instrumentation

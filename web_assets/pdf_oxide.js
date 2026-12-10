@@ -112,6 +112,14 @@ function __wbg_get_imports() {
             const ret = host_cancelled();
             return ret;
         },
+        __wbg_host_face_read_27ac93030aa95894: function(arg0, arg1, arg2, arg3) {
+            const ret = host_face_read(getStringFromWasm0(arg0, arg1), arg2 >>> 0, arg3 >>> 0);
+            return ret;
+        },
+        __wbg_host_face_size_d8b4a90ee55f63e9: function(arg0, arg1) {
+            const ret = host_face_size(getStringFromWasm0(arg0, arg1));
+            return ret;
+        },
         __wbg_host_read_at_17a465e6241a1f7e: function(arg0, arg1, arg2, arg3) {
             const ret = host_read_at(arg0 >>> 0, arg1, arg2 >>> 0, arg3 >>> 0);
             return ret;

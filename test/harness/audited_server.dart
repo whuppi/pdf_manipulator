@@ -15,13 +15,14 @@ class AuditedServer {
   final List<String> requests;
 
   /// Starts the server. [hide] paths answer 404; [spa], [manifestWithout],
-  /// [corrupt] and [truncate] are the faults audited_asset_server.dart lists.
+  /// [corrupt], [truncate] and [swap] are the faults audited_asset_server.dart lists.
   static Future<AuditedServer> start(
     List<String> hide, {
     bool spa = false,
     List<String> manifestWithout = const [],
     List<String> corrupt = const [],
     List<String> truncate = const [],
+    Map<String, String> swap = const {},
   }) async {
     final StreamChannel<Object?> channel = spawnHybridUri(
       '/test/harness/audited_asset_server.dart',
@@ -31,6 +32,7 @@ class AuditedServer {
         'manifestWithout': manifestWithout,
         'corrupt': corrupt,
         'truncate': truncate,
+        'swap': swap,
       },
       stayAlive: true,
     );
