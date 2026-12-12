@@ -65,7 +65,7 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - uses: whuppi/ci/actions/debug-ssh@v2.12.0
+      - uses: whuppi/ci/actions/debug-ssh@v6.1.0
 
       - name: Keep alive (touch /tmp/stop to end)
         shell: bash
