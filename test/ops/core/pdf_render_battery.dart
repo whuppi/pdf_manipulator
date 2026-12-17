@@ -4,6 +4,7 @@
 // success, error and cancel. That the PNG rows equal the whole-buffer
 // encoder's pixels is proven in Rust (engine_proofs/render_stream.rs): no
 // Dart test can reach the encoder it is compared with.
+// Web bitmaps must show readable standard text without system fonts.
 //
 // Diet: handwritten and generated foreign fixtures.
 
@@ -131,6 +132,37 @@ void registerRenderTests(Pdf Function() createPdf) {
       expect((decoded.width, decoded.height), (bitmap.width, bitmap.height));
       await doc.dispose();
     }, timeout: t(2));
+
+    test(
+      'non-embedded standard fonts draw letters instead of blocks',
+      () async {
+        final doc = await createPdf().open(PdfInput(src(standard14TextPdf)));
+        final bitmap = await doc.bitmap(0, size: const PdfRenderSize.dpi(144));
+        await doc.dispose();
+        final page = _decode(bitmap.bytes);
+
+        // Every line starts with FACE in 14 pt type at x = 40 pt. At
+        // two pixels per point the same box covers the first four letters
+        // across all twelve faces. Solid rectangles also pass an ink-only
+        // check, so bound coverage from both sides.
+        for (var line = 1; line <= 12; line++) {
+          final baseline = (842 - (800 - 40 * line)) * 2;
+          var dark = 0;
+          for (var y = baseline - 22; y < baseline; y++) {
+            for (var x = 80; x < 144; x++) {
+              if (page.getPixel(x, y).luminance < 128) dark++;
+            }
+          }
+          expect(
+            dark / (64 * 22),
+            inInclusiveRange(0.06, 0.55),
+            reason: 'FACE on line $line',
+          );
+        }
+      },
+      testOn: 'browser',
+      timeout: t(2),
+    );
 
     test('a non-positive size is refused when it is built', () {
       for (final bad in [0, -5]) {
