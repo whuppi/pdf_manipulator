@@ -343,6 +343,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
         for (final pdf in instances) {
           await pdf.dispose();
         }
+        await WebExecutorBooter.assetChecksDone();
       }
 
       test('a record of another version warns once, naming both', () async {
@@ -372,6 +373,24 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
         expect(about(), isEmpty);
       }, timeout: t(12));
 
+      // Only advice hangs on the record: a host that never answers for it
+      // does not delay an open. The wait is set past the test's own bound, so
+      // an open that waited for it would not finish.
+      test('a record that is never answered does not delay an open', () async {
+        final wait = WebExecutorBooter.recordWait;
+        WebExecutorBooter.recordWait = const Duration(minutes: 10);
+        addTearDown(() => WebExecutorBooter.recordWait = wait);
+        await server.begin(
+          const [],
+          stall: ['web_assets/pdf_manipulator_setup.json'],
+        );
+        final pdf = pdfOn();
+        final doc = await pdf.open(PdfInput(src(minimalPdf)));
+        expect(doc.pageCount, 1);
+        await doc.dispose();
+        expect(about(), isEmpty);
+      }, timeout: t(12));
+
       test('a failed boot carries the hint', () async {
         await server.begin(['web_assets/pdf_oxide.js']);
         final pdf = pdfOn();
@@ -394,6 +413,8 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
           'does not', () async {
         await server.begin(const []);
         final pdf = pdfOn();
+        await pdf.ensureInitialized();
+        await WebExecutorBooter.assetChecksDone();
         Future<PdfError> failure() async {
           try {
             await pdf.open(PdfInput(src(Uint8List.fromList([1, 2, 3, 4]))));

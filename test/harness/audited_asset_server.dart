@@ -19,6 +19,7 @@
 //                    module, as a server updated since it was first read;
 //   drop             paths whose connection closes with no answer, as a
 //                    network that is gone;
+//   stall            paths that are never answered;
 //   maxAge           seconds a browser may keep a file it was served, as a
 //                    host with a long cache says;
 //   eventDelayMs     every message to the test side waits this long, in
@@ -70,6 +71,7 @@ class _Faults {
       truncate = _paths(options, 'truncate'),
       without = _paths(options, 'manifestWithout'),
       dropped = _paths(options, 'drop'),
+      stalled = _paths(options, 'stall'),
       record = options['record'] as String?,
       revised = options['manifestRevised'] == true,
       spa = options['spa'] == true;
@@ -79,6 +81,7 @@ class _Faults {
   final Set<String> truncate;
   final Set<String> without;
   final Set<String> dropped;
+  final Set<String> stalled;
   final String? record;
   final bool revised;
   final bool spa;
@@ -130,6 +133,7 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
     final path = request.url.path;
     send('${request.method} $path');
     final now = faults;
+    if (now.stalled.contains(path)) return Completer<Response>().future;
     if (now.dropped.contains(path)) {
       request.hijack((connection) => connection.sink.close());
     }

@@ -472,8 +472,7 @@ class WebExecutorBooter implements ExecutorBooter {
       await ready.future;
       mark('ready');
       _recordBoot(mode, marks);
-      final note = await _assetNoteOf(_baseUrl);
-      return WebExecutor._(worker, opfsDir, lockName, mode, note)..attach();
+      return WebExecutor._(worker, opfsDir, lockName, mode, _baseUrl)..attach();
     } catch (error, stack) {
       // A worker that never readied wrote no files (writing requires
       // work, work requires ready) — no directory to reclaim.
@@ -607,7 +606,15 @@ class WebExecutorBooter implements ExecutorBooter {
   /// is 0.0.0 and checks nothing, so tests set another.
   static String assetVersion = packageVersion;
 
+  /// How long the check waits for the record. Internal: a test sets it past
+  /// its own bound to show that no open waits for the check.
+  static Duration recordWait = const Duration(seconds: 5);
+
   static final Map<String, Future<String?>> _assetNotes = {};
+
+  /// The notes the checks have answered with: an executor reads its own here,
+  /// so nothing waits for a check.
+  static final Map<String, String> _knownNotes = {};
   static bool _assetWarned = false;
   static bool _firstJobSeen = false;
 
@@ -615,9 +622,14 @@ class WebExecutorBooter implements ExecutorBooter {
   /// for the tests of the warning.
   static void forgetAssetChecks() {
     _assetNotes.clear();
+    _knownNotes.clear();
     _assetWarned = false;
     _firstJobSeen = false;
   }
+
+  /// Returns once every check started so far has answered. Internal: for the
+  /// tests of the warning.
+  static Future<void> assetChecksDone() => Future.wait(_assetNotes.values);
 
   /// What is out of date about the assets at [baseUrl], or null. Checked once
   /// per location; the first note of the page is also written to the console.
@@ -628,11 +640,11 @@ class WebExecutorBooter implements ExecutorBooter {
     if (assetVersion == '0.0.0') return null;
     final String? installed;
     try {
-      // Only advice hangs on the answer, so a host that never gives one does
-      // not hold anything back.
+      // Only advice hangs on the answer: no open waits for it, and a failed
+      // boot waits this long at most.
       installed = await _recordedVersion(
         '$baseUrl$_recordFile',
-      ).timeout(const Duration(seconds: 5));
+      ).timeout(recordWait);
     } catch (_) {
       return null; // Not reachable now, which says nothing about the files.
     }
@@ -641,6 +653,7 @@ class WebExecutorBooter implements ExecutorBooter {
         'The web assets at $baseUrl '
         '${installed == null ? 'have no setup record (an older setup made them)' : 'were set up by pdf_manipulator $installed'}, '
         'and the app runs pdf_manipulator $assetVersion: run $_setupCommand.';
+    _knownNotes[baseUrl] = note;
     if (!_assetWarned) {
       _assetWarned = true;
       web.console.warn(note.toJS);
@@ -839,7 +852,7 @@ class WebExecutor implements Executor {
     this.opfsDir,
     this.lockName,
     this._mode,
-    this._assetNote,
+    this._assetsAt,
   );
 
   /// The underlying Web Worker.
@@ -854,7 +867,11 @@ class WebExecutor implements Executor {
   final String lockName;
 
   final PdfIoMode _mode;
-  final String? _assetNote;
+  final String _assetsAt;
+
+  /// What is out of date about the assets this worker booted from, once the
+  /// check has answered; null until then.
+  String? get _assetNote => WebExecutorBooter._knownNotes[_assetsAt];
   WebLease? _lane;
   StreamSubscription<web.MessageEvent>? _sub;
   int _lastLease = 0;
