@@ -150,22 +150,21 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
       final cached = await AuditedServer.start(const [], maxAge: 3600);
       addTearDown(cached.close);
       await cached.begin(const []);
-      final first = Pdf(
-        config: PdfConfig(webWorkerUrl: cached.workerUrl, webIoMode: mode),
-      );
-      addTearDown(first.dispose);
-      await first.ensureInitialized();
-      final doc = await first.open(PdfInput(src(minimalPdf)));
-      await doc.dispose();
-      await first.dispose();
-      WebExecutorBooter.setCompiledModulesAside();
+      for (var n = 0; n < 2; n++) {
+        final url = cached.workerUrl.replaceFirst(
+          'executor_worker.js',
+          '$module.$n.wasm',
+        );
+        final primed = await web.window.fetch(url.toJS).toDart;
+        await primed.arrayBuffer().toDart;
+      }
       await cached.hide([_partPath(module, 0)]);
-      final second = Pdf(
+      final pdf = Pdf(
         config: PdfConfig(webWorkerUrl: cached.workerUrl, webIoMode: mode),
       );
-      addTearDown(second.dispose);
+      addTearDown(pdf.dispose);
       await expectLater(
-        second.open(PdfInput(src(minimalPdf))),
+        pdf.open(PdfInput(src(minimalPdf))),
         throwsA(
           predicate(
             (e) => e.toString().contains('$module.0.wasm'),

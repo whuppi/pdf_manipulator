@@ -15,6 +15,8 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../harness/timeouts.dart';
+
 const _parts = ['pdf_oxide_bg.0.wasm', 'pdf_oxide_bg.1.wasm'];
 const _manifest = 'pdf_oxide_manifest.json';
 const _installed = [..._parts, _manifest, 'pdf_oxide.js', 'executor_worker.js'];
@@ -244,7 +246,7 @@ class _Scene {
 }
 
 void main() {
-  const timeout = Timeout(Duration(minutes: 4));
+  final timeout = t(60);
 
   test(
     'run from a subfolder, the files land in the app web folder only',
