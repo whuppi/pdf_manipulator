@@ -101,8 +101,11 @@ class WasmManifest {
   const WasmManifest(this.modules);
 
   /// The manifest in [dir]; throws when it is missing or not a manifest.
-  factory WasmManifest.load(Directory dir) {
-    final file = File(p.join(dir.path, wasmManifestFile));
+  factory WasmManifest.load(Directory dir) =>
+      WasmManifest.read(File(p.join(dir.path, wasmManifestFile)));
+
+  /// The manifest in [file]; throws when it is missing or not a manifest.
+  factory WasmManifest.read(File file) {
     final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
     return WasmManifest({
       for (final MapEntry(:key, :value) in json.entries)
@@ -140,11 +143,16 @@ class WasmManifest {
   WasmManifest without(String module) =>
       WasmManifest({...modules}..remove(module));
 
+  /// The manifest as the text of its file.
+  String encode() =>
+      '${const JsonEncoder.withIndent('  ').convert({for (final MapEntry(:key, :value) in modules.entries) key: value.toJson()})}\n';
+
   /// Stores the manifest in [dir].
   void storeIn(Directory dir) {
-    File(p.join(dir.path, wasmManifestFile)).writeAsStringSync(
-      '${const JsonEncoder.withIndent('  ').convert({for (final MapEntry(:key, :value) in modules.entries) key: value.toJson()})}\n',
-    );
+    final target = p.join(dir.path, wasmManifestFile);
+    File('$target.partial')
+      ..writeAsStringSync(encode())
+      ..renameSync(target);
   }
 }
 
@@ -218,13 +226,17 @@ Uint8List joinWasmParts(Directory dir, WasmModule entry) {
 /// What is wrong with the parts in [dir] against [manifest], one line each;
 /// empty when every part is as listed and every module joins to its listed
 /// size and hash.
-List<String> verifyWasmParts(Directory dir, WasmManifest manifest) {
+List<String> verifyWasmParts(
+  Directory dir,
+  WasmManifest manifest, {
+  File Function(String name)? fileOf,
+}) {
   final problems = <String>[];
   for (final MapEntry(key: name, value: module) in manifest.modules.entries) {
     final joined = BytesBuilder(copy: false);
     var intact = true;
     for (final part in module.parts) {
-      final file = File(p.join(dir.path, part.file));
+      final file = fileOf?.call(part.file) ?? File(p.join(dir.path, part.file));
       if (!file.existsSync()) {
         problems.add('${part.file}: the manifest lists it and it is missing');
         intact = false;

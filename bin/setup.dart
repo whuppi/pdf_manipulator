@@ -3,9 +3,11 @@
 //   flutter pub run pdf_manipulator:setup                  # web (default)
 //   flutter pub run pdf_manipulator:setup <target>        # web|android|ios|macos|linux|windows
 //   flutter pub run pdf_manipulator:setup --force <target> # re-resolve (debugging)
+//   flutter pub run pdf_manipulator:setup --check          # web set current?
 //
-// Web: resolves WASM + JS into web/pdf_manipulator/. Hash-verified —
-//   stale files from a previous version are re-downloaded automatically.
+// Web: resolves WASM + JS into <app>/web/pdf_manipulator/, from any folder of
+//   the app. Hash-verified — stale files from a previous version are replaced,
+//   all together, and files an earlier setup wrote are removed.
 // Native: runs `flutter build <target> --debug` which triggers the build
 //   hook and caches the binary in Flutter's shared cache.
 // --force: web skips hash check and re-downloads. Native runs
@@ -16,13 +18,15 @@
 // block the native build hook reads. Web reads it here too, so the command
 // never changes and there is one place to configure both.
 //
-// Use `flutter pub run`, NOT `dart run` — native targets
-// subprocess `flutter build` which needs flutter on PATH.
+// Native targets subprocess `flutter build`, so run them with
+// `flutter pub run`. The web target needs no Flutter: a plain Dart web app
+// runs `dart run pdf_manipulator:setup`.
 
 import 'dart:io';
 import 'dart:isolate';
 
 import 'package:package_config/package_config.dart';
+import 'package:path/path.dart' as p;
 
 import '../hook/build.dart' as build;
 import 'package:pdf_manipulator/src/hook/app_root.dart';
@@ -31,10 +35,11 @@ import 'package:pdf_manipulator/src/hook/keep_plan.dart';
 import 'package:pdf_manipulator/src/hook/pdf_config.dart';
 import 'package:pdf_manipulator/src/hook/resolver.dart';
 import 'package:pdf_manipulator/src/hook/user_defines.dart';
+import 'package:pdf_manipulator/src/hook/web_set.dart';
 import 'package:pdf_manipulator/src/keep/capabilities.dart' show PdfConfigError;
 
 const _help = '''
-Usage: flutter pub run pdf_manipulator:setup [--force] [target]
+Usage: flutter pub run pdf_manipulator:setup [--force | --check] [target]
 
 Targets:
   (default)        web
@@ -47,6 +52,8 @@ Targets:
 
 Options:
   --force          Re-resolve target (ignore cache / clean rebuild)
+  --check          Web only, writes nothing: exit 1 unless the installed web
+                   assets are what this version and pubspec would install
   -h, --help       Show this help
 
 Engine config is read from your pubspec.yaml — the same keys for web and
@@ -78,6 +85,7 @@ void main(List<String> args) async {
   }
 
   final force = args.contains('--force');
+  final check = args.contains('--check');
   final targets = args.where((a) => !a.startsWith('-')).toList();
 
   if (targets.isEmpty) {
@@ -85,39 +93,42 @@ void main(List<String> args) async {
   }
 
   for (final target in targets) {
-    if (target == 'web') {
-      await _setupWeb(force);
-    } else if (_nativeBuildArgs.containsKey(target)) {
-      await _setupNative(target, force);
-    } else {
+    if (target != 'web' && !_nativeBuildArgs.containsKey(target)) {
       stderr.writeln('Error: unknown target "$target".');
       stderr.writeln('Valid: web, ${_nativeBuildArgs.keys.join(', ')}');
       exit(1);
+    }
+    if (check && (target != 'web' || force)) {
+      stderr.writeln(
+        'Error: --check reads the web assets only; it takes no '
+        'other target and no --force.',
+      );
+      exit(1);
+    }
+  }
+
+  for (final target in targets) {
+    if (target == 'web') {
+      await _setupWeb(force: force, check: check);
+    } else {
+      await _setupNative(target, force);
     }
   }
 }
 
 // ── Web ───────────────────────────────────────────────────────────
 
-Future<void> _setupWeb(bool force) async {
-  final config = await findPackageConfig(Directory.current);
-  if (config == null) {
-    stderr.writeln('Error: not inside a Dart/Flutter project.');
-    exit(1);
-  }
-
-  // NOT Directory.current: this command is user-invoked, so the working
-  // directory is wherever they were standing — run it from a subfolder and
-  // the app's pubspec is not there, which silently reads as "no config at
-  // all" and quietly ships the full engine. The VM knows whose package
-  // resolution is running us, and that answer sits inside the app's own
-  // `.dart_tool/` — the same anchor the build hook derives from, so web and
-  // native cannot disagree about which directory the app is.
+Future<void> _setupWeb({required bool force, required bool check}) async {
+  // The VM knows whose package resolution is running this command, and that
+  // answer sits inside the app's own `.dart_tool/` — the same anchor the build
+  // hook derives from, so web and native read one pubspec. NOT
+  // Directory.current: run from a subfolder, the app's pubspec is not there,
+  // which silently reads as "no config at all".
   final packageConfigUri = await Isolate.packageConfig;
-  final appRoot = packageConfigUri == null
+  final resolutionRoot = packageConfigUri == null
       ? null
       : appRootFromDartTool(packageConfigUri);
-  if (appRoot == null) {
+  if (packageConfigUri == null || resolutionRoot == null) {
     stderr.writeln(
       'Error: could not locate your app from this command. Run it from '
       'inside your project (flutter pub run pdf_manipulator:setup).',
@@ -125,11 +136,26 @@ Future<void> _setupWeb(bool force) async {
     exit(1);
   }
 
+  final config = await loadPackageConfigUri(packageConfigUri);
   final pkg = config.packages
       .where((p) => p.name == 'pdf_manipulator')
       .firstOrNull;
   if (pkg == null) {
     stderr.writeln('Error: pdf_manipulator not in pubspec.yaml.');
+    exit(1);
+  }
+
+  final appDir = appDirHolding(
+    'web',
+    from: Directory.current.path,
+    resolutionRoot: resolutionRoot,
+  );
+  if (appDir == null) {
+    stderr.writeln(
+      'Error: $resolutionRoot has no web/ folder, so there is no web app to '
+      'set up. Create one with `flutter create --platforms web .`, or run '
+      'this command from the folder of your web app.',
+    );
     exit(1);
   }
 
@@ -143,7 +169,9 @@ Future<void> _setupWeb(bool force) async {
   // so it also rejects unknown keys (a typo, a stranded option).
   final PdfManipulatorConfig cfg;
   try {
-    cfg = PdfManipulatorConfig.parse(readPdfManipulatorUserDefines(appRoot));
+    cfg = PdfManipulatorConfig.parse(
+      readPdfManipulatorUserDefines(resolutionRoot),
+    );
   } on PdfConfigError catch (e) {
     stderr.writeln('Error: ${e.message}');
     exit(1);
@@ -156,9 +184,34 @@ Future<void> _setupWeb(bool force) async {
     keep: cfg.keep,
     detector: cfg.detector,
     defaultFeatures: constants.wasmFeatures,
-    appRootCandidate: appRoot,
+    appRootCandidate: resolutionRoot,
     scanDirs: cfg.scanDirs,
   );
+
+  final destDir = Directory(p.join(appDir, 'web', 'pdf_manipulator'));
+  if (check) {
+    final problems = await webSetProblems(
+      dir: destDir,
+      want: WebSetRecord(
+        version: version,
+        features: plan.features,
+        build: cfg.build.wire,
+        asyncify: cfg.asyncify,
+      ),
+      custom: plan.isCustom || !cfg.build.isDefault,
+      constants: constants,
+      packageRoot: packageRoot,
+    );
+    if (problems.isEmpty) {
+      stdout.writeln('Web assets in ${destDir.path} are current (v$version).');
+      return;
+    }
+    for (final problem in problems) {
+      stderr.writeln(problem);
+    }
+    stderr.writeln('Run: flutter pub run pdf_manipulator:setup');
+    exit(1);
+  }
 
   stdout.writeln('=== Web assets (v$version) ===');
   if (plan.deferToLink) {
@@ -178,16 +231,21 @@ Future<void> _setupWeb(bool force) async {
   if (cfg.asyncify) {
     stdout.writeln('asyncify: also providing the Asyncify engine');
   }
-  final destDir = Directory('web/pdf_manipulator');
-  final count = await build.resolveWeb(
-    wasmFeaturesOverride: plan.isCustom ? plan.features : null,
-    packageRoot: packageRoot,
-    version: version,
-    destDir: destDir,
-    force: force,
-    engineBuild: cfg.build,
-    asyncify: cfg.asyncify,
-  );
+  final int count;
+  try {
+    count = await build.resolveWeb(
+      wasmFeaturesOverride: plan.isCustom ? plan.features : null,
+      packageRoot: packageRoot,
+      version: version,
+      destDir: destDir,
+      force: force,
+      engineBuild: cfg.build,
+      asyncify: cfg.asyncify,
+    );
+  } on StateError catch (e) {
+    stderr.writeln('Error: ${e.message}');
+    exit(1);
+  }
   stdout.writeln(
     count > 0
         ? '$count file(s) installed to ${destDir.path}/'
@@ -202,27 +260,49 @@ Future<void> _setupWeb(bool force) async {
 // adds itself to PATH for child processes.
 Future<void> _setupNative(String target, bool force) async {
   final buildArgs = _nativeBuildArgs[target]!;
+  // `flutter build` and `flutter clean` belong to the app, not to whatever
+  // folder of it the user stands in.
+  final uri = await Isolate.packageConfig;
+  final resolutionRoot = uri == null ? null : appRootFromDartTool(uri);
+  final appDir =
+      (resolutionRoot == null
+          ? null
+          : appDirHolding(
+              target,
+              from: Directory.current.path,
+              resolutionRoot: resolutionRoot,
+            )) ??
+      Directory.current.path;
 
   stdout.writeln('=== Native ($target) ===');
 
   if (force) {
     stdout.writeln('  flutter clean');
-    final clean = await Process.start('flutter', [
-      'clean',
-    ], mode: ProcessStartMode.inheritStdio);
-    await clean.exitCode;
+    final clean = await _flutter(['clean'], appDir);
+    if (clean != 0) {
+      stderr.writeln('  Clean failed (exit $clean).');
+      exit(clean);
+    }
   }
 
   stdout.writeln('  flutter build ${buildArgs.join(' ')}');
-  final process = await Process.start('flutter', [
-    'build',
-    ...buildArgs,
-  ], mode: ProcessStartMode.inheritStdio);
-
-  final exitCode = await process.exitCode;
+  final exitCode = await _flutter(['build', ...buildArgs], appDir);
   if (exitCode != 0) {
     stderr.writeln('  Build failed (exit $exitCode).');
     exit(exitCode);
   }
   stdout.writeln('  Native binary cached for $target.');
+}
+
+/// Runs flutter in [dir]. On Windows `flutter` is a batch file, which only a
+/// shell starts.
+Future<int> _flutter(List<String> args, String dir) async {
+  final process = await Process.start(
+    'flutter',
+    args,
+    workingDirectory: dir,
+    runInShell: Platform.isWindows,
+    mode: ProcessStartMode.inheritStdio,
+  );
+  return process.exitCode;
 }
