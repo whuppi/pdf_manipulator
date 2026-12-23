@@ -197,9 +197,9 @@ the Dependabot entries and the one version.
 
 `upgrade-check.yml` runs daily and splits the work by risk into two draft
 PRs. The `pins` job re-hashes the current pins to catch a repoint, then bumps
-every pinned version Dependabot can't see (the Flutter SDK, the tools and
-verified binaries in `tool/versions.env`, the zizmor + actionlint gate pins,
-binary sha256s recomputed from the upstream assets) onto `chore/pins`. The
+every pinned version Dependabot can't see (the tools and verified binaries in
+`tool/versions.env`, binary sha256s recomputed from the upstream assets) onto
+`chore/pins`. The
 `lockfiles` job refreshes `pubspec.lock` onto `chore/lockfiles`. Review, test,
 merge each when ready.
 
@@ -246,9 +246,9 @@ same branch, in two passes that catch different things.
    nearest file that does and names the file it explains.
 
 Then run `flutter analyze` in both apps and `flutter build <platform>
---config-only` for Android, iOS and macOS. Add `ready-to-test` and read every
-row of the Full Test. Merge the upgrade whole, or keep it open: never half of
-it.
+--config-only` for Android, iOS and macOS. Read every row of the pull
+request's `Checks` run. Merge the upgrade whole, or keep it open: never half
+of it.
 
 ---
 
@@ -634,7 +634,7 @@ make sizes-part-<part>                  # one part: guarantee, size-full, size-c
 
 The Sizes workflow runs each part on its own macOS arm64 runner, the
 platform the README quotes, then merges the records and runs
-`make sizes-verify`. It runs on every PR that touches the engine, the hook,
+`make sizes-verify`. It runs on every PR to `dev` that touches the engine, the hook,
 the build config or the README, weekly, and on demand. When it is red, take
 the measured numbers from its `shake-sizes` artifact into the README. The
 README's size table and capability costs come from these modes. Sizes are quoted
@@ -748,30 +748,19 @@ gh workflow run "Release" --repo whuppi/pdf_manipulator --ref <branch> --field b
 
 ### Syncing prod to dev (after divergence)
 
-If prod diverges from dev (e.g. an accidental squash merge on a
-promotion PR), force-sync it. Prod normally forbids force-push, so the
-procedure is **allow → sync → re-forbid** — and steps 1 and 3 are the
-*same* protection-PUT call with only the final `allow_force_pushes`
-flag flipped (`true`, then `false`).
+If prod diverges from dev (e.g. an accidental squash merge on a promotion
+PR), force-sync it. The rulesets on `prod` refuse a force push and let the
+repository admin role bypass them, so an admin runs:
 
 ```sh
-# Step 1 — allow force-push (allow_force_pushes=true):
-gh api repos/whuppi/pdf_manipulator/branches/prod/protection -X PUT \
-  -F "required_status_checks[strict]=true" \
-  -F "required_status_checks[checks][][context]=checks / Conventional Commit" -F "required_status_checks[checks][][app_id]=15368" \
-  -F "required_status_checks[checks][][context]=Full Test Gate" -F "required_status_checks[checks][][app_id]=15368" \
-  -F "required_status_checks[checks][][context]=CI Gate" -F "required_status_checks[checks][][app_id]=15368" \
-  -F "required_pull_request_reviews[dismiss_stale_reviews]=true" \
-  -F "required_pull_request_reviews[require_code_owner_reviews]=true" \
-  -F "required_pull_request_reviews[required_approving_review_count]=2" \
-  -F "enforce_admins=false" -F "restrictions=null" -F "allow_force_pushes=true" \
-  --silent
-
-# Step 2 — force-sync:
 git push origin dev:prod --force-with-lease
-
-# Step 3 — re-forbid: rerun the Step 1 command with allow_force_pushes=false
 ```
+
+The rulesets are the ones `tool/ci/print_ruleset.sh` prints from this tree
+(`bash tool/ci_tool.sh tool/ci/print_ruleset.sh . dev prod`); the reviews they
+ask for are in `.github/reviews.yml`. See [whuppi/ci
+docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v14.0.0/docs/ARCHITECTURE.md),
+"Merge rules".
 
 ### Failure recovery
 
@@ -864,8 +853,8 @@ the full changelog that will be published.
 
 To preview locally, run the same mode the publish job runs. `release.sh`
 lives in the shared [whuppi/ci](https://github.com/whuppi/ci) repo, not
-this one — CI reaches it through the `release-tool` action, so locally you
-point at a checkout of that repo (a sibling of this one). Run from this
+this one — CI reaches it through the `release-tool` action, and locally
+`tool/ci_tool.sh` runs it from the release the workflows pin. Run from this
 package's root, and set `GITHUB_REPOSITORY` — the script requires it while
 loading, whichever mode you ask for, and exits without it. Some modes want
 more: `--check-versions` also needs `BRANCH` (`dev` or `prod`, picking the
@@ -873,7 +862,7 @@ mode it checks). `--help` lists every mode.
 
 ```sh
 GITHUB_REPOSITORY=whuppi/pdf_manipulator \
-  bash ../ci/tool/ci/release.sh --stamp-changelog vX.Y.Z
+  bash tool/ci_tool.sh tool/ci/release.sh --stamp-changelog vX.Y.Z
 cat CHANGELOG.md
 git checkout CHANGELOG.md   # restore
 ```

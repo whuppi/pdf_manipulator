@@ -761,7 +761,7 @@ on the main isolate through `NativeCallable.listener`. No helper isolate exists.
 
 | Mode | Mechanism | Requires |
 |---|---|---|
-| **JSPI** | `WebAssembly.Suspending` suspends wasm, JS fetches async, wasm resumes | Chrome 137+ / Firefox 139+ |
+| **JSPI** | `WebAssembly.Suspending` suspends wasm, JS fetches async, wasm resumes | Chrome 137+ / Firefox 153+ |
 | **Atomics** | `Atomics.wait` blocks wasm, JS fills a SAB, `Atomics.notify` wakes it | `SharedArrayBuffer` (COOP/COEP headers) |
 | **Asyncify** | The instrumented wasm unwinds at the read or write, the worker awaits the answer and rewinds | The app shipped the Asyncify module (an entry in `pdf_oxide_manifest.json`, `asyncify: true`) |
 | **OPFS** | Sources past the transfer budget (see **Web reader backings**) are pre-copied to OPFS disk, wasm reads through `SyncAccessHandle` | All modern browsers |
@@ -1239,45 +1239,27 @@ user-facing text (README, pubspec).
    Dart driver for every compile target. So the one former parallel-bash
    cargo wrapper is now the same code as the consumer path.
 
-4. **The capability model and the single `make-target` orchestrator are
-   the shared model.** See whuppi/ci/docs/ARCHITECTURE.md "make-target —
-   the orchestration contract".
+4. **A job runs a row.** The capability model and the row action are
+   whuppi/ci's: [docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v14.0.0/docs/ARCHITECTURE.md), "row,
+   the orchestration contract". This repository has no capability or
+   orchestrator of its own.
 
-5. **Runners are configurable.** Every workflow resolves its runner in
-   one identical `inputs` job — `runs-on: ${{ needs.inputs.outputs.runner }}`
-   on every real job, the only place a literal `runs-on` appears. A
-   workflow that can be hand-run (a real `workflow_dispatch`) exposes a
-   `runner` choice that overrides `DEFAULT_RUNNER`; an event-only bot
-   resolves the hardcoded default through the same job. Test/compile jobs
-   add per-row matrix runners.
+5. **Runners come from one place.** In `checks.yml` the plan job says which
+   machine each runner label means; it is called with `own: 'false'`, so
+   every label is the GitHub-hosted runner it names. `release.yml` resolves
+   the runner of its own jobs in its `inputs` job, which a manual run can
+   override.
 
-6. **Matrix row is the manifest.** Each row declares which
-   capabilities to activate and which runner to use. Adding a new
-   combo = one line. Adding a new capability = one action + one
-   input on `make-target` + add to rows that need it.
+6. **The support file is the manifest.** `tool/support.yaml` states each
+   check, the systems it runs on and what each row needs. `make support-write`
+   writes the rows of `checks.yml` from it, and `make support` fails when a
+   generated block was edited by hand. The steps every row runs are in
+   `.github/row-steps.yml`. A new combination is a line under `rows`; a new
+   capability is added in whuppi/ci.
 
-7. **Every job is named.** A job's YAML key (its ID) is the code
-   handle — terse, lowercase, used only by `needs:` and
-   `${{ needs.<id>.* }}`, and hyphen-free where referenced in a `needs`
-   expression (a hyphen reads as minus there, so `rust`, not
-   `rust-tests`). The `name:` is the human label the GitHub UI shows
-   and is REQUIRED on every job — never let one fall back to its raw
-   ID. Matrix jobs set `name: <prefix>: ${{ matrix.name }}`.
-
-### Actions
-
-pdf carries three local native capabilities under
-`.github/actions/capabilities/`:
-
-- **`rust/`** — pinned Rust toolchain, one shared cargo target dir, and
-  the cargo cache (rust-cache). Sets the `pdf_oxide` submodule rev the
-  wasm and xcode caches key on.
-- **`wasm-cache/`** — caches WASM build output.
-- **`wasm-build/`** — compiles WASM on a cache miss.
-
-pdf's local `make-target` wrapper provisions these before delegating the
-generic run to whuppi/ci. The capability model and the "what is a
-capability" test live in whuppi/ci/docs/ARCHITECTURE.md.
+7. **Every job is named.** A job's YAML key is the code handle. Its `name:`
+   is the label the GitHub UI shows, in the form `<kind>: <what>`, which
+   whuppi/ci's workflow lint holds.
 
 ### Caching — what is cached, why, and the cold guard
 
@@ -1285,21 +1267,21 @@ The engine's final artifact is a cdylib built with fat LTO. No compiler
 wrapper cache (sccache, ccache) can cache a crate that invokes the system
 linker, so a wrapper at a 100 % hit rate still rebuilt the expensive step
 every job. The only thing that reuses it is cargo's fingerprint inside
-`target/` — so `target/` is what CI caches.
+`target/`, so `target/` is what CI caches. How the caches are keyed, restored
+and saved is the shared rust capability's:
+[actions/capabilities/rust](https://github.com/whuppi/ci/blob/v14.0.0/actions/capabilities/rust/action.yml).
+What this package sets:
 
 | Piece | How |
 |---|---|
-| One target dir | Every build path in a job — the consumer hook (`dart test`, `flutter build` inside Gradle/Xcode), `tool/compile.dart`, `cargo test` — lands in `vendor/pdf_oxide/target`. The hook learns this from `~/.pdf_manipulator/cargo-target-dir`, a file, because `hooks_runner` strips env vars to an allowlist (`HOME` survives). Consumers never have the file; their hook keeps building inside `.dart_tool`. |
-| The cache | `Swatinem/rust-cache` archives `~/.cargo` + both vendored `target/` dirs per key. Key = rustc host + version, every `Cargo.lock`/`Cargo.toml` hash, the `CARGO`/`RUST` env, the **build family** (`native` / `wasm` / `android` / `ios` / `check` / `test` — each matrix row declares its `cache:`; rows that build the same triples and features share one archive, rows that build something else never do) and both vendored submodule revs. One warm set is ~12 archives, ~6 GB; keyed per row it was 33 archives, ~14 GB, mostly identical bytes. `cache-workspace-crates: true` is required — the default drops the workspace's own crates, and the vendored engine IS the workspace crate. |
-| Path-crate freshness | cargo fingerprints a path crate by source mtimes, and a checkout stamps every file "now", so a restored cache would still rebuild the engine (the first warm run proved it: deps hit, `pdf_oxide` recompiled). After restore, CI pins every file under `vendor/` to a fixed past instant. Safe only because the key names the exact vendor revs: same key ⇒ identical sources ⇒ the artifact is the right one; any change ⇒ new key ⇒ cold. The revs in the key and the mtime pin are one mechanism — never keep one without the other. |
-| Unhashed engine outputs | Both engines are `cdylib + rlib + staticlib`, and cargo emits every output of such a lib unit without a hash (`libpdf_oxide.so`, `.rlib`, `.a`). rust-cache's save-time cleanup keeps a `deps/` entry only when its name is `<crate>-<hash>`, so it deletes exactly those files and the fat-LTO engine rebuilt on every "warm" run (probe: `FailedToReadMetadata(deps/libpdf_oxide.so)` with everything else cached). The rust action therefore keeps a second, small archive of just those outputs, restored over rust-cache's and saved from `actions/cache`'s own post step so it runs before rust-cache's cleanup. It also carries the crates' `.fingerprint/` and `build/` entries — cargo keeps one fingerprint per unit hash, so a row whose units differ from the deps archive's saver would otherwise restore the artifacts without their fingerprints and rebuild anyway. Same key ingredients, same save gate. The compile rows key this archive by their own family (`engine:` in the matrix) while sharing the hook rows' deps archive — rust-cache writes an archive once per key from whichever row finishes first, so their 4-ABI outputs need a key nobody races for, and a second deps archive per compile family would cost ~3.5 GB of the 10 GB quota for bytes already cached. |
-| Staleness bound | rust-cache prunes artifacts older than seven days at save time, so a warm cache can never drift more than a week from a from-scratch build. |
-| The cold guard | `release.yml` compiles with the cache off, always: a release binary's provenance is the tagged source, not "whatever was cached". `full-test.yml` runs the whole matrix cold every Monday, and both workflows take `cold: true` on manual dispatch. This is the routine proof that a fresh clone builds every target from vendor source — the promise the pub.dev tarball makes. |
-| The test family, the compile rows and the slow hook rows on ghcr | The Rust tests job, every `compile:` row, `verify: Android`, `int: Android`, `verify: macOS` and `pkg: Web` (whose `dart test -p chrome` builds the host engine through the hook first) keep their whole vendored `target` trees (every integration-test and bin executable, which rust-cache always dropped) plus the cargo registry on the GitHub Container Registry, keyed on the vendor revs with a `-latest` fallback so an engine-bump PR rebuilds only what changed; rust-cache is skipped for those families. Each compile row is its own family (`compile-android`, `compile-ios`, …): on the Actions cache the compile rows shared the hook rows' key, rust-cache saves once per key from the first finisher, and the near-empty hook rows always won the race, so the compile rows' dependency trees were never saved and every warm run rebuilt them (Android: 22 min for four ABIs). Gigabytes per revision — fine on GHCR (public, uncapped, pruned at 14 days), impossible on the Actions cache. |
-| Rust test speed | `make test-rust` runs the engines' suites through cargo-nextest — every test its own process across all cores; `cargo test` ran pdf_oxide's ~330 test binaries one after another (9,078 tests: 5 min → 1.8 min) — plus `cargo test --doc` for the doctests nextest skips. Same tests, same pass/fail; nextest is required, never a fallback, so "the suite passed" means one thing on every machine. It is a pinned, sha256-verified download (`NEXTEST_VERSION` in `tool/versions.env`, radar-tracked by `upgrade.sh`). The tests build at opt-level 1 with debug assertions and overflow checks on: the memory and cancel proofs push 64 MiB fixtures through the engine, and unoptimized they measured the compiler (10,351 tests on an M4 Pro: 440 s → 62 s, the build 2m52s → 4m41s; on the runner 185 s, where the unoptimized run passed 21 min at test 8,871 of 10,351). `tool/nextest.toml` fails a test that leaks a child process and, on CI, kills one at 15 minutes by name, the limit `--timeout=30x` gives the Dart suites. Every timing proof reads the thread's CPU clock (`host/cpu_clock.rs`, Linux, macOS and Windows), never the wall clock, so a busy runner cannot fail it (`tool/check_fork_tests.sh` refuses the wall clock in an engine proof). mold was measured at no gain and dropped; caching the binaries would cost gigabytes per family. |
-| Disk headroom | `make-target`'s `free-disk` is a guard, not a fixed step: it reads live `df` and runs the ~2 min reclaim only when the image has less than `min-free-gb` free (the ubuntu-24.04 image went from ~14 GB to ~80 GB free; the reclaim was pure overhead on every Rust tests run). A post-build `df` line is the evidence for the threshold. |
-| Where the big archives live | The Flutter SDK (~0.8 GB per OS), Gradle homes (~1.3 GB per OS) and AVD snapshots (~1 GB) are stored on the GitHub Container Registry through whuppi/ci's `oci-cache` (`cache-backend: ghcr` on every make-target call): GitHub Packages is free and uncapped for this public repo and Actions pulls are free, while the Actions cache is 10 GB per repo and evicts by last read — a fully warm set is ~19 GB, so on the Actions cache alone every matrix run found rows cold again. The Rust deps + engine archives (~8 GB) stay on the Actions cache, which is what rust-cache's key and cleanup machinery need. `oci-cache-prune.yml` is the ghcr retention (14 days; fallback tags kept). |
-| Scope | GitHub lets a run read caches from its own ref, the PR base, and the default branch only — caches written from a PR ref are invisible to every other PR and only spend the 10 GB quota. So `dev` is the one warm source: `ci.yml` and `full-test.yml` run on push to `dev` (paths = the cache-key inputs) with every save on; PR runs pass `rust-cache-save`/`cache-save: false` and only read — except a PR whose Rust inputs changed, which writes its own cargo cache so its later pushes aren't cold. `cache-cleanup.yml` deletes a PR's caches when it closes. |
+| One target dir | Every build path in a job (the consumer hook in `dart test` or `flutter build`, `tool/compile.dart`, `cargo test`) lands in `vendor/pdf_oxide/target`. The hook learns this from `~/.pdf_manipulator/cargo-target-dir`, a file, because `hooks_runner` strips env vars to an allowlist (`HOME` survives). Consumers never have the file; their hook keeps building inside `.dart_tool`. |
+| Build families | A row names what it builds in `rust-cache-key` (`native`, `wasm`, `android`, `ios`, `check`, `test`, ...), so rows that build the same thing share an archive. A row with `rust-ghcr-target` also keeps its whole `target` tree on ghcr.io, under `rust-engine-key`. |
+| Path-crate freshness | cargo trusts a restored unit of a path crate by source mtimes, so the capability pins the vendored sources to a past instant and, after a restore from another revision, drops what the path packages built. `test/guards/fallback_cache_test.dart` runs that case and fails when a stale binary comes out. |
+| The wasm | The web rows cache the built wasm (`artifact-cache`), keyed on the vendored revisions, `build.json` and `tool/versions.env`. |
+| Who saves | In `checks.yml` only a push to `dev` saves. A pull request reads the archives of its base; a scheduled or manual run saves none. `sizes.yml` saves on its weekly run. A fork's pull request has a read-only token and saves nothing. |
+| The cold guard | `release.yml` compiles with the cargo cache off, always: a release binary comes from the tagged source, not from a cache. The scheduled runs of `checks.yml` build with the cargo cache and the wasm cache off: the routine proof that a fresh clone builds every target from vendor source, which the pub.dev archive promises. |
+| Retention | `cache-cleanup.yml` deletes a pull request's Actions caches when it closes; `registry-cache-prune.yml` deletes ghcr.io archives after 14 days. |
+| Rust test speed | `make test-rust` runs the engines' suites through cargo-nextest, every test its own process across all cores (`cargo test` ran pdf_oxide's ~330 test binaries one after another: 9,078 tests, 5 min → 1.8 min), plus `cargo test --doc` for the doctests nextest skips. Same tests, same pass/fail; nextest is required, never a fallback, so "the suite passed" means one thing on every machine. It is a pinned, sha256-verified download (`NEXTEST_VERSION` in `tool/versions.env`, kept current by `tool/ci/upgrade.sh`). The tests build at opt-level 1 with debug assertions and overflow checks on: the memory and cancel proofs push 64 MiB fixtures through the engine, and unoptimized they measured the compiler. `tool/nextest.toml` fails a test that leaks a child process and, on CI, kills one at 15 minutes by name, the limit `--timeout=30x` gives the Dart suites. Every timing proof reads the thread's CPU clock (`host/cpu_clock.rs`), never the wall clock, so a busy runner cannot fail it (`tool/check_fork_tests.sh` refuses the wall clock in an engine proof). |
 
 The bar this protects: a green row must mean the row did its own work.
 A cache hit skips a rebuild of identical inputs; it never substitutes
@@ -1307,49 +1289,43 @@ another row's artifact or a lighter profile.
 
 ### Workflows
 
-`ci.yml`, `full-test.yml`, `release.yml` are local workflows whose jobs
-call pdf's local `make-target` wrapper (which delegates to whuppi/ci); the
-rest are thin callers to whuppi/ci reusable workflows.
-
-| Workflow | Trigger | Kind |
+| Workflow | Runs on | Kind |
 |---|---|---|
-| `ci.yml` | PR to prod/dev | Local — jobs call `make-target` (→ whuppi/ci) |
-| `full-test.yml` | `ready-to-test` label or dispatch | Local — matrix jobs call `make-target` |
-| `release.yml` | Changelog push or dispatch | Local — compile matrix + `release-tool` |
-| `debug-ssh.yml` | Dispatch only | Local — uses shared `debug-ssh` action |
-| `pr-checks.yml` | PR to prod/dev | Thin caller → whuppi/ci reusable |
-| `triage.yml` | Issues / fork PRs | Thin caller → whuppi/ci reusable (privileged) |
-| `retry.yml` | CI / Full Test completed | Thin caller → whuppi/ci reusable (privileged) |
-| `auto-close.yml` | Schedule / issues / comments | Thin caller → whuppi/ci reusable |
-| `labels.yml` | Label config push / dispatch | Thin caller → whuppi/ci reusable |
-| `upgrade-check.yml` | Daily / dispatch | Thin caller → whuppi/ci reusable |
+| `checks.yml` | pull request to `prod` or `dev`, push to `dev`, weekly, monthly, by hand | Local: every row, the static jobs and the one gate, `gate: Checks` |
+| `release.yml` | changelog push or by hand | Local: compile matrix and `release-tool` |
+| `sizes.yml` | pull request to `dev` that touches what sizes depend on, weekly, by hand | Local |
+| `bench.yml` | pull request to `dev` that touches `tool/bench`, weekly, by hand | Local |
+| `debug-ssh.yml` | by hand | Local: the shared `debug-ssh` action |
+| `triage.yml`, `retry.yml` | issues and pull requests; a finished `Checks` run | Thin caller of a whuppi/ci reusable (privileged) |
+| `auto-close.yml`, `labels.yml`, `upgrade-check.yml`, `cache-cleanup.yml`, `registry-cache-prune.yml`, `unattended-failures.yml`, `absorbed-failures.yml` | their own schedule or event | Thin caller of a whuppi/ci reusable |
+
+`checks.yml` also calls whuppi/ci's `pr-checks.yml` (title, promotion chain,
+required checks, changelog versions, workflow and shell lint, which is where
+`make lint-shell`'s script runs in CI) and checks that the pinned downloads
+are still there. A push and a scheduled run skip the jobs that read a pull
+request. A caller grants every permission a job of the called workflow asks
+for, or GitHub refuses the run.
 
 ### Workflow security
 
 `triage` and `retry` are privileged (fork-triggerable write). The hardening
-(dangerous-triggers, the ten conditions, the single zizmor receipt, the owner
-guard `github.repository_owner == 'whuppi'`) lives once in the shared reusables.
-See whuppi/ci/docs/ARCHITECTURE.md "The repo guard".
+lives once in the shared reusables; see [whuppi/ci
+docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v14.0.0/docs/ARCHITECTURE.md), "The repo guard".
 
-### Test matrix (full-test.yml)
+### The rows of checks.yml
 
-Single matrix with two tiers in one sorted list:
+`tool/support.yaml` is the list: each check, the runners it runs on and what
+it needs. A row on a later runner than the first row of its check is in the
+`portability` class and is named so; every pull request runs both classes.
+A portability row proves that any developer machine can build with this
+package. Every row builds what it tests itself: CI gets faster by caching
+what a row builds, never by removing the row or handing it another row's
+output.
 
-- **Core rows** — one runner per target, proves the code works.
-- **Portability rows `[P]`** — extra runners, proves any dev
-  machine can build with this package. Controlled by
-  `DEFAULT_PORTABILITY` env var. Skipped when toggle is off.
-
-| Category | Core | Portability [P] |
-|---|---|---|
-| Package | macOS, Linux, Windows, Web | Web on macos + win |
-| Integration | macOS, Linux, Windows, Android, iOS, Web | Android on macos-intel + win, Web on macos + win |
-| Verify | Android, iOS, macOS, Linux, Web | Android on macos + win, Web on macos + win |
-
-Every row family states, in a comment beside it in `full-test.yml`, the
-claim it proves and what a build from a different host would silently stop
-proving. That comment is the contract: CI gets faster by caching what a row
-builds, never by removing the row or handing it another row's output.
+`gate: Checks` is the one required check. It needs every other job of the
+workflow and judges each against the plan, so a row that the plan lists and
+that did not run fails it. `test/guards/ci_reach_test.dart` fails when a
+check target of the Makefile, or a gate of `make check`, runs nowhere.
 
 ### Build inputs — `build.json` vs `versions.env`
 

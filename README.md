@@ -883,7 +883,7 @@ Internally the modes differ in *how* the WASM engine gets your bytes: JSPI, Atom
 
 | Mode | What it means for you | Streams large files | Picked when |
 |---|---|:---:|---|
-| **JSPI** | Best: streams, zero setup | ✅ | Chrome 137+ · Firefox 139+ |
+| **JSPI** | Best: streams, zero setup | ✅ | Chrome 137+ · Firefox 153+ |
 | **Atomics** | Streams, but needs two server headers | ✅ | COOP/COEP headers are set |
 | **OPFS** | Copies the file to disk first, then reads | ❌ | the browser opens its private file system |
 | **Asyncify** | Streams without headers on older browsers, with a second, larger WASM | ✅ | OPFS is refused and you turned on `asyncify: true` ([below](#asyncify-the-second-wasm)) |
@@ -920,7 +920,7 @@ Forcing a mode the browser cannot run, or Asyncify when your app did not ship it
 
 **Self-hosting the assets.** Serve `.wasm` files as `application/wasm` with compression on: a static host picks the compression from the extension, and the parts total 9.2 MB gzipped (11.7 MB with Asyncify). Keep every file beside `executor_worker.js`. A service worker that precaches assets reads `pdf_oxide_manifest.json` and caches the parts it lists. The page checks each part's size and SHA-256 against the manifest. If you deploy while a tab is open and a new worker then fails to start, the error says that the app was updated and the page must be reloaded.
 
-**Enable streaming on older browsers.** Chrome 137+ / Firefox 139+ already stream via JSPI with no setup. For older browsers that have `SharedArrayBuffer`, two server headers switch the fallback from disk-copy (OPFS) to streaming (Atomics):
+**Enable streaming on older browsers.** Chrome 137+ / Firefox 153+ already stream via JSPI with no setup. For older browsers that have `SharedArrayBuffer`, two server headers switch the fallback from disk-copy (OPFS) to streaming (Atomics):
 
 ```
 Cross-Origin-Opener-Policy: same-origin

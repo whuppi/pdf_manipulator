@@ -57,16 +57,15 @@ All PRs target `dev`. That's the only branch contributors touch.
 
 ```
 your fork / feature branch ──PR──► dev
-                                    ↓ CI: make analyze + make test-pkg-native
+                                    ↓ CI: every row of checks.yml (analyze, package
+                                      and integration tests, verify builds)
                                     ↓ PR title: Conventional Commits (feat: / fix: / etc.)
-                                    ↓ squash-merge when green
-                                    ↓ Full test suite via "ready-to-test" label
-                                      (pkg + integration + verify across targets)
+                                    ↓ squash-merge when "gate: Checks" is green
 ```
 
-CI calls Makefile targets via the `make-target` orchestrator action.
-Same commands locally and in CI. Capability actions handle runner
-differences — no logic in workflows or Makefile.
+Each CI row runs a Makefile target, so the commands are the same locally and
+in CI. The rows come from `tool/support.yaml` (`make support-write` writes
+them); whuppi/ci's capability actions set up each runner.
 
 You don't write changelog entries, bump versions, or touch `prod`.
 The maintainer handles releases.
