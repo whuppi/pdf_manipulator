@@ -23,7 +23,8 @@ concurrency:
 jobs:
   auto-close:
     permissions:
-      issues: write  # label, comment on, and close fixed issues
+      contents: read  # its jobs check out whuppi/ci's scripts and read the releases
+      issues: write   # label, comment on, and close fixed issues
     uses: whuppi/ci/.github/workflows/auto-close.yml@v14.0.0
     with:
       # Team slug for the humans (managed in the org, same team CODEOWNERS
