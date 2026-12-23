@@ -155,6 +155,14 @@ CONTENT RULES (never change)
 ## 6.0.16-dev.0
 
 - The package now resolves with older `hooks` (2.0.0), `code_assets` (1.1.0), `ffi` (2.0.1), `package_config` (2.0.0) and `web` (1.0.0), and states Flutter 3.38 with Dart 3.10 as its oldest release; CI analyzes and tests that release with every dependency at its floor
+- Added `setup --check`, which writes nothing and fails when the installed web files are not what this version and your pubspec would install, for CI
+- Changed `setup` to refuse an app with no `web/` folder, where it used to create one
+- Fixed `setup` run from a subfolder writing the web files there and leaving the app's own stale — they now always land in the app's `web/pdf_manipulator/`
+- Fixed a failed or interrupted `setup` leaving mixed versions or no files — files are downloaded beside the old ones and switched in together
+- Fixed files of an earlier `setup` staying in `web/pdf_manipulator/` and being deployed — they are removed, and your own files there are left alone
+- Fixed `setup` with `keep:` or `build:` compiling again on every run of a released version
+- Fixed `setup` for a native target not starting `flutter` on Windows, and building in the folder you stood in
+- Fixed a host that caches files for long serving old engine parts after an upgrade — the page now checks each with the host before using it
 
 ## 6.0.15-dev.0
 

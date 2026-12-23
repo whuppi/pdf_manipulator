@@ -93,6 +93,8 @@ Web can't auto-download native assets, so run setup once. It fetches the prebuil
 flutter pub run pdf_manipulator:setup
 ```
 
+Run it from any folder of your app: the files land in `web/pdf_manipulator/`, replaced together, so a run that fails or is stopped leaves the working set as it was. A plain Dart web app, with no Flutter, runs `dart run pdf_manipulator:setup`. In CI, `--check` fails when the installed files are not what this version and your pubspec would install, without writing anything.
+
 Pin the version, too, so a `pub upgrade` can't bump it behind your back and leave that fetched asset stale:
 
 ```yaml
@@ -106,12 +108,15 @@ pdf_manipulator: X.Y.Z  # exact version
 flutter pub run pdf_manipulator:setup                  # web (default)
 flutter pub run pdf_manipulator:setup <target>         # web|android|ios|macos|linux|windows
 flutter pub run pdf_manipulator:setup --force <target> # re-resolve (debugging)
+flutter pub run pdf_manipulator:setup --check          # web files current? writes nothing
 ```
 
 The command never carries config flags. `keep` and `build` live in your
 pubspec (see The engine binary) — web reads the same block native does.
 
-Setup writes into `web/pdf_manipulator/`: `executor_worker.js`, `pdf_oxide.js`, `pdf_oxide_manifest.json` and the wasm in parts of 16 MiB (`pdf_oxide_bg.0.wasm`, `pdf_oxide_bg.1.wasm`, and with `asyncify: true` the `pdf_oxide_asyncify_bg.<n>.wasm` ones).
+Setup writes into `web/pdf_manipulator/`: `executor_worker.js`, `pdf_oxide.js`, `pdf_oxide_manifest.json` and the wasm in parts of 16 MiB (`pdf_oxide_bg.0.wasm`, `pdf_oxide_bg.1.wasm`, and with `asyncify: true` the `pdf_oxide_asyncify_bg.<n>.wasm` ones), and `pdf_oxide_setup.json`, the record of the version, the pubspec settings and each file's hash that `--check` reads. Keep it with the other files. An app with no `web/` folder is refused (`flutter create --platforms web .` makes one).
+
+Files that an earlier setup wrote and this version no longer uses are removed from that folder. A file of your own there is left alone and named in the output, and a file of setup's that you edited is replaced, with a line that says so.
 
 </details>
 

@@ -1090,6 +1090,7 @@ lib/
         ├── asset_hashes.dart               ← SHA-256 hashes for all release assets
         ├── resolver.dart                   ← ResolveRequest + 5-step waterfall
         ├── wasm_parts.dart                 ← the cut: writeWasmParts, the manifest, the walls
+        ├── web_set.dart                    ← setup's web files: staged, switched together, recorded
         ├── asyncify_list.dart              ← the wasm call graph, the Asyncify instrumentation
         │                                      list and its wall
         └── (build_constants, engine_compiler, engine_build, keep_plan, pdf_config,
@@ -1113,7 +1114,7 @@ hook/
 └── link.dart                               ← forwards assets; drives the RecordUse trim
 
 bin/
-└── setup.dart                              ← CLI: setup <target> (web|android|ios|macos|linux|windows)
+└── setup.dart                              ← CLI: setup [--force|--check] <target> (web|android|ios|macos|linux|windows)
 
 tool/                                       ← .sh = orchestration wrappers; .dart = programs
 │                                              (anything that parses structured data or uses a library)

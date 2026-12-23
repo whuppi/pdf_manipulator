@@ -279,6 +279,7 @@ capabilities are tracked in their own sections.
 | `setup web` (default) | DONE | Downloads or compiles web assets, hash-verified |
 | `setup <target>` | DONE | Triggers `flutter build` to cache native binary |
 | `setup --force web` | DONE | Re-download web assets (debugging) |
+| `setup --check` | DONE | Fails when the installed web files are stale or edited; writes nothing |
 | SHA-256 hash verification (all assets) | DONE | Native + web, stale detection on setup |
 | `build.json` | DONE | Single source of truth for crate, repo, features, web assets |
 | Link hook (`hook/link.dart`) | DONE | Forwards assets; on release drives the RecordUse trim path (see **Binary size — trim**) |
