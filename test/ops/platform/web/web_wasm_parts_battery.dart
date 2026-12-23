@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:typed_data';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:pdf_manipulator/src/runtime/web/lease.dart';
@@ -135,7 +136,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
       );
       final primed = await web.window.fetch(manifest.toJS).toDart;
       await primed.text().toDart;
-      await cached.hide([_manifestPath]);
+      await cached.change(hide: [_manifestPath]);
       final pdf = Pdf(
         config: PdfConfig(webWorkerUrl: cached.workerUrl, webIoMode: mode),
       );
@@ -158,7 +159,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
         final primed = await web.window.fetch(url.toJS).toDart;
         await primed.arrayBuffer().toDart;
       }
-      await cached.hide([_partPath(module, 0)]);
+      await cached.change(hide: [_partPath(module, 0)]);
       final pdf = Pdf(
         config: PdfConfig(webWorkerUrl: cached.workerUrl, webIoMode: mode),
       );
@@ -173,6 +174,36 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
         ),
       );
     }, timeout: t(12));
+
+    test(
+      'with no network to ask, a kept manifest and parts still serve',
+      () async {
+        final cached = await AuditedServer.start(const [], maxAge: 3600);
+        addTearDown(cached.close);
+        await cached.begin(const []);
+        final names = [
+          'pdf_oxide_manifest.json',
+          '$module.0.wasm',
+          '$module.1.wasm',
+        ];
+        for (final name in names) {
+          final url = cached.workerUrl.replaceFirst('executor_worker.js', name);
+          final primed = await web.window.fetch(url.toJS).toDart;
+          await primed.arrayBuffer().toDart;
+        }
+        await cached.change(
+          drop: [for (final name in names) 'web_assets/$name'],
+        );
+        final pdf = Pdf(
+          config: PdfConfig(webWorkerUrl: cached.workerUrl, webIoMode: mode),
+        );
+        addTearDown(pdf.dispose);
+        final doc = await pdf.open(PdfInput(src(minimalPdf)));
+        expect(doc.pageCount, 1);
+        await doc.dispose();
+      },
+      timeout: t(12),
+    );
 
     for (final (fault, label) in [
       ('corrupt', 'a corrupt part'),
@@ -272,6 +303,142 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
       },
       timeout: t(4),
     );
+
+    group('assets of another version than the package', () {
+      late List<String> warnings;
+
+      // The page under test is a release, since a source checkout checks
+      // nothing; the console's warn is read and then put back.
+      setUp(() {
+        warnings = [];
+        final console = globalContext['console']! as JSObject;
+        final real = console['warn'];
+        console['warn'] = ((JSAny? line) {
+          warnings.add('${line.dartify()}');
+        }).toJS;
+        WebExecutorBooter.assetVersion = '7.7.7';
+        WebExecutorBooter.forgetAssetChecks();
+        addTearDown(() {
+          console['warn'] = real;
+          WebExecutorBooter.assetVersion = '0.0.0';
+          WebExecutorBooter.forgetAssetChecks();
+        });
+      });
+
+      List<String> about() => [
+        for (final line in warnings)
+          if (line.contains('pdf_manipulator:setup')) line,
+      ];
+
+      /// Opens a few documents at once on two instances.
+      Future<void> work() async {
+        final instances = [pdfOn(), pdfOn()];
+        final docs = await Future.wait([
+          for (final pdf in instances)
+            for (var i = 0; i < 3; i++) pdf.open(PdfInput(src(minimalPdf))),
+        ]);
+        for (final doc in docs) {
+          await doc.dispose();
+        }
+        for (final pdf in instances) {
+          await pdf.dispose();
+        }
+      }
+
+      test('a record of another version warns once, naming both', () async {
+        await server.begin(const [], record: '{"version":"1.1.1"}');
+        await work();
+        expect(about(), hasLength(1), reason: '$warnings');
+        expect(about().single, allOf(contains('1.1.1'), contains('7.7.7')));
+      }, timeout: t(12));
+
+      test('no record warns once', () async {
+        await server.begin(const []);
+        await work();
+        expect(about(), hasLength(1), reason: '$warnings');
+        expect(about().single, contains('7.7.7'));
+      }, timeout: t(12));
+
+      test('a record of this version says nothing', () async {
+        await server.begin(const [], record: '{"version":"7.7.7"}');
+        await work();
+        expect(about(), isEmpty);
+      }, timeout: t(12));
+
+      test('a source checkout never warns', () async {
+        WebExecutorBooter.assetVersion = '0.0.0';
+        await server.begin(const []);
+        await work();
+        expect(about(), isEmpty);
+      }, timeout: t(12));
+
+      test('a failed boot carries the hint', () async {
+        await server.begin(['web_assets/pdf_oxide.js']);
+        final pdf = pdfOn();
+        await expectLater(
+          pdf.open(PdfInput(src(minimalPdf))),
+          throwsA(
+            isA<PdfError>().having(
+              (e) => e.message,
+              'message',
+              allOf(
+                contains('pdf_manipulator:setup'),
+                isNot(contains('reload the page')),
+              ),
+            ),
+          ),
+        );
+      }, timeout: t(12));
+
+      test('the first operation that fails carries the hint, a later one '
+          'does not', () async {
+        await server.begin(const []);
+        final pdf = pdfOn();
+        Future<PdfError> failure() async {
+          try {
+            await pdf.open(PdfInput(src(Uint8List.fromList([1, 2, 3, 4]))));
+          } on PdfError catch (e) {
+            return e;
+          }
+          fail('four bytes opened as a PDF');
+        }
+
+        expect((await failure()).message, contains('pdf_manipulator:setup'));
+        expect(
+          (await failure()).message,
+          isNot(contains('pdf_manipulator:setup')),
+        );
+      }, timeout: t(12));
+    });
+
+    for (final revised in [true, false]) {
+      test(
+        'a boot that fails ${revised ? 'after the server was updated says '
+                  'to reload' : 'on an unchanged server does not say to reload'}',
+        () async {
+          await server.begin(const []);
+          final pdf = pdfOn();
+          await pdf.ensureInitialized();
+          await server.change(
+            hide: ['web_assets/pdf_oxide.js'],
+            manifestRevised: revised,
+          );
+          await expectLater(
+            pdf.open(PdfInput(src(minimalPdf))),
+            throwsA(
+              isA<PdfError>().having(
+                (e) => e.message,
+                'message',
+                revised
+                    ? contains('reload the page')
+                    : isNot(contains('reload the page')),
+              ),
+            ),
+          );
+        },
+        timeout: t(12),
+      );
+    }
 
     test('a host with no manifest is a typed error naming the file and '
         'the web setup', () async {

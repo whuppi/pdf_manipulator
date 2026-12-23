@@ -14,7 +14,7 @@ part of 'lease.dart';
 
 /// `pdf_oxide_manifest.json`: the modules the app shipped, by name.
 class _WasmManifest {
-  _WasmManifest._(this.modules);
+  _WasmManifest._(this.modules, this.text);
 
   /// Reads a manifest; a [PdfUnsupported] says what is wrong with [text].
   factory _WasmManifest.parse(String text) {
@@ -30,8 +30,11 @@ class _WasmManifest {
     return _WasmManifest._({
       for (final MapEntry(:key, :value) in json.entries)
         key: _WasmModuleEntry.parse(key, value),
-    });
+    }, jsonEncode(json));
   }
+
+  /// The manifest as one string, equal for two that list the same files.
+  final String text;
 
   final Map<String, _WasmModuleEntry> modules;
 }
@@ -82,21 +85,33 @@ extension type _WasmResponse._(JSObject _) implements JSObject {
   external factory _WasmResponse(JSObject body, JSObject init);
 }
 
+/// Fetches [url] after asking the host whether a kept copy is still current:
+/// an asset's name stays while its bytes change between versions. With no
+/// network to ask, the kept copy serves.
+Future<web.Response> _fetchFresh(String url, [web.AbortSignal? signal]) async {
+  final fresh = signal == null
+      ? web.RequestInit(cache: 'no-cache')
+      : web.RequestInit(signal: signal, cache: 'no-cache');
+  try {
+    return await web.window.fetch(url.toJS, fresh).toDart;
+  } catch (_) {
+    if (signal?.aborted ?? false) rethrow;
+    return web.window
+        .fetch(
+          url.toJS,
+          signal == null ? web.RequestInit() : web.RequestInit(signal: signal),
+        )
+        .toDart;
+  }
+}
+
 /// Compiles [module] from its parts at [baseUrl], as the stream described at
 /// the top of this file. Rejects with a [PdfIoFailed] naming the part at fault.
 Future<JSObject> _compileParts(String baseUrl, _WasmModuleEntry module) async {
   final abort = web.AbortController();
   final fetches = [
     for (final part in module.parts)
-      web.window
-          .fetch(
-            '$baseUrl${part.file}'.toJS,
-            // A part's name stays while its bytes change between versions, so
-            // a browser asks the host before it uses a kept one.
-            web.RequestInit(signal: abort.signal, cache: 'no-cache'),
-          )
-          .toDart
-        ..ignore(),
+      _fetchFresh('$baseUrl${part.file}', abort.signal)..ignore(),
   ];
   Object? failure;
   final source = JSObject()

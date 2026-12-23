@@ -316,6 +316,7 @@ class WebExecutorBooter implements ExecutorBooter {
 
   Future<PdfIoMode> _decideMode() async {
     final manifest = await _manifestOf(_baseUrl);
+    unawaited(_assetNoteOf(_baseUrl));
     final force = _forceMode;
     if (force != null) {
       await _requireRunnable(force, manifest);
@@ -373,7 +374,8 @@ class WebExecutorBooter implements ExecutorBooter {
     final marks = <String, int>{};
     void mark(String phase) => marks[phase] = clock.elapsedMilliseconds;
     final mode = await resolveMode();
-    final entry = (await _manifestOf(_baseUrl)).modules[wasmModuleOf(mode)]!;
+    final manifest = await _manifestOf(_baseUrl);
+    final entry = manifest.modules[wasmModuleOf(mode)]!;
     mark('manifest');
     // Every worker holds a liveness lock for its lifetime, in every
     // mode: it is the death signal that reclaims its files. Only OPFS mode
@@ -470,13 +472,14 @@ class WebExecutorBooter implements ExecutorBooter {
       await ready.future;
       mark('ready');
       _recordBoot(mode, marks);
-      return WebExecutor._(worker, opfsDir, lockName, mode)..attach();
-    } catch (_) {
+      final note = await _assetNoteOf(_baseUrl);
+      return WebExecutor._(worker, opfsDir, lockName, mode, note)..attach();
+    } catch (error, stack) {
       // A worker that never readied wrote no files (writing requires
       // work, work requires ready) — no directory to reclaim.
       revokeBootstrap();
       worker.terminate();
-      rethrow;
+      Error.throwWithStackTrace(await _explained(error, manifest), stack);
     } finally {
       unawaited(sub?.cancel() ?? Future<void>.value());
       unawaited(errSub?.cancel() ?? Future<void>.value());
@@ -576,23 +579,16 @@ class WebExecutorBooter implements ExecutorBooter {
     final url = '$baseUrl$_manifestFile';
     String why;
     try {
-      // Its name stays between versions, so a kept copy is checked with the
-      // host before it is used.
-      final response = await _fetch(
-        url.toJS,
-        web.RequestInit(cache: 'no-cache'),
-      ).toDart;
-      if (response.getProperty<JSBoolean>('ok'.toJS).toDart) {
-        final text = await response
-            .callMethod<JSPromise<JSString>>('text'.toJS)
-            .toDart;
+      final response = await _fetchFresh(url);
+      if (response.ok) {
+        final text = await response.text().toDart;
         try {
           return _WasmManifest.parse(text.toDart);
         } on PdfUnsupported catch (e) {
           why = 'it is not a manifest (${e.message})';
         }
       } else {
-        why = 'HTTP ${response.getProperty<JSNumber>('status'.toJS).toDartInt}';
+        why = 'HTTP ${response.status}';
       }
     } catch (e) {
       why = 'it could not be fetched ($e)';
@@ -601,6 +597,121 @@ class WebExecutorBooter implements ExecutorBooter {
       'the web assets are incomplete: $url — $why. Run $_setupCommand to '
       'provide the wasm parts, $_manifestFile and executor_worker.js '
       'beside each other.',
+    );
+  }
+
+  /// The record setup writes beside the assets: the version they came from.
+  static const _recordFile = 'pdf_manipulator_setup.json';
+
+  /// The version the assets must have come from. Internal: a source checkout
+  /// is 0.0.0 and checks nothing, so tests set another.
+  static String assetVersion = packageVersion;
+
+  static final Map<String, Future<String?>> _assetNotes = {};
+  static bool _assetWarned = false;
+  static bool _firstJobSeen = false;
+
+  /// Forgets what the page has checked and said about its assets. Internal:
+  /// for the tests of the warning.
+  static void forgetAssetChecks() {
+    _assetNotes.clear();
+    _assetWarned = false;
+    _firstJobSeen = false;
+  }
+
+  /// What is out of date about the assets at [baseUrl], or null. Checked once
+  /// per location; the first note of the page is also written to the console.
+  static Future<String?> _assetNoteOf(String baseUrl) =>
+      _assetNotes[baseUrl] ??= _checkAssets(baseUrl);
+
+  static Future<String?> _checkAssets(String baseUrl) async {
+    if (assetVersion == '0.0.0') return null;
+    final String? installed;
+    try {
+      // Only advice hangs on the answer, so a host that never gives one does
+      // not hold anything back.
+      installed = await _recordedVersion(
+        '$baseUrl$_recordFile',
+      ).timeout(const Duration(seconds: 5));
+    } catch (_) {
+      return null; // Not reachable now, which says nothing about the files.
+    }
+    if (installed == assetVersion) return null;
+    final note =
+        'The web assets at $baseUrl '
+        '${installed == null ? 'have no setup record (an older setup made them)' : 'were set up by pdf_manipulator $installed'}, '
+        'and the app runs pdf_manipulator $assetVersion: run $_setupCommand.';
+    if (!_assetWarned) {
+      _assetWarned = true;
+      web.console.warn(note.toJS);
+    }
+    return note;
+  }
+
+  /// The version in the record at [url], or null when the host has none.
+  static Future<String?> _recordedVersion(String url) async {
+    final response = await _fetchFresh(url);
+    if (!response.ok) return null;
+    try {
+      final json = jsonDecode((await response.text().toDart).toDart);
+      return (json as Map<String, dynamic>)['version'] as String?;
+    } on Object {
+      return null; // A host that answers every path with a page.
+    }
+  }
+
+  /// [error] with what may explain it: the app was updated on the server since
+  /// the page loaded [loaded], or the assets are out of date.
+  Future<Object> _explained(Object error, _WasmManifest loaded) async {
+    String? note;
+    try {
+      if ((await _fetchManifest(_baseUrl)).text != loaded.text) {
+        note =
+            'The app was updated on the server since this page loaded: '
+            'reload the page.';
+      }
+    } on PdfUnsupported {
+      // Nothing to compare with.
+    }
+    note ??= await _assetNoteOf(_baseUrl);
+    if (note == null) return error;
+    return switch (error) {
+      PdfIoFailed(:final message, :final cause) => PdfIoFailed(
+        '$message $note',
+        cause: cause,
+      ),
+      PdfUnsupported(:final message) => PdfUnsupported('$message $note'),
+      StateError(:final message) => StateError('$message $note'),
+      _ => error,
+    };
+  }
+
+  /// The page's first finished job, whose failure carries [note] when the
+  /// assets are out of date.
+  static JobResult _notedFirstJob(JobResult result, String? note) {
+    final bytes = result.bytes;
+    if (_firstJobSeen || bytes.isEmpty || bytes[0] == 2) return result;
+    _firstJobSeen = true;
+    if (note == null || bytes[0] != 0) return result;
+    String? message;
+    try {
+      decodeResponse(bytes);
+    } on PdfError catch (e) {
+      // The kinds with no message of their own say all they know already.
+      if (e is! PdfPasswordRequired &&
+          e is! PdfWrongPassword &&
+          e is! PdfPageOutOfRange) {
+        message = e.message;
+      }
+    }
+    if (message == null) return result;
+    return JobResult(
+      buildErrorResponse(
+        '$message $note',
+        kind: WireErrorKind.fromByte(bytes[1]),
+      ),
+      result.holds,
+      executorDied: result.executorDied,
     );
   }
 
@@ -723,7 +834,13 @@ class WebExecutorBooter implements ExecutorBooter {
 /// is the worker's own directory name under the session (OPFS mode only) —
 /// the key the host reclaims by after the worker is terminated.
 class WebExecutor implements Executor {
-  WebExecutor._(this.js, this.opfsDir, this.lockName, this._mode);
+  WebExecutor._(
+    this.js,
+    this.opfsDir,
+    this.lockName,
+    this._mode,
+    this._assetNote,
+  );
 
   /// The underlying Web Worker.
   final web.Worker js;
@@ -737,6 +854,7 @@ class WebExecutor implements Executor {
   final String lockName;
 
   final PdfIoMode _mode;
+  final String? _assetNote;
   WebLease? _lane;
   StreamSubscription<web.MessageEvent>? _sub;
   int _lastLease = 0;

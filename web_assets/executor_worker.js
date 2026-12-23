@@ -444,8 +444,14 @@ async function compileParts(baseUrl, entry) {
   const abort = new AbortController();
   const fetches = entry.parts.map((part) => {
     // A part's name stays while its bytes change between versions, so a
-    // browser asks the host before it uses a kept one.
-    const response = fetch(baseUrl + part.file, { signal: abort.signal, cache: 'no-cache' });
+    // browser asks the host before it uses a kept one. With no network to
+    // ask, the kept one serves.
+    const url = baseUrl + part.file;
+    const response = fetch(url, { signal: abort.signal, cache: 'no-cache' })
+      .catch((error) => {
+        if (abort.signal.aborted) throw error;
+        return fetch(url, { signal: abort.signal });
+      });
     response.catch(() => {});
     return response;
   });

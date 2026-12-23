@@ -14,6 +14,11 @@
 //                    out, as the manifest of an app that did not ship them;
 //   corrupt          paths whose served body has one byte changed;
 //   truncate         paths whose served body lacks its last bytes;
+//   record           the body served as web_assets/pdf_manipulator_setup.json;
+//   manifestRevised  true: the served manifest lists another hash for each
+//                    module, as a server updated since it was first read;
+//   drop             paths whose connection closes with no answer, as a
+//                    network that is gone;
 //   maxAge           seconds a browser may keep a file it was served, as a
 //                    host with a long cache says;
 //   eventDelayMs     every message to the test side waits this long, in
@@ -54,6 +59,7 @@ import 'package:stream_channel/stream_channel.dart';
 
 const _headers = {'Access-Control-Allow-Origin': '*'};
 const _manifest = 'web_assets/pdf_oxide_manifest.json';
+const _record = 'web_assets/pdf_manipulator_setup.json';
 final _scope = RegExp(r'^t\d+$');
 
 /// The faults the server serves right now.
@@ -63,12 +69,18 @@ class _Faults {
       corrupt = _paths(options, 'corrupt'),
       truncate = _paths(options, 'truncate'),
       without = _paths(options, 'manifestWithout'),
+      dropped = _paths(options, 'drop'),
+      record = options['record'] as String?,
+      revised = options['manifestRevised'] == true,
       spa = options['spa'] == true;
 
   final Set<String> hidden;
   final Set<String> corrupt;
   final Set<String> truncate;
   final Set<String> without;
+  final Set<String> dropped;
+  final String? record;
+  final bool revised;
   final bool spa;
 
   static Set<String> _paths(Map<Object?, Object?> options, String key) => {
@@ -118,22 +130,38 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
     final path = request.url.path;
     send('${request.method} $path');
     final now = faults;
+    if (now.dropped.contains(path)) {
+      request.hijack((connection) => connection.sink.close());
+    }
+    if (path == _record && now.record != null) {
+      return Response.ok(
+        now.record,
+        headers: {..._headers, 'content-type': 'application/json'},
+      );
+    }
     if (now.hidden.contains(path)) {
       return now.spa ? page() : Response.notFound('hidden', headers: _headers);
+    }
+    // A manifest the server rewrites is answered from its own bytes, so the
+    // date of the file on disk cannot answer "not modified" for it.
+    if (path == _manifest && (now.without.isNotEmpty || now.revised)) {
+      final json = jsonDecode(File(path).readAsStringSync()) as Map;
+      json.removeWhere((module, _) => now.without.contains(module));
+      if (now.revised) {
+        for (final module in json.values) {
+          (module as Map)['sha256'] = 'f' * 64;
+        }
+      }
+      return Response.ok(
+        jsonEncode(json),
+        headers: {..._headers, 'content-type': 'application/json'},
+      );
     }
     final response = (await files(
       request,
     )).change(headers: {..._headers, ...cache});
     if (response.statusCode == 404 && now.spa) return page();
     if (response.statusCode != 200 || request.method != 'GET') return response;
-    if (path == _manifest && now.without.isNotEmpty) {
-      final json = jsonDecode(await response.readAsString()) as Map;
-      json.removeWhere((module, _) => now.without.contains(module));
-      return Response.ok(
-        jsonEncode(json),
-        headers: {..._headers, 'content-type': 'application/json'},
-      );
-    }
     if (now.corrupt.contains(path) || now.truncate.contains(path)) {
       // One copy into a byte buffer: a part is 16 MiB, and a list of ints
       // built byte by byte takes seconds on a slow runner.

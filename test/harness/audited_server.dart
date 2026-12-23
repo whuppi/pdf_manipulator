@@ -79,6 +79,7 @@ class AuditedServer {
     List<String> manifestWithout = const [],
     List<String> corrupt = const [],
     List<String> truncate = const [],
+    String? record,
   }) async {
     _channel.sink.add({
       'faults': {
@@ -87,6 +88,7 @@ class AuditedServer {
         'manifestWithout': manifestWithout,
         'corrupt': corrupt,
         'truncate': truncate,
+        'record': record,
       },
     });
     _scope = 't${++_scopes}/';
@@ -94,10 +96,18 @@ class AuditedServer {
     requests.clear();
   }
 
-  /// Makes [hide] answer 404 from now, at the current location.
-  Future<void> hide(List<String> hide) async {
+  /// Replaces the faults from now, at the current location.
+  Future<void> change({
+    List<String> hide = const [],
+    List<String> drop = const [],
+    bool manifestRevised = false,
+  }) async {
     _channel.sink.add({
-      'faults': {'hide': hide},
+      'faults': {
+        'hide': hide,
+        'drop': drop,
+        'manifestRevised': manifestRevised,
+      },
     });
     await settle();
   }
