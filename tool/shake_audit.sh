@@ -107,7 +107,9 @@ command -v python3 >/dev/null 2>&1 || fail "python3 is required for the measurem
 # One release build of the host engine with features $1; prints its size.
 # Extra cargo env (a profile override) comes from the caller's environment.
 native_size() {
-  (cd "$VENDOR" && cargo build --release --features "$1" -q)
+  # The library alone: the crate's own programs would link beside it under
+  # LTO, several GB of memory each, and none of them is measured.
+  (cd "$VENDOR" && cargo build --lib --release --features "$1" -q)
   fsize "$(dylib_for)"
 }
 
