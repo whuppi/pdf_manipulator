@@ -576,7 +576,12 @@ class WebExecutorBooter implements ExecutorBooter {
     final url = '$baseUrl$_manifestFile';
     String why;
     try {
-      final response = await _fetch(url.toJS).toDart;
+      // Its name stays between versions, so a kept copy is checked with the
+      // host before it is used.
+      final response = await _fetch(
+        url.toJS,
+        web.RequestInit(cache: 'no-cache'),
+      ).toDart;
       if (response.getProperty<JSBoolean>('ok'.toJS).toDart) {
         final text = await response
             .callMethod<JSPromise<JSString>>('text'.toJS)

@@ -443,7 +443,9 @@ async function compileParts(baseUrl, entry) {
   }
   const abort = new AbortController();
   const fetches = entry.parts.map((part) => {
-    const response = fetch(baseUrl + part.file, { signal: abort.signal });
+    // A part's name stays while its bytes change between versions, so a
+    // browser asks the host before it uses a kept one.
+    const response = fetch(baseUrl + part.file, { signal: abort.signal, cache: 'no-cache' });
     response.catch(() => {});
     return response;
   });

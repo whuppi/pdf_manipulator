@@ -30,6 +30,7 @@ class AuditedServer {
     List<String> corrupt = const [],
     List<String> truncate = const [],
     int eventDelayMs = 0,
+    int? maxAge,
   }) async {
     final StreamChannel<Object?> channel = spawnHybridUri(
       '/test/harness/audited_asset_server.dart',
@@ -40,6 +41,7 @@ class AuditedServer {
         'corrupt': corrupt,
         'truncate': truncate,
         'eventDelayMs': eventDelayMs,
+        'maxAge': maxAge,
       },
       stayAlive: true,
     );
@@ -90,6 +92,14 @@ class AuditedServer {
     _scope = 't${++_scopes}/';
     await settle();
     requests.clear();
+  }
+
+  /// Makes [hide] answer 404 from now, at the current location.
+  Future<void> hide(List<String> hide) async {
+    _channel.sink.add({
+      'faults': {'hide': hide},
+    });
+    await settle();
   }
 
   /// The worker script of the current location: this server's own, or the

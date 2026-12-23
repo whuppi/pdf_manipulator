@@ -122,6 +122,59 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
       expect(slow.asked('pdf_oxide_manifest.json'), ['GET $_manifestPath']);
     }, timeout: t(12));
 
+    // A host that lets a browser keep files for long must not make a page use
+    // an old manifest or part: the names never change, the content does, so
+    // each is asked of the host again before it is used.
+    test('a cached manifest is asked of the host before it is used', () async {
+      final cached = await AuditedServer.start(const [], maxAge: 3600);
+      addTearDown(cached.close);
+      await cached.begin(const []);
+      final manifest = cached.workerUrl.replaceFirst(
+        'executor_worker.js',
+        'pdf_oxide_manifest.json',
+      );
+      final primed = await web.window.fetch(manifest.toJS).toDart;
+      await primed.text().toDart;
+      await cached.hide([_manifestPath]);
+      final pdf = Pdf(
+        config: PdfConfig(webWorkerUrl: cached.workerUrl, webIoMode: mode),
+      );
+      addTearDown(pdf.dispose);
+      await expectLater(
+        pdf.ensureInitialized(),
+        throwsA(isA<PdfUnsupported>()),
+      );
+    }, timeout: t(4));
+
+    test('a cached part is asked of the host before it is used', () async {
+      final cached = await AuditedServer.start(const [], maxAge: 3600);
+      addTearDown(cached.close);
+      await cached.begin(const []);
+      final first = Pdf(
+        config: PdfConfig(webWorkerUrl: cached.workerUrl, webIoMode: mode),
+      );
+      addTearDown(first.dispose);
+      await first.ensureInitialized();
+      final doc = await first.open(PdfInput(src(minimalPdf)));
+      await doc.dispose();
+      await first.dispose();
+      WebExecutorBooter.setCompiledModulesAside();
+      await cached.hide([_partPath(module, 0)]);
+      final second = Pdf(
+        config: PdfConfig(webWorkerUrl: cached.workerUrl, webIoMode: mode),
+      );
+      addTearDown(second.dispose);
+      await expectLater(
+        second.open(PdfInput(src(minimalPdf))),
+        throwsA(
+          predicate(
+            (e) => e.toString().contains('$module.0.wasm'),
+            'an error naming $module.0.wasm',
+          ),
+        ),
+      );
+    }, timeout: t(12));
+
     for (final (fault, label) in [
       ('corrupt', 'a corrupt part'),
       ('truncate', 'a short part'),

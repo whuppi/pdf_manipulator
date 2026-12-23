@@ -14,6 +14,8 @@
 //                    out, as the manifest of an app that did not ship them;
 //   corrupt          paths whose served body has one byte changed;
 //   truncate         paths whose served body lacks its last bytes;
+//   maxAge           seconds a browser may keep a file it was served, as a
+//                    host with a long cache says;
 //   eventDelayMs     every message to the test side waits this long, in
 //                    order: a slow channel, which the harness's own proof
 //                    uses.
@@ -94,6 +96,10 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
         .then((_) => channel.sink.add(message));
   }
 
+  final maxAge = options['maxAge'];
+  final cache = <String, String>{
+    if (maxAge != null) 'cache-control': 'public, max-age=$maxAge',
+  };
   final server = await HttpServer.bind('localhost', 0);
   final files = createStaticHandler('.');
   Response page() => Response.ok(
@@ -115,7 +121,9 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
     if (now.hidden.contains(path)) {
       return now.spa ? page() : Response.notFound('hidden', headers: _headers);
     }
-    final response = (await files(request)).change(headers: _headers);
+    final response = (await files(
+      request,
+    )).change(headers: {..._headers, ...cache});
     if (response.statusCode == 404 && now.spa) return page();
     if (response.statusCode != 200 || request.method != 'GET') return response;
     if (path == _manifest && now.without.isNotEmpty) {

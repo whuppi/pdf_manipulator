@@ -91,7 +91,9 @@ Future<JSObject> _compileParts(String baseUrl, _WasmModuleEntry module) async {
       web.window
           .fetch(
             '$baseUrl${part.file}'.toJS,
-            web.RequestInit(signal: abort.signal),
+            // A part's name stays while its bytes change between versions, so
+            // a browser asks the host before it uses a kept one.
+            web.RequestInit(signal: abort.signal, cache: 'no-cache'),
           )
           .toDart
         ..ignore(),

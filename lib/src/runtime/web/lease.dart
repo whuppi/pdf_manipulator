@@ -125,7 +125,7 @@ external int _atomicsNotify(JSObject typedArray, int index);
 external JSPromise<JSObject> _wasmCompileStreaming(JSAny source);
 
 @JS('fetch')
-external JSPromise<JSObject> _fetch(JSString url);
+external JSPromise<JSObject> _fetch(JSString url, web.RequestInit init);
 
 void _sabSignal(JSObject sab, int status) {
   final view = _I32(sab, 0, 1);
