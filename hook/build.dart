@@ -225,10 +225,7 @@ Future<void> _resolveNative({
         // A release version reaches this only when its prebuilt is missing.
         if (effectiveVersion != '0.0.0') {
           stderr.writeln(
-            'pdf_manipulator: no prebuilt $assetName for v$effectiveVersion, '
-            'so it is compiled from source now, which takes several minutes '
-            'and needs Rust ${requiredRustVersion(packageRoot)} or newer '
-            '(https://rustup.rs).',
+            sourceBuildNotice(packageRoot, assetName, effectiveVersion),
           );
         }
         return _compileNativeFromHook(

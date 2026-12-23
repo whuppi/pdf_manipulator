@@ -162,14 +162,27 @@ String? _onPath(String tool, Map<String, String> env) {
   return null;
 }
 
+/// The toolchain a source build needs, named with the pinned version when
+/// there is one.
+String _rustNeeded(Uri packageRoot) {
+  final version = requiredRustVersion(packageRoot);
+  return version == null ? 'Rust' : 'Rust $version or newer';
+}
+
+/// What the hook says before it compiles a release, which happens only when
+/// the prebuilt [assetName] of [version] is missing.
+String sourceBuildNotice(Uri packageRoot, String assetName, String version) =>
+    'pdf_manipulator: no prebuilt $assetName for v$version, so it is compiled '
+    'from source now, which takes several minutes and needs '
+    '${_rustNeeded(packageRoot)} (https://rustup.rs).';
+
 /// What the build says when it must compile and no cargo is found.
 String missingRustMessage(Uri packageRoot) {
-  final needed = requiredRustVersion(packageRoot);
   final install = Platform.isWindows
       ? 'winget install Rustlang.Rustup'
       : "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh";
   return "pdf_manipulator's PDF engine must be compiled from source, which "
-      'needs Rust${needed == null ? '' : ' $needed or newer'}, but no cargo '
+      'needs ${_rustNeeded(packageRoot)}, but no cargo '
       'was found, neither on PATH nor in the rustup folder.\n'
       '\n'
       'Install it, then build again:\n'

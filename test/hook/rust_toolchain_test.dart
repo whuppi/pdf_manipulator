@@ -86,4 +86,27 @@ void main() {
       ),
     );
   });
+
+  test('with no pinned version, neither message names one', () {
+    for (final message in [
+      missingRustMessage(home.uri),
+      sourceBuildNotice(home.uri, 'libpdf_oxide.so', '6.0.16'),
+    ]) {
+      expect(message, contains('needs Rust'));
+      expect(message, isNot(contains('null')));
+      expect(message, isNot(contains('or newer')));
+    }
+  });
+
+  test('before it compiles a release, the hook names the file and Rust', () {
+    final root = Directory.current.uri;
+    expect(
+      sourceBuildNotice(root, 'libpdf_oxide.so', '6.0.16'),
+      allOf(
+        contains('libpdf_oxide.so'),
+        contains('v6.0.16'),
+        contains('Rust ${requiredRustVersion(root)} or newer'),
+      ),
+    );
+  });
 }
