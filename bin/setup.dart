@@ -78,7 +78,19 @@ const Map<String, List<String>> _nativeBuildArgs = {
   'windows': ['windows', '--debug'],
 };
 
+const _flags = ['--force', '--check', '-h', '--help'];
+
 void main(List<String> args) async {
+  // A mistyped flag that was skipped would install where it meant to look.
+  final unknown = args.where(
+    (a) => a.startsWith('-') && a != '--' && !_flags.contains(a),
+  );
+  if (unknown.isNotEmpty) {
+    stderr.writeln('Error: unknown flag "${unknown.first}".');
+    stderr.writeln('Valid: ${_flags.join(', ')}');
+    exit(1);
+  }
+
   if (args.contains('-h') || args.contains('--help')) {
     stdout.writeln(_help);
     return;

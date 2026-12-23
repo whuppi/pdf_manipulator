@@ -20,7 +20,7 @@ import '../harness/timeouts.dart';
 const _parts = ['pdf_oxide_bg.0.wasm', 'pdf_oxide_bg.1.wasm'];
 const _manifest = 'pdf_oxide_manifest.json';
 const _installed = [..._parts, _manifest, 'pdf_oxide.js', 'executor_worker.js'];
-const _record = 'pdf_oxide_setup.json';
+const _record = 'pdf_manipulator_setup.json';
 
 String _hash(List<int> bytes) => sha256.convert(bytes).toString();
 
@@ -245,6 +245,28 @@ class _Scene {
   }
 }
 
+/// A `flutter` in [bin] that logs where it ran and what with, and whose
+/// `clean` ends with [cleanExit].
+void _fakeFlutter(Directory bin, String log, {required int cleanExit}) {
+  if (Platform.isWindows) {
+    File(p.join(bin.path, 'flutter.bat')).writeAsStringSync(
+      '@echo off\r\necho %CD% %*>>"$log"\r\n'
+      'if "%1"=="clean" exit /b $cleanExit\r\n',
+    );
+    return;
+  }
+  final script = File(p.join(bin.path, 'flutter'))
+    ..writeAsStringSync(
+      '#!/bin/sh\necho "\$(pwd -P) \$*" >> "$log"\n'
+      '[ "\$1" = clean ] && exit $cleanExit\nexit 0\n',
+    );
+  Process.runSync('chmod', ['+x', script.path]);
+}
+
+String _pathWith(Directory bin) =>
+    '${bin.path}${Platform.isWindows ? ';' : ':'}'
+    '${Platform.environment['PATH']}';
+
 void main() {
   final timeout = t(60);
 
@@ -414,23 +436,9 @@ void main() {
       final scene = await _Scene.create();
       final bin = Directory(p.join(scene.root.path, 'bin'))..createSync();
       final log = p.join(scene.root.path, 'flutter.log');
-      if (Platform.isWindows) {
-        File(p.join(bin.path, 'flutter.bat')).writeAsStringSync(
-          '@echo off\r\necho %CD% %*>>"$log"\r\n'
-          'if "%1"=="clean" exit /b 7\r\n',
-        );
-      } else {
-        final script = File(p.join(bin.path, 'flutter'))
-          ..writeAsStringSync(
-            '#!/bin/sh\necho "\$(pwd -P) \$*" >> "$log"\n'
-            '[ "\$1" = clean ] && exit 7\nexit 0\n',
-          );
-        Process.runSync('chmod', ['+x', script.path]);
-      }
+      _fakeFlutter(bin, log, cleanExit: 7);
       Directory(p.join(scene.app.path, 'macos')).createSync();
-      final path =
-          '${bin.path}${Platform.isWindows ? ';' : ':'}'
-          '${Platform.environment['PATH']}';
+      final path = _pathWith(bin);
       final lib = p.join(scene.app.path, 'lib');
 
       final built = await scene.run(const ['macos'], from: lib, path: path);
@@ -473,4 +481,70 @@ void main() {
     },
     timeout: timeout,
   );
+
+  test('an unknown flag is refused by name and nothing is written', () async {
+    final scene = await _Scene.create();
+    for (final args in const [
+      ['--chek'],
+      ['--force', '--verbose'],
+      ['--help', '-x'],
+    ]) {
+      final result = await scene.run(args);
+      expect(result.code, isNot(0), reason: '$args: ${result.out}');
+      expect(result.out, contains('unknown flag "${args.last}"'));
+      expect(result.out, contains('--force, --check, -h, --help'));
+      expect(scene.web.existsSync(), isFalse, reason: '$args wrote');
+    }
+  }, timeout: timeout);
+
+  // What 6.0.9 took: -h, --help, --force, and the targets below.
+  test('every flag and target of 6.0.9 does what it did', () async {
+    final scene = await _Scene.create();
+    for (final help in const ['-h', '--help']) {
+      final result = await scene.run([help]);
+      expect(result.code, 0, reason: result.out);
+      expect(result.out, contains('Usage: flutter pub run'));
+      expect(scene.web.existsSync(), isFalse);
+    }
+    for (final args in const [
+      <String>[],
+      ['web'],
+      ['--force'],
+      ['--force', 'web'],
+      ['web', '--force'],
+    ]) {
+      final result = await scene.run(args);
+      expect(result.code, 0, reason: '$args: ${result.out}');
+      scene.expectVersion('1.0.0');
+    }
+
+    final bin = Directory(p.join(scene.root.path, 'bin'))..createSync();
+    final log = p.join(scene.root.path, 'flutter.log');
+    _fakeFlutter(bin, log, cleanExit: 0);
+    final path = _pathWith(bin);
+    for (final (target, build) in const [
+      ('android', 'apk --debug'),
+      ('ios', 'ios --debug --no-codesign'),
+      ('macos', 'macos --debug'),
+      ('linux', 'linux --debug'),
+      ('windows', 'windows --debug'),
+    ]) {
+      for (final force in const [false, true]) {
+        File(log).writeAsStringSync('');
+        final result = await scene.run([
+          if (force) '--force',
+          target,
+        ], path: path);
+        expect(result.code, 0, reason: result.out);
+        final ran = [
+          for (final line in File(log).readAsLinesSync())
+            line.substring(line.indexOf(' ') + 1).trim(),
+        ];
+        expect(ran, [if (force) 'clean', 'build $build']);
+      }
+    }
+    final unknown = await scene.run(const ['amiga']);
+    expect(unknown.code, 1);
+    expect(unknown.out, contains('unknown target "amiga"'));
+  }, timeout: timeout);
 }

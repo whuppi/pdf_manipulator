@@ -1,6 +1,6 @@
 // The web asset set of one app, in the folder setup owns
 // (`<app>/web/pdf_manipulator/`): staged beside the live files, switched in
-// one run with the manifest last, and recorded in pdf_oxide_setup.json.
+// one run with the manifest last, and recorded in pdf_manipulator_setup.json.
 //
 // The record is what tells a second run that nothing changed, `--check` what
 // is installed, and a later run which files setup wrote (so it can remove the
@@ -17,7 +17,7 @@ import 'resolver.dart';
 import 'wasm_parts.dart';
 
 /// The record beside the assets of what setup installed.
-const setupRecordFile = 'pdf_oxide_setup.json';
+const setupRecordFile = 'pdf_manipulator_setup.json';
 
 /// The ending of a file that is not switched in yet. A killed run leaves such
 /// files behind; the next run removes them.
@@ -93,7 +93,10 @@ class StagedWebSet {
   /// never switched in is removed.
   StagedWebSet(this.dir) {
     dir.createSync(recursive: true);
-    for (final file in dir.listSync(recursive: true).whereType<File>()) {
+    for (final file
+        in dir
+            .listSync(recursive: true, followLinks: false)
+            .whereType<File>()) {
       if (p.basename(file.path).contains(_stagedSuffix)) file.deleteSync();
     }
   }
@@ -167,7 +170,10 @@ class StagedWebSet {
       changed++;
     }
 
-    for (final file in dir.listSync(recursive: true).whereType<File>()) {
+    for (final file
+        in dir
+            .listSync(recursive: true, followLinks: false)
+            .whereType<File>()) {
       final name = p.relative(file.path, from: dir.path).replaceAll(r'\', '/');
       if (name == setupRecordFile ||
           hashes.containsKey(name) ||
@@ -277,7 +283,8 @@ Future<List<String>> webSetProblems({
       problems.add('$name is not the file of this version.');
     }
   }
-  for (final file in dir.listSync(recursive: true).whereType<File>()) {
+  for (final file
+      in dir.listSync(recursive: true, followLinks: false).whereType<File>()) {
     final name = p.relative(file.path, from: dir.path).replaceAll(r'\', '/');
     if (_writtenByEarlierVersions.hasMatch(name) &&
         !manifest.files.contains(name)) {
