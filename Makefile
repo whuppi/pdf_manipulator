@@ -165,6 +165,8 @@ format:
 #                        (80 for a Breaking bullet), whuppi/ci's tool/check_changelog_shape.sh;
 #                        migration coverage, tool/check_migration.sh and
 #                        tool/check_migration_snippets.sh
+#                      - no ignored or secret-like file is tracked, whuppi/ci's
+#                        tool/ci/check_tracked.sh
 #                      - fork tests: host/ unit tests for pure functions only;
 #                        none in patched upstream files or tests/; an engine
 #                        proof times on the thread's CPU clock, never the wall
@@ -221,6 +223,7 @@ fixtures:
 test-guards: check-notices check-licenses
 	@$(DART) test $(TIMEOUT) test/guards -p vm --concurrency=1
 	@bash tool/ci_tool.sh tool/check_changelog_shape.sh
+	@bash tool/ci_tool.sh tool/ci/check_tracked.sh
 	@./tool/check_migration.sh
 	@DART="$(DART)" FLUTTER="$(FLUTTER)" ./tool/check_migration_snippets.sh
 	@./tool/check_fork_tests.sh
@@ -477,8 +480,8 @@ test-audit: fixtures
 # Memory wall probe (tool/memprobe): release only — debug builds hold
 # far more and would measure the profiler, not the engine. The probe's own
 # tests run first: they prove its temp folder is removed however a run ends.
-# The probes' Cargo.lock files are committed (force-added past the stamped
-# *.lock ignore) and every build is --locked, so a run measures the same
+# The probes' Cargo.lock files are committed (.gitignore re-includes them) and
+# every build is --locked, so a run measures the same
 # crates on every machine and every day. A guard holds each crate a probe
 # shares with the engine at the engine's version: the probe builds what the
 # engine ships.
