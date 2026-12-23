@@ -166,6 +166,7 @@ CONTENT RULES (never change)
 - Fixed `setup` with `keep:` or `build:` compiling again on every run of a released version
 - Fixed `setup` for a native target not starting `flutter` on Windows, and building in the folder you stood in
 - Fixed a host that caches files for long serving old engine parts after an upgrade — the page now checks each with the host before using it
+- Fixed iOS apps needing Rust to build: the release now holds the engine as the dylibs Flutter asks for, and a build that does compile from source finds Rust from Xcode and says what it needs before it starts
 
 ## 6.0.15-dev.0
 
