@@ -576,6 +576,11 @@ of live and peak bytes, and in a process-wide pair.
   them to the process. An evicted value that another executor still holds can lower that
   executor's figure by its size. That can only keep an executor that should be kept,
   never retire one wrongly.
+- A font the machine has no face for is drawn with a bundled Liberation face
+  (`host/font_embed/faces.rs`). A face is decoded when a page first draws with it, held
+  once for the life of the process and counted to the process. One face is about
+  0.37 MB, all twelve 4.4 MB. On web each worker is its own wasm instance, so each lane
+  that renders holds its own copy: the ceiling is 4.4 MB times the number of those lanes.
 - The web `mem` field is the wasm linear memory. It never falls and no decision reads it.
 - On web, a non-Blob source under the transfer budget is copied once into the worker, as the
   pre-copy copies it to disk. The worker's `held` field is the sum of those copies; it is a
@@ -1212,7 +1217,7 @@ vendor/pdf_oxide/src/
 │   │   └── inventory, classify, policy, execute, encode, resample, report, stream, dct, redact_copy
 │   ├── content/                            ← content-stream reading as operators
 │   ├── font_subset/                        ← font subsets (TrueType, CFF)
-│   ├── font_embed/                         ← font embedding: the retrofit of a non-embedded simple font
+│   ├── font_embed/                         ← the bundled faces, and the retrofit of a non-embedded simple font
 │   ├── font_optimizer.rs                   ← Standard 14 unembedding
 │   ├── probe.rs                            ← the out-of-crate door that tool/memprobe runs requests through
 │   ├── cpu_clock.rs                        ← the thread CPU clock every timing proof and guard reads
@@ -1691,9 +1696,9 @@ Users speak capabilities, never cargo features. Core
 
 | Capability | Gates |
 |---|---|
-| `render` | page rasterization, image re-compression |
+| `render` | page rasterization, image re-compression; carries the 12 Liberation faces (1.9 MB, brotli-compressed) a font with no face on the machine is drawn with |
 | `signatures` | signing + verification |
-| `pdfa` | PDF/A validation + conversion; with `render` it carries the 12 Liberation faces (1.9 MB, brotli-compressed) the conversion embeds for Helvetica, Times and Courier |
+| `pdfa` | PDF/A validation + conversion; with `render`, the conversion embeds the faces for Helvetica, Times and Courier |
 | `office` | PDF ↔ DOCX/PPTX/XLSX (gates the office_oxide crate; requires `extract`) |
 | `extract` | text extraction + search + page/document classification (includes the CJK CID→Unicode tables) |
 

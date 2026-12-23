@@ -1,8 +1,9 @@
 // CHARTER — this battery alone proves: every read-only query answers
 // correctly on foreign-produced PDFs (open, extract, search, render,
 // images, signatures, validation, classification, outline plans, and
-// encrypted-document refusal). Mutations live in editor/sugar; scale
-// in stress.
+// encrypted-document refusal), and a rendered page shows letters, not
+// blocks, for a standard font the file does not embed. Mutations live in
+// editor/sugar; scale in stress.
 //
 // Diet: generated foreign fixtures (dart-pdf), the handwritten micro
 // fixtures (a second independent producer), and the committed
@@ -11,6 +12,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as img;
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
 
@@ -500,6 +502,53 @@ void registerDocTests(Pdf Function() createPdf) {
       expect(pages, hasLength(2));
       await doc.dispose();
     }, timeout: t(1));
+
+    test('a standard font the file does not embed draws letters, not blocks, '
+        'on an upright and a turned page', () async {
+      final pdf = createPdf();
+      final turned = TestSink();
+      await pdf
+          .editOnce(PdfInput(src(standard14TextPdf)), turned)
+          .rotatePages(by: PdfRotation.r90, pages: const PdfPages.all());
+
+      for (final (bytes, quarterTurn) in [
+        (standard14TextPdf, false),
+        (turned.takeBytes(), true),
+      ]) {
+        final doc = await pdf.open(PdfInput(src(bytes)));
+        addTearDown(doc.dispose);
+        final bitmap = await doc.bitmap(0, size: const PdfRenderSize.dpi(144));
+        final page = img.decodePng(bitmap.bytes)!;
+        // A quarter turn clockwise puts the upright pixel (x, y) at
+        // (width - 1 - y, x).
+        bool dark(int x, int y) =>
+            (quarterTurn
+                    ? page.getPixel(page.width - 1 - y, x)
+                    : page.getPixel(x, y))
+                .luminance <
+            128;
+
+        // Every line starts with FACE in 14 pt type at x = 40 pt. At two
+        // pixels a point this box covers its first four letters in all
+        // twelve faces. A solid block also passes an ink check, so the
+        // share of dark pixels is bounded from both sides.
+        for (var line = 1; line <= 12; line++) {
+          final baseline = (842 - (800 - 40 * line)) * 2;
+          var ink = 0;
+          for (var y = baseline - 22; y < baseline; y++) {
+            for (var x = 80; x < 144; x++) {
+              if (dark(x, y)) ink++;
+            }
+          }
+          expect(
+            ink / (64 * 22),
+            inInclusiveRange(0.06, 0.55),
+            reason: 'FACE on line $line, turned: $quarterTurn',
+          );
+        }
+        await doc.dispose();
+      }
+    }, timeout: t(2));
 
     test('a ToUnicode CMap is read whatever its line breaks and ranges per '
         'line', () async {

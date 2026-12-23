@@ -802,7 +802,7 @@ How do you know what to keep? Each capability covers a small set of methods. Cor
 | `extract` | `doc.extractText()`, `doc.text()`, `doc.search()`, `doc.classifyPages()`, `doc.classifyDocument()` | — | +3.5 MB |
 | `office` | `pdf.convertToOffice()`, `pdf.convertFromOffice()` (DOCX / PPTX / XLSX) | `extract`, automatically | +5.4 MB on top of `extract` |
 
-Dependencies are handled for you: `keep: [office]` switches on `extract` as well. Costs are measured one capability at a time, and capabilities share some code — so a combination can total a little less than the sum of its rows. The fonts `convertToPdfA` embeds are in the engine only when `pdfa` and `render` are both kept, so neither row counts them and that pair adds more than its two rows.
+Dependencies are handled for you: `keep: [office]` switches on `extract` as well. Costs are measured one capability at a time, and capabilities share some code — so a combination can total a little less than the sum of its rows. The twelve Liberation faces come with `render`: it draws a font the PDF names without embedding with them when the machine has none, and `convertToPdfA` embeds them when `pdfa` is kept too.
 
 Not sure? Use `keep: auto` — the scan answers this for you. And if you ever guess wrong, the error message names the missing capability.
 
