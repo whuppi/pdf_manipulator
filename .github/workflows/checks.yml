@@ -1,8 +1,9 @@
 # Every row of the package, in one workflow (whuppi/ci docs/ARCHITECTURE.md). The
 # plan decides once what the run takes: a row runs when the plan lists it, and
-# the gate judges them all. The pull request's own checks are pr-checks.yml. The rows
-# and the steps of each are written from tool/support.yaml and
-# .github/row-steps.yml by `make support-write`; never edit them by hand.
+# the gate judges them all, with the static jobs: the pull request's own checks
+# (whuppi/ci's pr-checks.yml) and the pins. The rows and the steps of each are
+# written from tool/support.yaml and .github/row-steps.yml by
+# `make support-write`; never edit them by hand.
 name: Checks
 
 on:
@@ -73,6 +74,29 @@ jobs:
             CONTRIBUTING.md
             SECURITY.md
           # support:end unread
+
+  # The static jobs: they run on every event, boot nothing and need no plan.
+  # The reusable pr-checks of whuppi/ci skips the jobs that read a pull request
+  # on a push and on a schedule.
+  pull-request-checks:
+    name: "static: Pull request checks"
+    permissions:
+      contents: read  # the reusable jobs only check out and lint
+    uses: whuppi/ci/.github/workflows/pr-checks.yml@v14.0.0
+
+  pins:
+    name: "static: Pin availability"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read  # reads the pins this checkout states
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned assets still reachable
+        shell: bash
+        run: bash tool/ci/upgrade.sh check-availability
 
 # support:begin rows
   rows-base:
@@ -278,7 +302,7 @@ jobs:
   gate:
     name: "gate: Checks"
     # support:begin gate-needs
-    needs: [plan, rows-base, rows-base-packages-write-on-forks, rows-portability-packages-write-on-forks]
+    needs: [pins, plan, pull-request-checks, rows-base, rows-base-packages-write-on-forks, rows-portability-packages-write-on-forks]
     # support:end gate-needs
     if: always()
     runs-on: ubuntu-24.04
