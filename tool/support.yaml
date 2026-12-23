@@ -36,8 +36,8 @@ unread:
 # the rows that share a `rust-cache-key` would otherwise save one near-empty
 # tree for all of them.
 #
-# Rows save caches on a push to dev and on a scheduled or manual run, never on
-# a pull request (.github/row-steps.yml). Writing ghcr needs `packages: write`,
+# Rows save caches only on a push to dev; a pull request, a scheduled run and a
+# manual run save none (.github/row-steps.yml). Writing ghcr needs `packages: write`,
 # which GitHub lowers to read for a fork's pull request: `on_forks` keeps the
 # rows there, and they save nothing.
 checks:
