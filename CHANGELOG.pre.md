@@ -155,6 +155,9 @@ CONTENT RULES (never change)
 ## 6.0.16-dev.0
 
 - The package now resolves with older `hooks` (2.0.0), `code_assets` (1.1.0), `ffi` (2.0.1), `package_config` (2.0.0) and `web` (1.0.0), and states Flutter 3.38 with Dart 3.10 as its oldest release; CI analyzes and tests that release with every dependency at its floor
+- Added a console warning when the web files were set up by another version than your app runs, or have no record of it — it names `setup`, and a failed start or first operation says the same
+- Added a reload message to a web start that fails because you deployed an update while the page was open
+- Changed `setup` to refuse an unknown flag, naming it, where it used to skip it and install
 - Added `setup --check`, which writes nothing and fails when the installed web files are not what this version and your pubspec would install, for CI
 - Changed `setup` to refuse an app with no `web/` folder, where it used to create one
 - Fixed `setup` run from a subfolder writing the web files there and leaving the app's own stale — they now always land in the app's `web/pdf_manipulator/`
