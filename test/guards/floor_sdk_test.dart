@@ -1,6 +1,6 @@
 // The oldest SDK the package supports is stated once and held everywhere:
-// FLOOR_FLUTTER and FLOOR_DART in tool/versions.env, the `sdk:` floor of
-// pubspec.yaml, and the README line. CI's floor job installs FLOOR_FLUTTER, so
+// FLUTTER_FLOOR_VERSION and FLOOR_DART in tool/versions.env, the `sdk:` floor of
+// pubspec.yaml, and the README line. CI's floor job installs FLUTTER_FLOOR_VERSION, so
 // a pubspec floor that moved alone would be tested on an SDK that no longer
 // matches it.
 //
@@ -32,7 +32,7 @@ void main() {
 
   test('the README names the floor Flutter and Dart', () {
     final readme = File('README.md').readAsStringSync();
-    final flutter = _pin('FLOOR_FLUTTER').split('.').take(2).join('.');
+    final flutter = _pin('FLUTTER_FLOOR_VERSION').split('.').take(2).join('.');
     final dart = _pin('FLOOR_DART').split('.').take(2).join('.');
     expect(
       readme,
@@ -41,6 +41,6 @@ void main() {
   });
 
   test('the floor Flutter is a full version, so CI installs one SDK', () {
-    expect(_pin('FLOOR_FLUTTER'), matches(RegExp(r'^\d+\.\d+\.\d+$')));
+    expect(_pin('FLUTTER_FLOOR_VERSION'), matches(RegExp(r'^\d+\.\d+\.\d+$')));
   });
 }

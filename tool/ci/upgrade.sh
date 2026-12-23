@@ -122,7 +122,7 @@ nextest_url() {  # version -> url
 # Always exits 0 so a caller's $(...) never trips set -e.
 http_status() {  # url -> code
   local code
-  code="$(curl -sS -o /dev/null -IL --connect-timeout 10 --retry 2 --retry-delay 2 \
+  code="$(curl -sS -o /dev/null -IL --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 \
           --max-redirs 5 -w '%{http_code}' "$1" 2>/dev/null || true)"
   printf '%s' "${code:-000}"
 }

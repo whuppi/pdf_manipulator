@@ -165,7 +165,7 @@ jobs:
           cache-backend: ghcr
           cache-save: ${{ github.event_name == 'push' }}
 
-  # The floors, on the OLDEST Flutter the package supports (FLOOR_FLUTTER in
+  # The floors, on the OLDEST Flutter the package supports (FLUTTER_FLOOR_VERSION in
   # tool/versions.env, which a step below puts in place of .fvmrc's): analyze the
   # shipped code (lib/bin/hook) against the OLDEST in-range deps, then run the
   # Dart-only tests (test/hook) on them, so the wide lower bounds and the Dart
@@ -192,12 +192,7 @@ jobs:
       # Dart still, and the floor check uses neither example.
       - name: Pin the oldest Flutter
         shell: bash
-        run: |
-          source tool/versions.env
-          printf '{\n  "flutter": "%s"\n}\n' "$FLOOR_FLUTTER" > .fvmrc
-          bash tool/floor_pubspec.sh < pubspec.yaml > pubspec.floor
-          mv pubspec.floor pubspec.yaml
-          rm -rf example example_trimmed
+        run: bash tool/ci/floor_tree.sh
       - uses: ./.github/actions/make-target
         with:
           make-target: test-floor

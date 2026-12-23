@@ -91,7 +91,7 @@ analyze-floor:
 
 # make test-floor  analyze-floor, then the Dart-only tests (test/hook) with the
 #                  runtime dependencies at their floors. CI runs it on the
-#                  oldest Flutter (FLOOR_FLUTTER in tool/versions.env), so the
+#                  oldest Flutter (FLUTTER_FLOOR_VERSION in tool/versions.env), so the
 #                  Dart floor of pubspec.yaml is tested too. Both run the floor
 #                  finder without the dev dependencies the guard tests need
 #                  (a newer analyzer wants a newer Dart than the floor, and no
@@ -214,6 +214,10 @@ test-guards: check-notices check-licenses
 	@./tool/check_cancel_polls.sh
 	@./tool/check_whole_buffers.sh
 	@bash tool/ci/inputs_changed_test.sh
+	@bash tool/ci/floor_tree_test.sh
+	@bash tool/ci/release_assets_test.sh
+	@bash tool/ci/sizes_inputs_test.sh
+	@bash tool/ci/merge_sizes_test.sh
 	@bad=$$(for f in $$(grep -rln "dart:io" test/ --include="*.dart"); do \
 	  grep -q "io-exempt:" "$$f" || echo "$$f"; \
 	done); \

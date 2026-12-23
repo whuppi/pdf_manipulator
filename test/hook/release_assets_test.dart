@@ -1,8 +1,9 @@
-// Every file the build hook can ask a release for is one the release uploads:
-// a name the list lacks is a 404, and every user on that target then needs
-// Rust to build the app.
+// Every file the build hook or the setup command can ask a release for is one
+// the release uploads, and the release uploads nothing else: a name the list
+// lacks is a 404, and every user on that target then needs Rust to build the
+// app.
 //
-// io-exempt: the release's asset list is the workflow that uploads it.
+// io-exempt: the release's asset list is the script that checks the uploads.
 
 import 'dart:io';
 
@@ -29,14 +30,14 @@ const _targets = [
   (OS.windows, Architecture.x64, null),
 ];
 
-/// The names the release workflow requires before it uploads.
+/// The names the release job requires and allows before it uploads.
 Set<String> _releaseAssets() {
-  final workflow = File('.github/workflows/release.yml').readAsStringSync();
+  final script = File('tool/ci/release_check_assets.sh').readAsStringSync();
   final list = RegExp(
-    r'EXPECTED=\(\n(.*?)\n\s*\)',
+    r'expected=\(\n(.*?)\n\s*\)',
     dotAll: true,
-  ).firstMatch(workflow);
-  if (list == null) fail('release.yml holds no EXPECTED asset list');
+  ).firstMatch(script);
+  if (list == null) fail('release_check_assets.sh holds no asset list');
   return {
     for (final line in list.group(1)!.split('\n'))
       if (line.trim().isNotEmpty) line.trim(),
@@ -65,13 +66,14 @@ Future<String> _assetNameFor(OS os, Architecture arch, IOSSdk? sdk) async {
 }
 
 void main() {
-  test('the release uploads every file the hook asks for', () async {
-    final uploaded = _releaseAssets();
-    final missing = <String>[];
-    for (final (os, arch, sdk) in _targets) {
-      final name = await _assetNameFor(os, arch, sdk);
-      if (!uploaded.contains(name)) missing.add(name);
-    }
-    expect(missing, isEmpty);
+  test('the release uploads exactly the files that are asked for', () async {
+    final asked = {
+      for (final (os, arch, sdk) in _targets)
+        await _assetNameFor(os, arch, sdk),
+      ...BuildConstants.load(Directory.current.uri).webAssets.values,
+    };
+    // NOTICES.txt is the one asset no code asks for: the release carries the
+    // licence notices of the binaries beside them.
+    expect(_releaseAssets().difference({'NOTICES.txt'}), asked);
   });
 }

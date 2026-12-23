@@ -1,9 +1,10 @@
 # Release pipeline: gate → discover → compile → upload → publish.
 #
 # All release logic lives in the shared whuppi/ci release.sh, run via the
-# release-tool action; the one pdf-specific piece — hashing the hand-written
-# web assets — is the local tool/ci/release_hooks.sh extension. This workflow
-# only handles job orchestration.
+# release-tool action. Every file the build hook and the setup command ask a
+# release for is uploaded, the hand-written web worker included, so the
+# release's own digests are the pinned hashes. This workflow only handles job
+# orchestration.
 #
 # Runners: infra jobs (gate, discover, upload, publish) use one
 # configurable runner (default: ubuntu-24.04). Compile jobs use
@@ -184,28 +185,15 @@ jobs:
     permissions:
       contents: write  # uploads binaries + stamps the release tag
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: '${{ needs.discover.outputs.tag }}'
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: artifacts/ }
       - name: Flatten assets
-        run: |
-          mkdir -p release
-          for runner in bin-macos bin-ios bin-android bin-linux bin-windows; do
-            for pdir in "artifacts/$runner"/*/; do
-              [ -d "$pdir" ] || continue
-              p=$(basename "$pdir")
-              for lib in "$pdir"*; do
-                [ -f "$lib" ] || continue
-                cp "$lib" "release/${p}-$(basename "$lib")"
-              done
-            done
-          done
-          if [ -d "artifacts/bin-wasm/wasm" ]; then
-            for f in artifacts/bin-wasm/wasm/*; do
-              [ -f "$f" ] || continue
-              cp "$f" "release/wasm-$(basename "$f")"
-            done
-          fi
-          ls -lh release/
+        run: bash tool/ci/release_flatten.sh artifacts release
       # The binaries are built from the tag's tree, and `make check-notices`
       # proved NOTICES current on it; the release carries those bytes.
       - name: Add the licence notices
@@ -218,53 +206,16 @@ jobs:
             "repos/${GH_REPO}/contents/NOTICES?ref=${TAG}" > release/NOTICES.txt
           [ -s release/NOTICES.txt ] || { echo "::error::NOTICES is empty or missing at $TAG"; exit 1; }
       - name: Verify all binaries present
-        run: |
-          EXPECTED=(
-            android-arm-libpdf_oxide.so
-            android-arm64-libpdf_oxide.so
-            android-x64-libpdf_oxide.so
-            android-x86-libpdf_oxide.so
-            ios-arm64-libpdf_oxide.dylib
-            ios-sim-arm64-libpdf_oxide.dylib
-            ios-sim-x64-libpdf_oxide.dylib
-            linux-arm64-libpdf_oxide.so
-            linux-x64-libpdf_oxide.so
-            macos-arm64-libpdf_oxide.dylib
-            macos-x64-libpdf_oxide.dylib
-            windows-arm64-pdf_oxide.dll
-            windows-x64-pdf_oxide.dll
-            wasm-pdf_oxide.js
-            wasm-pdf_oxide_manifest.json
-            wasm-pdf_oxide_bg.0.wasm
-            wasm-pdf_oxide_bg.1.wasm
-            wasm-pdf_oxide_asyncify_bg.0.wasm
-            wasm-pdf_oxide_asyncify_bg.1.wasm
-            NOTICES.txt
-          )
-          MISSING=()
-          for f in "${EXPECTED[@]}"; do
-            [ -f "release/$f" ] || MISSING+=("$f")
-          done
-          if [ ${#MISSING[@]} -gt 0 ]; then
-            echo "::error::Missing binaries: ${MISSING[*]}"
-            exit 1
-          fi
-          echo "All ${#EXPECTED[@]} binaries present"
+        run: bash tool/ci/release_check_assets.sh release
       - name: Upload binaries to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # This step runs before any checkout, so gh has no .git to infer the
-          # target repo from. GH_REPO names it, or gh exits "not a git repo".
+          # Named, so gh never has to infer the repository from the checkout.
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.discover.outputs.tag }}
         # gh ships on the runner; the release already exists (discover
         # created it), so just upload the binaries, clobbering on rerun.
         run: gh release upload "$TAG" release/* --clobber
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: '${{ needs.discover.outputs.tag }}'
-          fetch-depth: 0
-          persist-credentials: false
       - name: Add git install snippet
         uses: whuppi/ci/actions/release-tool@v2.12.0
         env:

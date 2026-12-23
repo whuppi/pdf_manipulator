@@ -54,14 +54,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          if [ "$EVENT" = pull_request ]; then
-            run=$(bash tool/ci/inputs_changed.sh .github/workflows/sizes.yml pull_request "$BASE" "$HEAD")
-          else
-            run=true
-          fi
-          echo "inputs changed: $run"
-          echo "run=$run" >> "$GITHUB_OUTPUT"
+        run: bash tool/ci/sizes_inputs.sh
 
   measure:
     name: "Measure: ${{ matrix.part }}"
@@ -131,15 +124,7 @@ jobs:
         shell: bash
         env:
           PARTS: ${{ runner.temp }}/sizes
-        run: |
-          python3 - "$PARTS" tool/.shake_sizes.json <<'PY'
-          import json, pathlib, sys
-          merged = {}
-          for part in sorted(pathlib.Path(sys.argv[1]).glob("sizes-*/.shake_sizes.json")):
-              merged.update(json.loads(part.read_text()))
-          pathlib.Path(sys.argv[2]).write_text(json.dumps(merged, indent=1))
-          print(json.dumps(merged, indent=1))
-          PY
+        run: python3 -I tool/ci/merge_sizes.py "$PARTS" tool/.shake_sizes.json
       - uses: ./.github/actions/make-target
         with:
           make-target: sizes-verify
