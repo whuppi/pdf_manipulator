@@ -87,12 +87,15 @@ class ResolveRequest {
 /// false if it was served from cache.
 Future<bool> resolveAsset(ResolveRequest req) async {
   // Step 1 — Cached
-  if (!req.force && await _tryCache(req)) return false;
+  if (!req.force && await tryCache(req)) return false;
 
   // Step 2 — Download (dev builds have no release to download from)
   if (req.version != '0.0.0') {
     final target = req.cacheFile ?? req.dest;
-    if (await _download(req.downloadUrl, target)) {
+    // Downloaded beside the target and renamed once verified, so a failed or
+    // killed download leaves the file that was there.
+    final partial = File('${target.path}.partial');
+    if (await _download(req.downloadUrl, partial)) {
       // Verify at download time, not on the next run's cache check —
       // release assets are not immutable by construction; the hash is.
       // The null-hash case mirrors the cache path exactly so the two can't
@@ -103,7 +106,7 @@ Future<bool> resolveAsset(ResolveRequest req) async {
       final expected = req.expectedHash;
       if (expected == null) {
         if (hasVendorSource(req.packageRoot)) {
-          target.deleteSync();
+          partial.deleteSync();
           return _resolveFromSource(req);
         }
         _log.warning(
@@ -111,27 +114,26 @@ Future<bool> resolveAsset(ResolveRequest req) async {
           'download WITHOUT verification (no source to rebuild from). '
           'This usually means asset_hashes.dart is missing an entry.',
         );
-        _copyIfNeeded(target, req.dest);
-        return true;
-      }
-      if (await _sha256Of(target) != expected) {
+      } else if (await sha256Of(partial) != expected) {
         _log.warning(
           '${req.assetName}: downloaded file does not match the '
           'pinned hash — discarding and falling back to source.',
         );
-        target.deleteSync();
+        partial.deleteSync();
         return _resolveFromSource(req);
       }
+      partial.renameSync(target.path);
       _copyIfNeeded(target, req.dest);
       return true;
     }
+    if (partial.existsSync()) partial.deleteSync();
     _log.info('download unavailable, trying source compile');
   }
 
   return _resolveFromSource(req);
 }
 
-/// Step 1: serve an existing file ONLY with a proof.
+/// Step 1 of the waterfall: serve an existing file ONLY with a proof.
 ///
 /// Exactly two reuses are legitimate:
 ///   - the file's content matches the pinned hash, or
@@ -143,12 +145,12 @@ Future<bool> resolveAsset(ResolveRequest req) async {
 /// freshness is cargo's question — its fingerprint check is ~1s when
 /// nothing changed, and the alternative is trusting an unprovable
 /// binary.
-Future<bool> _tryCache(ResolveRequest req) async {
+Future<bool> tryCache(ResolveRequest req) async {
   final cached = req.cacheFile ?? req.dest;
   if (!cached.existsSync()) return false;
 
   if (req.expectedHash != null) {
-    if (await _sha256Of(cached) == req.expectedHash) {
+    if (await sha256Of(cached) == req.expectedHash) {
       _log.info('using cached ${cached.path} (hash verified)');
       _copyIfNeeded(cached, req.dest);
       return true;
@@ -178,8 +180,9 @@ Future<bool> _tryCache(ResolveRequest req) async {
   return true;
 }
 
-Future<String> _sha256Of(File file) async =>
-    sha256.convert(await file.readAsBytes()).toString();
+/// The SHA-256 of [file] in hex, read as a stream: an asset can be 180 MB.
+Future<String> sha256Of(File file) async =>
+    (await sha256.bind(file.openRead()).first).toString();
 
 /// Steps 3 + 4 of the waterfall: vendor-source compile, then
 /// submodule init + compile, then the explanatory failure.
@@ -223,15 +226,21 @@ Future<bool> _resolveFromSource(ResolveRequest req) async {
 /// Copy [src] to [dest] if they're different paths.
 void _copyIfNeeded(File src, File dest) {
   if (src.path == dest.path) return;
-  dest.parent.createSync(recursive: true);
-  src.copySync(dest.path);
+  _replaceWithCopy(src, dest);
 }
 
 /// Cache [src] to [cacheFile] if cache is configured.
 void _cacheIfNeeded(File src, File? cacheFile) {
   if (cacheFile == null || src.path == cacheFile.path) return;
-  cacheFile.parent.createSync(recursive: true);
-  src.copySync(cacheFile.path);
+  _replaceWithCopy(src, cacheFile);
+}
+
+/// Copies [src] onto [dest] through a file beside it, so [dest] is never half
+/// written.
+void _replaceWithCopy(File src, File dest) {
+  dest.parent.createSync(recursive: true);
+  final partial = src.copySync('${dest.path}.partial');
+  partial.renameSync(dest.path);
 }
 
 /// Check if `vendor/pdf_oxide/Cargo.toml` exists.
