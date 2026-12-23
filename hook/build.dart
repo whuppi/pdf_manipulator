@@ -203,7 +203,7 @@ Future<void> _resolveNative({
   required LinkMode linkMode,
   required BuildInput buildInput,
 }) async {
-  final assetName = '$targetKey-$libFileName';
+  final assetName = releaseAssetName(targetKey, libFileName);
 
   // Prebuilt release binaries exist ONLY for the default feature set on the
   // default (speed) build. A kept subset or a non-default build (size/debug)

@@ -43,7 +43,6 @@ class _Target {
 }
 
 const _dylib = 'libpdf_oxide.dylib';
-const _staticLib = 'libpdf_oxide.a';
 const _so = 'libpdf_oxide.so';
 const _dll = 'pdf_oxide.dll';
 
@@ -52,9 +51,9 @@ const _macos = [
   _Target('x86_64-apple-darwin', 'macos-x64', _dylib),
 ];
 const _ios = [
-  _Target('aarch64-apple-ios', 'ios-arm64', _staticLib),
-  _Target('aarch64-apple-ios-sim', 'ios-sim-arm64', _staticLib),
-  _Target('x86_64-apple-ios', 'ios-sim-x64', _staticLib),
+  _Target('aarch64-apple-ios', 'ios-arm64', _dylib),
+  _Target('aarch64-apple-ios-sim', 'ios-sim-arm64', _dylib),
+  _Target('x86_64-apple-ios', 'ios-sim-x64', _dylib),
 ];
 const _linuxX64 = _Target('x86_64-unknown-linux-gnu', 'linux-x64', _so);
 const _linuxArm64 = _Target('aarch64-unknown-linux-gnu', 'linux-arm64', _so);
@@ -89,7 +88,7 @@ Future<void> main(List<String> args) async {
     case 'macos':
       await _compileAll(_macos);
     case 'ios':
-      await _compileAll(_ios, strip: true);
+      await _compileAll(_ios);
     case 'linux':
       await _doLinux();
     case 'android':
@@ -155,30 +154,9 @@ Future<void> _compileOne(
   stderr.writeln('  → ${outFile.path} (${outFile.lengthSync()} bytes)');
 }
 
-Future<void> _compileAll(List<_Target> targets, {bool strip = false}) async {
+Future<void> _compileAll(List<_Target> targets) async {
   for (final t in targets) {
     await _compileOne(t);
-    if (strip) {
-      // -S drops debug symbols from the static archive (still large, but
-      // smaller than the un-stripped .a). A missing or failing strip leaves a
-      // valid, just-larger .a — warn, never fail the build over it (e.g. a
-      // cross-compile from a host without strip).
-      final archive = p.join(_outBase(), t.key, t.lib);
-      try {
-        final r = Process.runSync('strip', ['-S', archive]);
-        if (r.exitCode != 0) {
-          stderr.writeln(
-            '  ⚠ strip -S failed for $archive (exit ${r.exitCode}) — '
-            'shipping an unstripped archive. ${(r.stderr as String).trim()}',
-          );
-        }
-      } on ProcessException catch (e) {
-        stderr.writeln(
-          '  ⚠ strip unavailable (${e.message}) — '
-          'shipping an unstripped archive: $archive',
-        );
-      }
-    }
   }
 }
 
@@ -235,7 +213,7 @@ Future<void> _doWindows() async {
 Future<void> _doNative() async {
   if (Platform.isMacOS) {
     await _compileAll(_macos);
-    await _compileAll(_ios, strip: true);
+    await _compileAll(_ios);
   }
   if (Platform.isLinux) {
     await _compileOne(_linuxX64);

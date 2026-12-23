@@ -252,8 +252,7 @@ jobs:
           #    exercise the full multi-target matrix that the per-target
           #    consumer hook never sees. Mirrors the release compile matrix
           #    1:1 — every target, so no compile path stays
-          #    untested-until-release (ios
-          #    is the only staticlib path; each OS has its own linker path).
+          #    untested-until-release (each OS has its own linker path).
           #    The workflow's relative COMPILE_OUTPUT_DIR reproduces the
           #    release output layout. ──
           # compile rows share the hook rows' deps archive (`cache:`) but
