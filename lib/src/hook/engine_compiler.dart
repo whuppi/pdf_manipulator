@@ -68,6 +68,10 @@ String targetKeyFor(CodeConfig code) {
   };
 }
 
+/// The release asset the hook downloads for [targetKey]'s [libFileName].
+String releaseAssetName(String targetKey, String libFileName) =>
+    '$targetKey-$libFileName';
+
 /// The [LinkMode] Flutter asked for.
 LinkMode linkModeFor(CodeConfig code) {
   return switch (code.linkModePreference) {
@@ -103,6 +107,21 @@ Map<String, String> androidLinkerEnv(CodeConfig code, String targetTriple) {
       'CARGO_TARGET_${targetTriple.toUpperCase().replaceAll('-', '_')}';
   _log.info('NDK linker: $linker');
   return {'${envKey}_LINKER': linker, '${envKey}_AR': ar};
+}
+
+/// Cargo environment for an iOS dylib, device or simulator: it runs on the
+/// oldest iOS the package supports, names itself `@rpath/...`, and leaves room
+/// in its header for the longer name Flutter gives it with
+/// `install_name_tool`. Empty for every other target.
+Map<String, String> iosLinkerEnv(String targetTriple) {
+  if (!targetTriple.contains('-apple-ios')) return const {};
+  final envKey = targetTriple.toUpperCase().replaceAll('-', '_');
+  return {
+    'IPHONEOS_DEPLOYMENT_TARGET': '13.0',
+    'CARGO_TARGET_${envKey}_RUSTFLAGS':
+        '-C link-arg=-Wl,-headerpad_max_install_names '
+        '-C link-arg=-Wl,-install_name,@rpath/libpdf_oxide.dylib',
+  };
 }
 
 /// Ensures the Rust target [targetTriple] is installed. Probes rustc's
@@ -204,9 +223,8 @@ void ensureCargoVersion(Uri packageRoot) {
   // "cargo 1.84.0 (66221abde 2024-11-19)" → 1.84.0. Match the "cargo <semver>"
   // token directly rather than a fixed word index, so a prefix line (e.g. a
   // cargo deprecation warning ahead of the version) can't shift the parse.
-  final versionMatch = RegExp(
-    r'cargo\s+(\d+\.\d+\.\d+)',
-  ).firstMatch(probe.stdout as String);
+  final versionMatch = RegExp(r'cargo\s+(\d+\.\d+\.\d+)')
+      .firstMatch(probe.stdout as String);
   if (versionMatch == null) return;
   final detected = versionMatch.group(1)!;
   final cmp = compareRustToPin(detected, required);
@@ -351,9 +369,8 @@ Future<void> buildWasmParts({
       asyncify: asyncify,
     );
     outDir.createSync(recursive: true);
-    File(
-      p.join(whole.path, 'pdf_oxide.js'),
-    ).copySync(p.join(outDir.path, 'pdf_oxide.js'));
+    File(p.join(whole.path, 'pdf_oxide.js'))
+        .copySync(p.join(outDir.path, 'pdf_oxide.js'));
     removeWasmModule(outDir, asyncifyWasmModule);
     writeWasmParts(
       wasm: File(p.join(whole.path, '$normalWasmModule.wasm')),
@@ -617,7 +634,7 @@ Future<void> compileEngineForTarget({
 
   ensureRustTarget(targetTriple);
 
-  final env = <String, String>{...environment};
+  final env = <String, String>{...iosLinkerEnv(targetTriple), ...environment};
   stripXcodeFromPath(env);
 
   final result = await Process.run(

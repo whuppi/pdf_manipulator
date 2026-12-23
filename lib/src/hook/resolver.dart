@@ -290,8 +290,8 @@ String readVersion(Uri packageRoot) {
 /// the bytes already on disk via an HTTP Range request. This only makes the
 /// download try harder before giving up — the caller's waterfall is
 /// unchanged: a genuine, persistent failure still returns false and falls
-/// through to the source compile. Large assets (the iOS static lib is
-/// ~180 MB) are on the wire long enough to hit a transient blip; a bare
+/// through to the source compile. Large assets (an engine library is
+/// ~30 MB) are on the wire long enough to hit a transient blip; a bare
 /// restart-from-zero retry would keep failing at the same point, so each
 /// retry continues where the last one stopped (issue #183 follow-up).
 Future<bool> _download(String url, File dest) async {

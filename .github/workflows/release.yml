@@ -224,9 +224,9 @@ jobs:
             android-arm64-libpdf_oxide.so
             android-x64-libpdf_oxide.so
             android-x86-libpdf_oxide.so
-            ios-arm64-libpdf_oxide.a
-            ios-sim-arm64-libpdf_oxide.a
-            ios-sim-x64-libpdf_oxide.a
+            ios-arm64-libpdf_oxide.dylib
+            ios-sim-arm64-libpdf_oxide.dylib
+            ios-sim-x64-libpdf_oxide.dylib
             linux-arm64-libpdf_oxide.so
             linux-x64-libpdf_oxide.so
             macos-arm64-libpdf_oxide.dylib
