@@ -1,0 +1,6 @@
+# The review rule of the dev and prod branches, read by the ruleset that
+# tool/ci/print_ruleset.sh prints: two approvals, a code owner's approval where
+# CODEOWNERS names one, and a new push dismisses the old approvals.
+approvals: 2
+code_owners: true
+dismiss_stale: true

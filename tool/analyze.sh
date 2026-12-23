@@ -76,13 +76,12 @@ for pkg in "${PACKAGES[@]}"; do
   format_pkg "$PKG_ROOT/$pkg" lib bin test tool integration_test test_driver
 done
 
-# ── Shared Dart analysis core (stamped from whuppi/ci) ──────────────
+# ── Shared Dart analysis core (whuppi/ci) ───────────────────────────
 # Suppression-comment ban + dart analyze --fatal-infos over the package
-# dirs. Canonical script lives in whuppi/ci; a gate change lands here
-# through a re-stamp, never an edit to this copy. Its single EXAMPLE_DIR
+# dirs, run from the release this package's workflows pin. Its single EXAMPLE_DIR
 # is left empty: every package below is analyzed in its own folder.
 ANALYZE_DIRS="lib bin test hook" EXAMPLE_DIR="" \
-  DART="$DART" FLUTTER="$FLUTTER" bash "$SCRIPT_DIR/analyze_core.sh"
+  DART="$DART" FLUTTER="$FLUTTER" bash "$SCRIPT_DIR/ci_tool.sh" tool/analyze_core.sh
 
 for pkg in "${PACKAGES[@]}"; do
   echo "=== Dart: analyze $pkg ==="

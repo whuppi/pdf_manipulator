@@ -1,4 +1,4 @@
-.PHONY: ci-setup check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses bench bench-gate \
+.PHONY: support support-write check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm compile-natives \
        test test-pkg-native test-unit test-audit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
@@ -31,14 +31,25 @@ VERBOSE := $(if $(CI),--verbose,)
 #
 # make check    Full local gate before PR.
 
-check: lint-shell analyze check-keep-sets check-bindings test-floor platforms verify-tarball test-guards test test-audit test-example
+check: lint-shell analyze check-keep-sets check-bindings test-floor platforms verify-tarball test-guards support test test-audit test-example
 
-# make hooks    Activate the repo's git hooks (commit-msg, pre-commit).
-#               Run once after cloning — they stay dormant otherwise.
-#               Idempotent.
+# make hooks    Install the commit-msg and pre-commit hooks into this clone
+#               (whuppi/ci's, run through tool/ci_tool.sh). Run once after
+#               cloning. Idempotent.
 hooks:
-	@git config core.hooksPath .githooks
-	@echo "✓ git hooks active (core.hooksPath → .githooks)"
+	@bash tool/ci_tool.sh tool/ci/install_hooks.sh
+
+# make support        tool/support.yaml, the model of what CI runs, checked
+#                     against the files written from it: the rows of checks.yml.
+# make support-write  Writes them again after a change of the model.
+# The support tool runs from whuppi/ci's tree, outside this package, so
+# tool/support_dart.sh runs its Dart from the package root.
+SUPPORT_DART = bash $(CURDIR)/tool/support_dart.sh $(DART)
+support:
+	@DART="$(SUPPORT_DART)" bash tool/ci_tool.sh tool/support_matrix/support.sh check
+
+support-write:
+	@DART="$(SUPPORT_DART)" bash tool/ci_tool.sh tool/support_matrix/support.sh write
 
 # ═══════════════════════════════════════════════════════════════════
 # § 2 — Analyze
@@ -96,8 +107,12 @@ analyze-floor:
 #                  finder without the dev dependencies the guard tests need
 #                  (a newer analyzer wants a newer Dart than the floor, and no
 #                  consumer resolves dev dependencies).
+# On CI the row installs the oldest SDK beside the pinned one (fvm-floor) and
+# names its programs, and the checkout is first turned into the package that SDK
+# can resolve (tool/ci/floor_tree.sh).
 test-floor:
-	$(DART) tool/floor_finder.dart --check
+	$(if $(CI),bash tool/ci/floor_tree.sh)
+	$(if $(CI),"$$FVM_FLOOR_DART",$(DART)) tool/floor_finder.dart --check
 
 # make floors [NAME=...]  The floor finder: steps each runtime dependency's lower
 #                  bound down one release at a time until a check breaks, and
@@ -111,18 +126,18 @@ floors:
 
 # make platforms  Gate pub.dev platform support: pana (the exact analyzer
 #                 pub.dev runs, pinned + radar-tracked) must still report all 6
-#                 platforms, else a regression like an unconditional dart:io/ffi
-#                 import silently drops web. Shared gate tool/platforms_gate.sh
-#                 (canonical in whuppi/ci, stamped into tool/); PANA_VERSION
-#                 comes from this repo's tool/versions.env.
+#                 platforms pubspec.yaml's `platforms:` block claims, else a
+#                 regression like an unconditional dart:io/ffi import silently
+#                 drops web. whuppi/ci's gate; PANA_VERSION comes from this
+#                 repo's tool/versions.env.
 platforms:
-	@DART="$(DART)" EXPECTED_PLATFORMS="android ios linux macos windows web" bash tool/platforms_gate.sh
+	@DART="$(DART)" bash tool/ci_tool.sh tool/platforms_gate.sh
 
 # make lint-shell  Shell portability gate: shellcheck + a bash 4.0+ scan
 #                  that catches macOS bash 3.2 breaks in scripts and in
 #                  workflow run: blocks. Mirrors the CI workflow-lint job.
 lint-shell:
-	@bash tool/lint_shell.sh
+	@bash tool/ci_tool.sh tool/lint_shell.sh
 
 # make format  Format all Dart (root + example), each from its own package root
 #              so the resolved language version matches CI. make analyze formats
@@ -147,7 +162,7 @@ format:
 #                        public API element pub.dev counts (implicit
 #                        constructors included)
 #                      - changelog bullets stay one sentence: at most 60 words
-#                        (80 for a Breaking bullet), tool/check_changelog_shape.sh;
+#                        (80 for a Breaking bullet), whuppi/ci's tool/check_changelog_shape.sh;
 #                        migration coverage, tool/check_migration.sh and
 #                        tool/check_migration_snippets.sh
 #                      - fork tests: host/ unit tests for pure functions only;
@@ -205,7 +220,7 @@ fixtures:
 # whole rather than marked 15 times.
 test-guards: check-notices check-licenses
 	@$(DART) test $(TIMEOUT) test/guards -p vm --concurrency=1
-	@./tool/check_changelog_shape.sh
+	@bash tool/ci_tool.sh tool/check_changelog_shape.sh
 	@./tool/check_migration.sh
 	@DART="$(DART)" FLUTTER="$(FLUTTER)" ./tool/check_migration_snippets.sh
 	@./tool/check_fork_tests.sh
@@ -218,6 +233,7 @@ test-guards: check-notices check-licenses
 	@bash tool/ci/release_assets_test.sh
 	@bash tool/ci/sizes_inputs_test.sh
 	@bash tool/ci/merge_sizes_test.sh
+	@bash tool/ci/keep_alive_test.sh
 	@bad=$$(for f in $$(grep -rln "dart:io" test/ --include="*.dart"); do \
 	  grep -q "io-exempt:" "$$f" || echo "$$f"; \
 	done); \
@@ -340,6 +356,11 @@ $(ASYNCIFY_OUT): $(WASM_OUT) lib/src/hook/asyncify_list.dart vendor/pdf_oxide/bi
 # make compile-windows   Windows x64 + arm64.
 # make compile-wasm      WASM + JS glue.
 # make compile-natives   All native targets the host can build.
+
+# On CI the compile rows write their outputs where the release does.
+ifdef CI
+compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm: export COMPILE_OUTPUT_DIR ?= out
+endif
 
 compile-macos:
 	$(DART) tool/compile.dart macos
@@ -638,7 +659,7 @@ test-rust-run: export CARGO_PROFILE_TEST_OPT_LEVEL := 1
 # runs beside it: same set, nothing lost. Required, never optional — a
 # silent fallback to `cargo test` would make "the suite passed" mean two
 # different things on two machines. CI-installed the same way GTK is (see
-# ensure_gtk): pinned + sha256-verified through fetch_verified.sh; a dev
+# ensure_gtk): pinned + sha256-verified through whuppi/ci's fetch_verified.sh; a dev
 # machine gets the exact install command instead of a surprise download.
 # (mold was tried for the ~330 links and measured no gain — the build half
 # is rustc-bound on the runner's cores, not link-bound. Don't re-add it
@@ -647,7 +668,7 @@ define ensure_nextest
 	@$(CARGO) nextest --version >/dev/null 2>&1 || { \
 		if [ -n "$$CI" ] && [ "$$(uname -s)" = Linux ] && [ "$$(uname -m)" = x86_64 ]; then \
 			. tool/versions.env; \
-			bash tool/fetch_verified.sh \
+			bash tool/ci_tool.sh tool/fetch_verified.sh \
 			  "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$$NEXTEST_VERSION/cargo-nextest-$$NEXTEST_VERSION-x86_64-unknown-linux-gnu.tar.gz" \
 			  "$$NEXTEST_SHA256_LINUX_X64" /tmp/nextest.tar.gz && \
 			tar -xzf /tmp/nextest.tar.gz -C "$$HOME/.cargo/bin" cargo-nextest; \
@@ -741,7 +762,7 @@ test-example-macos:
 # vendor source (needs Rust; first run pays the cargo build). The contract is
 # about engine features, not the platform, so any desktop proves it: macOS
 # locally, linux in CI (TRIMMED_DEVICE=linux), where it costs no macOS runner.
-TRIMMED_DEVICE ?= macos
+TRIMMED_DEVICE ?= $(if $(filter Linux,$(shell uname)),linux,macos)
 test-example-trimmed:
 	@echo "=== Example: $(TRIMMED_DEVICE) (trimmed engine) ==="
 	$(if $(filter linux,$(TRIMMED_DEVICE)),$(call ensure_gtk))
@@ -773,22 +794,16 @@ test-example-android:
 	rc=$$?; kill $$logcat 2>/dev/null; exit $$rc
 
 # Runs on the booted simulator. CI boots the simulator via setup-ios.
-# make ci-setup  Nothing: a Full Test row run with ssh: setup provisions its
-#                tools through make-target, runs this, then holds for SSH.
-ci-setup:
-	@echo "provisioned; nothing to run"
-
 test-example-ios:
 	@echo "=== Example: iOS ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
 	@# The first `simctl spawn` on a fresh simulator is slow on a CI Mac, slow enough that
 	@# flutter_tools' log stream attaches after the app prints its VM Service URL; one spawn
-	@# here warms it, and ios_vm_rescue.sh relaunches the app if the line is still missed.
+	@# here warms it. A launch whose line is still missed is restarted by the launch
+	@# watchdog of whuppi/ci's ios-simulator capability, which reads the `-v` trace.
 	@xcrun simctl spawn booted log show --last 1s >/dev/null 2>&1 || true
-	@set -o pipefail; R=$$PWD/$(TEST_RESULTS_DIR); : > $$R/int-ios.log; \
-	bash tool/ios_vm_rescue.sh $$R/int-ios.log & rescue=$$!; \
-	cd example && $(FLUTTER) test -v $(TIMEOUT) integration_test/pdf_smoke_test.dart --file-reporter json:../$(TEST_RESULTS_DIR)/int-ios.json 2>&1 | tee $$R/int-ios.log; \
-	rc=$$?; kill $$rescue 2>/dev/null; exit $$rc
+	@set -o pipefail; R=$$PWD/$(TEST_RESULTS_DIR); \
+	cd example && $(FLUTTER) test -v $(TIMEOUT) integration_test/pdf_smoke_test.dart --file-reporter json:../$(TEST_RESULTS_DIR)/int-ios.json 2>&1 | tee $$R/int-ios.log
 
 test-example-device:
 	@echo "=== Example: device=$(DEVICE) ==="
@@ -857,7 +872,7 @@ verify-windows:
 verify-web:
 	$(call setup_example_web)
 	@echo "=== Verify: Web ==="
-	@FLUTTER="$(FLUTTER)" bash tool/verify_web_gate.sh
+	@FLUTTER="$(FLUTTER)" bash tool/ci_tool.sh tool/verify_web_gate.sh
 
 # ═══════════════════════════════════════════════════════════════════
 # § 8 — Clean

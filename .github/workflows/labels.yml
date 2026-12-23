@@ -1,5 +1,6 @@
-# Labels — sync the repo's labels to .github/labels.json (the single source of
-# truth) via the shared reusable workflow. Edit a label there, push to dev, and
+# Labels — sync the repo's labels to whuppi/ci's tool/labels.json plus this
+# package's own .github/labels.extra.json, via the shared reusable workflow. Edit
+# a label there, push to dev, and
 # GitHub is made to match. Never edit labels in the UI; the next run reverts it.
 name: Labels
 
@@ -7,7 +8,7 @@ on:
   push:
     branches: [dev]
     paths:
-      - .github/labels.json
+      - .github/labels.extra.json
       - .github/workflows/labels.yml
   workflow_dispatch:
 
@@ -21,6 +22,6 @@ concurrency:
 jobs:
   labels:
     permissions:
-      contents: read  # checkout reads .github/labels.json
+      contents: read  # checkout reads .github/labels.extra.json
       issues: write   # labels are managed through the Issues API
-    uses: whuppi/ci/.github/workflows/labels.yml@v2.12.0
+    uses: whuppi/ci/.github/workflows/labels.yml@v14.0.0

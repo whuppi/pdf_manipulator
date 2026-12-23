@@ -18,7 +18,7 @@ URL="https://software.verapdf.org/releases/${VERAPDF_VERSION%.*}/verapdf-greenfi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-bash "$ROOT/tool/fetch_verified.sh" "$URL" "$VERAPDF_SHA256_INSTALLER" "$WORK/installer.zip"
+bash "$ROOT/tool/ci_tool.sh" tool/fetch_verified.sh "$URL" "$VERAPDF_SHA256_INSTALLER" "$WORK/installer.zip"
 mkdir "$WORK/unpacked"
 unzip -q "$WORK/installer.zip" -d "$WORK/unpacked"
 

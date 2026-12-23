@@ -1,4 +1,4 @@
-# Auto-retry — re-runs the failed jobs of a CI / Full Test run once, absorbing
+# Auto-retry — re-runs the failed jobs of a Checks run once, absorbing
 # transient runner infra blips. Delegates to the shared reusable workflow.
 #
 # ── PRIVILEGED REACTIVE WORKFLOW ─────────────────────────────────────
@@ -13,7 +13,7 @@ name: Auto-retry
 
 on:
   workflow_run:
-    workflows: [CI, Full Test]
+    workflows: [Checks]
     types: [completed]
 
 permissions: {}
@@ -27,4 +27,4 @@ jobs:
   retry:
     permissions:
       actions: write  # gh run rerun re-runs the failed jobs of the run
-    uses: whuppi/ci/.github/workflows/retry.yml@v2.12.0
+    uses: whuppi/ci/.github/workflows/retry.yml@v14.0.0

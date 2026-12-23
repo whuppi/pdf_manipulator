@@ -1,38 +1,33 @@
-# PR Checks — conventional-commit title, promotion chain, changelog-version
-# sanity (both lanes), and workflow + shell lint, all via the shared reusable
-# workflow. The one pdf-specific gate stays local: pin-availability HEADs this
-# repo's OWN pins — the shared pins live in whuppi/ci and
-# are checked by its self-check.
+# The checks of the pull request itself: title, promotion chain, required checks,
+# changelog versions, workflow and shell lint (whuppi/ci's pr-checks.yml) and the
+# pins. They read the pull request, so they are apart from checks.yml, which also
+# runs on a push and on a schedule; this workflow has its own gate.
 name: PR Checks
 
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
     branches: [dev, prod]
-  workflow_dispatch:
 
 permissions: {}
 
-# One in-flight run per PR; new pushes cancel the previous run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   checks:
+    name: "static: Pull request checks"
     permissions:
-      contents: read  # the reusable jobs only checkout + lint, read-only
-    uses: whuppi/ci/.github/workflows/pr-checks.yml@v2.12.0
+      contents: read  # the reusable jobs only check out and lint
+    uses: whuppi/ci/.github/workflows/pr-checks.yml@v14.0.0
 
-  # Runs on PR activity (not just the daily cron, which GitHub disables after
-  # ~60 idle days): HEADs every locally-pinned asset so a pruned pin fails the
-  # PR that sits on it, before it fail-closes a build.
-  pin-availability:
-    name: Pin availability
+  pins:
+    name: "static: Pin availability"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      contents: read  # checkout only; HEADs the pinned asset URLs
+      contents: read  # reads the pins this checkout states
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,16 +35,18 @@ jobs:
       - name: Pinned assets still reachable
         shell: bash
         run: bash tool/ci/upgrade.sh check-availability
-      # The vendored make-target fork pins whuppi/ci capabilities separately
-      # from the workflows and dependabot's whuppi-ci group does NOT reach
-      # inside it — so it has drifted (v1.0.1 vs v1.0.4) before. Fail the PR if
-      # any whuppi/ci ref across .github is on a different version than the rest.
-      - name: whuppi/ci refs share one version
+
+  gate:
+    name: "gate: PR Checks"
+    needs: [checks, pins]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every check succeeded
         shell: bash
-        run: |
-          v=$(grep -rhoE 'whuppi/ci/[^@[:space:]]*@v[0-9.]+' .github | grep -oE 'v[0-9.]+' | sort -u | tr '\n' ' ')
-          if [ "$(printf '%s' "$v" | wc -w)" -gt 1 ]; then
-            echo "::error::whuppi/ci refs span multiple versions: $v"
-            exit 1
-          fi
-          echo "whuppi/ci refs all on: $v"
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          PINS: ${{ needs.pins.result }}
+        run: test "$CHECKS $PINS" = "success success"

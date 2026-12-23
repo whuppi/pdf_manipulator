@@ -1,0 +1,23 @@
+# Registry cache prune — deletes versions of ghcr.io/whuppi/pdf_manipulator/cache
+# not updated for two weeks. Delegates to the shared reusable workflow.
+name: Registry cache prune
+
+on:
+  schedule:
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: registry-cache-prune
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    permissions:
+      contents: read  # the shared workflow checks out its own script
+      packages: write  # list and delete versions of the cache package
+    uses: whuppi/ci/.github/workflows/registry-cache-prune.yml@v14.0.0
+    with:
+      retention-days: 14

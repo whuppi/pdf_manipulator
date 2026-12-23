@@ -1,13 +1,12 @@
 // Every check this repo has is run by CI, so none can rot between local runs:
 //
 //   - every Makefile target named test-*, verify-*, check-* or compile-* is
-//     reached from a workflow: named as a `make-target:` (matrix values
-//     substituted), run as `make <target>`, or a prerequisite or recursive
-//     `$(MAKE)` of a reached target. A target with no recipe is reached when
-//     every checked target among its prerequisites is;
-//   - every integration_test/*.dart outside vendor/ is named by a recipe;
-//   - every job of ci.yml is in the CI Gate's `needs`, and the gate reads its
-//     result.
+//     reached from a workflow: named as a row's `make:` (a matrix row of
+//     checks.yml, or the `make` of a `row:` handed to actions/row, matrix
+//     values substituted), run as `make <target>`, or a prerequisite or
+//     recursive `$(MAKE)` of a reached target. A target with no recipe is
+//     reached when every checked target among its prerequisites is;
+//   - every integration_test/*.dart outside vendor/ is named by a recipe.
 //
 // A target that has a reason to stay local goes in [_localOnly] with it.
 //
@@ -30,13 +29,6 @@ const _localOnly = {
   'verify-readme-sizes':
       'reads a local shake-audit record leniently; CI runs the strict '
       'sizes-verify',
-};
-
-/// ci.yml jobs whose result the gate need not read.
-const _gateExempt = {
-  'inputs':
-      'every job needs it: when it fails, changes is skipped and the gate '
-      'fails on that',
 };
 
 final _checked = RegExp(r'^(test|verify|check|compile)-');
@@ -142,8 +134,14 @@ Iterable<String> _namedTargets(
 ) sync* {
   if (node is YamlMap) {
     for (final entry in node.entries) {
-      if (entry.key == 'make-target' && entry.value is String) {
+      if (entry.key == 'make' && entry.value is String) {
         yield* _expand(entry.value as String, matrix);
+      } else if (entry.key == 'row' && entry.value is String) {
+        for (final make in RegExp(
+          r'"make":"([^"]*)"',
+        ).allMatches(entry.value as String)) {
+          yield* _expand(make[1]!, matrix);
+        }
       } else if (entry.key == 'run' && entry.value is String) {
         for (final command in _expand(entry.value as String, matrix)) {
           yield* RegExp(
@@ -219,7 +217,7 @@ void main() {
       isEmpty,
       reason:
           'no workflow runs these targets, so they can break unnoticed: run '
-          'each from a ci.yml job or a full-test.yml row, or add it to '
+          'each from a row (tool/support.yaml) or a workflow, or add it to '
           '_localOnly with the reason it stays local',
     );
     final stale = _localOnly.keys.where((t) => !make.targets.contains(t));
@@ -236,30 +234,6 @@ void main() {
       unnamed,
       isEmpty,
       reason: 'add a Makefile target that runs it, and run that target in CI',
-    );
-  });
-
-  test('the CI Gate needs and reads every ci.yml job', () {
-    final jobs =
-        (loadYaml(File('.github/workflows/ci.yml').readAsStringSync())
-                as YamlMap)['jobs']
-            as YamlMap;
-    final gate = jobs['gate'] as YamlMap;
-    final needs = {for (final n in gate['needs'] as YamlList) n as String};
-    final reads = gate.toString();
-    final missing = [
-      for (final name in jobs.keys.cast<String>())
-        if (name != 'gate' &&
-            !_gateExempt.containsKey(name) &&
-            (!needs.contains(name) || !reads.contains('needs.$name.result')))
-          name,
-    ];
-    expect(
-      missing,
-      isEmpty,
-      reason:
-          'a job the gate does not need, or whose result it does not read, '
-          'blocks nothing',
     );
   });
 }

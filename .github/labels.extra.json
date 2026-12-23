@@ -1,0 +1,4 @@
+[
+  {"name": "web", "kind": "class", "target": "pull-request", "setter": "machine", "description": "Web or WASM specific. Set by the labeler; removed when those files leave"},
+  {"name": "upstream", "kind": "class", "target": "pull-request", "setter": "machine", "description": "Needs a pdf_oxide change. Set by the labeler; removed when those files leave"}
+]
