@@ -437,7 +437,6 @@ class NativeLease implements Lease {
         if (stale()) return;
         buffer.respond(request, flagError);
       }
-      bindings.channelSignalRead(buffer.ptr);
     });
   }
 
@@ -466,7 +465,6 @@ class NativeLease implements Lease {
         if (stale()) return;
         buffer.respond(request, flagError);
       }
-      bindings.channelSignalWrite(buffer.ptr);
     });
   }
 }

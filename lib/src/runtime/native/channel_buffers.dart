@@ -7,13 +7,16 @@
 //
 //   request word  — written only by Rust: a number bumped on every
 //                   request the channel carries.
-//   response word — written only here. Low nibble: the kind of the
-//                   response (ready / error / ack); upper bits: the
+//   response word — written only by Rust, inside the answer call a
+//                   listener makes (`respond`). Low nibble: the kind of
+//                   the response (ready / error / ack); upper bits: the
 //                   request number being answered, echoed. Rust takes a
 //                   response only when it echoes the request it waits
 //                   on. Before answering, a listener reads the request
 //                   word again after its await and drops its answer
 //                   when the request has moved on or the buffer is freed.
+//                   Never store the word from here: the engine could see
+//                   it before the payload written ahead of it.
 //   cancel word   — written only by Rust. FLAG_CANCELLED is STICKY; a
 //                   held channel collaterally flagged by a finished
 //                   job's cancel is revived by Rust when the next job
@@ -25,6 +28,7 @@ import 'dart:ffi' as ffi;
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:pdf_manipulator/src/runtime/native/bindings.dart' as bindings;
 
 // ── Flag bits (must match Rust FLAG_* constants) ────────────────────
 
@@ -45,7 +49,6 @@ const flagAck = 1 << 3;
 const _readRequestOffset = 0;
 const _readRequestCount = 8;
 const _readResponseLength = 16;
-const _readResponse = 24;
 const _readCancel = 28;
 const _readRequestSeq = 40;
 const _readData = 160;
@@ -53,9 +56,6 @@ const _readDataCapacity = 64 * 1024;
 
 /// Offset of the Rust-written request-number word of a read channel.
 const readRequestSeqOffset = _readRequestSeq;
-
-/// Offset of the Dart-written response word of a read channel.
-const readResponseOffset = _readResponse;
 
 /// Offset of the Rust-written cancel word of a read channel.
 const readCancelOffset = _readCancel;
@@ -66,7 +66,6 @@ const readBufferSize = _readData + _readDataCapacity;
 // ── Write channel offsets ───────────────────────────────────────────
 
 const _writeChunkLength = 0;
-const _writeResponse = 8;
 const _writeCancel = 12;
 const _writeRequestSeq = 24;
 const _writeData = 144;
@@ -74,9 +73,6 @@ const _writeDataCapacity = 256 * 1024;
 
 /// Offset of the Rust-written request-number word of a write channel.
 const writeRequestSeqOffset = _writeRequestSeq;
-
-/// Offset of the Dart-written response word of a write channel.
-const writeResponseOffset = _writeResponse;
 
 /// Offset of the Rust-written cancel word of a write channel.
 const writeCancelOffset = _writeCancel;
@@ -94,16 +90,7 @@ extension _PtrOps on ffi.Pointer<ffi.Uint8> {
 
   int readU32At(int offset) => (this + offset).cast<ffi.Uint32>().value;
 
-  void writeU32At(int offset, int value) =>
-      (this + offset).cast<ffi.Uint32>().value = value;
-
   ffi.Pointer<ffi.Uint8> dataAt(int offset) => this + offset;
-
-  /// Publishes a response of [kind] to request number [request] in one
-  /// store.
-  void respond(int responseOffset, int request, int kind) {
-    writeU32At(responseOffset, ((request << 4) | kind) & 0xFFFFFFFF);
-  }
 }
 
 // ── ReadChannelBuffer ───────────────────────────────────────────────
@@ -122,7 +109,7 @@ class ReadChannelBuffer {
   /// Byte count requested by the engine.
   int get requestCount => ptr.readI64At(_readRequestCount);
 
-  /// Sets the response length before signalling.
+  /// Sets the response length before answering.
   set responseLength(int value) => ptr.writeI64At(_readResponseLength, value);
 
   /// Copies [bytes] into the data section of the buffer.
@@ -133,9 +120,10 @@ class ReadChannelBuffer {
   /// The number of the request the engine posted last.
   int get requestSeq => ptr.readU32At(_readRequestSeq);
 
-  /// Answers request number [request] with [kind] (ready or error).
+  /// Answers request number [request] with [kind] (ready or error) and
+  /// wakes the engine. Write the payload and its length first.
   void respond(int request, int kind) =>
-      ptr.respond(_readResponse, request, kind);
+      bindings.channelAnswerRead(ptr, request, kind);
 
   /// Whether Rust has flagged this channel cancelled.
   bool get cancelled => ptr.readU32At(_readCancel) & flagCancelled != 0;
@@ -174,9 +162,10 @@ class WriteChannelBuffer {
   /// The number of the request the engine posted last.
   int get requestSeq => ptr.readU32At(_writeRequestSeq);
 
-  /// Answers request number [request] with [kind] (ack or error).
+  /// Answers request number [request] with [kind] (ack or error) and wakes
+  /// the engine, which may then overwrite the chunk.
   void respond(int request, int kind) =>
-      ptr.respond(_writeResponse, request, kind);
+      bindings.channelAnswerWrite(ptr, request, kind);
 
   /// Whether Rust has flagged this channel cancelled.
   bool get cancelled => ptr.readU32At(_writeCancel) & flagCancelled != 0;

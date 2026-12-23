@@ -8,8 +8,10 @@
 library;
 
 // io-exempt: reads shared_buffer.rs from disk to pin the layout both sides hardcode.
+import 'dart:ffi' as ffi;
 import 'dart:io';
 
+import 'package:pdf_manipulator/src/runtime/native/bindings.dart' as bindings;
 import 'package:pdf_manipulator/src/runtime/native/channel_buffers.dart';
 import 'package:test/test.dart';
 
@@ -50,7 +52,8 @@ void main() {
 
   group('single-writer words', () {
     // The offsets are parsed from the Rust source, so the two sides cannot
-    // drift: Dart writes the response word, Rust writes the cancel word.
+    // drift. Every word is written by Rust: the response word inside the
+    // answer call a listener makes.
     final rust = File(
       'vendor/pdf_oxide/src/host/native/shared_buffer.rs',
     ).readAsStringSync();
@@ -65,61 +68,48 @@ void main() {
       return int.parse(match.group(1)!);
     }
 
-    test('read channel: Dart response word and Rust cancel word', () {
-      expect(readResponseOffset, rustOffset('read_channel', 'OFFSET_RESPONSE'));
+    test('read channel: cancel and request words where Rust has them', () {
       expect(readCancelOffset, rustOffset('read_channel', 'OFFSET_CANCEL'));
       expect(
         readRequestSeqOffset,
         rustOffset('read_channel', 'OFFSET_REQUEST_SEQ'),
       );
-      expect(
-        {readResponseOffset, readCancelOffset, readRequestSeqOffset},
-        hasLength(3),
-        reason: 'one word per writer',
-      );
-      expect(readResponseOffset, isNot(readCancelOffset));
-      expect(
-        (readResponseOffset - readCancelOffset).abs(),
-        greaterThanOrEqualTo(4),
-      );
     });
 
-    test('write channel: Dart response word and Rust cancel word', () {
-      expect(
-        writeResponseOffset,
-        rustOffset('write_channel', 'OFFSET_RESPONSE'),
-      );
+    test('write channel: cancel and request words where Rust has them', () {
       expect(writeCancelOffset, rustOffset('write_channel', 'OFFSET_CANCEL'));
       expect(
         writeRequestSeqOffset,
         rustOffset('write_channel', 'OFFSET_REQUEST_SEQ'),
       );
-      expect(
-        {writeResponseOffset, writeCancelOffset, writeRequestSeqOffset},
-        hasLength(3),
-        reason: 'one word per writer',
-      );
-      expect(writeResponseOffset, isNot(writeCancelOffset));
-      expect(
-        (writeResponseOffset - writeCancelOffset).abs(),
-        greaterThanOrEqualTo(4),
-      );
     });
 
-    test('a response echoes its request and touches no other word', () {
+    test('an answer echoes its request and touches no other word', () {
       final read = ReadChannelBuffer();
       final write = WriteChannelBuffer();
+      bindings.channelInitRead(read.ptr);
+      bindings.channelInitWrite(write.ptr);
       addTearDown(() {
+        bindings.channelDestroyRead(read.ptr);
+        bindings.channelDestroyWrite(write.ptr);
         read.free();
         write.free();
       });
+      int word(ffi.Pointer<ffi.Uint8> buffer, int offset) =>
+          (buffer + offset).cast<ffi.Uint32>().value;
+      final readResponse = rustOffset('read_channel', 'OFFSET_RESPONSE');
+      final writeResponse = rustOffset('write_channel', 'OFFSET_RESPONSE');
+
       expect(read.cancelled, isFalse);
       expect(read.requestSeq, 0);
       read.respond(7, flagReady);
-      read.respond(8, flagReady);
+      expect(word(read.ptr, readResponse), (7 << 4) | flagReady);
+      read.respond(8, flagError);
+      expect(word(read.ptr, readResponse), (8 << 4) | flagError);
       expect(read.cancelled, isFalse);
-      expect(read.requestSeq, 0, reason: 'only Rust writes the request word');
+      expect(read.requestSeq, 0, reason: 'an answer is not a request');
       write.respond(3, flagAck);
+      expect(word(write.ptr, writeResponse), (3 << 4) | flagAck);
       expect(write.cancelled, isFalse);
       expect(write.requestSeq, 0);
     });

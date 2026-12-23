@@ -757,6 +757,13 @@ Each source gets its own `CallbackReader` and channel. Each sink gets its own
 with condvar synchronization, and checks `CancelFlags` at every wait. Dart serves the bytes
 on the main isolate through `NativeCallable.listener`. No helper isolate exists.
 
+Dart answers a request with one call, `channel_answer_read` or `channel_answer_write`,
+which locks the channel's mutex, stores the response word and signals the condvar. The
+executor thread reads that word only under the mutex, so it sees the payload written
+before the call, and for a write it overwrites the chunk only after Dart has read it.
+Dart never stores the word: a plain store can become visible on ARM before the bytes
+stored ahead of it.
+
 ### Web I/O — four modes, auto-detected
 
 | Mode | Mechanism | Requires |
