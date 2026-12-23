@@ -497,8 +497,9 @@ void main() {
     }
   }, timeout: timeout);
 
-  // What 6.0.9 took: -h, --help, --force, and the targets below.
-  test('every flag and target of 6.0.9 does what it did', () async {
+  // What 6.0.9 took: -h, --help, --force, the web target (also with no target)
+  // and the five native ones below.
+  test('every flag of 6.0.9 and its web target do what they did', () async {
     final scene = await _Scene.create();
     for (final help in const ['-h', '--help']) {
       final result = await scene.run([help]);
@@ -517,7 +518,10 @@ void main() {
       expect(result.code, 0, reason: '$args: ${result.out}');
       scene.expectVersion('1.0.0');
     }
+  }, timeout: timeout);
 
+  test('every native target of 6.0.9 builds what it did', () async {
+    final scene = await _Scene.create();
     final bin = Directory(p.join(scene.root.path, 'bin'))..createSync();
     final log = p.join(scene.root.path, 'flutter.log');
     _fakeFlutter(bin, log, cleanExit: 0);
