@@ -221,15 +221,26 @@ Future<void> _resolveNative({
       expectedHash: custom ? null : assetHashes[assetName],
       version: effectiveVersion,
       packageRoot: packageRoot,
-      compile: (File d) => _compileNativeFromHook(
-        buildInput,
-        targetTriple,
-        linkMode,
-        d,
-        constants,
-        plan,
-        engineBuild,
-      ),
+      compile: (File d) {
+        // A release version reaches this only when its prebuilt is missing.
+        if (effectiveVersion != '0.0.0') {
+          stderr.writeln(
+            'pdf_manipulator: no prebuilt $assetName for v$effectiveVersion, '
+            'so it is compiled from source now, which takes several minutes '
+            'and needs Rust ${requiredRustVersion(packageRoot)} or newer '
+            '(https://rustup.rs).',
+          );
+        }
+        return _compileNativeFromHook(
+          buildInput,
+          targetTriple,
+          linkMode,
+          d,
+          constants,
+          plan,
+          engineBuild,
+        );
+      },
     ),
   );
 }

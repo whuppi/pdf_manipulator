@@ -155,6 +155,7 @@ CONTENT RULES (never change)
 ## 6.0.16-dev.0
 
 - The package now resolves with older `hooks` (2.0.0), `code_assets` (1.1.0), `ffi` (2.0.1), `package_config` (2.0.0) and `web` (1.0.0), and states Flutter 3.38 with Dart 3.10 as its oldest release; CI analyzes and tests that release with every dependency at its floor
+- Fixed iOS apps needing Rust to build: the release now holds the engine as the dylibs Flutter asks for, and a build that does compile from source finds Rust from Xcode and says what it needs before it starts
 
 ## 6.0.15-dev.0
 
