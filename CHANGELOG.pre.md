@@ -6,6 +6,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 
 ## 6.0.16-dev.0
 
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
 - The package now resolves with older `hooks` (2.0.0), `code_assets` (1.1.0), `ffi` (2.0.1), `package_config` (2.0.0) and `web` (1.0.0), and states Flutter 3.38 with Dart 3.10 as its oldest release; CI analyzes and tests that release with every dependency at its floor
 - Added a console warning when the web files were set up by another version than your app runs, or have no record of it — it names `setup`, and a failed start or first operation says the same
 - Added a reload message to a web start that fails because you deployed an update while the page was open
