@@ -11,6 +11,11 @@ import 'dart:io';
 /// Every file the tarball must carry for a consumer source build.
 /// Grouped by what breaks when it goes missing.
 const requiredFiles = [
+  // The crate the library is built from, with its lock.
+  'engine/Cargo.toml',
+  'engine/Cargo.lock',
+  'engine/build.rs',
+  'engine/src/lib.rs',
   // Engine compile: cargo needs manifest + lock (exact pinned deps);
   // the lock also pins bindgen_runner's wasm-bindgen-cli-support +
   // wasm-opt to the wasm-bindgen version the engine compiles with.

@@ -103,6 +103,7 @@ runtime, the Rust host layer, the web executor script and every document.
 | **thread budget** | Rust's cap on started executor threads, `MAX_EXECUTORS_GLOBAL`, with a first-in-first-out queue of pending starts. |
 | **slot** | One started-thread allowance in the thread budget. |
 | **host layer** | `vendor/pdf_oxide/src/host/`: everything of ours inside the engine. |
+| **engine crate** | `engine/`: the crate the shipped library is built from. It depends on the fork by path and adds no code of its own. |
 | **mode** | The I/O mode, `PdfIoMode`: native, atomics, jspi, opfs or asyncify. |
 
 ---

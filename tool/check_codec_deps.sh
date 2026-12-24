@@ -14,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 banned="tiff"
-manifest=vendor/pdf_oxide/Cargo.toml
+manifest=engine/Cargo.toml
 status=0
 
 features_of() {

@@ -30,6 +30,7 @@ const _exempt = {
 };
 
 const _crates = [
+  'engine',
   'vendor/pdf_oxide',
   'vendor/office_oxide',
   'vendor/tiny_skia',

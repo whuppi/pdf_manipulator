@@ -360,7 +360,13 @@ void main() {
       'setups wrote, and only that', () async {
     final scene = await _Scene.create();
     await scene.install();
-    for (final name in ['pdf_oxide_bg.wasm', 'coordinator.js', 'mine.txt']) {
+    for (final name in [
+      // old web file names: start
+      'pdf_oxide_bg.wasm',
+      // old web file names: end
+      'coordinator.js',
+      'mine.txt',
+    ]) {
       File(p.join(scene.web.path, name)).writeAsStringSync('old');
     }
     scene.publish('2.0.0');
@@ -370,6 +376,50 @@ void main() {
     expect(result.out, contains('mine.txt is not a file of setup'));
     File(p.join(scene.web.path, 'mine.txt')).deleteSync();
     scene.expectVersion('2.0.0');
+  }, timeout: timeout);
+
+  test('setup over the folder of an earlier major removes its engine files by '
+      'name, and no other', () async {
+    final scene = await _Scene.create();
+    const old = [
+      // old web file names: start
+      'pdf_oxide.js',
+      'pdf_oxide_manifest.json',
+      'pdf_oxide_bg.wasm',
+      'pdf_oxide_bg.0.wasm',
+      'pdf_oxide_bg.1.wasm',
+      'pdf_oxide_asyncify_bg.0.wasm',
+      'pdf_oxide_asyncify_bg.1.wasm',
+      // old web file names: end
+    ];
+    const kept = [
+      // old web file names: start
+      'pdf_oxide_bg.2.wasm',
+      'pdf_oxide.d.ts',
+      // old web file names: end
+      'mine.txt',
+    ];
+    scene.web.createSync(recursive: true);
+    for (final name in [...old, ...kept]) {
+      File(p.join(scene.web.path, name)).writeAsStringSync('old');
+    }
+    final result = await scene.run(const []);
+    expect(result.code, 0, reason: result.out);
+    for (final name in old) {
+      expect(
+        File(p.join(scene.web.path, name)).existsSync(),
+        isFalse,
+        reason: name,
+      );
+      expect(result.out, contains('removed $name'), reason: name);
+    }
+    for (final name in kept) {
+      expect(
+        File(p.join(scene.web.path, name)).existsSync(),
+        isTrue,
+        reason: name,
+      );
+    }
   }, timeout: timeout);
 
   test(

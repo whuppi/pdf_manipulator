@@ -144,7 +144,7 @@ Future<void> _compileOne(
     targetTriple: t.triple,
     features: _nativeFeatures(c),
     // One shared build dir so cargo caches across the whole matrix.
-    targetDir: p.fromUri(_pkgRoot.resolve('vendor/pdf_oxide/target')),
+    targetDir: p.fromUri(_pkgRoot.resolve(engineTargetDir)),
     libFileName: t.lib,
     outFile: outFile,
     environment: environment,

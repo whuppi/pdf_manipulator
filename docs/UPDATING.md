@@ -44,6 +44,13 @@ wasm-bindgen + wasm-opt run as library calls inside the fork's
 `vendor/pdf_oxide/Cargo.lock` as the engine's wasm-bindgen dependency
 — nothing to install, nothing to hardcode.
 
+The shipped library is built from the crate in `engine/`, which depends on
+the fork by path and repeats its release profile. Its committed `Cargo.lock`
+locks the fork's versions: after `vendor/pdf_oxide/Cargo.lock` changes, copy it
+over `engine/Cargo.lock` and run `cargo metadata --manifest-path
+engine/Cargo.toml`, which prunes it (`test/hook/engine_crate_test.dart` fails
+until you do).
+
 ### Bumping a fork's base tag — update every place it lives
 
 A base tag lives in more than one spot; change all of them together or they
