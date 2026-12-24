@@ -37,7 +37,8 @@ export 'src/types/pdf_config.dart';
 export 'src/types/pdf_document_info.dart';
 export 'src/types/pdf_enums.dart';
 export 'src/types/pdf_field_scripts.dart';
-export 'src/types/pdf_fonts.dart';
+export 'src/types/pdf_fonts.dart'
+    show PdfFont, PdfFontFamily, PdfFonts, PdfStandardFonts;
 export 'src/types/pdf_form_field.dart';
 export 'src/types/pdf_image_info.dart';
 export 'src/types/pdf_image_page.dart' show PdfImagePage, PdfImagePageSize;
@@ -85,6 +86,7 @@ export 'src/types/pdf_stroke.dart';
 export 'src/types/pdf_table.dart';
 export 'src/types/pdf_task.dart' show PdfTask;
 export 'src/types/pdf_text_style.dart';
+export 'src/types/pdf_validation_issue.dart';
 export 'src/types/pdf_xfa_info.dart';
 
 // Ready-made sources & sinks. Memory-backed helpers ship here (pure

@@ -1,9 +1,13 @@
+import 'package:pdf_manipulator/src/types/pdf_validation_issue.dart';
+
 /// Typed error hierarchy for PDF operations.
 ///
 /// A [PdfError] is a runtime failure: it reaches the caller through the
 /// task, and a `switch` over it is exhaustive. A programmer mistake is an
 /// [ArgumentError] or a [StateError], thrown before any I/O and outside this
-/// hierarchy.
+/// hierarchy. A string that does not parse (the regular expression of a
+/// search) is a [FormatException], as in `dart:core`; it reaches the caller
+/// through the task.
 ///
 /// ```dart
 /// try {
@@ -213,8 +217,8 @@ class PdfAConversionRefused extends PdfError {
   /// Creates a refusal that lists the problems that remain.
   const PdfAConversionRefused(super.message, {required this.issues});
 
-  /// One line for each problem the conversion could not fix.
-  final List<String> issues;
+  /// Each problem the conversion could not fix.
+  final List<PdfValidationIssue> issues;
 }
 
 /// The operation was cancelled — its `Pdf` instance was disposed, or

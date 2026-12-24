@@ -25,10 +25,10 @@ for f in pdf_oxide.js pdf_oxide_manifest.json pdf_oxide_bg.0.wasm pdf_oxide_bg.1
 done
 for family in Mono Sans Serif; do
   for style in Bold BoldItalic Italic Regular; do
-    put "bin-wasm/wasm/Liberation$family-$style.ttf.br"
+    put "bin-wasm/wasm/Liberation$family-$style.face"
   done
 done
-put "bin-wasm/wasm/PdfManipulatorDingbats-Regular.ttf.br"
+put "bin-wasm/wasm/PdfManipulatorDingbats-Regular.face"
 
 mkdir -p "$dir/web_assets"
 echo js > "$dir/web_assets/executor_worker.js"

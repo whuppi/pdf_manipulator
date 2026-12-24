@@ -134,12 +134,17 @@ abstract base class PdfEdits {
 
   /// Flattens the interactive form fields on every page in [pages] into
   /// static content. With every page the form is gone; with some, the other
-  /// pages stay fillable. Refuses the pages [addStamp] refuses.
+  /// pages stay fillable. Refuses the pages [addStamp] refuses. A fallback
+  /// font of `PdfConfig.fonts` that a value needs and whose licence forbids
+  /// embedding it is [PdfFontNotEmbeddable], and nothing is written.
   PdfTask<void> flattenForms({PdfPages pages = const PdfPages.all()}) =>
       _run((handle) => handle.flattenForms(pages));
 
   /// Flattens the annotations (forms, comments, stamps) on every page in
-  /// [pages] into static content. Refuses the pages [addStamp] refuses.
+  /// [pages] into static content: the ones the document has when the call
+  /// runs, those an earlier call of this session added (`addStamp`,
+  /// `addImageStamp`) among them. An annotation added after it stays an
+  /// annotation. Refuses the pages [addStamp] refuses.
   PdfTask<void> flattenAnnotations({PdfPages pages = const PdfPages.all()}) =>
       _run((handle) => handle.flattenAnnotations(pages));
 
@@ -151,7 +156,9 @@ abstract base class PdfEdits {
   /// A conversion either claims its file or changes nothing and throws: a
   /// problem it cannot fix is [PdfAConversionRefused], listing each; a font no
   /// face of `PdfConfig.fonts` stands for is [PdfFontMissing]; a font whose
-  /// licence forbids embedding it is [PdfFontNotEmbeddable].
+  /// licence forbids embedding it is [PdfFontNotEmbeddable]. An edit made
+  /// after the conversion, or a save that encrypts, can break the level the
+  /// report claims; convert last.
   PdfTask<PdfAConversionReport> convertToPdfA({
     PdfALevel level = PdfALevel.a2,
   }) {
@@ -236,41 +243,44 @@ abstract base class PdfEdits {
         handle.cropMargins(left: left, right: right, top: top, bottom: bottom),
   );
 
-  /// Moves and resizes the named image on [page] to [bounds] in points in
-  /// one edit. Names come from `PdfEditor.pageImages`, whose `bounds` this
-  /// mirrors. An image a form draws is named by its [formPath] too, the
-  /// `PdfImagePlacement.formPath` that `pageImages` gives it.
+  /// Moves and resizes [image], a placement `PdfEditor.pageImages` listed for
+  /// [page], to [bounds] in points.
   ///
   /// An image a form draws is moved on copies of the forms on its path: this
-  /// page draws the copies, and every other page keeps the forms it had. A
-  /// form the page draws more than once is one form, so the image moves in
-  /// each of its draws, and [bounds] is where it lands in the first. A name the
-  /// page has no image for fails with [PdfNotFound].
+  /// page draws the copies, and every other page keeps the forms it had. An
+  /// image the page draws more than once is one image, so it moves in each
+  /// draw, and [bounds] is where the first placement listed for it lands.
+  /// A placement the page no longer has fails with [PdfNotFound]; list the
+  /// images again after an edit that changes them.
   PdfTask<void> setImageBounds(
     int page,
-    String imageName,
-    PdfRect bounds, {
-    List<String> formPath = const [],
-  }) => _run(
+    PdfImagePlacement image,
+    PdfRect bounds,
+  ) => _run(
     (handle) => PdfTask.group((hook) async {
       final images = await hook.guard(handle.pageImages(page));
       final drawn = images.any(
-        (image) =>
-            image.name == imageName &&
-            image.formPath.length == formPath.length &&
+        (other) =>
+            other.name == image.name &&
+            other.formPath.length == image.formPath.length &&
             [
-              for (var i = 0; i < formPath.length; i++)
-                image.formPath[i] == formPath[i],
+              for (var i = 0; i < image.formPath.length; i++)
+                other.formPath[i] == image.formPath[i],
             ].every((same) => same),
       );
       if (!drawn) {
         throw PdfNotFound(
           kind: 'image',
-          name: [...formPath, imageName].join('/'),
+          name: [...image.formPath, image.name].join('/'),
         );
       }
       await hook.guard(
-        handle.setImageBounds(page, imageName, bounds, formPath: formPath),
+        handle.setImageBounds(
+          page,
+          image.name,
+          bounds,
+          formPath: image.formPath,
+        ),
       );
     }),
   );

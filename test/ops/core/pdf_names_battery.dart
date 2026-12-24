@@ -247,7 +247,7 @@ void registerNamesTests(Pdf Function() createPdf) {
         expect(before.name, 'Imé');
         await editor.setImageBounds(
           0,
-          before.name,
+          before,
           const PdfRect(x: 10, y: 20, width: 30, height: 40),
         );
         final sink = TestSink();

@@ -168,13 +168,11 @@ const _compressChunk = 64 * 1024;
 
 Future<void> _copyUnchanged(DataSource source, DataSink output) async {
   for (var at = 0; at < source.length;) {
-    final chunk = await source.readAt(
+    final chunk = await readExactly(
+      source,
       at,
       min(_compressChunk, source.length - at),
     );
-    if (chunk.isEmpty) {
-      throw PdfIoFailed('source ended at $at of ${source.length} bytes');
-    }
     await output.write(chunk);
     at += chunk.length;
   }

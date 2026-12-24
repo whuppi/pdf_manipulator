@@ -38,6 +38,21 @@ class _FlakySource extends TestSource {
   }
 }
 
+/// A source that answers [delta] bytes more or fewer than the contract names.
+class _WrongLengthSource extends TestSource {
+  _WrongLengthSource(super.data, this.delta);
+
+  final int delta;
+
+  @override
+  Uint8List readAt(int offset, int count) {
+    final bytes = super.readAt(offset, count);
+    final length = (bytes.length + delta).clamp(0, 1 << 30);
+    return Uint8List(length)
+      ..setRange(0, length < bytes.length ? length : bytes.length, bytes);
+  }
+}
+
 void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
   group('source failure', () {
     test(
@@ -145,6 +160,20 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
       },
       timeout: t(60),
     );
+
+    for (final (label, delta) in [('short', -1), ('long', 1)]) {
+      test(
+        'a source that answers $label fails open with PdfIoFailed',
+        () async {
+          final pdf = createPdf();
+          await expectLater(
+            pdf.open(PdfInput(_WrongLengthSource(minimalPdf, delta))),
+            throwsA(isA<PdfIoFailed>()),
+          );
+        },
+        timeout: t(2),
+      );
+    }
 
     test(
       'a corrupt file read by a sound source is still PdfCorrupted',

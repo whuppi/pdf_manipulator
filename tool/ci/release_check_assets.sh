@@ -31,19 +31,19 @@ expected=(
   wasm-pdf_oxide_asyncify_bg.0.wasm
   wasm-pdf_oxide_asyncify_bg.1.wasm
   wasm-executor_worker.js
-  wasm-LiberationMono-Bold.ttf.br
-  wasm-LiberationMono-BoldItalic.ttf.br
-  wasm-LiberationMono-Italic.ttf.br
-  wasm-LiberationMono-Regular.ttf.br
-  wasm-LiberationSans-Bold.ttf.br
-  wasm-LiberationSans-BoldItalic.ttf.br
-  wasm-LiberationSans-Italic.ttf.br
-  wasm-LiberationSans-Regular.ttf.br
-  wasm-LiberationSerif-Bold.ttf.br
-  wasm-LiberationSerif-BoldItalic.ttf.br
-  wasm-LiberationSerif-Italic.ttf.br
-  wasm-LiberationSerif-Regular.ttf.br
-  wasm-PdfManipulatorDingbats-Regular.ttf.br
+  wasm-LiberationMono-Bold.face
+  wasm-LiberationMono-BoldItalic.face
+  wasm-LiberationMono-Italic.face
+  wasm-LiberationMono-Regular.face
+  wasm-LiberationSans-Bold.face
+  wasm-LiberationSans-BoldItalic.face
+  wasm-LiberationSans-Italic.face
+  wasm-LiberationSans-Regular.face
+  wasm-LiberationSerif-Bold.face
+  wasm-LiberationSerif-BoldItalic.face
+  wasm-LiberationSerif-Italic.face
+  wasm-LiberationSerif-Regular.face
+  wasm-PdfManipulatorDingbats-Regular.face
   NOTICES.txt
 )
 missing=()

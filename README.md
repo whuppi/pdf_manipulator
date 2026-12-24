@@ -646,7 +646,7 @@ Every call, one line each, grouped like the sections above. In the table:
 | convert to PDF/A | `await e.convertToPdfA()` |
 | **Images, fonts and metadata** | |
 | shrink the images | `await e.reduceImages(PdfImagePolicy.ebook)` |
-| move or resize an image on a page | `await e.setImageBounds(0, 'Im0', PdfRect(x: 0, y: 0, width: 200, height: 100))` |
+| move or resize an image on a page | `await e.setImageBounds(0, (await e.pageImages(0)).first, PdfRect(x: 0, y: 0, width: 200, height: 100))` |
 | remove embedded copies of the standard fonts | `await e.unembedStandardFonts()` |
 | set the title and other metadata | `await e.setMetadata(const PdfMetadata(title: 'Q4 Report'))` |
 | **Build** | |

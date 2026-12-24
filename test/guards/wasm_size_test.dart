@@ -34,7 +34,7 @@ final _built = File('web_assets/$wasmManifestFile').existsSync()
 List<String> facesCarried(Uint8List wasm, Directory faces) {
   final carried = <String>[];
   for (final face in faces.listSync().whereType<File>()) {
-    if (!face.path.endsWith('.br')) continue;
+    if (!face.path.endsWith('.face')) continue;
     final needle = face.readAsBytesSync().sublist(0, 256);
     final last = wasm.length - needle.length;
     search:
@@ -58,14 +58,14 @@ void main() {
       'a module that holds one names it, and one that holds none passes',
       () {
         final face = File(
-          '${faces.path}/LiberationSans-Bold.ttf.br',
+          '${faces.path}/LiberationSans-Bold.face',
         ).readAsBytesSync();
         final clean = Uint8List.fromList([
           for (var i = 0; i < 5000; i++) i & 0x7f,
         ]);
         expect(facesCarried(clean, faces), isEmpty);
         final carrying = Uint8List.fromList([...clean, ...face, ...clean]);
-        expect(facesCarried(carrying, faces), ['LiberationSans-Bold.ttf.br']);
+        expect(facesCarried(carrying, faces), ['LiberationSans-Bold.face']);
       },
     );
   });

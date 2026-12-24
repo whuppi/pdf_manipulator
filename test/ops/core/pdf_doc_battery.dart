@@ -519,16 +519,30 @@ void registerDocTests(Pdf Function() createPdf) {
         expect(await doc.search(r'\d+x\d+', regex: true), hasLength(1));
       }, timeout: t(1));
 
-      test('an invalid regular expression is an ArgumentError', () async {
+      test('an invalid regular expression is a FormatException', () async {
         await expectLater(
           doc.search('(maybe', regex: true),
           throwsA(
-            isA<ArgumentError>().having(
-              (e) => e.message,
-              'message',
-              contains('(maybe'),
-            ),
+            isA<FormatException>()
+                .having((e) => e.source, 'source', '(maybe')
+                .having((e) => e.message, 'message', contains('(maybe')),
           ),
+        );
+      }, timeout: t(1));
+
+      test('a match of no characters is no hit', () async {
+        expect(await doc.search('zzz*', regex: true), isEmpty);
+        expect(await doc.search('z*', regex: true), isEmpty);
+      }, timeout: t(1));
+
+      test('wholeWord applies to both ends of an alternation', () async {
+        expect(
+          await doc.search('mayb|zzz', regex: true, wholeWord: true),
+          isEmpty,
+        );
+        expect(
+          await doc.search('zzz|aybe', regex: true, wholeWord: true),
+          isEmpty,
         );
       }, timeout: t(1));
 
@@ -1767,7 +1781,15 @@ void registerDocTests(Pdf Function() createPdf) {
       'flattenAnnotations': (e) =>
           e.flattenAnnotations(pages: PdfPages.single(1)),
       'pageImages': (e) => e.pageImages(1),
-      'setImageBounds': (e) => e.setImageBounds(1, 'Im0', box),
+      'setImageBounds': (e) => e.setImageBounds(
+        1,
+        const PdfImagePlacement(
+          name: 'Im0',
+          bounds: box,
+          transform: PdfMatrix(a: 10, b: 0, c: 0, d: 10, e: 0, f: 0),
+        ),
+        box,
+      ),
       'markRedaction': (e) => e.markRedaction(1, [box]),
       'redactionCount': (e) => e.redactionCount(1),
       'addWatermark': (e) => e.addWatermark('W', pages: PdfPages.single(1)),

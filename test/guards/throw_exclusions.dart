@@ -56,7 +56,7 @@ const throwExclusions = <String, Map<String, ThrowReason>>{
     ),
   },
   'pdf_reads.dart': {
-    'ArgumentError': (
+    'FormatException': (
       count: 1,
       reason:
           'a regular expression only the engine can parse: the engine refuses '

@@ -83,12 +83,9 @@ const _pdfManipulator = <String>[
   // src/types/pdf_field_scripts.dart
   'PdfFieldScripts',
   // src/types/pdf_fonts.dart
-  'PdfBundledStandardFonts',
-  'PdfCustomStandardFonts',
   'PdfFont',
   'PdfFontFamily',
   'PdfFonts',
-  'PdfNoStandardFonts',
   'PdfStandardFonts',
   // src/types/pdf_form_field.dart
   'PdfCheckedValue',
@@ -192,6 +189,7 @@ const _pdfManipulator = <String>[
   'PdfTextStyle',
   // src/types/pdf_xfa_info.dart
   'PdfXfaInfo',
+  'PdfValidationIssue',
 ];
 
 /// Names `package:pdf_manipulator/io.dart` exports.

@@ -896,9 +896,13 @@ process when something first draws with it. A native engine has the stored files
 The web wasm has none: the worker imports `host_face_size` and `host_face_read`, which fetch
 `fonts/<file>` beside the worker with a synchronous request in every mode (neither pauses, so
 the Asyncify list does not name them), and the engine refuses a file that is not the catalogue's
-by size and hash. A file that is missing or wrong is a face the render does not have: the page
-reports the font missing. `build.json` lists the files, `writeShippedFaces` copies them from the
-engine source into `web_assets/fonts/`, and the release ships them as `wasm-<file>` assets.
+by size and hash. A file that is missing or wrong, or does not decode, fails the operation that
+needs it with `PdfIoFailed` naming the file, in a render too: "missing" means only that
+`PdfConfig.fonts` has no face for a name. A font of the caller's that does not parse fails every
+operation of the instance the same way, since the first lane installs the fonts before any other
+lane replays them. The files are named `<name>.face` so that no host takes them for an
+encoding. `build.json` lists the files, `writeShippedFaces` copies them from the engine source
+into `web_assets/fonts/`, and the release ships them as `wasm-<file>` assets.
 
 ### Web assets — the manifest and the parts
 

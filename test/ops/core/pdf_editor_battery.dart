@@ -1253,13 +1253,13 @@ void registerEditorTests(Pdf Function() createPdf) {
           expect(image.transform.e, image.bounds.x);
           expect(image.transform.f, image.bounds.y);
         }
-        // The listed name is what setImageBounds takes: halve the first
+        // The listed placement is what setImageBounds takes: halve the first
         // image in place, save, and read the new placement back from the
         // saved bytes.
         final before = (await editor.pageImages(0)).single;
         await editor.setImageBounds(
           0,
-          before.name,
+          before,
           PdfRect(
             x: before.bounds.x,
             y: before.bounds.y,
@@ -1288,7 +1288,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final first = (await editor.pageImages(0)).single;
       await editor.setImageBounds(
         0,
-        first.name,
+        first,
         PdfRect(
           x: first.bounds.x + 20,
           y: first.bounds.y - 30,
@@ -1298,7 +1298,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       );
       final second = (await editor.pageImages(1)).single;
       const target = PdfRect(x: 10, y: 20, width: 40, height: 50);
-      await editor.setImageBounds(1, second.name, target);
+      await editor.setImageBounds(1, second, target);
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
@@ -1356,7 +1356,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final editor = await pdf.edit(PdfInput(src(formImagesPdf)));
       addTearDown(editor.dispose);
       const target = PdfRect(x: 50, y: 60, width: 10, height: 12);
-      await editor.setImageBounds(0, 'Im2', target, formPath: ['Fm1', 'Fm2']);
+      await editor.setImageBounds(0, await _placed(editor, 0, 'Im2'), target);
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
@@ -1397,7 +1397,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         );
         addTearDown(editor.dispose);
         const target = PdfRect(x: 200, y: 300, width: 40, height: 20);
-        await editor.setImageBounds(0, 'Im1', target, formPath: ['Fm1']);
+        await editor.setImageBounds(0, await _placed(editor, 0, 'Im1'), target);
         final moved = TestSink();
         await editor.save(moved, save: encrypt());
         await editor.dispose();
@@ -1430,20 +1430,92 @@ void registerEditorTests(Pdf Function() createPdf) {
       }, timeout: t(1));
     }
 
-    test('setImageBounds without the form path finds no image of a form, '
-        'and a wrong path finds none', () async {
+    test('setImageBounds refuses a placement the page does not have', () async {
       final editor = await createPdf().edit(PdfInput(src(formImagesPdf)));
       addTearDown(editor.dispose);
       const target = PdfRect(x: 1, y: 2, width: 3, height: 4);
-      await expectLater(
-        editor.setImageBounds(0, 'Im1', target),
-        throwsA(isA<PdfNotFound>()),
-      );
-      await expectLater(
-        editor.setImageBounds(0, 'Im1', target, formPath: ['Fm2']),
-        throwsA(isA<PdfNotFound>()),
-      );
+      final im1 = await _placed(editor, 0, 'Im1');
+      for (final formPath in [
+        const <String>[],
+        const ['Fm2'],
+      ]) {
+        await expectLater(
+          editor.setImageBounds(
+            0,
+            PdfImagePlacement(
+              name: im1.name,
+              bounds: im1.bounds,
+              transform: im1.transform,
+              formPath: formPath,
+            ),
+            target,
+          ),
+          throwsA(isA<PdfNotFound>()),
+        );
+      }
       await editor.dispose();
+    }, timeout: t(1));
+
+    test('a page and its form that both draw an Im1 are told apart by the '
+        'placement, and each moves alone', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(repeatedImagesPdf)));
+      addTearDown(editor.dispose);
+      final listed = await editor.pageImages(0);
+      expect(listed.map((i) => '${i.formPath.join('/')}:${i.name}'), [
+        ':Im1',
+        'Fm1:Im1',
+        'Fm1:Im1',
+      ]);
+      const target = PdfRect(x: 50, y: 60, width: 10, height: 12);
+      await editor.setImageBounds(0, listed.first, target);
+      final sink = TestSink();
+      await editor.save(sink);
+      await editor.dispose();
+      final reopened = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(reopened.dispose);
+      final after = await reopened.pageImages(0);
+      expect(after[0].bounds.x, closeTo(target.x, 0.01));
+      expect(after[0].bounds.y, closeTo(target.y, 0.01));
+      for (final i in [1, 2]) {
+        expect(after[i].bounds.x, closeTo(listed[i].bounds.x, 0.01));
+        expect(after[i].bounds.y, closeTo(listed[i].bounds.y, 0.01));
+      }
+      await reopened.dispose();
+    }, timeout: t(1));
+
+    test('a form drawn twice moves in each draw, the first listed placement '
+        'to the bounds, and it still resolves after', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(repeatedImagesPdf)));
+      addTearDown(editor.dispose);
+      final listed = await editor.pageImages(0);
+      final first = listed[1];
+      expect(listed[2].bounds.y, closeTo(first.bounds.y + 300, 0.01));
+      final target = PdfRect(
+        x: first.bounds.x + 20,
+        y: first.bounds.y + 30,
+        width: first.bounds.width,
+        height: first.bounds.height,
+      );
+      await editor.setImageBounds(
+        0,
+        first,
+        const PdfRect(x: 1, y: 1, width: 5, height: 5),
+      );
+      await editor.setImageBounds(0, first, target);
+      final sink = TestSink();
+      await editor.save(sink);
+      await editor.dispose();
+      final reopened = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(reopened.dispose);
+      final after = await reopened.pageImages(0);
+      expect(after[1].bounds.x, closeTo(target.x, 0.01));
+      expect(after[1].bounds.y, closeTo(target.y, 0.01));
+      expect(after[2].bounds.x, closeTo(target.x, 0.01));
+      expect(after[2].bounds.y, closeTo(target.y + 300, 0.01));
+      expect(after[0].bounds.x, closeTo(listed[0].bounds.x, 0.01));
+      await reopened.dispose();
     }, timeout: t(1));
 
     // ── Reduce images ──
@@ -4943,3 +5015,10 @@ double _psnr(img.Image a, img.Image b) {
   if (meanSquareError == 0) return double.infinity;
   return 10 * math.log(255 * 255 / meanSquareError) / math.ln10;
 }
+
+/// The first placement `pageImages` lists for [name] on [page].
+Future<PdfImagePlacement> _placed(
+  PdfEditor editor,
+  int page,
+  String name,
+) async => (await editor.pageImages(page)).firstWhere((i) => i.name == name);

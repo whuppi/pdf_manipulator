@@ -106,7 +106,10 @@ void main() {
           query: PdfFontQuery(fontName: 'f'),
         ),
         const PdfFontNotEmbeddable('a', op: 'o', fontName: 'f', reason: 'r'),
-        const PdfAConversionRefused('a', issues: ['i']),
+        const PdfAConversionRefused(
+          'a',
+          issues: [PdfValidationIssue(message: 'i')],
+        ),
         const PdfCancelled(),
       ];
       expect(all.map(describe).toSet(), hasLength(14));

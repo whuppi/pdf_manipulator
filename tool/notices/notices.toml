@@ -33,7 +33,7 @@ targets = [
 ]
 
 # The fonts compiled into every binary (src/compliance/fonts), each kept as a
-# brotli-compressed `<name>.br`. Each group is one source under one licence, its
+# brotli-compressed `<name>.face`. Each group is one source under one licence, its
 # licence text the file the fork keeps beside them. The checksum pins the
 # TrueType file the generator decompresses the stored one to, never the
 # compressed bytes, which depend on the compressor's version and quality. A font

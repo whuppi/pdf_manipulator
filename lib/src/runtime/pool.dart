@@ -657,6 +657,10 @@ class Lane {
         message,
         kind: WireErrorKind.unsupported,
       ),
+      PdfIoFailed(:final message) => buildErrorResponse(
+        message,
+        kind: WireErrorKind.io,
+      ),
       _ => buildErrorResponse(error.toString()),
     }, const {});
     for (final waiting in _waiting) {

@@ -2168,6 +2168,35 @@ final Uint8List formImagesPdf = _offsetPdf([
   ),
 ]);
 
+/// One page that draws its own `/Im1` and the form `/Fm1`, which also draws
+/// an `/Im1`, twice: the second draw 300 points above the first. Names repeat
+/// between a page and its forms, so only a placement says which is meant.
+final Uint8List repeatedImagesPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: the page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /XObject << /Im1 4 0 R /Fm1 5 0 R >> >> /Contents 6 0 R >>',
+  // 4: the image — 1×1 gray
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 1 /Height 1 '
+    '/ColorSpace /DeviceGray /BitsPerComponent 8',
+    String.fromCharCode(128),
+  ),
+  // 5: Fm1
+  _streamBody(
+    '/Type /XObject /Subtype /Form /BBox [0 0 600 800] '
+        '/Resources << /XObject << /Im1 4 0 R >> >>',
+    'q 100 0 0 50 10 20 cm /Im1 Do Q\n',
+  ),
+  // 6: the page content
+  _streamBody(
+    '',
+    'q 60 0 0 60 400 500 cm /Im1 Do Q /Fm1 Do q 1 0 0 1 0 300 cm /Fm1 Do Q\n',
+  ),
+]);
+
 /// One 32×32 DeviceGray XObject (`/Im1`) shared by two pages through
 /// inherited `/Resources`, drawn at 32 pt (72 ppi) on page 0 and 8 pt
 /// (288 ppi) on page 1. Proves a shared image is decided once, not once

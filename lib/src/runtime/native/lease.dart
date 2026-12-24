@@ -432,22 +432,15 @@ class NativeLease implements Lease {
       // wanted, and the newer request has its own listener.
       bool stale() => buffer.freed || buffer.requestSeq != request;
       try {
-        final bytes = await Future<Uint8List>.value(
-          source.readAt(
-            buffer.requestOffset,
-            math.min(buffer.requestCount, buffer.capacity),
-          ),
+        final bytes = await readExactly(
+          source,
+          buffer.requestOffset,
+          math.min(buffer.requestCount, buffer.capacity),
         );
         if (stale()) return;
-        if (bytes.length > buffer.capacity) {
-          // A source that answers more than it was asked for cannot fit the
-          // channel: the read fails, as any failed read does.
-          buffer.respond(request, flagError);
-        } else {
-          buffer.responseLength = bytes.length;
-          buffer.writeResponseData(bytes);
-          buffer.respond(request, flagReady);
-        }
+        buffer.responseLength = bytes.length;
+        buffer.writeResponseData(bytes);
+        buffer.respond(request, flagReady);
       } catch (_) {
         if (stale()) return;
         buffer.respond(request, flagError);

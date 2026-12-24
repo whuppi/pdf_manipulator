@@ -177,6 +177,15 @@ class Router implements PdfTransport {
       // instance cannot run without the fonts it was configured with.
       await (_fontsInstalled ??= () async {
         final fonts = await prelude();
+        // The first lane installs them before any other lane replays them: a
+        // font the engine cannot read is then the failure of every call,
+        // never a lane that quietly draws without it.
+        final installed = await _runPrelude(
+          _placeFor(fonts.request),
+          fonts.request,
+          fonts.bytes,
+        );
+        bin.decodeResponse(installed);
         _preludes.add((request: fonts.request, bytes: fonts.bytes));
       }());
     }

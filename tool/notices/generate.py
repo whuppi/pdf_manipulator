@@ -321,11 +321,24 @@ def decompressed_sha256(binary, compressed):
 def font_blocks(cfg):
     fonts = cfg["fonts"]
     directory = path(fonts["dir"])
-    packed = sorted(f for f in os.listdir(directory) if f.endswith(".br"))
-    found = [f.removesuffix(".br") for f in packed]
+    packed = sorted(f for f in os.listdir(directory) if f.endswith(".face"))
+    found = [f.removesuffix(".face") + ".ttf" for f in packed]
     listed = sorted(name for group in fonts["group"] for name in group["sha256"])
     if found != listed:
         fail(f"the fonts in {fonts['dir']} are {found}, notices.toml lists {listed}")
+    binary = brotli_binary()
+    blocks = []
+    for group in fonts["group"]:
+        names = sorted(group["sha256"])
+        for name in names:
+            digest = decompressed_sha256(binary, os.path.join(directory, name.removesuffix(".ttf") + ".face"))
+            if digest != group["sha256"][name]:
+                fail(f"{name} changed (sha256 {digest}); read its licence, then update notices.toml")
+        lead = f"{group['name']}, compiled into the engine ({len(names)} file{'s' if len(names) != 1 else ''}):\n" + "\n".join(
+            f"    {name}" for name in names
+        )
+        blocks.append(([group["name"]], lead + "\n\n" + normalise(read(group["licence"]))))
+    return blocks
     binary = brotli_binary()
     blocks = []
     for group in fonts["group"]:

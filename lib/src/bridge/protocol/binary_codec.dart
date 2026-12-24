@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/pdf_validation_issue.dart';
 import 'package:pdf_manipulator/src/types/refused_argument.dart';
 
 // Wire types — same values the Rust parser expects.
@@ -143,7 +144,11 @@ Map<String, Object?> decodeResponse(Uint8List bytes) {
       ),
       WireErrorKind.pdfaRefused => PdfAConversionRefused(
         message,
-        issues: (map['issues'] as List?)?.cast<String>() ?? const [],
+        issues: [
+          for (final line
+              in (map['issues'] as List?)?.cast<String>() ?? const <String>[])
+            PdfValidationIssue(message: line),
+        ],
       ),
     };
   }

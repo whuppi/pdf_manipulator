@@ -78,6 +78,12 @@ List<String> coreThrows(Map<String, String> files) {
       if (inOps && const {'ArgumentError', 'StateError'}.contains(m.group(1))) {
         continue;
       }
+      // A regular expression that does not parse is a FormatException, as
+      // `RegExp` throws; only the read that takes one may.
+      if (name == 'lib/src/ops/pdf_reads.dart' &&
+          m.group(1) == 'FormatException') {
+        continue;
+      }
       final line = lineOf(text, m.start);
       found.add('$name:$line: ${lines[line - 1].trim()}');
     }
