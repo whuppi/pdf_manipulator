@@ -83,6 +83,9 @@ fn limit(op: &str, input: &str) -> usize {
         // A 60 MiB image is read through its filters a strip of rows at a
         // time and resampled one row at a time to its 1275 x 1650 device size.
         ("render", "huge") => 16 * MIB,
+        // The fallback of 12 MiB is the env's, held before the render: a copy
+        // of it would pass the ceiling of 8 MiB.
+        ("render", "fallback") => 8 * MIB,
         // A progressive JPEG is read by MCU rows: the host holds one MCU row of
         // coefficients and the one raster at the reduction that covers the
         // footprint, three MCU rows of samples and nothing else. The ceiling is
@@ -881,6 +884,28 @@ fn run() -> Result<(), String> {
         render_to_sink(st, &huge_jpeg, 150, &open_sink("hugeJpeg", "render"))
     });
     verify_render_wire(&failed, "hugeJpeg", &open_sink("hugeJpeg", "render"));
+
+    // render of a page whose every glyph comes from a fallback of 12 MiB: the
+    // env holds the face, and a render holds no copy of it.
+    let fallback_page = dir.join("fallback.pdf");
+    generate_fallback_page(&fallback_page)?;
+    let fallback: std::sync::Arc<[u8]> = pdf_oxide::host::probe::padded_face("ZapfDingbats", FALLBACK_FACE_BYTES)
+        .ok_or("no bundled Dingbats face")?
+        .into();
+    let with_fallback = || {
+        use pdf_oxide::host::font_env::{install, FontEnv, StandardFaces};
+        install(FontEnv::new(StandardFaces::Bundled, Vec::new(), vec![fallback.clone()]));
+    };
+    step(&failed, "render", "fallback", limit("render", "fallback"), |st| {
+        with_fallback();
+        render_to_sink(st, &fallback_page, 150, &open_sink("fallback", "render"))
+    });
+    verify_render_wire(&failed, "fallback", &open_sink("fallback", "render"));
+    with_fallback();
+    if let Err(e) = read_back_fallback(&fallback_page) {
+        eprintln!("memprobe: render fallback: READ-BACK FAIL: {e}");
+        failed.set(true);
+    }
 
     // extractImages and reduceImages of the same two pages. Each is read
     // back after the measured step: the extraction's wire from its first
@@ -4361,6 +4386,52 @@ fn generate_bigpage(path: &Path) -> Result<(), String> {
     out.stream(4, "", content.len() as u64, content.as_bytes())?;
     out.object(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")?;
     out.finish()
+}
+
+/// The size of the fallback the `fallback` render draws with: that of a CJK face.
+const FALLBACK_FACE_BYTES: usize = 12 * MIB;
+
+/// A one-page Letter PDF of dingbats in an unembedded Helvetica whose
+/// `/ToUnicode` names characters the standard face lacks, so every glyph
+/// comes from the fallback of the env.
+fn generate_fallback_page(path: &Path) -> Result<(), String> {
+    let cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Dingbats def \
+                1 begincodespacerange <00> <FF> endcodespacerange \
+                1 beginbfrange <41> <44> <2701> endbfrange \
+                endcmap CMapName currentdict /CMap defineresource pop end end";
+    let mut content = String::from("BT /F1 10 Tf\n");
+    for line in 0..50 {
+        content.push_str(&format!("1 0 0 1 36 {} Tm ({}) Tj\n", 760 - line * 14, "ABCD".repeat(16)));
+    }
+    content.push_str("ET\n");
+    let mut out = PdfOut::create(path)?;
+    out.object(1, "<< /Type /Catalog /Pages 2 0 R >>")?;
+    out.object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")?;
+    out.object(
+        3,
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] \
+         /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    )?;
+    out.stream(4, "", content.len() as u64, content.as_bytes())?;
+    out.object(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 6 0 R >>")?;
+    out.stream(6, "", cmap.len() as u64, cmap.as_bytes())?;
+    out.finish()
+}
+
+/// Whether the fallback drew the page of [`generate_fallback_page`]: no other
+/// face of the env has its glyphs, so a page with no ink drew none of them.
+fn read_back_fallback(path: &Path) -> Result<(), String> {
+    use pdf_oxide::rendering::{render_page, ImageFormat, RenderOptions};
+    let doc = pdf_oxide::PdfDocument::open(path).map_err(|e| e.to_string())?;
+    let mut options = RenderOptions::with_dpi(72);
+    options.format = ImageFormat::RawRgba8;
+    let image = render_page(&doc, 0, &options).map_err(|e| e.to_string())?;
+    let dark = image.data.chunks_exact(4).filter(|p| p[0] < 64 && p[3] == 255).count();
+    // 3,200 dingbats of 10 points at 72 dpi; a page with none has no dark pixel.
+    if dark < 3_200 {
+        return Err(format!("only {dark} dark pixels: the fallback drew no glyph"));
+    }
+    Ok(())
 }
 
 /// Decoded bytes of the `paths` input's one content stream.
