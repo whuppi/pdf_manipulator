@@ -269,15 +269,15 @@ rows:
   - { cell: linux/test-memory/linux,            runner: ubuntu-24.04 }
   - { cell: linux/test-audit/linux,             runner: ubuntu-24.04 }
   - { cell: linux/test-fuel/linux,              runner: ubuntu-24.04 }
-  # Web row timeouts are each measured cold time (the wasm output cache missed,
-  # so the wasm is compiled in the job; no host engine is built) times 1.5:
-  # Linux 11.7 min, macOS 18.9, Windows 20.7.
+  # Web row timeouts are the time of a run that restores nothing (both wasm
+  # engines compiled in the job, no Rust cache; the weekly run is one) times 1.5:
+  # Linux 26 min, Windows 33. macOS has no such run timed yet: 30 is taken.
   - { cell: hosts/test-pkg-native/linux,        runner: ubuntu-24.04 }
   - { cell: hosts/test-pkg-native/macos,        runner: macos-15 }
   - { cell: hosts/test-pkg-native/windows,      runner: windows-2025-vs2026, timeout_minutes: 40 }
-  - { cell: web/test-ops-web/linux,             runner: ubuntu-24.04 }
-  - { cell: web/test-ops-web/macos,             runner: macos-15, timeout_minutes: 29 }
-  - { cell: web/test-ops-web/windows,           runner: windows-2025-vs2026, timeout_minutes: 32 }
+  - { cell: web/test-ops-web/linux,             runner: ubuntu-24.04, timeout_minutes: 39 }
+  - { cell: web/test-ops-web/macos,             runner: macos-15, timeout_minutes: 45 }
+  - { cell: web/test-ops-web/windows,           runner: windows-2025-vs2026, timeout_minutes: 50 }
   - { cell: emulator/test-example-android/linux,       runner: ubuntu-24.04 }
   - { cell: emulator/test-example-android/macos-intel, runner: macos-15-intel, timeout_minutes: 60 }
   - { cell: emulator/test-example-android/windows,     runner: windows-2025-vs2026, timeout_minutes: 60 }
