@@ -22,8 +22,8 @@ void registerBuilderStressTests(Pdf Function() createPdf) {
         bytesWritten: 478439,
       ),
       native: const TransportCounts(
-        reads: 20,
-        bytesRead: 1032332,
+        reads: 11,
+        bytesRead: 947109,
         writes: 2,
         bytesWritten: 478439,
       ),

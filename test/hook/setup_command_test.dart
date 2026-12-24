@@ -19,7 +19,18 @@ import '../harness/timeouts.dart';
 
 const _parts = ['pdf_oxide_bg.0.wasm', 'pdf_oxide_bg.1.wasm'];
 const _manifest = 'pdf_oxide_manifest.json';
-const _installed = [..._parts, _manifest, 'pdf_oxide.js', 'executor_worker.js'];
+final _faces = [
+  for (final family in ['Mono', 'Sans', 'Serif'])
+    for (final style in ['Bold', 'BoldItalic', 'Italic', 'Regular'])
+      'fonts/Liberation$family-$style.ttf.br',
+];
+final _installed = [
+  ..._parts,
+  _manifest,
+  'pdf_oxide.js',
+  'executor_worker.js',
+  ..._faces,
+];
 const _record = 'pdf_manipulator_setup.json';
 
 String _hash(List<int> bytes) => sha256.convert(bytes).toString();
@@ -46,6 +57,7 @@ Map<String, List<int>> _release(String version) {
     _manifest: utf8.encode(jsonEncode({'pdf_oxide_bg': module})),
     'pdf_oxide.js': utf8.encode('// glue $version'),
     'executor_worker.js': utf8.encode('// worker $version'),
+    for (final face in _faces) face: utf8.encode('$face of $version'),
   };
 }
 
@@ -62,7 +74,9 @@ class _Releases {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       final segments = request.uri.pathSegments;
-      final name = segments.last.replaceFirst('wasm-', '');
+      final asset = segments.last.replaceFirst('wasm-', '');
+      // A face is a release asset by its file name, installed under fonts/.
+      final name = asset.endsWith('.ttf.br') ? 'fonts/$asset' : asset;
       final bytes = versions[segments.first.substring(1)]?[name];
       final response = request.response;
       if (bytes == null || missing.contains(name)) {
@@ -173,7 +187,7 @@ class _Scene {
       p.join(package.path, 'lib', 'src', 'hook', 'asset_hashes.dart'),
     ).writeAsStringSync(
       'const Map<String, String> assetHashes = {\n'
-      '${[for (final e in release.entries) "  'wasm-${e.key}': '${_hash(e.value)}',\n"].join()}'
+      '${[for (final e in release.entries) "  'wasm-${p.url.basename(e.key)}': '${_hash(e.value)}',\n"].join()}'
       '};\n',
     );
   }
@@ -238,10 +252,13 @@ class _Scene {
         expect(file.readAsBytesSync(), release[name], reason: name);
       }
     }
-    expect(web.listSync().map((e) => p.basename(e.path)).toSet(), {
-      ..._installed,
-      _record,
-    });
+    expect(
+      {
+        for (final file in web.listSync(recursive: true).whereType<File>())
+          p.relative(file.path, from: web.path).replaceAll(r'\', '/'),
+      },
+      {..._installed, _record},
+    );
   }
 }
 

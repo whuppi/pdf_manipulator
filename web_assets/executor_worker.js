@@ -336,19 +336,19 @@ function hostFaceSize(file) {
       request.open('GET', wasmBaseUrl + 'fonts/' + file, false);
       request.responseType = 'arraybuffer';
       request.send(null);
-      if (request.status !== 200) return -1;
+      if (request.status !== 200) return P.hostIoError;
       bytes = new Uint8Array(request.response);
       heldFaces.set(file, bytes);
     }
     return bytes.length;
   } catch (_) {
-    return -1;
+    return P.hostIoError;
   }
 }
 
 function hostFaceRead(file, bufPtr, count) {
   const bytes = heldFaces.get(file);
-  if (!bytes || bytes.length !== count) return -1;
+  if (!bytes || bytes.length !== count) return P.hostIoError;
   new Uint8Array(wasm.memory.buffer, bufPtr, count).set(bytes);
   heldFaces.delete(file);
   return count;

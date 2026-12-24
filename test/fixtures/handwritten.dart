@@ -1670,7 +1670,8 @@ String _streamBody(String dict, String data) =>
 final Uint8List spreadPagesPdf = _offsetPdf(_spreadObjects);
 
 final List<String> _spreadObjects = () {
-  final filler = 'f' * 70000;
+  // Longer than the largest read window of a source (1 MiB).
+  final filler = 'f' * 1100000;
   return [
     for (final object in [
       '<< /Type /Catalog /Pages 2 0 R /AcroForm 10 0 R >>',
@@ -11596,10 +11597,14 @@ final Uint8List lzwPageContent = Uint8List.fromList(
 /// One page whose content stream is [stream] under /LZWDecode.
 /// [decodeParms] is the text of the filter's /DecodeParms dictionary, none
 /// when null.
-Uint8List lzwPagePdf(Uint8List stream, {String? decodeParms}) => _offsetPdf([
+Uint8List lzwPagePdf(
+  Uint8List stream, {
+  String? decodeParms,
+  int bottom = 0,
+}) => _offsetPdf([
   '<< /Type /Catalog /Pages 2 0 R >>',
   '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-  ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 16000] /Contents 4 0 R '
+  ('<< /Type /Page /Parent 2 0 R /MediaBox [0 $bottom 600 16000] /Contents 4 0 R '
       '/Resources << /Font << /F1 5 0 R >> >> >>'),
   _streamBody(
     '/Filter /LZWDecode${decodeParms == null ? '' : ' /DecodeParms $decodeParms'}',

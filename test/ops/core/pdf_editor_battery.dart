@@ -2529,12 +2529,13 @@ void registerEditorTests(Pdf Function() createPdf) {
       final lzw = lzwPagePdf(
         lzwEncode(lzwPageContent, earlyChange: true).bytes,
         decodeParms: '<< /EarlyChange 1 >>',
+        // PDF/A-1 does not allow a page taller than 14400 units, and a
+        // conversion that cannot claim its file changes nothing.
+        bottom: 1600,
       );
       expect(layoutOf(lzw), contains('LZWDecode'));
       final output = await toPdfA1(pdf, lzw);
       expect(layoutOf(output), isNot(contains('LZWDecode')));
-      // The page is 16000 units tall, which PDF/A-1 does not allow and no
-      // conversion changes, so the file stays unmarked; only its LZW is fixed.
       final doc = await pdf.open(PdfInput(src(output)));
       addTearDown(doc.dispose);
       final text = await extractTextToString(doc);
@@ -2558,21 +2559,19 @@ void registerEditorTests(Pdf Function() createPdf) {
       timeout: t(1),
     );
 
-    test(
-      'convertToPdfA at a1 leaves transparency and JPEG 2000 unmarked',
-      () async {
-        final pdf = createPdf();
-        for (final bytes in [fImages, jpxSeparationImagePdf]) {
-          final text = await plainA1(pdf, bytes);
-          expect(text, isNot(contains('pdfaid:part')));
-          expect(
-            (await validateA1(pdf, await toPdfA1(pdf, bytes))).isCompliant,
-            isFalse,
-          );
-        }
-      },
-      timeout: t(2),
-    );
+    test('convertToPdfA at a1 refuses transparency and JPEG 2000', () async {
+      final pdf = createPdf();
+      for (final bytes in [fImages, jpxSeparationImagePdf]) {
+        final editor = await pdf.edit(PdfInput(src(bytes)));
+        addTearDown(editor.dispose);
+        await expectLater(
+          editor.convertToPdfA(level: PdfALevel.a1),
+          throwsA(isA<PdfAConversionRefused>()),
+        );
+        expect(await editor.isModified(), isFalse);
+        await editor.dispose();
+      }
+    }, timeout: t(2));
 
     Future<Uint8List> toPdfA(Pdf pdf, Uint8List bytes) async {
       final editor = await pdf.edit(PdfInput(src(bytes)));
