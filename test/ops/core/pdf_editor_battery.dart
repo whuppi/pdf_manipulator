@@ -1518,6 +1518,58 @@ void registerEditorTests(Pdf Function() createPdf) {
       await reopened.dispose();
     }, timeout: t(1));
 
+    // pageImages reads the document as the edits have left it: what it lists
+    // after a move in this session is what the saved file lists.
+    for (final (label, bytes, page, name, moveFirst) in [
+      ('an image the page draws', fImages, 0, null, false),
+      ('an image a form draws', formImagesPdf, 0, 'Im2', false),
+      ('a form drawn twice', repeatedImagesPdf, 0, 'Im1', false),
+      ('a page after it was moved', formImagesPdf, 0, 'Im1', true),
+    ]) {
+      test('pageImages gives the new bounds of $label', () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(bytes)));
+        addTearDown(editor.dispose);
+        if (moveFirst) await editor.movePage(from: 1, to: 0);
+        final before = await editor.pageImages(page);
+        final moved = name == null
+            ? before.first
+            : before.lastWhere((i) => i.name == name);
+        const target = PdfRect(x: 120, y: 130, width: 14, height: 16);
+        await editor.setImageBounds(page, moved, target);
+        final listed = await editor.pageImages(page);
+        expect(listed, isNot(before));
+        expect(
+          listed
+              .firstWhere(
+                (i) =>
+                    i.name == moved.name &&
+                    '${i.formPath}' == '${moved.formPath}',
+              )
+              .bounds
+              .x,
+          closeTo(target.x, 0.01),
+        );
+        final sink = TestSink();
+        await editor.save(sink);
+        await editor.dispose();
+        final reopened = await pdf.edit(PdfInput(src(sink.takeBytes())));
+        addTearDown(reopened.dispose);
+        final saved = await reopened.pageImages(page);
+        expect(listed.map((i) => i.name), saved.map((i) => i.name));
+        for (var i = 0; i < saved.length; i++) {
+          expect(listed[i].bounds.x, closeTo(saved[i].bounds.x, 0.01));
+          expect(listed[i].bounds.y, closeTo(saved[i].bounds.y, 0.01));
+          expect(listed[i].bounds.width, closeTo(saved[i].bounds.width, 0.01));
+          expect(
+            listed[i].bounds.height,
+            closeTo(saved[i].bounds.height, 0.01),
+          );
+        }
+        await reopened.dispose();
+      }, timeout: t(1));
+    }
+
     // ── Reduce images ──
 
     test('reduceImages screen preset downsamples a 288 ppi image to 72 ppi '

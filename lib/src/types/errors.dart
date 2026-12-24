@@ -211,7 +211,7 @@ class PdfFontNotEmbeddable extends PdfError {
 /// A PDF/A conversion found problems it cannot fix and wrote nothing: the
 /// editor stands as it was, and a file is never marked as PDF/A that is not.
 /// A font with no face is [PdfFontMissing] instead, so the app can add the
-/// family. Carried on the wire as error kind pdfaRefused, never matched by
+/// family. Carried on the wire as error kind pdfARefused, never matched by
 /// message text.
 class PdfAConversionRefused extends PdfError {
   /// Creates a refusal that lists the problems that remain.
