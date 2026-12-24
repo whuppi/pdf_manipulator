@@ -908,6 +908,8 @@ The engine compiles to WASM and runs in Web Workers, so PDF work never runs on y
 Every cell, its verdict and its command: [docs/SUPPORT.md](https://github.com/whuppi/pdf_manipulator/blob/v0.0.0/docs/SUPPORT.md)
 <!-- support:end readme -->
 
+`cancel()` on a page without the COOP and COEP headers reaches the worker through a blob URL the page revokes, and the worker asks for it with a new `#fragment` each time, since Safari answers a repeated URL after the revoke. Measured on Safari 27.3; the 15.4 floor has not been run, and relies on the File API rule that a blob URL is looked up without its fragment.
+
 ### Web I/O modes
 
 On web you don't configure anything; the package auto-detects the best mode the browser supports and uses it. Everything works regardless of mode; the only thing that varies is how fast it reads large files.

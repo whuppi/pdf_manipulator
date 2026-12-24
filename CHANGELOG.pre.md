@@ -36,6 +36,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed flattens drawing annotations and fields that are flagged Hidden or NoView, which showed what the author hid; they stay, still hidden
 - Fixed `addImageStamp` with an `opacity` below 1 drawing an opaque image
 - Fixed `convertToPdfA` claiming, and `validatePdfA` passing, a file whose annotation appearances, forms or patterns draw with a font that is not embedded, such as a ticked box in ZapfDingbats or Helvetica: the conversion now embeds it, ZapfDingbats from the bundled face, or refuses, and the validator reports it
+- Fixed `cancel()` in Safari not stopping a running operation on a page without the COOP and COEP headers, where the task completed normally: `cancel()` now stops a running operation in Safari too, usually within a quarter of a second
 
 ## 6.0.17-dev.0
 
