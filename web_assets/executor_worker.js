@@ -172,13 +172,15 @@ let activeSab = null;        // per-exec read SAB (atomics)
 let activeWriteSab = null;   // per-exec write-ack SAB (atomics)
 let activeCancelSab = null;  // per-exec cancel word, any mode with SharedArrayBuffer
 let activeCancelUrl = null;  // per-exec blob URL, revoked by the main thread to cancel
+let cancelPolls = 0;         // makes every poll's fragment new (hostCancelled)
 let cancelSeen = 0;          // latched once the URL stopped answering
 let spoolOut = null;                 // sizes of the sink spools of the job that just ran
 let lastPollAt = 0;          // performance.now() of the last URL poll
 
-// One sync XHR costs about 0.1 ms in Chrome, so polling at most every 10 ms
-// takes about 1% of a CPU-bound job and keeps the cancel latency near 10 ms.
-const CANCEL_POLL_MS = 10;
+// A cancel is seen within this long. Safari keeps about 240 bytes for each
+// fresh URL and doesn't give them back when the URL is revoked, so a shorter
+// interval costs memory over a long-lived worker.
+const CANCEL_POLL_MS = 100;
 // A poll that has not answered by now is a browser too busy to serve it, not
 // a revoked URL (that fails at once): the job is not cancelled by it.
 const CANCEL_POLL_TIMEOUT_MS = 500;
@@ -364,7 +366,9 @@ function hostCancelled() {
   if (now - lastPollAt >= CANCEL_POLL_MS) {
     try {
       const xhr = new XMLHttpRequest();
-      xhr.open('GET', activeCancelUrl, false);
+      // A fragment of its own each time: Safari answers a repeated blob URL
+      // after it is revoked, so only a URL it has not fetched says so.
+      xhr.open('GET', activeCancelUrl + '#' + ++cancelPolls, false);
       xhr.timeout = CANCEL_POLL_TIMEOUT_MS;
       xhr.send();
       if (xhr.status !== 200) cancelSeen = 1;
@@ -1124,7 +1128,7 @@ async function exec(msg) {
   activeCancelSab = msg.cancelSab || null;
   activeCancelUrl = msg.cancelUrl || null;
   cancelSeen = 0;
-  lastPollAt = performance.now();
+  lastPollAt = -Infinity; // the job's first poll asks at once
 
   createRetried = false;
   if (ioMode === 'opfs' && blobs) {
