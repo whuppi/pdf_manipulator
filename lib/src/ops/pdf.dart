@@ -440,11 +440,12 @@ class Pdf {
     return _withInput(
       input,
       output,
-      (source, _) => _bridge.convertToOffice(
+      (source, hook) => _bridge.convertToOffice(
         source,
         output,
         format: format,
         password: input.password,
+        scope: hook,
       ),
     );
   }
@@ -467,10 +468,11 @@ class Pdf {
     return _withInput(
       input,
       output,
-      (source, _) => _bridge.convertXfaToAcroForm(
+      (source, hook) => _bridge.convertXfaToAcroForm(
         source,
         output,
         password: input.password,
+        scope: hook,
       ),
     );
   }

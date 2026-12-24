@@ -70,19 +70,23 @@ abstract class PdfBridge {
     CancelHook? scope,
   });
 
-  /// Converts a PDF to another document format.
+  /// Converts a PDF to another document format. [scope] is the caller's cancel
+  /// hook, which aborts [output] for both the op and the caller.
   PdfTask<void> convertToOffice(
     DataSource source,
     DataSink output, {
     required PdfOfficeFormat format,
     String? password,
+    CancelHook? scope,
   });
 
-  /// Converts an XFA document into a plain AcroForm document.
+  /// Converts an XFA document into a plain AcroForm document. [scope] is the
+  /// caller's cancel hook, as for [convertToOffice].
   PdfTask<void> convertXfaToAcroForm(
     DataSource source,
     DataSink output, {
     String? password,
+    CancelHook? scope,
   });
 
   /// Converts a document to PDF format.

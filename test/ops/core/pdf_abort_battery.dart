@@ -332,6 +332,40 @@ void registerAbortTests(Pdf Function() createPdf) {
         timeout: t(2),
       );
 
+      test(
+        'convertToOffice whose input is not a PDF fails and aborts its output once',
+        () async {
+          final pdf = createPdf();
+          final out = CountingSink();
+          await expectLater(
+            pdf.convertToOffice(
+              PdfInput(src(Uint8List.fromList(List.filled(64, 0x41)))),
+              out,
+              format: PdfOfficeFormat.docx,
+            ),
+            throwsA(anything),
+          );
+          await out.close();
+          _expectAbortedOnce(out, reason: 'a convert that fails');
+        },
+        timeout: t(2),
+      );
+
+      test(
+        'convertXfaToAcroForm on a document without XFA fails and aborts its output once',
+        () async {
+          final pdf = createPdf();
+          final out = CountingSink();
+          await expectLater(
+            pdf.convertXfaToAcroForm(PdfInput(src(minimalPdf)), out),
+            throwsA(anything),
+          );
+          await out.close();
+          _expectAbortedOnce(out, reason: 'a convert that fails');
+        },
+        timeout: t(2),
+      );
+
       test('rewrite whose edits throw', () async {
         final pdf = createPdf();
         final out = CountingSink();
