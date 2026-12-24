@@ -253,5 +253,30 @@ void registerPageNumberTests(Pdf Function() createPdf) {
         }, timeout: t(5));
       }
     }
+
+    // The pages of this document draw the same forms and look alike, so only
+    // the page order says which one an edit of an image in a form reached.
+    test(
+      'an image a form draws is moved on the page it was given after a move',
+      () async {
+        final editor = await createPdf().edit(PdfInput(src(formImagesPdf)));
+        addTearDown(editor.dispose);
+        await editor.movePage(from: 1, to: 0);
+        const target = PdfRect(x: 250, y: 260, width: 40, height: 40);
+        await editor.setImageBounds(0, 'Im1', target, formPath: ['Fm1']);
+        final sink = TestSink();
+        await editor.save(sink);
+        await editor.dispose();
+        final saved = await createPdf().edit(PdfInput(src(sink.takeBytes())));
+        addTearDown(saved.dispose);
+        Future<PdfRect> im1(int page) async => (await saved.pageImages(
+          page,
+        )).singleWhere((i) => i.name == 'Im1').bounds;
+        expect((await im1(0)).x, closeTo(250, 0.5));
+        expect((await im1(1)).x, closeTo(10, 0.5));
+        await saved.dispose();
+      },
+      timeout: t(2),
+    );
   });
 }

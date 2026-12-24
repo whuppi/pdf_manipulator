@@ -23,6 +23,11 @@ done
 for f in pdf_oxide.js pdf_oxide_manifest.json pdf_oxide_bg.0.wasm pdf_oxide_bg.1.wasm pdf_oxide_asyncify_bg.0.wasm pdf_oxide_asyncify_bg.1.wasm; do
   put "bin-wasm/wasm/$f"
 done
+for family in Mono Sans Serif; do
+  for style in Bold BoldItalic Italic Regular; do
+    put "bin-wasm/wasm/Liberation$family-$style.ttf.br"
+  done
+done
 
 mkdir -p "$dir/web_assets"
 echo js > "$dir/web_assets/executor_worker.js"
@@ -36,7 +41,7 @@ grep -q "Missing binaries: NOTICES.txt" "$dir/out" || fail "it does not name wha
 
 echo notices > "$dir/release/NOTICES.txt"
 bash "$here/release_check_assets.sh" "$dir/release" > "$dir/out" 2>&1 || fail "a complete folder failed: $(cat "$dir/out")"
-grep -q "All 21 binaries present" "$dir/out" || fail "count: $(cat "$dir/out")"
+grep -q "All 33 binaries present" "$dir/out" || fail "count: $(cat "$dir/out")"
 
 echo stray > "$dir/release/linux-x64-libpdf_oxide.a"
 if bash "$here/release_check_assets.sh" "$dir/release" > "$dir/out" 2>&1; then

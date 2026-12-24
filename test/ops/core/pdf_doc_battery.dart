@@ -464,6 +464,7 @@ void registerDocTests(Pdf Function() createPdf) {
             TestSource(bytes, onRead: (offset, count) => counts.add(count)),
           ),
         );
+        addTearDown(doc.dispose);
         await doc.dispose();
         return counts;
       }
@@ -1132,6 +1133,7 @@ void registerDocTests(Pdf Function() createPdf) {
     ]) async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(source)));
+      addTearDown(editor.dispose);
       await expectLater(
         editor.convertToPdfA(level: level),
         throwsA(

@@ -191,7 +191,7 @@ class NativeLease implements Lease {
       final buffer = ReadChannelBuffer(
         bindings.channelReadWindow(job.sources[i].length, sourceCount),
       );
-      bindings.channelInitRead(buffer.ptr);
+      bindings.channelInitRead(buffer.ptr, buffer.capacity);
       final callable = _readListener(buffer, job.sources[i]);
       readChannels[i] = buffer;
       readCallables[i] = callable;

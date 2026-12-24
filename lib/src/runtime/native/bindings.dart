@@ -151,11 +151,11 @@ external int channelReadWindow(int length, int sources);
 @ffi.Native<ffi.Int32 Function()>(symbol: 'channel_write_buffer_size')
 external int channelWriteBufferSize();
 
-/// Initializes the sync pair inside a read-channel buffer.
-@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Uint8>)>(
+/// Initializes a read-channel buffer whose payload holds [capacity] bytes.
+@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Uint8>, ffi.Uint32)>(
   symbol: 'channel_init_read',
 )
-external void channelInitRead(ffi.Pointer<ffi.Uint8> buf);
+external void channelInitRead(ffi.Pointer<ffi.Uint8> buf, int capacity);
 
 /// Destroys the sync pair inside a read-channel buffer.
 @ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Uint8>)>(

@@ -56,7 +56,6 @@ const _readResponseLength = 16;
 const _readCancel = 28;
 const _readRequestSeq = 40;
 const _readReaderGone = 44;
-const _readCapacity = 48;
 const _readData = 160;
 
 /// The least payload of a read channel: the window of a small source.
@@ -110,11 +109,10 @@ extension _PtrOps on ffi.Pointer<ffi.Uint8> {
 /// Dart-side view of a read channel buffer (engine pulls source bytes).
 class ReadChannelBuffer {
   /// Allocates a read channel buffer whose payload holds [capacity] bytes (the
-  /// engine's `channel_read_window` of its source) and tells the engine so.
+  /// engine's `channel_read_window` of its source). `channel_init_read` tells
+  /// the engine that number.
   ReadChannelBuffer(this.capacity)
-    : ptr = calloc<ffi.Uint8>(readBufferSizeFor(capacity)) {
-    ptr.writeU32At(_readCapacity, capacity);
-  }
+    : ptr = calloc<ffi.Uint8>(readBufferSizeFor(capacity));
 
   /// Raw pointer to the allocated buffer.
   final ffi.Pointer<ffi.Uint8> ptr;

@@ -47,9 +47,13 @@ void main() {
 
     test('a read buffer carries its capacity for the engine to read', () {
       final read = ReadChannelBuffer(1 << 20);
-      addTearDown(read.free);
+      bindings.channelInitRead(read.ptr, read.capacity);
+      addTearDown(() {
+        bindings.channelDestroyRead(read.ptr);
+        read.free();
+      });
       expect(read.capacity, 1 << 20);
-      expect(read.ptr.cast<ffi.Uint32>()[11], 1 << 20, reason: 'word at 44');
+      expect(read.ptr.cast<ffi.Uint32>()[12], 1 << 20, reason: 'word at 48');
     });
 
     test('write buffer size includes header + data', () {
@@ -100,7 +104,7 @@ void main() {
     test('an answer echoes its request and touches no other word', () {
       final read = ReadChannelBuffer(readWindowLeast);
       final write = WriteChannelBuffer();
-      bindings.channelInitRead(read.ptr);
+      bindings.channelInitRead(read.ptr, read.capacity);
       bindings.channelInitWrite(write.ptr);
       addTearDown(() {
         bindings.channelDestroyRead(read.ptr);

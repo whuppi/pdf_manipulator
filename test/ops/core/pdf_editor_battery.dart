@@ -1335,6 +1335,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('pageImages lists the images a form draws, with the forms that lead '
         'to them', () async {
       final editor = await createPdf().edit(PdfInput(src(formImagesPdf)));
+      addTearDown(editor.dispose);
       for (final page in [0, 1]) {
         final images = await editor.pageImages(page);
         final byName = {for (final i in images) i.name: i};
@@ -1353,6 +1354,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         'through the forms it is named by', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(formImagesPdf)));
+      addTearDown(editor.dispose);
       const target = PdfRect(x: 50, y: 60, width: 10, height: 12);
       await editor.setImageBounds(0, 'Im2', target, formPath: ['Fm1', 'Fm2']);
       final sink = TestSink();
@@ -1360,6 +1362,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
 
       final reopened = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(reopened.dispose);
       final first = {for (final i in await reopened.pageImages(0)) i.name: i};
       expect(first['Im2']!.bounds.x, closeTo(target.x, 0.01));
       expect(first['Im2']!.bounds.y, closeTo(target.y, 0.01));
@@ -1384,6 +1387,7 @@ void registerEditorTests(Pdf Function() createPdf) {
           ),
         );
         final plain = await pdf.edit(PdfInput(src(formImagesPdf)));
+        addTearDown(plain.dispose);
         final sealed = TestSink();
         await plain.save(sealed, save: encrypt());
         await plain.dispose();
@@ -1391,6 +1395,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         final editor = await pdf.edit(
           PdfInput(src(sealed.takeBytes()), password: 'user'),
         );
+        addTearDown(editor.dispose);
         const target = PdfRect(x: 200, y: 300, width: 40, height: 20);
         await editor.setImageBounds(0, 'Im1', target, formPath: ['Fm1']);
         final moved = TestSink();
@@ -1399,12 +1404,14 @@ void registerEditorTests(Pdf Function() createPdf) {
 
         final bytes = moved.takeBytes();
         final reread = await pdf.edit(PdfInput(src(bytes), password: 'user'));
+        addTearDown(reread.dispose);
         final images = {for (final i in await reread.pageImages(0)) i.name: i};
         expect(images['Im1']!.bounds.x, closeTo(target.x, 0.01));
         expect(images['Im1']!.bounds.y, closeTo(target.y, 0.01));
         await reread.dispose();
 
         final doc = await pdf.open(PdfInput(src(bytes), password: 'user'));
+        addTearDown(doc.dispose);
         expect(doc.encryption, isNotNull);
         // At 72 dpi a page of 600 x 800 points is 600 x 800 pixels, top row
         // first: the gray image now covers the middle of its new place and no
@@ -1426,6 +1433,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     test('setImageBounds without the form path finds no image of a form, '
         'and a wrong path finds none', () async {
       final editor = await createPdf().edit(PdfInput(src(formImagesPdf)));
+      addTearDown(editor.dispose);
       const target = PdfRect(x: 1, y: 2, width: 3, height: 4);
       await expectLater(
         editor.setImageBounds(0, 'Im1', target),
