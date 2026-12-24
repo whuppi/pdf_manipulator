@@ -530,7 +530,7 @@ abstract class BridgePageBuilderHandle {
     String name,
     PdfRect bounds, {
     String? value,
-    required bool readOnly,
+    required bool isReadOnly,
     required PdfFieldScripts scripts,
   });
 
@@ -539,7 +539,7 @@ abstract class BridgePageBuilderHandle {
     String name,
     PdfRect bounds, {
     required bool isChecked,
-    required bool readOnly,
+    required bool isReadOnly,
     required PdfFieldScripts scripts,
   });
 
@@ -549,7 +549,7 @@ abstract class BridgePageBuilderHandle {
     PdfRect bounds,
     List<String> options, {
     String? selected,
-    required bool readOnly,
+    required bool isReadOnly,
     required PdfFieldScripts scripts,
   });
 
@@ -558,7 +558,7 @@ abstract class BridgePageBuilderHandle {
     String name,
     List<PdfRadioOption> options, {
     String? selected,
-    required bool readOnly,
+    required bool isReadOnly,
     required PdfFieldScripts scripts,
   });
 
@@ -567,7 +567,7 @@ abstract class BridgePageBuilderHandle {
     String name,
     PdfRect bounds,
     String caption, {
-    required bool readOnly,
+    required bool isReadOnly,
   });
 
   /// Creates a digital signature field with [name] in [bounds].

@@ -231,14 +231,14 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     String name,
     PdfRect bounds, {
     String? value,
-    required bool readOnly,
+    required bool isReadOnly,
     required PdfFieldScripts scripts,
   }) => _sequence(
     () => _op(PageOp.textField, {
       'name': name,
       ...codec.encodeRectArgs(bounds),
       'defaultValue': value,
-      'readOnly': readOnly,
+      'readOnly': isReadOnly,
     }),
     _scripts(scripts),
   );
@@ -247,14 +247,14 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     String name,
     PdfRect bounds, {
     required bool isChecked,
-    required bool readOnly,
+    required bool isReadOnly,
     required PdfFieldScripts scripts,
   }) => _sequence(
     () => _op(PageOp.checkbox, {
       'name': name,
       ...codec.encodeRectArgs(bounds),
       'checked': isChecked,
-      'readOnly': readOnly,
+      'readOnly': isReadOnly,
     }),
     _scripts(scripts),
   );
@@ -264,7 +264,7 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     PdfRect bounds,
     List<String> options, {
     String? selected,
-    required bool readOnly,
+    required bool isReadOnly,
     required PdfFieldScripts scripts,
   }) => _sequence(
     () => _op(PageOp.comboBox, {
@@ -272,7 +272,7 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
       ...codec.encodeRectArgs(bounds),
       'options': options,
       'selected': selected,
-      'readOnly': readOnly,
+      'readOnly': isReadOnly,
     }),
     _scripts(scripts),
   );
@@ -281,12 +281,12 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     String name,
     PdfRect bounds,
     String caption, {
-    required bool readOnly,
+    required bool isReadOnly,
   }) => _op(PageOp.pushButton, {
     'name': name,
     ...codec.encodeRectArgs(bounds),
     'caption': caption,
-    'readOnly': readOnly,
+    'readOnly': isReadOnly,
   });
   @override
   PdfTask<void> signatureField(String name, PdfRect bounds) => _op(
@@ -298,11 +298,11 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     String name,
     List<PdfRadioOption> options, {
     String? selected,
-    required bool readOnly,
+    required bool isReadOnly,
     required PdfFieldScripts scripts,
   }) => _sequence(
     () => _op(PageOp.radioGroup, {
-      'readOnly': readOnly,
+      'readOnly': isReadOnly,
       'name': name,
       'options': options
           .map(

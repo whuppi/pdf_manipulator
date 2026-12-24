@@ -245,7 +245,7 @@ void registerFormTests(Pdf Function() createPdf) {
         await page.textField(
           'locked',
           const PdfRect(x: 50, y: 700, width: 200, height: 20),
-          readOnly: true,
+          isReadOnly: true,
         );
         final sink = TestSink();
         await builder.save(sink);
@@ -266,7 +266,7 @@ void registerFormTests(Pdf Function() createPdf) {
       await page.checkbox(
         'lockedBox',
         const PdfRect(x: 50, y: 700, width: 14, height: 14),
-        readOnly: true,
+        isReadOnly: true,
       );
       final sink = TestSink();
       await builder.save(sink);
@@ -288,7 +288,7 @@ void registerFormTests(Pdf Function() createPdf) {
           'lockedPick',
           const PdfRect(x: 50, y: 700, width: 200, height: 20),
           const ['one', 'two'],
-          readOnly: true,
+          isReadOnly: true,
         );
         final sink = TestSink();
         await builder.save(sink);
@@ -317,7 +317,7 @@ void registerFormTests(Pdf Function() createPdf) {
             'large',
             PdfRect(x: 50, y: 670, width: 14, height: 14),
           ),
-        ], readOnly: true);
+        ], isReadOnly: true);
         final sink = TestSink();
         await builder.save(sink);
         await builder.dispose();
@@ -340,7 +340,7 @@ void registerFormTests(Pdf Function() createPdf) {
           'lockedButton',
           const PdfRect(x: 50, y: 700, width: 80, height: 20),
           'Go',
-          readOnly: true,
+          isReadOnly: true,
         );
         final sink = TestSink();
         await builder.save(sink);
