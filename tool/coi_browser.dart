@@ -67,6 +67,9 @@ Future<int> _safari(String real, List<String> args, int port) async {
     '--port',
     '$driverPort',
   ]);
+  // `dart test` retries a port that refuses, so this one opens only once the
+  // driver answers: a request it cannot forward yet would end the run.
+  await _answers(driverPort);
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
   final client = HttpClient();
   server.listen((request) async {
@@ -175,8 +178,10 @@ Future<void> _forward(
 /// Waits for [child], and passes on the signal `dart test` stops a browser
 /// with.
 Future<int> _run(Process child) {
-  unawaited(child.stdout.pipe(stdout));
-  unawaited(child.stderr.pipe(stderr));
+  // Added, never piped: a pipe binds the sink, and this program writes its own
+  // errors to stderr while the browser runs.
+  child.stdout.listen(stdout.add);
+  child.stderr.listen(stderr.add);
   for (final signal in [ProcessSignal.sigterm, ProcessSignal.sigint]) {
     signal.watch().listen((_) => child.kill(signal));
   }
@@ -188,4 +193,16 @@ Future<int> _freePort() async {
   final port = socket.port;
   await socket.close();
   return port;
+}
+
+Future<void> _answers(int port) async {
+  for (var attempt = 0; attempt < 100; attempt++) {
+    try {
+      final socket = await Socket.connect('localhost', port);
+      socket.destroy();
+      return;
+    } on SocketException {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
 }
