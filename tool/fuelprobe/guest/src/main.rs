@@ -94,8 +94,8 @@ mod size {
     pub const FONTS: usize = 600;
     pub const TAGGED: usize = 60_000;
     pub const TAGGED_SAVE: usize = 8_000;
-    pub const REGIONS: usize = 600;
-    pub const REGION_PAGES: usize = 300;
+    pub const REGIONS: usize = 2_000;
+    pub const REGION_PAGES: usize = 1_000;
     pub const FORM: usize = 4_000;
     pub const ANNOTATIONS: usize = 10_000;
     /// Annotations of the sanitize case, each carrying a script or an embedded file the pass strips.

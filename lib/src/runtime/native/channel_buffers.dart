@@ -3,7 +3,7 @@
 // Both sides (Dart + Rust) agree on byte offsets. Any change here MUST
 // be reflected in the Rust side and vice versa.
 //
-// Every channel carries three u32 words, each with ONE writer:
+// Every channel carries u32 words, each with ONE writer:
 //
 //   request word  — written only by Rust: a number bumped on every
 //                   request the channel carries.
@@ -21,6 +21,10 @@
 //                   held channel collaterally flagged by a finished
 //                   job's cancel is revived by Rust when the next job
 //                   adopts it. Dart only reads it.
+//   reader gone   — read channels only, written only by Rust before a
+//                   job's post, when the engine dropped the reader of a
+//                   channel the job was to keep. A failed job's channel is
+//                   then released at once.
 //
 // INTERNAL — used by the native lane only.
 
@@ -51,6 +55,7 @@ const _readRequestCount = 8;
 const _readResponseLength = 16;
 const _readCancel = 28;
 const _readRequestSeq = 40;
+const _readReaderGone = 44;
 const _readData = 160;
 const _readDataCapacity = 64 * 1024;
 
@@ -59,6 +64,9 @@ const readRequestSeqOffset = _readRequestSeq;
 
 /// Offset of the Rust-written cancel word of a read channel.
 const readCancelOffset = _readCancel;
+
+/// Offset of the Rust-written reader-gone word of a read channel.
+const readReaderGoneOffset = _readReaderGone;
 
 /// Total allocation size for a read channel buffer.
 const readBufferSize = _readData + _readDataCapacity;
@@ -127,6 +135,10 @@ class ReadChannelBuffer {
 
   /// Whether Rust has flagged this channel cancelled.
   bool get cancelled => ptr.readU32At(_readCancel) & flagCancelled != 0;
+
+  /// Whether the engine dropped its reader of this channel, set when a job
+  /// that failed kept nothing of it. Read after the job's post.
+  bool get readerGone => ptr.readU32At(_readReaderGone) != 0;
 
   /// True once [free] ran. A read the source was still serving when its
   /// channel was freed (an abandoned or cancelled job) must not touch

@@ -20,6 +20,8 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed a host that caches files for long serving old engine parts after an upgrade — the page now checks each with the host before using it
 - Fixed iOS apps needing Rust to build: the release now holds the engine as the dylibs Flutter asks for, and a build that does compile from source finds Rust from Xcode and says what it needs before it starts
 - Fixed a valid PDF being refused as invalid or read with wrong bytes, in rare cases on ARM devices — the engine could see an answer before its bytes
+- Fixed a merge or an image stamp whose source failed partway leaving a partly made edit, which could crash a later save — a failed or cancelled operation now leaves the editor as it was
+- Fixed stamps taking longer on each later page of a long document — a page is now found through the document's page index, not by reading every page before it
 
 ## 6.0.15-dev.0
 

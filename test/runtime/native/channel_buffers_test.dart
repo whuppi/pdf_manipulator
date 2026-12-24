@@ -74,6 +74,10 @@ void main() {
         readRequestSeqOffset,
         rustOffset('read_channel', 'OFFSET_REQUEST_SEQ'),
       );
+      expect(
+        readReaderGoneOffset,
+        rustOffset('read_channel', 'OFFSET_READER_GONE'),
+      );
     });
 
     test('write channel: cancel and request words where Rust has them', () {

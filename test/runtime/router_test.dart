@@ -207,6 +207,71 @@ void main() {
   });
 
   group('held resources', () {
+    test(
+      'a channel of a failed job on a live handle is freed at dispose, once, '
+      'and not before',
+      () async {
+        final open = router.execute(_open(), keepSources: {0});
+        await Future<void>.delayed(Duration.zero);
+        final lane = host.lanes.single;
+        lane.pending[1]!.complete(_ok(handleId: 7, held: {0: 'document'}));
+        final opened = await open;
+        final handle = peekResponseHandleId(opened.bytes)!;
+
+        final edit = router.execute(
+          _opOn('editorMergeFrom', handle),
+          keepSources: {0},
+        );
+        await Future<void>.delayed(Duration.zero);
+        lane.pending[2]!.complete(
+          JobResult(buildErrorResponse('bad source'), const {0: 'merged'}),
+        );
+        await edit;
+        expect(
+          lane.releasedTokens,
+          isEmpty,
+          reason: 'the handle may still read the channel',
+        );
+
+        lane.autoResult = _ok();
+        await router.execute(_opOn('editorDispose', handle));
+        expect(lane.releasedTokens, ['merged']);
+        await router.releaseSource(opened.resourceIds[0]!);
+        expect(lane.releasedTokens, ['merged', 'document']);
+      },
+    );
+
+    test(
+      'a channel of a failed job whose reader the engine dropped is freed at '
+      'once',
+      () async {
+        final open = router.execute(_open());
+        await Future<void>.delayed(Duration.zero);
+        final lane = host.lanes.single;
+        lane.pending[1]!.complete(_ok(handleId: 7));
+        final handle = peekResponseHandleId((await open).bytes)!;
+
+        final edit = router.execute(
+          _opOn('editorMergeFrom', handle),
+          keepSources: {0},
+        );
+        await Future<void>.delayed(Duration.zero);
+        lane.pending[2]!.complete(
+          JobResult(
+            buildErrorResponse('bad source'),
+            const {0: 'merged'},
+            readerGone: {0},
+          ),
+        );
+        await edit;
+        expect(lane.releasedTokens, ['merged']);
+
+        lane.autoResult = _ok();
+        await router.execute(_opOn('editorDispose', handle));
+        expect(lane.releasedTokens, ['merged'], reason: 'freed once');
+      },
+    );
+
     test('held tokens become resourceIds; release reaches the lane', () async {
       final open = router.execute(_open(), keepSources: {0});
       await Future<void>.delayed(Duration.zero);
@@ -279,7 +344,11 @@ void main() {
         );
         await Future<void>.delayed(Duration.zero);
         lane.pending[2]!.complete(
-          JobResult(buildErrorResponse('bad pdf'), const {0: 'merge-src'}),
+          JobResult(
+            buildErrorResponse('bad pdf'),
+            const {0: 'merge-src'},
+            readerGone: {0},
+          ),
         );
         final failed = await merge;
 

@@ -100,6 +100,37 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
     );
 
     test(
+      'an append whose source fails on any read leaves the editor as it was',
+      () async {
+        final pdf = createPdf();
+        final probe = _FlakySource(fThousandPage);
+        final whole = await pdf.edit(PdfInput(TestSource(minimalPdf)));
+        await whole.appendPages(PdfInput(probe), pages: const PdfPages.all());
+        await whole.dispose();
+        expect(probe.reads, greaterThan(1));
+
+        for (var read = 1; read <= probe.reads; read++) {
+          final editor = await pdf.edit(PdfInput(TestSource(minimalPdf)));
+          await expectLater(
+            editor.appendPages(
+              PdfInput(_FlakySource(fThousandPage, failing: {read})),
+              pages: const PdfPages.all(),
+            ),
+            throwsA(isA<PdfIoFailed>()),
+            reason: 'the source threw on read $read of ${probe.reads}',
+          );
+          final sink = TestSink();
+          await editor.save(sink);
+          await editor.dispose();
+          final saved = await pdf.open(PdfInput(TestSource(sink.takeBytes())));
+          expect(saved.pageCount, 1, reason: 'nothing of read $read stayed');
+          await saved.dispose();
+        }
+      },
+      timeout: t(60),
+    );
+
+    test(
       'a corrupt file read by a sound source is still PdfCorrupted',
       () async {
         final pdf = createPdf();

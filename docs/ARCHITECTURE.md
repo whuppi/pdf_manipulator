@@ -436,7 +436,19 @@ them back (`setCompiledModulesAside`, `restoreCompiledModules`).
 - `isCancelled` reports the request, not the outcome. A task nobody listens to absorbs
   `PdfCancelled` silently; any other failure on it is raised into the zone.
 
-A mutating op is all or nothing. Three mutations poll for a cancel while they run:
+A mutating op is all or nothing. Every edit of a live editor (`editorMutate` and
+`editorMergeFrom`) runs under `editor.undoable`, and commits only when it answers ok and no
+read of the job failed or was cancelled. The second half is needed because the engine can
+take an unreadable object for a missing one and finish the edit without it: after such a
+read the job answers an error (or cancelled), nothing it read is cached, and the edit is
+undone. `engine_proofs/failed_jobs.rs` fails and cancels every read of those ops in turn.
+
+A job that failed keeps no channel it does not need: the native executor marks the channel
+of a source whose reader the engine dropped, and Dart frees it with the job. A channel it
+did not mark stays with the handle the job ran on until that handle is disposed. Web drops
+a failed job's readers in the worker.
+
+Three mutations poll for a cancel while they run:
 `reduceImages` stages its replacements after its last image; `convertToPdfA` runs under
 `editor.undoable`, which restores the editor on any error; `applyRedactions` and `redact`
 stage their result only after every page's pass ends. `engine_proofs/cancel_at_every_poll.rs`

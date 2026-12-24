@@ -17,7 +17,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
     stressTest(
       'pageImages across the first 100 pages of a 1000-page PDF',
       web: const TransportCounts(reads: 10, bytesRead: 611965),
-      native: const TransportCounts(reads: 139, bytesRead: 9109504),
+      native: const TransportCounts(reads: 53, bytesRead: 3473408),
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(largePdf)));
@@ -154,7 +154,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
     stressTest(
       'reduceImages over a 1000-page PDF completes and keeps placement',
       web: const TransportCounts(reads: 10, bytesRead: 611965),
-      native: const TransportCounts(reads: 158, bytesRead: 10188949),
+      native: const TransportCounts(reads: 154, bytesRead: 9928089),
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(largePdf)));
