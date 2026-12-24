@@ -306,131 +306,75 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
     );
 
     group('assets of another version than the package', () {
-      late List<String> warnings;
-
       // The page under test is a release, since a source checkout checks
-      // nothing; the console's warn is read and then put back.
+      // nothing.
       setUp(() {
-        warnings = [];
-        final console = globalContext['console']! as JSObject;
-        final real = console['warn'];
-        console['warn'] = ((JSAny? line) {
-          warnings.add('${line.dartify()}');
-        }).toJS;
         WebExecutorBooter.assetVersion = '7.7.7';
         WebExecutorBooter.forgetAssetChecks();
         addTearDown(() {
-          console['warn'] = real;
           WebExecutorBooter.assetVersion = '0.0.0';
           WebExecutorBooter.forgetAssetChecks();
         });
       });
 
-      List<String> about() => [
-        for (final line in warnings)
-          if (line.contains('pdf_manipulator:setup')) line,
-      ];
-
-      /// Opens a few documents at once on two instances.
-      Future<void> work() async {
-        final instances = [pdfOn(), pdfOn()];
-        final docs = await Future.wait([
-          for (final pdf in instances)
-            for (var i = 0; i < 3; i++) pdf.open(PdfInput(src(minimalPdf))),
-        ]);
-        for (final doc in docs) {
-          await doc.dispose();
-        }
-        for (final pdf in instances) {
-          await pdf.dispose();
-        }
-        await WebExecutorBooter.assetChecksDone();
+      Future<void> open(Pdf pdf) async {
+        final doc = await pdf.open(PdfInput(src(minimalPdf)));
+        addTearDown(doc.dispose);
+        await doc.dispose();
       }
 
-      test('a record of another version warns once, naming both', () async {
+      Matcher refused(String found) => throwsA(
+        isA<PdfUnsupported>().having(
+          (e) => e.message,
+          'message',
+          allOf(
+            contains(found),
+            contains('7.7.7'),
+            contains('pdf_manipulator:setup'),
+          ),
+        ),
+      );
+
+      test('a record of another version refuses the first operation', () async {
         await server.begin(const [], record: '{"version":"1.1.1"}');
-        await work();
-        expect(about(), hasLength(1), reason: '$warnings');
-        expect(about().single, allOf(contains('1.1.1'), contains('7.7.7')));
+        await expectLater(open(pdfOn()), refused('1.1.1'));
       }, timeout: t(12));
 
-      test('no record warns once', () async {
+      test('no record refuses the first operation', () async {
         await server.begin(const []);
-        await work();
-        expect(about(), hasLength(1), reason: '$warnings');
-        expect(about().single, contains('7.7.7'));
+        await expectLater(open(pdfOn()), refused('no setup record'));
       }, timeout: t(12));
 
-      test('a record of this version says nothing', () async {
+      test('a record of this version opens', () async {
         await server.begin(const [], record: '{"version":"7.7.7"}');
-        await work();
-        expect(about(), isEmpty);
+        await open(pdfOn());
       }, timeout: t(12));
 
-      test('a source checkout never warns', () async {
+      test('a source checkout checks nothing', () async {
         WebExecutorBooter.assetVersion = '0.0.0';
         await server.begin(const []);
-        await work();
-        expect(about(), isEmpty);
+        await open(pdfOn());
       }, timeout: t(12));
 
-      // Only advice hangs on the record: a host that never answers for it
-      // does not delay an open. The wait is set past the test's own bound, so
-      // an open that waited for it would not finish.
-      test('a record that is never answered does not delay an open', () async {
+      test('a page that was refused opens once setup has run', () async {
+        await server.begin(const []);
+        final pdf = pdfOn();
+        await expectLater(open(pdf), refused('no setup record'));
+        await server.begin(const [], record: '{"version":"7.7.7"}');
+        await open(pdf);
+      }, timeout: t(12));
+
+      // Nothing is known of the files of a host that never answers for the
+      // record, so the boot goes on once the wait is over.
+      test('a record that is never answered does not stop an open', () async {
         final wait = WebExecutorBooter.recordWait;
-        WebExecutorBooter.recordWait = const Duration(minutes: 10);
+        WebExecutorBooter.recordWait = const Duration(milliseconds: 200);
         addTearDown(() => WebExecutorBooter.recordWait = wait);
         await server.begin(
           const [],
           stall: ['web_assets/pdf_manipulator_setup.json'],
         );
-        final pdf = pdfOn();
-        final doc = await pdf.open(PdfInput(src(minimalPdf)));
-        addTearDown(doc.dispose);
-        expect(doc.pageCount, 1);
-        await doc.dispose();
-        expect(about(), isEmpty);
-      }, timeout: t(12));
-
-      test('a failed boot carries the hint', () async {
-        await server.begin(['web_assets/pdf_oxide.js']);
-        final pdf = pdfOn();
-        await expectLater(
-          pdf.open(PdfInput(src(minimalPdf))),
-          throwsA(
-            isA<PdfError>().having(
-              (e) => e.message,
-              'message',
-              allOf(
-                contains('pdf_manipulator:setup'),
-                isNot(contains('reload the page')),
-              ),
-            ),
-          ),
-        );
-      }, timeout: t(12));
-
-      test('the first operation that fails carries the hint, a later one '
-          'does not', () async {
-        await server.begin(const []);
-        final pdf = pdfOn();
-        await pdf.ensureInitialized();
-        await WebExecutorBooter.assetChecksDone();
-        Future<PdfError> failure() async {
-          try {
-            await pdf.open(PdfInput(src(Uint8List.fromList([1, 2, 3, 4]))));
-          } on PdfError catch (e) {
-            return e;
-          }
-          fail('four bytes opened as a PDF');
-        }
-
-        expect((await failure()).message, contains('pdf_manipulator:setup'));
-        expect(
-          (await failure()).message,
-          isNot(contains('pdf_manipulator:setup')),
-        );
+        await open(pdfOn());
       }, timeout: t(12));
     });
 

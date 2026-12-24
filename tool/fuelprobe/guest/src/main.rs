@@ -197,7 +197,7 @@ fn run(op: &str, fixture: &str) -> Result<(), Failure> {
         },
         ("setImageBounds", "long") => {
             let mut editor = editor(gen::long_page_image(size::SET_IMAGE_TRIPLES).finish())?;
-            dispatch::edit_set_image_bounds(&mut editor, 0, "Im0", 30.0, 30.0, 40.0, 40.0)
+            dispatch::edit_set_image_bounds(&mut editor, 0, &[], "Im0", 30.0, 30.0, 40.0, 40.0)
                 .map_err(fail("setImageBounds"))?;
             mark();
             save(&mut editor, &cancel)?;
@@ -215,7 +215,7 @@ fn run(op: &str, fixture: &str) -> Result<(), Failure> {
             let bytes = text_or_pages(fixture)?;
             let mut document = doc(bytes)?;
             mark();
-            dispatch::search_text(&mut document, "kappa", None, &cancel).map_err(fail("search"))?;
+            dispatch::search_text(&mut document, "kappa", dispatch::SearchMode::default(), None, &cancel).map_err(fail("search"))?;
             mark();
         },
         ("render", "paths") => {

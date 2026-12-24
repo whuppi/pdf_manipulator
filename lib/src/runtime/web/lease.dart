@@ -559,7 +559,6 @@ class WebLease implements Lease, LanePhase {
   }
 
   void _finish(_WebJob entry, JobResult result) {
-    result = WebExecutorBooter._notedFirstJob(result, _exec._assetNote);
     _revokeCancelUrl(entry);
     // Every completion path lands here — success, engine error,
     // transport error, cancel. One verb closes the job's disk story:

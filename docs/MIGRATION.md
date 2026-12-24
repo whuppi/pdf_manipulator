@@ -132,6 +132,7 @@ Each section covers one release that broke something, newest first; a release th
 7. [A font that may not be embedded](#a-font-that-may-not-be-embedded) is refused by `flattenForms` and `convertToPdfA`.
 8. [The faces of the web engine](#the-faces-of-the-web-engine) are files beside the worker.
 9. [Text the builder and an office import draw](#text-the-builder-and-an-office-import-draw) uses your fallbacks, or throws.
+10. [Web files of another version](#web-files-of-another-version) are refused.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -331,6 +332,20 @@ try {
 } on PdfFontMissing catch (missing) {
   print('add a family or a fallback for ${missing.query.fontName} to PdfConfig.fonts');
 }
+```
+
+### Web files of another version
+
+**`web/pdf_manipulator/`** — 7.0.0 does not run on web files of another version of the package, or on files with no setup record: the first operation throws `PdfUnsupported`, which names the command to run, where 6.0.x wrote a warning to the console and ran on. Run `flutter pub run pdf_manipulator:setup` after each upgrade, and deploy `pdf_manipulator_setup.json` with the other files. If you copy the files by hand, copy that file too.
+
+Before:
+```text
+flutter pub upgrade pdf_manipulator
+```
+After:
+```text
+flutter pub upgrade pdf_manipulator
+flutter pub run pdf_manipulator:setup
 ```
 
 ## From 5.0.1 to 6.0.0

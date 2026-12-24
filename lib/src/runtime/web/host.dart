@@ -315,8 +315,8 @@ class WebExecutorBooter implements ExecutorBooter {
   }
 
   Future<PdfIoMode> _decideMode() async {
+    await _refuseOtherAssets(_baseUrl);
     final manifest = await _manifestOf(_baseUrl);
-    unawaited(_assetNoteOf(_baseUrl));
     final force = _forceMode;
     if (force != null) {
       await _requireRunnable(force, manifest);
@@ -472,7 +472,7 @@ class WebExecutorBooter implements ExecutorBooter {
       await ready.future;
       mark('ready');
       _recordBoot(mode, marks);
-      return WebExecutor._(worker, opfsDir, lockName, mode, _baseUrl)..attach();
+      return WebExecutor._(worker, opfsDir, lockName, mode)..attach();
     } catch (error, stack) {
       // A worker that never readied wrote no files (writing requires
       // work, work requires ready) — no directory to reclaim.
@@ -606,59 +606,40 @@ class WebExecutorBooter implements ExecutorBooter {
   /// is 0.0.0 and checks nothing, so tests set another.
   static String assetVersion = packageVersion;
 
-  /// How long the check waits for the record. Internal: a test sets it past
-  /// its own bound to show that no open waits for the check.
+  /// How long a boot waits for the record. Internal: a test sets it short.
   static Duration recordWait = const Duration(seconds: 5);
 
-  static final Map<String, Future<String?>> _assetNotes = {};
+  /// The record of each location whose files were found to be of this version,
+  /// or are being read.
+  static final Map<String, Future<String?>> _assetChecks = {};
 
-  /// The notes the checks have answered with: an executor reads its own here,
-  /// so nothing waits for a check.
-  static final Map<String, String> _knownNotes = {};
-  static bool _assetWarned = false;
-  static bool _firstJobSeen = false;
+  /// Forgets what the page has checked. Internal: for the tests of the check.
+  static void forgetAssetChecks() => _assetChecks.clear();
 
-  /// Forgets what the page has checked and said about its assets. Internal:
-  /// for the tests of the warning.
-  static void forgetAssetChecks() {
-    _assetNotes.clear();
-    _knownNotes.clear();
-    _assetWarned = false;
-    _firstJobSeen = false;
-  }
-
-  /// Returns once every check started so far has answered. Internal: for the
-  /// tests of the warning.
-  static Future<void> assetChecksDone() => Future.wait(_assetNotes.values);
-
-  /// What is out of date about the assets at [baseUrl], or null. Checked once
-  /// per location; the first note of the page is also written to the console.
-  static Future<String?> _assetNoteOf(String baseUrl) =>
-      _assetNotes[baseUrl] ??= _checkAssets(baseUrl);
-
-  static Future<String?> _checkAssets(String baseUrl) async {
-    if (assetVersion == '0.0.0') return null;
+  /// Throws [PdfUnsupported] when the assets at [baseUrl] came from another
+  /// version than the app runs, or have no record of any: the engine and the
+  /// Dart code must be of one release. A record that cannot be fetched says
+  /// nothing, and the boot goes on: an unreachable host fails it by itself.
+  static Future<void> _refuseOtherAssets(String baseUrl) async {
+    if (assetVersion == '0.0.0') return;
+    final check = _assetChecks[baseUrl] ??= _recordedVersion(
+      '$baseUrl$_recordFile',
+    ).timeout(recordWait);
     final String? installed;
     try {
-      // Only advice hangs on the answer: no open waits for it, and a failed
-      // boot waits this long at most.
-      installed = await _recordedVersion(
-        '$baseUrl$_recordFile',
-      ).timeout(recordWait);
+      installed = await check;
     } catch (_) {
-      return null; // Not reachable now, which says nothing about the files.
+      _assetChecks.removeWhere((_, kept) => identical(kept, check));
+      return;
     }
-    if (installed == assetVersion) return null;
-    final note =
-        'The web assets at $baseUrl '
-        '${installed == null ? 'have no setup record (an older setup made them)' : 'were set up by pdf_manipulator $installed'}, '
-        'and the app runs pdf_manipulator $assetVersion: run $_setupCommand.';
-    _knownNotes[baseUrl] = note;
-    if (!_assetWarned) {
-      _assetWarned = true;
-      web.console.warn(note.toJS);
-    }
-    return note;
+    if (installed == assetVersion) return;
+    // Not kept: running setup and opening again works without a reload.
+    _assetChecks.removeWhere((_, kept) => identical(kept, check));
+    throw PdfUnsupported(
+      'the web assets at $baseUrl '
+      '${installed == null ? 'have no setup record (an older setup made them)' : 'were set up by pdf_manipulator $installed'}, '
+      'and the app runs pdf_manipulator $assetVersion: run $_setupCommand.',
+    );
   }
 
   /// The version in the record at [url], or null when the host has none.
@@ -674,7 +655,7 @@ class WebExecutorBooter implements ExecutorBooter {
   }
 
   /// [error] with what may explain it: the app was updated on the server since
-  /// the page loaded [loaded], or the assets are out of date.
+  /// the page loaded [loaded].
   Future<Object> _explained(Object error, _WasmManifest loaded) async {
     String? note;
     try {
@@ -686,7 +667,6 @@ class WebExecutorBooter implements ExecutorBooter {
     } on PdfUnsupported {
       // Nothing to compare with.
     }
-    note ??= await _assetNoteOf(_baseUrl);
     if (note == null) return error;
     return switch (error) {
       PdfIoFailed(:final message, :final cause) => PdfIoFailed(
@@ -697,35 +677,6 @@ class WebExecutorBooter implements ExecutorBooter {
       StateError(:final message) => StateError('$message $note'),
       _ => error,
     };
-  }
-
-  /// The page's first finished job, whose failure carries [note] when the
-  /// assets are out of date.
-  static JobResult _notedFirstJob(JobResult result, String? note) {
-    final bytes = result.bytes;
-    if (_firstJobSeen || bytes.isEmpty || bytes[0] == 2) return result;
-    _firstJobSeen = true;
-    if (note == null || bytes[0] != 0) return result;
-    String? message;
-    try {
-      decodeResponse(bytes);
-    } on PdfError catch (e) {
-      // The kinds with no message of their own say all they know already.
-      if (e is! PdfPasswordRequired &&
-          e is! PdfWrongPassword &&
-          e is! PdfPageOutOfRange) {
-        message = e.message;
-      }
-    }
-    if (message == null) return result;
-    return JobResult(
-      buildErrorResponse(
-        '$message $note',
-        kind: WireErrorKind.fromByte(bytes[1]),
-      ),
-      result.holds,
-      executorDied: result.executorDied,
-    );
   }
 
   static String _baseUrlOf(String workerUrl) {
@@ -847,13 +798,7 @@ class WebExecutorBooter implements ExecutorBooter {
 /// is the worker's own directory name under the session (OPFS mode only) —
 /// the key the host reclaims by after the worker is terminated.
 class WebExecutor implements Executor {
-  WebExecutor._(
-    this.js,
-    this.opfsDir,
-    this.lockName,
-    this._mode,
-    this._assetsAt,
-  );
+  WebExecutor._(this.js, this.opfsDir, this.lockName, this._mode);
 
   /// The underlying Web Worker.
   final web.Worker js;
@@ -867,11 +812,6 @@ class WebExecutor implements Executor {
   final String lockName;
 
   final PdfIoMode _mode;
-  final String _assetsAt;
-
-  /// What is out of date about the assets this worker booted from, once the
-  /// check has answered; null until then.
-  String? get _assetNote => WebExecutorBooter._knownNotes[_assetsAt];
   WebLease? _lane;
   StreamSubscription<web.MessageEvent>? _sub;
   int _lastLease = 0;
