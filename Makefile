@@ -918,6 +918,7 @@ verify-android:
 	@echo "=== Verify: Android ==="
 	cd example && $(FLUTTER) build apk --release $(VERBOSE)
 	@bash tool/check_alignment.sh example/build/app/outputs/flutter-apk/app-release.apk
+	@bash tool/check_exports.sh example/build/app/outputs/flutter-apk/app-release.apk
 
 verify-ios:
 	@echo "=== Verify: iOS ==="
@@ -940,6 +941,7 @@ verify-web:
 	$(call setup_example_web)
 	@echo "=== Verify: Web ==="
 	@FLUTTER="$(FLUTTER)" bash tool/ci_tool.sh tool/verify_web_gate.sh
+	@bash tool/check_exports.sh example/web/pdf_manipulator/pdf_manipulator_engine_bg.*.wasm
 
 # ═══════════════════════════════════════════════════════════════════
 # § 8 — Clean

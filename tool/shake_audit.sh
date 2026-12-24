@@ -122,6 +122,8 @@ part_guarantee() {
   echo "== [1/4] full-profile build (reference) =="
   FULL_SIZE=$(native_size "$FULL_FEATURES")
   echo "full dylib: $FULL_SIZE bytes"
+  # On the full build: the core one has no office crate to export from.
+  bash "$ROOT/tool/check_exports.sh" "$(dylib_for)" || fail "exports"
 
   echo "== [2/4] core-only trim build =="
   CORE_SIZE=$(native_size "$CORE_FEATURES")
