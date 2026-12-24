@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart';
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/pdf_validation_issue.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -336,9 +337,9 @@ void main() {
           ),
         ),
         throwsA(
-          isA<PdfAConversionRefused>().having((e) => e.issues, 'issues', [
-            'one',
-            'two',
+          isA<PdfAConversionRefused>().having((e) => e.issues, 'issues', const [
+            PdfValidationIssue(message: 'one'),
+            PdfValidationIssue(message: 'two'),
           ]),
         ),
       );
@@ -578,6 +579,14 @@ void _addValue(BytesBuilder buf, Object value) {
       for (final n in v) {
         final bd = ByteData(4)..setInt32(0, n, Endian.little);
         buf.add(bd.buffer.asUint8List());
+      }
+    case final List<String> v:
+      buf.addByte(9);
+      _addU32(buf, v.length);
+      for (final s in v) {
+        final sb = utf8.encode(s);
+        _addU32(buf, sb.length);
+        buf.add(sb);
       }
     case final List<Map<String, Object?>> v:
       buf.addByte(10);

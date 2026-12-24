@@ -216,6 +216,36 @@ void registerFontsTests(
       expect(latin1.decode(bytes), contains('FontFile2'));
     }, timeout: t(10));
 
+    test('a font whose bytes are no font file fails every operation with '
+        'PdfIoFailed, never as a missing font', () async {
+      final junk = Uint8List.fromList(List.filled(64, 7));
+      for (final (fonts, named) in [
+        (
+          PdfFonts(
+            families: {
+              'Brand Sans': PdfFontFamily(regular: PdfFont(src(junk))),
+            },
+          ),
+          'Brand Sans',
+        ),
+        (PdfFonts(fallbacks: [PdfFont(src(junk))]), 'fallback 1'),
+      ]) {
+        final pdf = createPdfWithFonts(fonts);
+        for (var call = 0; call < 2; call++) {
+          await expectLater(
+            pdf.open(PdfInput(src(minimalPdf))),
+            throwsA(
+              isA<PdfIoFailed>().having(
+                (e) => e.message,
+                'message',
+                contains(named),
+              ),
+            ),
+          );
+        }
+      }
+    }, timeout: t(2));
+
     group('a font whose licence forbids embedding', () {
       Future<void> flattenCjk(Pdf pdf) async {
         final editor = await pdf.edit(PdfInput(src(formUtf16NamePdf)));

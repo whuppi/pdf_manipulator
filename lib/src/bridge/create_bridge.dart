@@ -13,6 +13,7 @@ import 'package:pdf_manipulator/src/runtime/host.dart';
 import 'package:pdf_manipulator/src/runtime/pool.dart';
 import 'package:pdf_manipulator/src/runtime/router.dart';
 import 'package:pdf_manipulator/src/types/pdf_config.dart';
+import 'package:pdf_manipulator/src/types/pdf_fonts.dart';
 
 /// Creates a platform-appropriate [PdfBridge]. The lane host comes from the
 /// platform conditional import and its executors from the pool every
@@ -25,7 +26,7 @@ PdfBridge createBridge({PdfConfig? config}) {
     maxLanes: config?.concurrency ?? host.defaultConcurrency,
     // An instance with the default fonts sends nothing: its lanes start with
     // the bundled standard faces.
-    fontsPrelude: fonts == null || fonts.isDefault
+    fontsPrelude: fonts == null || _isDefault(fonts)
         ? null
         : () => encodeFonts(fonts),
   );
@@ -42,3 +43,9 @@ PdfBridge createBridge({PdfConfig? config}) {
   );
   return bridge;
 }
+
+/// Whether [fonts] is what an instance with no fonts configured has.
+bool _isDefault(PdfFonts fonts) =>
+    fonts.standard == const PdfStandardFonts.bundled() &&
+    fonts.families.isEmpty &&
+    fonts.fallbacks.isEmpty;

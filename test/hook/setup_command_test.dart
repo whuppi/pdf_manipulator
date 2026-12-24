@@ -22,7 +22,7 @@ const _manifest = 'pdf_oxide_manifest.json';
 final _faces = [
   for (final family in ['Mono', 'Sans', 'Serif'])
     for (final style in ['Bold', 'BoldItalic', 'Italic', 'Regular'])
-      'fonts/Liberation$family-$style.ttf.br',
+      'fonts/Liberation$family-$style.face',
 ];
 final _installed = [
   ..._parts,
@@ -76,7 +76,7 @@ class _Releases {
       final segments = request.uri.pathSegments;
       final asset = segments.last.replaceFirst('wasm-', '');
       // A face is a release asset by its file name, installed under fonts/.
-      final name = asset.endsWith('.ttf.br') ? 'fonts/$asset' : asset;
+      final name = asset.endsWith('.face') ? 'fonts/$asset' : asset;
       final bytes = versions[segments.first.substring(1)]?[name];
       final response = request.response;
       if (bytes == null || missing.contains(name)) {

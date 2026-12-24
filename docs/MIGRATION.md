@@ -125,7 +125,7 @@ Each section covers one release that broke something, newest first; a release th
 
 1. [A search query](#a-search-query) is plain text; a regular expression is an option.
 2. [A read of a source](#a-read-of-a-source) asks for up to 1 MiB, where it asked for 64 KiB.
-3. [An image a form draws](#an-image-a-form-draws) is listed by `pageImages` and moved by `setImageBounds`, named by its form path.
+3. [An image a form draws](#an-image-a-form-draws) is listed by `pageImages` and moved by `setImageBounds`, which takes its placement.
 4. [The fonts of an instance](#the-fonts-of-an-instance) are `PdfConfig.fonts`, and no font is read from the machine.
 5. [A render's sink factory](#a-renders-sink-factory) receives a `PdfRenderTarget`.
 6. [A conversion to PDF/A that cannot finish](#a-conversion-to-pdfa-that-cannot-finish) throws, where it returned an unmarked file.
@@ -133,6 +133,8 @@ Each section covers one release that broke something, newest first; a release th
 8. [The faces of the web engine](#the-faces-of-the-web-engine) are files beside the worker.
 9. [Text the builder and an office import draw](#text-the-builder-and-an-office-import-draw) uses your fallbacks, or throws.
 10. [Web files of another version](#web-files-of-another-version) are refused.
+11. [A flatten of annotations](#a-flatten-of-annotations) takes the stamps added earlier in the session too.
+12. [A switch over `PdfError`](#a-switch-over-pdferror) has three more cases.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -140,7 +142,7 @@ The snippets assume a `pdf`, `source`, `output`, `doc`, `editor`, `builder`, `pa
 
 ### A search query
 
-**`search`** — The query is the text to find, as written: `3.5`, `U.S.`, `C++`, `$100` and `(` match themselves, where they were a regular expression that matched other text or threw. Pass `regex: true` to keep the old reading. A regular expression that does not parse throws an `ArgumentError` that names it, where it threw `PdfEngineFailed`. `caseSensitive: false` and `wholeWord: true` are new options.
+**`search`** — The query is the text to find, as written: `3.5`, `U.S.`, `C++`, `$100` and `(` match themselves, where they were a regular expression that matched other text or threw. Pass `regex: true` to keep the old reading. A regular expression that does not parse throws a `FormatException` that carries it, where it threw `PdfEngineFailed`. `caseSensitive: false` and `wholeWord: true` are new options.
 
 Before:
 ```dart
@@ -155,7 +157,9 @@ final loose = await doc.search('invoice', caseSensitive: false, wholeWord: true)
 
 ### A read of a source
 
-**`DataSource.readAt`** — The engine asks a source for a window that follows the size of the source: 64 KiB for a source of 64 KiB or less, up to 1 MiB for a large one, and 64 KiB again for each source of a job that has very many. A `readAt` that allocates a buffer of 64 KiB, or fails when `count` is larger, now fails or answers short on a large file. Allocate the `count` you are given and answer the bytes you have, which are fewer than `count` only at the end of the source. A source that never looked at 64 KiB needs no change.
+**`DataSource.readAt`** — The engine asks a source for a window that follows the size of the source: 64 KiB for a source of 64 KiB or less, up to 1 MiB for a large one, and 64 KiB again for each source of a job that has very many. A `readAt` answers exactly `min(count, length - offset)` bytes, none when `offset` is at or past the end: a shorter or a longer answer fails the operation with `PdfIoFailed`, where the engine asked again for the rest of a short one. A store that reads in parts reads again until it has them all. Allocate the `count` you are given, and do not write to the list you answered again, since the library may pass it on without copying it. A source that never looked at 64 KiB and already filled its answer needs no change.
+
+The snippets below are for one read at a time; a store with one cursor that can be asked again before it has answered queues its reads, as `FileSource` does.
 
 Before:
 ```dart
@@ -171,14 +175,19 @@ After:
 Future<Uint8List> read(RandomAccessFile file, int offset, int count) async {
   final buffer = Uint8List(count);
   await file.setPosition(offset);
-  final n = await file.readInto(buffer);
-  return Uint8List.sublistView(buffer, 0, n);
+  var filled = 0;
+  while (filled < count) {
+    final n = await file.readInto(buffer, filled);
+    if (n == 0) break;
+    filled += n;
+  }
+  return Uint8List.sublistView(buffer, 0, filled);
 }
 ```
 
 ### An image a form draws
 
-**`pageImages`** — The list holds every image the page draws, the ones its forms draw too: a page that draws a form which draws a logo now lists the logo, where it listed nothing. Each `PdfImagePlacement` has a `formPath`, the names of the forms between the page and the image, empty for an image the page's content draws. A loop that moves every listed image by its `name` alone now fails with `PdfNotFound` for an image of a form: pass its `formPath` too. `setImageBounds` moves such an image on copies of the forms on its path, so only that page changes; a form the page draws more than once changes in each draw.
+**`pageImages`** — The list holds every image the page draws, the ones its forms draw too: a page that draws a form which draws a logo now lists the logo, where it listed nothing. Each `PdfImagePlacement` has a `formPath`, the names of the forms between the page and the image, empty for an image the page's content draws. `setImageBounds` takes the placement itself, where it took the name, and moves an image of a form on copies of the forms on its path, so only that page changes; an image the page draws more than once moves in each draw. An image that a page draws twice is listed twice; set its bounds once, from the first placement.
 
 Before:
 ```dart
@@ -191,18 +200,13 @@ After:
 ```dart
 final editor = await pdf.edit(PdfInput(source));
 for (final image in await editor.pageImages(0)) {
-  await editor.setImageBounds(
-    0,
-    image.name,
-    image.bounds,
-    formPath: image.formPath,
-  );
+  await editor.setImageBounds(0, image, image.bounds);
 }
 ```
 
 ### The fonts of an instance
 
-**`registerFallbackFont`** — A fallback font is part of the instance's configuration, given when the `Pdf` is made, because the fonts belong to the instance from its first operation. `PdfFallbackFontKind` is gone: the engine tries the fallbacks in the order you list them and takes the first whose character map covers the text. `PdfConfig` holds `DataSource`s now, so it is no longer `const`.
+**`registerFallbackFont`** — A fallback font is part of the instance's configuration, given when the `Pdf` is made, because the fonts belong to the instance from its first operation. `PdfFallbackFontKind` is gone: the engine tries the fallbacks in the order you list them and takes the first whose character map covers the text.
 
 Before:
 ```dart
@@ -220,7 +224,7 @@ final instance = Pdf(
 
 Before:
 ```dart
-final instance = Pdf(config: const PdfConfig());
+final instance = Pdf();
 ```
 After:
 ```dart
@@ -246,7 +250,7 @@ After:
 final pages = await doc.render((PdfRenderTarget target) => FileSink.open(File('p${target.page}.png')));
 for (final page in pages) {
   for (final font in page.substitutedFonts) {
-    if (font.isMissing) print('${font.requested} drew boxes on page ${page.page}');
+    if (font.isMissing) print('${font.requested} has no face: its text is not drawn on page ${page.page}');
   }
 }
 ```
@@ -265,9 +269,9 @@ After:
 ```dart
 try {
   final report = await editor.convertToPdfA();
-  print('${report.level.wire}: ${report.fixCount} fixes');
+  print('${report.level.name}: ${report.fixCount} fixes');
   for (final fix in report.fixes) {
-    print('${fix.kind.wire} ${fix.clauses.join(', ')}: ${fix.description}');
+    print('${fix.kind.name} ${fix.clauses.join(', ')}: ${fix.description}');
   }
 } on PdfFontMissing catch (missing) {
   print('add a family for ${missing.query.fontName} to PdfConfig.fonts');
@@ -295,7 +299,7 @@ try {
 
 ### The faces of the web engine
 
-**`fonts/`** — The web engine no longer carries the twelve Liberation faces that draw a non-embedded Helvetica, Times or Courier and that `convertToPdfA` embeds for one. They are files in `fonts/` beside `executor_worker.js`, which the worker fetches the first time a face is needed and checks against the engine's own hash. Run `flutter pub run pdf_manipulator:setup` again and it installs them. If you copy the worker by hand or serve it from elsewhere, serve `fonts/` beside it, or a render reports those fonts as missing in `PdfRenderedPage.substitutedFonts` and `convertToPdfA` throws `PdfFontMissing`. The wasm is 1.9 MB smaller. Native builds change in nothing.
+**`fonts/`** — The web engine no longer carries the twelve Liberation faces that draw a non-embedded Helvetica, Times or Courier and that `convertToPdfA` embeds for one. They are files in `fonts/` beside `executor_worker.js`, which the worker fetches the first time a face is needed and checks against the engine's own hash. Run `flutter pub run pdf_manipulator:setup` again and it installs them. If you copy the worker by hand or serve it from elsewhere, serve `fonts/` beside it, or an operation that needs one of those faces fails with `PdfIoFailed` naming the file. The wasm is 1.9 MB smaller. Native builds change in nothing.
 
 Before:
 ```text
@@ -306,12 +310,12 @@ After:
 ```text
 web/pdf_manipulator/executor_worker.js
 web/pdf_manipulator/pdf_oxide_bg.0.wasm
-web/pdf_manipulator/fonts/LiberationSans-Regular.ttf.br   (twelve files)
+web/pdf_manipulator/fonts/LiberationSans-Regular.face   (twelve files)
 ```
 
 ### Text the builder and an office import draw
 
-**`PdfPageBuilder`, `convertToPdf`** — Text a standard font cannot encode (Han, kana, Hangul, emoji, Greek, Cyrillic) was written as `?`. It is now drawn from the first face of `PdfConfig.fonts` that has a glyph for it and may be embedded, and the bundled sans draws Greek, Cyrillic and Latin Extended with no fallback of yours, for every call that draws text: paragraphs, tables, headers and footers, watermarks, free text and the text of form fields. A paragraph wraps by the width of each character in the face that draws it. When no face covers a character, the call or the save throws `PdfFontMissing` naming the font and the characters, and an office import skips a font whose licence forbids embedding it and throws when no other face covers the glyph. A script that needs shaping (Arabic, Hebrew, the Indic scripts, Thai and the like) throws `PdfUnsupported` naming the script, as the builder does not shape.
+**`PdfPageBuilder`, `convertFromOffice`** — Text a standard font cannot encode (Han, kana, Hangul, emoji, Greek, Cyrillic) was written as `?`. It is now drawn from the first face of `PdfConfig.fonts` that has a glyph for it and may be embedded, and the bundled sans draws Greek, Cyrillic and Latin Extended with no fallback of yours, for every call that draws text: paragraphs, tables, headers and footers, watermarks, free text and the text of form fields. A paragraph wraps by the width of each character in the face that draws it. When no face covers a character, the call or the save throws `PdfFontMissing` naming the font and the characters, and an office import skips a font whose licence forbids embedding it and throws when no other face covers the glyph. A script that needs shaping (Arabic, Hebrew, the Indic scripts, Thai and the like) throws `PdfUnsupported` naming the script, as the builder does not shape.
 
 A form field a user can edit embeds the whole face once, so a character typed later has a glyph: with a CJK fallback that adds about 4.5 MB to the file, however many fields use it.
 
@@ -346,6 +350,61 @@ After:
 ```text
 flutter pub upgrade pdf_manipulator
 flutter pub run pdf_manipulator:setup
+```
+
+### A flatten of annotations
+
+**`flattenAnnotations`** — A flatten takes the annotations the document has when it runs, so a stamp added earlier in the same session is flattened too, where it stayed an annotation. To keep a stamp live, add it after the flatten.
+
+Before:
+```dart
+await editor.addStamp(PdfStamp.approved, bounds: rect);
+await editor.flattenAnnotations();
+```
+After:
+```dart
+await editor.flattenAnnotations();
+await editor.addStamp(PdfStamp.approved, bounds: rect);
+```
+
+### A switch over `PdfError`
+
+**`PdfError`** — Three subtypes are new: `PdfFontMissing`, `PdfFontNotEmbeddable` and `PdfAConversionRefused`. A `switch` over `PdfError` without a default no longer compiles until it names them.
+
+Before:
+```dart
+String label(PdfError error) => switch (error) {
+  PdfIoFailed() => 'io',
+  PdfCorrupted() => 'corrupted',
+  PdfEngineFailed() => 'engine',
+  PdfPageOutOfRange() => 'range',
+  PdfNotFound() => 'not found',
+  PdfUnsupported() => 'unsupported',
+  PdfPasswordRequired() => 'password',
+  PdfWrongPassword() => 'wrong password',
+  PdfCryptoFailed() => 'crypto',
+  PdfIncrementalRefused() => 'incremental refused',
+  PdfCancelled() => 'cancelled',
+};
+```
+After:
+```dart
+String label(PdfError error) => switch (error) {
+  PdfIoFailed() => 'io',
+  PdfCorrupted() => 'corrupted',
+  PdfEngineFailed() => 'engine',
+  PdfPageOutOfRange() => 'range',
+  PdfNotFound() => 'not found',
+  PdfUnsupported() => 'unsupported',
+  PdfPasswordRequired() => 'password',
+  PdfWrongPassword() => 'wrong password',
+  PdfCryptoFailed() => 'crypto',
+  PdfIncrementalRefused() => 'incremental refused',
+  PdfCancelled() => 'cancelled',
+  PdfFontMissing() => 'font missing',
+  PdfFontNotEmbeddable() => 'font not embeddable',
+  PdfAConversionRefused() => 'PDF/A refused',
+};
 ```
 
 ## From 5.0.1 to 6.0.0

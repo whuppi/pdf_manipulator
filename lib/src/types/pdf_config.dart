@@ -5,7 +5,7 @@ import 'package:pdf_manipulator/src/types/pdf_fonts.dart';
 /// Configuration for a PDF engine instance.
 final class PdfConfig {
   /// Creates a PDF configuration.
-  PdfConfig({
+  const PdfConfig({
     this.webWorkerUrl,
     this.webIoMode,
     this.concurrency,

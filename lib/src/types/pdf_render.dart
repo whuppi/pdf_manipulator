@@ -80,9 +80,12 @@ final class PdfRenderFit extends PdfRenderSize {
 /// page uses, and the family of the face that drew its text instead.
 ///
 /// The face comes from `PdfConfig.fonts`: a family you named, or one of the
-/// standard faces. [drawnWith] is `null` when the instance's fonts hold no
-/// face for the name, so boxes stand for its glyphs: the page is not what its
-/// author wrote, and [isMissing] says so.
+/// standard faces.
+///
+/// [drawnWith] is null when the instance has no face for the name. The
+/// render then paints nothing for that text: the page shows empty space
+/// where its author wrote words, the render still succeeds, and
+/// [isMissing] is the only sign of it.
 @immutable
 final class PdfSubstitutedFont {
   /// Creates a substituted-font entry.
@@ -94,8 +97,8 @@ final class PdfSubstitutedFont {
   /// The family of the face that drew the text, or `null` when none did.
   final String? drawnWith;
 
-  /// Whether no face drew the text, so boxes stand for its glyphs. Add the
-  /// family of [requested] to `PdfFonts.families` to draw it.
+  /// Whether the instance has no face for [requested], so its text was not
+  /// painted. To draw it, make a `Pdf` whose `PdfFonts.families` names it.
   bool get isMissing => drawnWith == null;
 
   @override
@@ -174,8 +177,8 @@ final class PdfRenderedPage {
 
   /// The fonts the page asked for that no embedded program drew, by name,
   /// with the face that drew each. Empty when every font the page uses is
-  /// embedded. An entry with [PdfSubstitutedFont.isMissing] marks text drawn
-  /// as boxes: the render still succeeds, so this is how an app tells.
+  /// embedded. An entry with [PdfSubstitutedFont.isMissing] marks text that
+  /// was not painted: the render still succeeds, so this is how an app tells.
   final List<PdfSubstitutedFont> substitutedFonts;
 
   @override

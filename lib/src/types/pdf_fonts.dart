@@ -1,13 +1,14 @@
 import 'package:pdf_manipulator/src/types/data_source.dart';
 
-/// A font program: the bytes of a TrueType or OpenType file, read from
-/// [source] when the instance that owns it starts.
+/// A font program: the bytes of a TrueType or OpenType file in [source].
 ///
-/// The library never closes [source]; whoever opened it closes it, after the
+/// The instance reads [source] when it needs the font, at any time from its
+/// first operation until it is disposed; keep it readable until then. The
+/// library never closes [source]; whoever opened it closes it, after the
 /// instance is disposed.
 final class PdfFont {
   /// A font read from [source].
-  PdfFont(this.source);
+  const PdfFont(this.source);
 
   /// Where the font file is read from.
   final DataSource source;
@@ -118,17 +119,12 @@ final class PdfFonts {
   /// Families by the name a document calls them: a document that names `Brand
   /// Sans` without embedding it is drawn with the face of this family. The
   /// match ignores case, spaces and hyphens, and a style suffix of the
-  /// document's name (`BrandSans-Bold`) picks the style.
+  /// document's name (`BrandSans-Bold`) picks the style. A family named here
+  /// wins over the standard faces for that name.
   final Map<String, PdfFontFamily> families;
 
   /// Faces for glyphs the face a document names does not have, in the order
   /// tried: the first whose character map covers a glyph draws it. Form
   /// values baked into a page use them the same way.
   final List<PdfFont> fallbacks;
-
-  /// Whether this is what an instance with no fonts configured has.
-  bool get isDefault =>
-      standard is PdfBundledStandardFonts &&
-      families.isEmpty &&
-      fallbacks.isEmpty;
 }

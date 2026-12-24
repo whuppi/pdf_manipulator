@@ -201,7 +201,7 @@ void main() {
         'each as fonts/<file> and as a wasm- release asset', () {
       final stored = [
         for (final f in source.listSync().whereType<File>())
-          if (f.path.endsWith('.br')) f.uri.pathSegments.last,
+          if (f.path.endsWith('.face')) f.uri.pathSegments.last,
       ]..sort();
       expect(stored, hasLength(12));
       expect(shippedFaceNames(constants)..sort(), [
@@ -234,9 +234,9 @@ void main() {
 
     test('a missing face is named, in the web folder and in a release', () {
       writeShippedFaces(packageRoot: root, outDir: out);
-      File('${out.path}/fonts/LiberationSans-Bold.ttf.br').deleteSync();
+      File('${out.path}/fonts/LiberationSans-Bold.face').deleteSync();
       expect(shippedFaceProblems(out, constants), [
-        contains('fonts/LiberationSans-Bold.ttf.br'),
+        contains('fonts/LiberationSans-Bold.face'),
       ]);
       // A release folder holds them flat.
       expect(shippedFaceProblems(out, constants, flat: true), hasLength(12));

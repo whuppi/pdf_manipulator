@@ -3,7 +3,9 @@ import 'package:meta/meta.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
 import 'package:pdf_manipulator/src/types/pdf_wire.dart';
 
-/// The kind of problem a PDF/A conversion fixed.
+/// The kind of problem a PDF/A conversion fixed. A later release may add a
+/// kind and is not a breaking release for it: give a `switch` over this a
+/// default.
 enum PdfAFixKind implements PdfWire {
   /// Added the XMP metadata packet the file lacked.
   xmpMetadata('xmpMetadata'),
@@ -48,7 +50,7 @@ enum PdfAFixKind implements PdfWire {
   graphics('graphics'),
 
   /// Completed an embedded file's specification or its association.
-  embeddedFile('embeddedFile'),
+  fileSpecification('fileSpecification'),
 
   /// Left the file's bytes to a full rewrite, which writes them clean.
   fileRewrite('fileRewrite'),

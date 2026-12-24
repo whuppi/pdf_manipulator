@@ -59,7 +59,7 @@ final _edits = <String, _Edit>{
     final image = (await e.pageImages(n)).single;
     await e.setImageBounds(
       n,
-      image.name,
+      image,
       const PdfRect(x: 100, y: 100, width: 30, height: 30),
     );
   },
@@ -263,7 +263,10 @@ void registerPageNumberTests(Pdf Function() createPdf) {
         addTearDown(editor.dispose);
         await editor.movePage(from: 1, to: 0);
         const target = PdfRect(x: 250, y: 260, width: 40, height: 40);
-        await editor.setImageBounds(0, 'Im1', target, formPath: ['Fm1']);
+        final image = (await editor.pageImages(
+          0,
+        )).firstWhere((i) => i.name == 'Im1');
+        await editor.setImageBounds(0, image, target);
         final sink = TestSink();
         await editor.save(sink);
         await editor.dispose();

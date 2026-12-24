@@ -90,8 +90,11 @@ abstract base class PdfReads {
   /// the query ends on a symbol and so asks for no word edge there.
   ///
   /// With [regex], [query] is a regular expression in the syntax of Rust's
-  /// `regex` crate; one that does not parse throws an [ArgumentError] that
-  /// names it. An empty [query] has no hits.
+  /// `regex` crate, which is not the syntax of Dart's `RegExp`: it has no
+  /// look-around and no back-reference. [caseSensitive] applies to it as to
+  /// plain text, and [wholeWord] puts the same test on each end of a match.
+  /// An expression that does not parse throws a [FormatException] that
+  /// carries it. An empty [query], and a match of no characters, is no hit.
   PdfTask<List<PdfSearchHit>> search(
     String query, {
     PdfPages pages = const PdfPages.all(),
@@ -114,7 +117,7 @@ abstract base class PdfReads {
           );
         } on PdfEngineFailed catch (e) {
           if (e.cause is RefusedArgument) {
-            throw ArgumentError.value(query, 'query', e.message);
+            throw FormatException(e.message, query);
           }
           rethrow;
         }

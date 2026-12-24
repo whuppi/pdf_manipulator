@@ -345,9 +345,9 @@ WASM_INPUTS := $(shell find vendor \( -name target -o -name .git \) -prune -o \
 # The twelve faces a web engine fetches beside its worker, copies of the files
 # the native engine compiles in. An order-only prerequisite of the wasm: the
 # web test targets get them, and they never make the wasm rebuild.
-WEB_FACES := $(patsubst vendor/pdf_oxide/src/compliance/fonts/%,web_assets/fonts/%,$(wildcard vendor/pdf_oxide/src/compliance/fonts/*.br))
+WEB_FACES := $(patsubst vendor/pdf_oxide/src/compliance/fonts/%,web_assets/fonts/%,$(wildcard vendor/pdf_oxide/src/compliance/fonts/*.face))
 
-web_assets/fonts/%.br: vendor/pdf_oxide/src/compliance/fonts/%.br
+web_assets/fonts/%.face: vendor/pdf_oxide/src/compliance/fonts/%.face
 	@mkdir -p web_assets/fonts
 	@cp $< $@
 

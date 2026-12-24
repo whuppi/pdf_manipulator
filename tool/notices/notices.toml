@@ -33,7 +33,7 @@ targets = [
 ]
 
 # The twelve fonts compiled into every binary (src/compliance/fonts), each kept
-# as a brotli-compressed `<name>.br`. The checksum pins the TrueType file of the
+# as a brotli-compressed `<name>.face`. The checksum pins the TrueType file of the
 # Liberation release the generator decompresses it to, never the compressed
 # bytes, which depend on the compressor's version and quality. Their licence
 # text is the file the fork keeps beside them. A font that is not in this

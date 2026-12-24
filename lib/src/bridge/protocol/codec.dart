@@ -472,7 +472,7 @@ ChunkFrame<PdfRenderTarget> decodeRenderFrame(Map<String, Object?> data) =>
 
 /// The page [target] drew, with the fonts its end frame names: each font the
 /// page asked for that no embedded program drew, with the family of the face
-/// that drew it, or none when boxes stand for its glyphs.
+/// that drew it, or none when its text was not painted.
 PdfRenderedPage finishRenderedPage(
   PdfRenderTarget target,
   Map<String, Object?> end,

@@ -2,8 +2,9 @@
 // non-embedded standard font is drawn with: they are files beside the worker,
 // never in the wasm, fetched when a font first needs one, once for the page's
 // life of that worker, and each checked against the engine's catalogue. A file
-// that is missing, corrupt or short is never drawn with: the render still
-// succeeds and the page reports the font as missing, so an app can tell.
+// that is missing, corrupt, short or another face is never drawn with: the
+// operation fails with PdfIoFailed naming the file, since a broken deployment
+// is not a font the caller forgot.
 //
 // The wasm itself carrying none of them is the size wall's claim
 // (test/guards/wasm_size_test.dart); that a render is drawn from them when
@@ -22,7 +23,7 @@ import '../../../harness/timeouts.dart';
 
 String _facePath(String file) => 'web_assets/fonts/$file';
 
-const _sans = 'LiberationSans-Regular.ttf.br';
+const _sans = 'LiberationSans-Regular.face';
 
 void registerWebFacesTests({
   required String Function() workerUrl,
@@ -77,7 +78,7 @@ void registerWebFacesTests({
         await server.settle();
 
         expect(fonts.single.drawnWith, 'Liberation Sans');
-        expect(server.asked('.ttf.br'), ['GET ${_facePath(_sans)}']);
+        expect(server.asked('.face'), ['GET ${_facePath(_sans)}']);
         await restoreSuiteConfig();
       },
       timeout: t(8),
@@ -92,7 +93,7 @@ void registerWebFacesTests({
 
       expect(fonts, hasLength(12));
       expect(fonts.any((f) => f.isMissing), isFalse);
-      final asked = server.asked('.ttf.br');
+      final asked = server.asked('.face');
       expect(asked, hasLength(12));
       expect(asked.toSet(), hasLength(12), reason: 'no file twice');
       await restoreSuiteConfig();
@@ -106,49 +107,56 @@ void registerWebFacesTests({
       await server.settle();
 
       expect(fonts, isEmpty);
-      expect(server.asked('.ttf.br'), isEmpty);
+      expect(server.asked('.face'), isEmpty);
       await restoreSuiteConfig();
     }, timeout: t(8));
 
-    test('a face file that is another valid face is refused by its hash, '
-        'not drawn with', () async {
-      // Courier's stored file under Helvetica's name decodes cleanly into a
-      // face: only the catalogue's hash tells it is the wrong one.
-      final server = await AuditedServer.start(
-        const [],
-        swap: {_facePath(_sans): _facePath('LiberationMono-Regular.ttf.br')},
-      );
+    Future<void> expectRefused(AuditedServer server) async {
       final pdf = pdfOn(server);
-      final fonts = await render(pdf, standardEncodingQuotesPdf);
+      await expectLater(
+        render(pdf, standardEncodingQuotesPdf),
+        throwsA(
+          isA<PdfIoFailed>().having(
+            (e) => e.message,
+            'message',
+            contains(_sans),
+          ),
+        ),
+      );
       await pdf.dispose();
       await server.settle();
+      expect(server.asked(_sans), isNotEmpty, reason: 'it was asked for');
+    }
 
-      expect(fonts.single.requested, 'Helvetica');
-      expect(fonts.single.isMissing, isTrue, reason: fonts.single.toString());
-      await restoreSuiteConfig();
-    }, timeout: t(8));
+    test(
+      'a face file that is another valid face is refused by its hash',
+      () async {
+        // Courier's stored file under Helvetica's name decodes cleanly into a
+        // face: only the catalogue's hash tells it is the wrong one.
+        final server = await AuditedServer.start(
+          const [],
+          swap: {_facePath(_sans): _facePath('LiberationMono-Regular.face')},
+        );
+        await expectRefused(server);
+        await restoreSuiteConfig();
+      },
+      timeout: t(8),
+    );
 
     for (final (label, fault) in [
       ('is missing', 'hide'),
       ('is corrupt', 'corrupt'),
       ('is short', 'truncate'),
     ]) {
-      test('a face file that $label is never drawn with: the render '
-          'succeeds and reports the font missing', () async {
+      test('a face file that $label fails the render with PdfIoFailed '
+          'naming it', () async {
         final path = _facePath(_sans);
         final server = await AuditedServer.start(
           fault == 'hide' ? [path] : const [],
           corrupt: fault == 'corrupt' ? [path] : const [],
           truncate: fault == 'truncate' ? [path] : const [],
         );
-        final pdf = pdfOn(server);
-        final fonts = await render(pdf, standardEncodingQuotesPdf);
-        await pdf.dispose();
-        await server.settle();
-
-        expect(server.asked(_sans), isNotEmpty, reason: 'it was asked for');
-        expect(fonts.single.requested, 'Helvetica');
-        expect(fonts.single.isMissing, isTrue);
+        await expectRefused(server);
         await restoreSuiteConfig();
       }, timeout: t(8));
     }

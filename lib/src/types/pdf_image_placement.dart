@@ -7,7 +7,7 @@ import 'package:pdf_manipulator/src/types/pdf_rect.dart';
 ///
 /// Returned by `PdfEditor.pageImages`. [name] is the resource name the
 /// content that draws the image draws it by, and [formPath] names the forms
-/// that content sits in: together they are what `setImageBounds` takes. A name
+/// that content sits in: `setImageBounds` takes the placement itself. A name
 /// is unique within the content that draws it, not across pages or forms.
 @immutable
 final class PdfImagePlacement {
