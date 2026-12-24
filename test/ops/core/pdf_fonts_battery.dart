@@ -20,6 +20,7 @@ import '../../fixtures/handwritten.dart';
 import '../../fixtures/handwritten_docx.dart';
 import '../../fixtures/subset_fallback_font.dart';
 import '../../harness/extract_text.dart';
+import '../../harness/render_pages.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
 
@@ -394,6 +395,56 @@ void registerFontsTests(
           );
         }, timeout: t(2));
       }
+    });
+
+    group('a flatten draws list options and captions with a fallback', () {
+      for (final (op, flatten) in [
+        ('flattenForms', (PdfEditorHandle e) => e.flattenForms()),
+        ('flattenAnnotations', (PdfEditorHandle e) => e.flattenAnnotations()),
+      ]) {
+        test(op, () async {
+          final pdf = createPdfWithFonts(
+            PdfFonts(fallbacks: [PdfFont(src(subsetCjkFallbackFont))]),
+          );
+          addTearDown(pdf.dispose);
+          final editor = await pdf.edit(PdfInput(src(cjkListAndCaptionForm)));
+          addTearDown(editor.dispose);
+          await flatten(editor);
+          final doc = await pdf.open(PdfInput(src(await saved(editor))));
+          addTearDown(doc.dispose);
+          final text = await extractTextToString(
+            doc,
+            pages: const PdfPages.all(),
+          );
+          for (final drawn in ['東京都', '渋谷区', '東京', 'やあ']) {
+            expect(text, contains(drawn));
+          }
+          expect(text, isNot(contains('?')));
+          final page = (await renderToMemory(
+            doc,
+            pages: PdfPages.single(0),
+            size: const PdfRenderSize.fit(maxWidth: 300, maxHeight: 300),
+          )).single;
+          final pixels = img.decodePng(page.data)!;
+          // Each field's rectangle holds dark ink (the page is 300 points).
+          for (final (top, bottom) in [(90, 150), (210, 250), (40, 70)]) {
+            var ink = 0;
+            for (var y = top; y < bottom; y++) {
+              for (var x = 20; x < 200; x++) {
+                if (pixels.getPixel(x, y).r < 100) ink++;
+              }
+            }
+            expect(ink, greaterThan(20), reason: 'rows $top to $bottom');
+          }
+        }, timeout: t(2));
+      }
+
+      test('throws when no fallback covers them', () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(cjkListAndCaptionForm)));
+        addTearDown(editor.dispose);
+        await expectLater(editor.flattenForms(), throwsA(isA<PdfFontMissing>()));
+      }, timeout: t(2));
     });
 
     group('a font whose licence forbids embedding', () {
