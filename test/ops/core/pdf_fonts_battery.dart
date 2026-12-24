@@ -299,6 +299,40 @@ void registerFontsTests(
       expect(ink, 0, reason: 'a missing face painted something');
     }, timeout: t(10));
 
+    test(
+      'a PDF/A conversion embeds the fonts annotation appearances draw with',
+      () async {
+        final pdf = createPdf();
+        final builder = await pdf.build();
+        addTearDown(builder.dispose);
+        final page = await builder.addPage();
+        await page.checkbox(
+          'box',
+          const PdfRect(x: 20, y: 700, width: 20, height: 20),
+          isChecked: true,
+        );
+        final built = TestSink();
+        await builder.save(built);
+        for (final bytes in [
+          zapfCheckFormPdf,
+          appearanceHelveticaPdf,
+          appearanceNestedPdf,
+          built.takeBytes(),
+        ]) {
+          for (final level in PdfALevel.values) {
+            final editor = await pdf.edit(PdfInput(src(bytes)));
+            addTearDown(editor.dispose);
+            await editor.convertToPdfA(level: level);
+            final out = await saved(editor);
+            final doc = await pdf.open(PdfInput(src(out)));
+            addTearDown(doc.dispose);
+            expect((await doc.validatePdfA(level: level)).isCompliant, isTrue);
+          }
+        }
+      },
+      timeout: t(30),
+    );
+
     test('a PDF/A conversion embeds the faces of the instance', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(standard14TextPdf)));

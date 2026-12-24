@@ -35,6 +35,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed `flattenAnnotations` removing a `/Redact` annotation the document had, which redacted nothing; it stays pending, so call `applyRedactions` before flattening to remove what it covers
 - Fixed flattens drawing annotations and fields that are flagged Hidden or NoView, which showed what the author hid; they stay, still hidden
 - Fixed `addImageStamp` with an `opacity` below 1 drawing an opaque image
+- Fixed `convertToPdfA` claiming, and `validatePdfA` passing, a file whose annotation appearances, forms or patterns draw with a font that is not embedded, such as a ticked box in ZapfDingbats or Helvetica: the conversion now embeds it, ZapfDingbats from the bundled face, or refuses, and the validator reports it
 
 ## 6.0.17-dev.0
 
