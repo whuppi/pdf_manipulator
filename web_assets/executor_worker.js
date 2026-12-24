@@ -23,9 +23,12 @@
 // message the worker posts echoes the lease of the message it answers.
 //
 // Dart → worker:
-//   init         { protocol, ioMode, baseUrl?, wasmModule?, wasmEntry } → ready|error
+//   init         { protocol, ioMode, baseUrl?, wasmModule?, wasmEntry, cancelByUrl? } → ready|error
 //                  (wasmEntry: the manifest entry of the module this mode runs; the
-//                   worker compiles from it when the host sent no wasmModule)
+//                   worker compiles from it when the host sent no wasmModule.
+//                   cancelByUrl: the page has no SharedArrayBuffer, so jobs hear a
+//                   cancel from a blob URL, and `ready` says cancelBlind where the
+//                   page's content policy blocks requests to one)
 //   exec         { lease, jobId, requestBytes, sourceLengths: number[],
 //                  sinkCount, keepSources: number[], holdGroupId?,
 //                  opfsFiles: (string|null)[], blobs?: (Blob|null)[],
@@ -174,6 +177,7 @@ let activeCancelSab = null;  // per-exec cancel word, any mode with SharedArrayB
 let activeCancelUrl = null;  // per-exec blob URL, revoked by the main thread to cancel
 let cancelPolls = 0;         // makes every poll's fragment new (hostCancelled)
 let cancelSeen = 0;          // latched once the URL stopped answering
+let controlUrl = null;       // a blob URL of this worker's own, never revoked
 let spoolOut = null;                 // sizes of the sink spools of the job that just ran
 let lastPollAt = 0;          // performance.now() of the last URL poll
 
@@ -366,20 +370,30 @@ function hostCancelled() {
   if (cancelSeen) return 1;
   const now = performance.now();
   if (now - lastPollAt >= CANCEL_POLL_MS) {
-    try {
-      const xhr = new XMLHttpRequest();
-      // A fragment of its own each time: Safari answers a repeated blob URL
-      // after it is revoked, so only a URL it has not fetched says so.
-      xhr.open('GET', activeCancelUrl + '#' + ++cancelPolls, false);
-      xhr.timeout = CANCEL_POLL_TIMEOUT_MS;
-      xhr.send();
-      if (xhr.status !== 200) cancelSeen = 1;
-    } catch (err) {
-      if (!(err && err.name === 'TimeoutError')) cancelSeen = 1;
+    // A URL that stops answering is revoked only if one that was never
+    // revoked still does; otherwise the requests themselves are failing.
+    if (blobAnswers(activeCancelUrl) === false && blobAnswers(controlUrl) === true) {
+      cancelSeen = 1;
     }
     lastPollAt = now;
   }
   return cancelSeen;
+}
+
+// Whether [url] answers a synchronous request: null when it took too long to
+// tell.
+function blobAnswers(url) {
+  try {
+    const xhr = new XMLHttpRequest();
+    // A fragment of its own each time: Safari answers a repeated blob URL
+    // after it is revoked, so only a URL it has not fetched says so.
+    xhr.open('GET', url + '#' + ++cancelPolls, false);
+    xhr.timeout = CANCEL_POLL_TIMEOUT_MS;
+    xhr.send();
+    return xhr.status === 200;
+  } catch (err) {
+    return err && err.name === 'TimeoutError' ? null : false;
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1260,7 +1274,8 @@ self.onmessage = async (e) => {
         await ensureInit();
         const { engine_state_new } = await import(wasmBaseUrl + 'pdf_manipulator_engine.js');
         statePtr = engine_state_new();
-        self.postMessage({ type: 'ready', heldApart: engineHasDoor() });
+        if (msg.cancelByUrl) controlUrl = URL.createObjectURL(new Blob([]));
+        self.postMessage({ type: 'ready', heldApart: engineHasDoor(), cancelBlind: controlUrl !== null && blobAnswers(controlUrl) === false });
       } catch (err) {
         self.postMessage({ type: 'error', error: 'WASM init failed: ' + err.message });
       }

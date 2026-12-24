@@ -431,10 +431,14 @@ class WebExecutorBooter implements ExecutorBooter {
             booted.complete();
           }
         } else if (type == LaneMsg.ready && !ready.isCompleted) {
-          if ((obj[LaneMsgFields.heldApart] as JSBoolean?)?.toDart ?? false) {
-            ready.complete();
-          } else {
+          if (!((obj[LaneMsgFields.heldApart] as JSBoolean?)?.toDart ??
+              false)) {
             ready.completeError(_otherVersionWorker(_baseUrl));
+          } else if ((obj[LaneMsgFields.cancelBlind] as JSBoolean?)?.toDart ??
+              false) {
+            ready.completeError(_blindCancel);
+          } else {
+            ready.complete();
           }
         } else if ((type == LaneMsg.error || type == LaneMsg.bootFailed) &&
             !ready.isCompleted) {
@@ -470,6 +474,7 @@ class WebExecutorBooter implements ExecutorBooter {
         ..['ioMode'] = mode.name.toJS
         ..['baseUrl'] = _baseUrl.toJS
         ..['wasmEntry'] = entry.json.jsify()
+        ..[LaneMsgFields.cancelByUrl] = (!_hasSharedArrayBuffer).toJS
         ..['protocol'] = () {
           final p = JSObject();
           laneProtocolCodes().forEach((k, v) => p[k] = v.toJS);
@@ -504,6 +509,13 @@ class WebExecutorBooter implements ExecutorBooter {
       unawaited(errSub?.cancel() ?? Future<void>.value());
     }
   }
+
+  static const _blindCancel = PdfUnsupported(
+    "this page's Content-Security-Policy blocks requests to blob: URLs, which "
+    'a running job reads a cancel from. Add blob: to connect-src, or serve the '
+    'page with Cross-Origin-Opener-Policy: same-origin and '
+    'Cross-Origin-Embedder-Policy: require-corp.',
+  );
 
   static final List<String> _recentBoots = [];
 

@@ -478,7 +478,7 @@ just before the submit, so a same-tick dispose cannot start a lane nothing ends.
 |---|---|---|
 | native | The job's `AtomicBool`, filed in `cancel_flags` before the job is queued, and the executor's (terminate). `CancelFlags` holds both. | `CancelCheck::from_flags` loads both. |
 | web with `SharedArrayBuffer` | A word of a per-job `SharedArrayBuffer` (`cancelSabBytes`). The main thread stores 1. | The wasm import `host_cancelled` loads it. |
-| web without (OPFS, and JSPI or Asyncify on such a page) | A per-job blob URL (`cancelUrl`). The main thread revokes it. | `host_cancelled` polls it with a synchronous XHR, at the job's start and then at most once per `CANCEL_POLL_MS`, with a fragment the URL never had (Safari answers a repeated blob URL after its revoke; a blob URL is looked up without its fragment, so every other browser answers as before). A poll that times out (`CANCEL_POLL_TIMEOUT_MS`) is not a cancel; a failed poll is. Asyncify keeps this path: it reads the flag where it already does, and unwinding at the poll would add nothing. |
+| web without (OPFS, and JSPI or Asyncify on such a page) | A per-job blob URL (`cancelUrl`). The main thread revokes it. | `host_cancelled` polls it with a synchronous XHR, at the job's start and then at most once per `CANCEL_POLL_MS`, with a fragment the URL never had (Safari answers a repeated blob URL after its revoke; a blob URL is looked up without its fragment, so every other browser answers as before). A poll that times out (`CANCEL_POLL_TIMEOUT_MS`) is not a cancel; a failed poll is one only when a blob URL the worker made itself and never revoked still answers. The worker asks that URL once at boot, and where it fails (a content policy whose `connect-src` lacks `blob:`) the boot fails with `PdfUnsupported`. Asyncify keeps this path: it reads the flag where it already does, and unwinding at the poll would add nothing. |
 
 Parked I/O is woken separately. Native: a job cancel takes each channel's pair mutex, sets
 `FLAG_CANCELLED` and notifies. Web: a pending read or write is answered with the cancelled
@@ -1589,6 +1589,7 @@ test/
 │       ├── web_atomics_runner_test.dart
 │       ├── web_asyncify_runner_test.dart
 │       ├── web_auto_mode_test.dart         ← the mode auto-detection picks, with and without COOP/COEP
+│       ├── web_content_policy_test.dart    ← cancel on a page whose content policy blocks blob:
 │       └── web_io_measure_test.dart        ← timing of the sources and modes (skipped unless sized)
 │
 ├── bridge/                         Unit tests (no engine)

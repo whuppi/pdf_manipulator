@@ -190,6 +190,13 @@ abstract final class LaneMsgFields {
   /// sends neither.
   static const tellsHeld = 'tellsHeld';
 
+  /// On `init`: the page has no SharedArrayBuffer, so a job hears a cancel by
+  /// asking a blob URL.
+  static const cancelByUrl = 'cancelByUrl';
+
+  /// On `ready`: requests for blob URLs fail, so no job could hear a cancel.
+  static const cancelBlind = 'cancelBlind';
+
   /// The discriminator field on every message.
   static const type = 'type';
 
