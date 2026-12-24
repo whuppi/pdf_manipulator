@@ -27,7 +27,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** `flattenForms` and `flattenAnnotations` throw `PdfFontMissing` for a value no font of the instance can draw, where they wrote `?` in its place → add a covering font to `PdfFonts.fallbacks`
 - **Breaking:** the web files are `pdf_manipulator_engine.js`, `pdf_manipulator_engine_manifest.json` and `pdf_manipulator_engine_bg.<n>.wasm` (`..._asyncify_bg.<n>.wasm`), where they were named `pdf_oxide`, and the native libraries carry the same name → run `flutter pub run pdf_manipulator:setup`, which removes the old files, and rename them in a service worker or host config
 - Added `isReadOnly` to `textField`, `checkbox`, `comboBox`, `radioGroup` and `pushButton` of the page builder: the person who opens the file cannot change a read-only field or click a read-only button
-- Changed the oldest browsers the web engine supports, now computed from what it calls: Chrome 92, Firefox 114 and Safari 15.4, with OPFS mode from Chrome 102, so a page on Chrome 92 to 101 needs the COOP and COEP headers
+- Changed the oldest browsers the web engine supports, now computed from what it calls: Chrome 92, Firefox 114 and Safari 15.4, with OPFS mode from Chrome 102, so a page on Chrome 92 to 101 needs the COOP and COEP headers or the Asyncify engine
 - Changed the first value set on each form field of a session to stop reading every field of the form, so filling a form of thousands of fields takes time in proportion to what you fill
 - Fixed a `sign`, `convertToOffice` or `convertXfaToAcroForm` that fails or is cancelled aborting its output twice
 - Fixed an unembedded ZapfDingbats, which drew only its disc and read several shapes as the wrong character, so a ticked box or radio button looked empty: every code, by number or glyph name, now draws its own shape with a thirteenth bundled face, about 23 KB, and reads as its own character
@@ -38,6 +38,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed `addImageStamp` with an `opacity` below 1 drawing an opaque image
 - Fixed `convertToPdfA` claiming, and `validatePdfA` passing, a file whose annotation appearances, forms or patterns draw with a font that is not embedded, such as a ticked box in ZapfDingbats or Helvetica: the conversion now embeds it, ZapfDingbats from the bundled face, or refuses, and the validator reports it
 - Fixed `cancel()` in Safari not stopping a running operation on a page without the COOP and COEP headers, where the task completed normally: `cancel()` now stops a running operation in Safari too, usually within a quarter of a second
+- Fixed OPFS mode failing on Chrome 102 to 107 and Safari 15.4 to 16.3, whose file handle methods return promises
 
 ## 6.0.17-dev.0
 

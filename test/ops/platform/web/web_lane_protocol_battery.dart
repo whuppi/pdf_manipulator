@@ -1656,10 +1656,11 @@ void registerWebLaneProtocolTests({
           ),
         );
         printOnFailure('the job failed after ${clock.elapsedMilliseconds} ms');
-        // Two waits of the bound, one per file, and the job's own work.
+        // Two waits of the bound, one per file, and the job's own work: Safari
+        // takes about 0.2 s or about 1 s of it, so the slack is 2 s.
         expect(
           clock.elapsed,
-          lessThan(kCreateHandleWait * 2 + const Duration(seconds: 1)),
+          lessThan(kCreateHandleWait * 2 + const Duration(seconds: 2)),
         );
         expect(watched.seen.where(_is('hung')), hasLength(2));
         expect(executor.retriedCreates, 1);

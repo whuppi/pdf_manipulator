@@ -920,7 +920,7 @@ Internally the modes differ in *how* the WASM engine gets your bytes: JSPI, Atom
 |---|---|:---:|---|
 | **JSPI** | Best: streams, zero setup | ✅ | Chrome 137+ · Firefox 153+ · Safari 27+ |
 | **Atomics** | Streams, but needs two server headers | ✅ | COOP/COEP headers are set |
-| **OPFS** | Copies the file to disk first, then reads | ❌ | the browser opens its private file system |
+| **OPFS** | Copies the file to disk first, then reads | ❌ | the browser opens its private file system, with sync access handles in workers |
 | **Asyncify** | Streams without headers on older browsers, with a second, larger WASM | ✅ | OPFS is refused and you turned on `asyncify: true` ([below](#asyncify-the-second-wasm)) |
 
 <details>
@@ -935,7 +935,7 @@ All four solve the same puzzle (synchronous WASM code needs bytes that arrive as
 - **Asyncify** — a second build of the engine that can stop in the middle of a call and continue later (binaryen's `--asyncify`), so it waits for the next chunk the way JSPI does without needing the browser's help or any header. You opt in; see below.
 - **OPFS** (Origin Private File System) — when none of the above is available, the package copies your file into the browser's private on-disk storage and reads from there. Works everywhere; the copy means a slower first byte and a little disk use.
 
-You never choose; the package tries Atomics, then JSPI, then OPFS (it must open the browser's private file system, which some private-browsing modes refuse), then Asyncify (only if your app ships it), and uses the first that works. OPFS comes before Asyncify because it measured about 2.2 times faster, the copy included. With none of them, `ensureInitialized` throws `PdfUnsupported`.
+You never choose; the package tries Atomics, then JSPI, then OPFS (it must open the browser's private file system, which some private-browsing modes refuse, and its workers need sync access handles, which Chrome has from 102), then Asyncify (only if your app ships it), and uses the first that works. OPFS comes before Asyncify because it measured about 2.2 times faster, the copy included. With none of them, `ensureInitialized` throws `PdfUnsupported`.
 
 </details>
 

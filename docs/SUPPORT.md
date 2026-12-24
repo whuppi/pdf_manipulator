@@ -71,6 +71,7 @@ Every call the code makes outside the package, and the first version that has it
 | `member Blob.size` | `api.Blob.size` | 5 | 18 | 4 | 6 | 6 | 12 | 1.0 |  |
 | `member Blob.slice` | `api.Blob.slice` | 21 | 25 | 13 | 7 | 7 | 12 | 1.5 |  |
 | `member Crypto.subtle` | `api.Crypto.subtle` | 37 | 37 | 34 | 11 | 11 | 12 | 3.0 |  |
+| `member Event.preventDefault` | `api.Event.preventDefault` | 1 | 18 | 1 | 1 | 1 | 12 | 1.0 |  |
 | `member EventStreamProvider.forTarget` |  |  |  |  |  |  |  |  | a member of an object with no data of its own |
 | `member FileSystemDirectoryHandle.getDirectoryHandle` | `api.FileSystemDirectoryHandle.getDirectoryHandle` | 86 | 109 | 111 | 15.2 | 15.2 | 86 | 21.0 | ignored: only OPFS mode needs the private file system: in the other modes the host catches the refusal and opens no directory |
 | `member FileSystemDirectoryHandle.removeEntry` | `api.FileSystemDirectoryHandle.removeEntry` | 86 | 109 | 111 | 15.2 | 15.2 | 86 | 21.0 | ignored: only OPFS mode needs the private file system: in the other modes the host catches the refusal and opens no directory |

@@ -814,7 +814,8 @@ Detection (`WebExecutorBooter.resolveMode`, asynchronous: it first fetches the m
 ```
 if (SharedArrayBuffer)           → Atomics  (streaming, needs COOP/COEP)
 else if ("Suspending" in WebAssembly) → JSPI (streaming, no headers)
-else if (getDirectory() resolves)→ OPFS     (pre-copy; Asyncify measured ~2.2x slower)
+else if (getDirectory() resolves and a worker has createSyncAccessHandle)
+                               → OPFS     (pre-copy; Asyncify measured ~2.2x slower)
 else if (the manifest lists the  → Asyncify (streaming, no headers, larger wasm)
          Asyncify module)
 else                             → PdfUnsupported naming both
