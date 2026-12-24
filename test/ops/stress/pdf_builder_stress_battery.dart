@@ -16,7 +16,7 @@ void registerBuilderStressTests(Pdf Function() createPdf) {
     stressTest(
       'build and open a 15,-page image PDF inline',
       web: const TransportCounts(
-        reads: 18,
+        reads: 11,
         bytesRead: 947109,
         writes: 2,
         bytesWritten: 478439,

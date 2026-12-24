@@ -16,7 +16,7 @@ void registerStandaloneStressTests(Pdf Function() createPdf) {
     stressTest(
       'keepPages first 10 from 1000-page',
       web: const TransportCounts(
-        reads: 11,
+        reads: 2,
         bytesRead: 617604,
         writes: 1,
         bytesWritten: 5639,

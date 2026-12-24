@@ -17,7 +17,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
 
     stressTest(
       'open 1000-page PDF',
-      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      web: const TransportCounts(reads: 1, bytesRead: 611965),
       native: const TransportCounts(reads: 1, bytesRead: 611965),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
@@ -29,7 +29,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
 
     stressTest(
       'extract text from 1000-page PDF',
-      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      web: const TransportCounts(reads: 1, bytesRead: 611965),
       native: const TransportCounts(reads: 1, bytesRead: 611965),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
@@ -46,7 +46,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
 
     stressTest(
       'extract single page from middle',
-      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      web: const TransportCounts(reads: 1, bytesRead: 611965),
       native: const TransportCounts(reads: 1, bytesRead: 611965),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
@@ -74,7 +74,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
 
     stressTest(
       'search across 1000-page PDF',
-      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      web: const TransportCounts(reads: 1, bytesRead: 611965),
       native: const TransportCounts(reads: 1, bytesRead: 611965),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
@@ -95,7 +95,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
 
     stressTest(
       'render first page',
-      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      web: const TransportCounts(reads: 1, bytesRead: 611965),
       native: const TransportCounts(reads: 1, bytesRead: 611965),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
@@ -112,7 +112,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
 
     stressTest(
       'render pages 100-109',
-      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      web: const TransportCounts(reads: 1, bytesRead: 611965),
       native: const TransportCounts(reads: 1, bytesRead: 611965),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
@@ -129,7 +129,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
     stressTest(
       'convertToOffice DOCX',
       web: const TransportCounts(
-        reads: 10,
+        reads: 1,
         bytesRead: 611965,
         writes: 1,
         bytesWritten: 10675,

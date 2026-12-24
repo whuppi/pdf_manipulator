@@ -16,7 +16,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
 
     stressTest(
       'pageImages across the first 100 pages of a 1000-page PDF',
-      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      web: const TransportCounts(reads: 1, bytesRead: 611965),
       native: const TransportCounts(reads: 1, bytesRead: 611965),
       () async {
         final pdf = createPdf();
@@ -32,7 +32,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
     stressTest(
       'watermark 1000 pages',
       web: const TransportCounts(
-        reads: 20,
+        reads: 2,
         bytesRead: 1234621,
         writes: 3,
         bytesWritten: 622656,
@@ -72,7 +72,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
     stressTest(
       'encrypt then decrypt 1000-page PDF',
       web: const TransportCounts(
-        reads: 25,
+        reads: 3,
         bytesRead: 1524972,
         writes: 4,
         bytesWritten: 913007,
@@ -112,7 +112,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
     stressTest(
       'editor watermark first 10 pages',
       web: const TransportCounts(
-        reads: 17,
+        reads: 2,
         bytesRead: 1056805,
         writes: 2,
         bytesWritten: 444840,
@@ -158,7 +158,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
 
     stressTest(
       'reduceImages over a 1000-page PDF completes and keeps placement',
-      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      web: const TransportCounts(reads: 1, bytesRead: 611965),
       native: const TransportCounts(reads: 1, bytesRead: 611965),
       () async {
         final pdf = createPdf();
@@ -175,7 +175,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
     stressTest(
       'compress 1000-page PDF',
       web: const TransportCounts(
-        reads: 17,
+        reads: 2,
         bytesRead: 1055047,
         writes: 7,
         bytesWritten: 443082,

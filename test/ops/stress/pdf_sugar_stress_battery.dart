@@ -16,7 +16,7 @@ void registerSugarStressTests(Pdf Function() createPdf) {
     stressTest(
       'split every 100 pages',
       web: const TransportCounts(
-        reads: 20,
+        reads: 11,
         bytesRead: 1065860,
         writes: 10,
         bytesWritten: 453895,
@@ -232,7 +232,7 @@ void registerSugarStressTests(Pdf Function() createPdf) {
     stressTest(
       'delete 990 pages',
       web: const TransportCounts(
-        reads: 11,
+        reads: 2,
         bytesRead: 617649,
         writes: 1,
         bytesWritten: 5684,
@@ -259,7 +259,7 @@ void registerSugarStressTests(Pdf Function() createPdf) {
     stressTest(
       'merge two 1000-page PDFs → 2000 pages',
       web: const TransportCounts(
-        reads: 34,
+        reads: 3,
         bytesRead: 2110059,
         writes: 4,
         bytesWritten: 886129,
