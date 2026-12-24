@@ -58,7 +58,7 @@ enum WireErrorKind {
   fontMissing(10),
 
   /// Thrown as [PdfAConversionRefused], from the `issues` field.
-  pdfaRefused(11),
+  pdfARefused(11),
 
   /// Thrown as [PdfFontNotEmbeddable], from the `op`, `fontName` and `reason`
   /// fields.
@@ -142,7 +142,7 @@ Map<String, Object?> decodeResponse(Uint8List bytes) {
         fontName: map['fontName'] as String? ?? '',
         reason: map['reason'] as String? ?? '',
       ),
-      WireErrorKind.pdfaRefused => PdfAConversionRefused(
+      WireErrorKind.pdfARefused => PdfAConversionRefused(
         message,
         issues: [
           for (final line
