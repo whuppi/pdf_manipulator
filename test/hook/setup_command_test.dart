@@ -299,9 +299,34 @@ Future<int> _closedPort() async {
   return port;
 }
 
+/// A `cargo` and `rustc` in [bin] that log every cargo call to [log]. `cargo
+/// run` stands for bindgen_runner and writes the two files it would.
+void _fakeRust(Directory bin, String log) {
+  File(p.join(bin.path, 'cargo')).writeAsStringSync(
+    '#!/bin/sh\n'
+    '[ "\$1" = --version ] && echo "cargo 1.97.0" && exit 0\n'
+    'echo "\$@" >> "$log"\n'
+    '[ "\$1" = run ] || exit 0\n'
+    'for last; do :; done\n'
+    'mkdir -p "\$last"\n'
+    'printf glue > "\$last/pdf_manipulator_engine.js"\n'
+    'printf engine > "\$last/pdf_manipulator_engine_bg.wasm"\n',
+  );
+  File(
+    p.join(bin.path, 'rustc'),
+  ).writeAsStringSync('#!/bin/sh\necho "${bin.path}"\n');
+  for (final tool in ['cargo', 'rustc']) {
+    Process.runSync('chmod', ['+x', p.join(bin.path, tool)]);
+  }
+}
+
 /// Runs the build hook of the scene's package for a Linux arm64 build, as the
-/// hooks runner does, with no cargo to be found.
-Future<({int code, String out})> _runHook(_Scene scene) async {
+/// hooks runner does, with no cargo to be found unless [cargoBin] holds one.
+Future<({int code, String out})> _runHook(
+  _Scene scene, {
+  LinkModePreference linkMode = LinkModePreference.dynamic,
+  Directory? cargoBin,
+}) async {
   // The hook only needs to see that the fork ships, not to build it.
   File(p.join(scene.package.path, 'vendor', 'pdf_oxide', 'Cargo.toml'))
     ..createSync(recursive: true)
@@ -318,7 +343,7 @@ Future<({int code, String out})> _runHook(_Scene scene) async {
     ..setupBuildInput()
     ..config.setupBuild(linkingEnabled: false);
   CodeAssetExtension(
-    linkModePreference: LinkModePreference.dynamic,
+    linkModePreference: linkMode,
     targetArchitecture: Architecture.arm64,
     targetOS: OS.linux,
   ).setupBuildInput(input);
@@ -333,7 +358,11 @@ Future<({int code, String out})> _runHook(_Scene scene) async {
       '--config=${file.path}',
     ],
     workingDirectory: scene.package.path,
-    environment: {..._noProxy, 'PATH': '/usr/bin:/bin', 'HOME': home.path},
+    environment: {
+      ..._noProxy,
+      'PATH': '${cargoBin == null ? '' : '${cargoBin.path}:'}/usr/bin:/bin',
+      'HOME': home.path,
+    },
     includeParentEnvironment: false,
   );
   return (code: result.exitCode, out: '${result.stdout}${result.stderr}');
@@ -543,6 +572,107 @@ void main() {
             'for v1.0.0',
           ),
         );
+      },
+      timeout: timeout,
+      testOn: '!windows',
+    );
+  });
+
+  group('a source build', () {
+    Directory rust(_Scene scene) {
+      final bin = Directory(p.join(scene.root.path, 'rust'))..createSync();
+      _fakeRust(bin, p.join(scene.root.path, 'cargo.log'));
+      return bin;
+    }
+
+    List<String> cargoCalls(_Scene scene) =>
+        File(p.join(scene.root.path, 'cargo.log')).readAsLinesSync();
+
+    test(
+      'preferStatic asks for the prebuilt dynamic library',
+      () async {
+        final scene = await _Scene.create();
+        final result = await _runHook(
+          scene,
+          linkMode: LinkModePreference.preferStatic,
+        );
+        expect(
+          result.out,
+          contains('linux-arm64-libpdf_manipulator_engine.so'),
+        );
+      },
+      timeout: timeout,
+      testOn: '!windows',
+    );
+
+    test(
+      'a hard static asks for a static one',
+      () async {
+        final scene = await _Scene.create();
+        final result = await _runHook(
+          scene,
+          linkMode: LinkModePreference.static,
+        );
+        expect(result.out, contains('linux-arm64-libpdf_manipulator_engine.a'));
+      },
+      timeout: timeout,
+      testOn: '!windows',
+    );
+
+    test(
+      'cargo builds with the lock file, the native way',
+      () async {
+        final scene = await _Scene.create();
+        await _runHook(scene, cargoBin: rust(scene));
+        expect(cargoCalls(scene).single, contains('build --locked'));
+      },
+      timeout: timeout,
+      testOn: '!windows',
+    );
+
+    test(
+      'a web set built from source never writes into the package, and builds '
+      'under the app with the lock file',
+      () async {
+        final scene = await _Scene.create();
+        // Nothing to download, so the set is built.
+        scene.releases.versions.clear();
+        // The stand-in engine is small enough to be cut into one part.
+        final list = File(p.join(scene.package.path, 'build.json'));
+        final json =
+            jsonDecode(list.readAsStringSync()) as Map<String, dynamic>;
+        (json['web'] as Map<String, dynamic>).remove(_parts[1]);
+        list.writeAsStringSync(jsonEncode(json));
+        final faces = p.join(
+          scene.package.path,
+          'vendor/pdf_oxide/src/compliance/fonts',
+        );
+        for (final face in _faces) {
+          File(p.join(faces, p.basename(face)))
+            ..createSync(recursive: true)
+            ..writeAsStringSync(face);
+        }
+        File(
+          p.join(scene.package.path, 'vendor', 'pdf_oxide', 'Cargo.toml'),
+        ).writeAsStringSync('');
+        Map<String, String> package() => {
+          for (final file
+              in scene.package.listSync(recursive: true).whereType<File>())
+            file.path: _hash(file.readAsBytesSync()),
+        };
+        final before = package();
+        final bin = rust(scene);
+
+        final result = await scene.run(const [], path: _pathWith(bin));
+
+        expect(result.code, 0, reason: result.out);
+        expect(package(), before);
+        final target = '--target-dir ${p.join(scene.app.path, '.dart_tool')}';
+        expect(cargoCalls(scene), hasLength(2));
+        for (final call in cargoCalls(scene)) {
+          expect(call, contains('--locked'));
+          expect(call, contains(target));
+        }
       },
       timeout: timeout,
       testOn: '!windows',

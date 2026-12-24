@@ -252,6 +252,9 @@ Future<void> _setupWeb({required bool force, required bool check}) async {
       packageRoot: packageRoot,
       version: version,
       destDir: destDir,
+      buildDir: Directory(
+        p.join(resolutionRoot, '.dart_tool', 'pdf_manipulator'),
+      ),
       force: force,
       engineBuild: cfg.build,
       asyncify: cfg.asyncify,

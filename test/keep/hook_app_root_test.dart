@@ -100,6 +100,26 @@ void main() {
     expect(plan.features, isNot(contains('signatures')));
   });
 
+  test('a pub workspace root is not scanned, so nothing is trimmed', () async {
+    // The hook finds the workspace's root, whose own code says nothing about
+    // what the member apps call.
+    final root = _appUsingOnlyExtract();
+    File(
+      '${root.path}/pubspec.yaml',
+    ).writeAsStringSync('name: root\nworkspace:\n  - packages/site\n');
+    Directory('${root.path}/packages/site').createSync(recursive: true);
+
+    final plan = await resolveKeepPlan(
+      keep: KeepConfig.auto,
+      detector: KeepDetector.scan,
+      defaultFeatures: 'render,extract,signatures,office,pdfa',
+      appRootCandidate: appRootFromDartTool(_hookOutputFor(root)),
+      scanDirs: const [],
+    );
+
+    expect(plan.isCustom, isFalse, reason: 'trimmed to ${plan.features}');
+  });
+
   test('no volatile path reaches the dependency set', () async {
     // The runner takes a directory dependency's lastModified RECURSIVELY
     // and, when it lands after its cutoff, stores a sentinel hash that

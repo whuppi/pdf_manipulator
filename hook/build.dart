@@ -147,7 +147,10 @@ void main(List<String> args) async {
 
     final codeConfig = input.config.code;
     final targetTriple = targetTripleFor(codeConfig);
-    final linkMode = linkModeFor(codeConfig);
+    final linkMode = linkModeFor(
+      codeConfig,
+      defaultEngine: !plan.isCustom && engineBuild.isDefault,
+    );
     final libFileName = codeConfig.targetOS.libraryFileName(
       constants.crate,
       linkMode,
@@ -265,11 +268,15 @@ Future<void> _resolveNative({
 // The files are staged beside the live ones and switched in together
 // (StagedWebSet): a run that fails or is killed leaves the set as it was.
 //
+// A source build compiles under [buildDir], a folder of the app's own, never
+// into the package.
+//
 // Returns the number of files that changed (0 = the set was current).
 Future<int> resolveWeb({
   required Uri packageRoot,
   required String version,
   required Directory destDir,
+  required Directory buildDir,
   bool force = false,
   String? wasmFeaturesOverride,
   EngineBuild engineBuild = EngineBuild.speed,
@@ -312,6 +319,7 @@ Future<int> resolveWeb({
         features: features,
         engineBuild: engineBuild,
         asyncify: asyncify,
+        targetDir: hookCargoTargetDir(buildDir.uri),
       );
     } else {
       await _stageDefaultWeb(
@@ -322,6 +330,7 @@ Future<int> resolveWeb({
         engineBuild: engineBuild,
         asyncify: asyncify,
         force: force,
+        buildDir: buildDir,
       );
     }
     final problems = verifyWasmParts(
@@ -351,6 +360,7 @@ Future<void> _stageDefaultWeb({
   required EngineBuild engineBuild,
   required bool asyncify,
   required bool force,
+  required Directory buildDir,
 }) async {
   Future<Directory>? outputs;
   final entries = [
@@ -382,6 +392,7 @@ Future<void> _stageDefaultWeb({
               constants,
               engineBuild,
               asyncify,
+              buildDir,
             ),
           ),
         );
@@ -456,6 +467,7 @@ Future<void> _stageCustomWeb({
   required String features,
   required EngineBuild engineBuild,
   required bool asyncify,
+  required String targetDir,
 }) async {
   final built = Directory.systemTemp.createTempSync('pdf_manipulator_wasm_');
   try {
@@ -465,6 +477,7 @@ Future<void> _stageCustomWeb({
       outDir: built,
       build: engineBuild,
       asyncify: asyncify,
+      targetDir: targetDir,
     );
     for (final name in webSetNames(constants, WasmManifest.load(built))) {
       if (constants.wasmBuildOutputs.contains(name) || name.endsWith('.wasm')) {
@@ -609,56 +622,48 @@ Future<void> _compileNativeFromHook(
 // issue #177 is structurally impossible. The built modules are cut by
 // writeWasmParts, the cut every producer shares.
 
-/// The folder holding the default build's outputs: `web_assets/`, where a
-/// contributor's `make build-wasm` already put them, or built there now. Only
-/// the default build (full features, speed build) may read from or write to
-/// it; a kept subset or a non-default build is a per-app artifact that must
-/// never land there. Built once per setup run.
+/// The folder holding the default build's outputs: the package's `web_assets/`
+/// when a contributor's `make build-wasm` already put a whole set there, else
+/// one built now under [buildDir], since the package is otherwise the pub
+/// cache. Cargo decides what there is still to compile. Built once per setup
+/// run.
 Future<Directory> _defaultWebOutputs(
   Uri packageRoot,
   BuildConstants constants,
   EngineBuild engineBuild,
   bool asyncify,
+  Directory buildDir,
 ) async {
-  final webAssets = Directory.fromUri(packageRoot.resolve('web_assets'));
+  final shipped = Directory.fromUri(packageRoot.resolve('web_assets'));
+  if (_holdsDefaultBuild(shipped, constants, asyncify)) return shipped;
+  final built = Directory.fromUri(buildDir.uri.resolve('web_assets/'));
+  await buildWasmParts(
+    packageRoot: packageRoot,
+    features: constants.wasmFeatures,
+    outDir: built,
+    build: engineBuild,
+    asyncify: asyncify,
+    targetDir: hookCargoTargetDir(buildDir.uri),
+  );
+  return built;
+}
+
+bool _holdsDefaultBuild(
+  Directory dir,
+  BuildConstants constants,
+  bool asyncify,
+) {
   final WasmManifest built;
   try {
-    built = WasmManifest.load(webAssets);
+    built = WasmManifest.load(dir);
   } on Object {
-    await buildWasmParts(
-      packageRoot: packageRoot,
-      features: constants.wasmFeatures,
-      outDir: webAssets,
-      build: engineBuild,
-      asyncify: asyncify,
-    );
-    return webAssets;
+    return false;
   }
-  final intact =
-      built.modules.containsKey(normalWasmModule) &&
-      verifyWasmParts(webAssets, built).isEmpty &&
-      File('${webAssets.path}/pdf_manipulator_engine.js').existsSync();
-  // The faces are copies of engine source files, not a product of the
-  // compile: a folder that lacks some gets them without a rebuild.
-  if (shippedFaceProblems(webAssets, constants).isNotEmpty) {
-    writeShippedFaces(packageRoot: packageRoot, outDir: webAssets);
-  }
-  if (!intact) {
-    await buildWasmParts(
-      packageRoot: packageRoot,
-      features: constants.wasmFeatures,
-      outDir: webAssets,
-      build: engineBuild,
-      asyncify: asyncify,
-    );
-  } else if (asyncify && !built.modules.containsKey(asyncifyWasmModule)) {
-    await buildAsyncifyParts(
-      packageRoot: packageRoot,
-      dir: webAssets,
-      build: engineBuild,
-    );
-  }
-  return webAssets;
+  return built.modules.containsKey(normalWasmModule) &&
+      (!asyncify || built.modules.containsKey(asyncifyWasmModule)) &&
+      verifyWasmParts(dir, built).isEmpty &&
+      shippedFaceProblems(dir, constants).isEmpty &&
+      File('${dir.path}/pdf_manipulator_engine.js').existsSync();
 }
 
 /// The compile step of one web asset: the hand-written files are copied from
