@@ -27,6 +27,61 @@ const maxReadChunk = 64 * 1024;
 /// Max bytes per write call. Matches the 256KB write buffer in Rust.
 const maxWriteChunk = 256 * 1024;
 
+/// What crossed the transport since the last [Transport.reset]: the reads
+/// every [TestSource] answered and the writes every [TestSink] took. The
+/// engine's read and write pattern is a function of its input alone, so a
+/// stress test states these numbers exactly and any change in them is a change
+/// in how the op reads or writes.
+class Transport {
+  Transport._();
+
+  static int reads = 0;
+  static int bytesRead = 0;
+  static int writes = 0;
+  static int bytesWritten = 0;
+
+  static void reset() => reads = bytesRead = writes = bytesWritten = 0;
+
+  /// The counts since the last [reset].
+  static TransportCounts get snapshot => TransportCounts(
+    reads: reads,
+    bytesRead: bytesRead,
+    writes: writes,
+    bytesWritten: bytesWritten,
+  );
+}
+
+/// How many reads and writes crossed the transport, and their bytes.
+class TransportCounts {
+  const TransportCounts({
+    this.reads = 0,
+    this.bytesRead = 0,
+    this.writes = 0,
+    this.bytesWritten = 0,
+  });
+
+  final int reads;
+  final int bytesRead;
+  final int writes;
+  final int bytesWritten;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TransportCounts &&
+      other.reads == reads &&
+      other.bytesRead == bytesRead &&
+      other.writes == writes &&
+      other.bytesWritten == bytesWritten;
+
+  @override
+  int get hashCode => Object.hash(reads, bytesRead, writes, bytesWritten);
+
+  @override
+  String toString() =>
+      'TransportCounts(reads: $reads, bytesRead: $bytesRead, '
+      'writes: $writes, bytesWritten: $bytesWritten)';
+}
+
 class TestSource implements DataSource {
   TestSource(this._data, {this.onRead});
   final Uint8List _data;
@@ -49,6 +104,8 @@ class TestSource implements DataSource {
     }
     if (offset >= _data.length) return Uint8List(0);
     final end = (offset + count).clamp(0, _data.length);
+    Transport.reads++;
+    Transport.bytesRead += end - offset;
     // Return a VIEW, not a copy. A real DataSource (MemorySource, BlobSource)
     // returns views. The transport must handle views correctly — copying
     // before postMessage transfer to avoid detaching the backing buffer.
@@ -105,6 +162,8 @@ class TestSink implements DataSink {
         '(max $maxWriteChunk).',
       );
     }
+    Transport.writes++;
+    Transport.bytesWritten += chunk.length;
     _buf.add(chunk);
   }
 

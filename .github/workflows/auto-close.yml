@@ -1,4 +1,4 @@
-# Auto-close — resolved-issue lifecycle: arm on `resolved`, honor a
+# Auto-close — fixed-issue lifecycle: arm on `fix-released`, honor a
 # `keep open` opt-out, sweep + close after the grace window. Delegates to the
 # shared reusable workflow. Base-repo issue events only — no privileged trigger.
 name: Auto-close
@@ -23,8 +23,9 @@ concurrency:
 jobs:
   auto-close:
     permissions:
-      issues: write  # label, comment on, and close resolved issues
-    uses: whuppi/ci/.github/workflows/auto-close.yml@v2.12.0
+      contents: read  # its jobs check out whuppi/ci's scripts and read the releases
+      issues: write   # label, comment on, and close fixed issues
+    uses: whuppi/ci/.github/workflows/auto-close.yml@v14.0.0
     with:
       # Team slug for the humans (managed in the org, same team CODEOWNERS
       # uses) + the slopfairy bot as a fixed automation hook. A maintainer

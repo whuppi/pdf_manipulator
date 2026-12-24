@@ -1,25 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
 #
-# Upgrade radar — the ONE place that watches every pinned version this repo
-# owns and can bump automatically. upgrade-check.yml runs `apply` daily and
-# opens a single reviewed PR with whatever drifted.
+# Upgrade radar of this package's OWN pins. The shared upgrade-check workflow's
+# pins job raises the shared pins (pana among them), then runs `apply` and opens
+# one reviewed pull request with whatever drifted.
 #
-# Watched here (this package's LOCAL pins — clean upstream, real churn):
-#   pana          PANA_VERSION                   pub.dev
+# Watched here:
+#   cargo-nextest  NEXTEST_VERSION and its sha256   GitHub releases
 #
-# Owned elsewhere by design (NOT here):
-#   Flutter SDK (.fvmrc), lockfiles  the shared upgrade-check reusable workflow
-#   fvm / Chrome / bore pins,        whuppi/ci (its self-upgrade bumps them;
-#     zizmor / actionlint gate pins    they reach this repo via the whuppi-ci
-#                                      Dependabot group after a whuppi/ci release)
-#   pub deps, GitHub-action SHAs   Dependabot (.github/dependabot.yml)
-#   build.json (baseTag, crate,    manual — pdf_oxide source facts; move only
-#     features, outputs)             when the vendored submodule does
+# Owned elsewhere (NOT here):
+#   Flutter SDK (.fvmrc), lockfiles   the shared upgrade-check workflow
+#   the shared pins and tools         whuppi/ci (they reach this repo with a
+#                                     whuppi/ci release)
+#   pub deps                          Dependabot (.github/dependabot.yml)
+#   build.json (baseTag, crate,       manual: pdf_oxide source facts; move only
+#     features, outputs)              when the vendored submodule does
 #
-# JSON is parsed with jq — gh's embedded `--jq` for gh-api responses,
-# ensure_jq + jq for curl'd manifests. In-place version bumps stay targeted
-# sed (to preserve each file's formatting). No python, no dart.
+# `apply` re-hashes the pinned assets first: a hash that moved while its version
+# did not is an upstream repoint, and nothing is bumped over it.
+#
+# JSON is parsed with jq: gh's embedded `--jq` for gh-api responses, ensure_jq
+# and jq for curl'd manifests. In-place bumps stay targeted (set_kv). No python,
+# no dart.
 #
 # Usage:  tool/ci/upgrade.sh check              # report drift, write nothing
 #         tool/ci/upgrade.sh apply              # rewrite the pinned files in place
@@ -98,7 +100,7 @@ set_kv() {  # KEY value file — replace the KEY="old" line with KEY="new"
 # cargo workspace via the wasm-opt crate, pinned by Cargo.lock instead.
 # To add a new pinned download: put VERSION + per-platform sha256 pins in
 # versions.env, emit their rows here, add a bump block below, and fetch
-# through tool/fetch_verified.sh (dormant, kept for exactly this) — the
+# through whuppi/ci's fetch_verified.sh (tool/ci_tool.sh) — the
 # verify-pinned / check-availability plumbing below re-arms by itself.
 # One line per pinned download: tool <TAB> platform <TAB> url <TAB> sha256.
 asset_urls() {
@@ -122,7 +124,7 @@ nextest_url() {  # version -> url
 # Always exits 0 so a caller's $(...) never trips set -e.
 http_status() {  # url -> code
   local code
-  code="$(curl -sS -o /dev/null -IL --connect-timeout 10 --retry 2 --retry-delay 2 \
+  code="$(curl -sS -o /dev/null -IL --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 \
           --max-redirs 5 -w '%{http_code}' "$1" 2>/dev/null || true)"
   printf '%s' "${code:-000}"
 }
@@ -171,15 +173,7 @@ check_availability() {
 if [ "$MODE" = verify-pinned ]; then verify_pinned && exit 0; exit 1; fi
 if [ "$MODE" = check-availability ]; then check_availability && exit 0; exit 1; fi
 
-# ── pana (PANA_VERSION in versions.env; the `platforms` make target + CI gate).
-# Track pub.dev's LATEST from its own API: the gate must run the same pana
-# pub.dev runs, or it drifts from the platform verdict it exists to predict.
-pana_latest="$(_fetch https://pub.dev/api/packages/pana 2>/dev/null | jq -r '.latest.version // empty' 2>/dev/null || true)"
-if [ -n "$PANA_VERSION" ] && [ -n "$pana_latest" ] && [ "$PANA_VERSION" != "$pana_latest" ]; then
-  drift=1
-  echo "pana: $PANA_VERSION -> $pana_latest"
-  [ "$MODE" = apply ] && set_kv PANA_VERSION "$pana_latest" "$VERSIONS"
-fi
+if [ "$MODE" = apply ]; then verify_pinned; fi
 
 # ── cargo-nextest (NEXTEST_VERSION + NEXTEST_SHA256_LINUX_X64; `make test-rust`).
 # Track the latest GitHub release; a bump only lands together with the

@@ -1,0 +1,34 @@
+# The steps of every generated rows job of checks.yml, written into each job
+# unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  with:
+    submodules: recursive
+    persist-credentials: false
+- name: Run the row
+  uses: whuppi/ci/actions/row@v14.0.0
+  with:
+    row: ${{ toJSON(matrix) }}
+    # Only a push to dev writes caches: a pull request reads the archives of its
+    # base. A scheduled run builds cold, cargo and the wasm: the proof that a
+    # fresh clone still compiles every target from vendor source. With the
+    # artifact cache off, each web row's make target builds the wasm itself.
+    # artifact-cache is named on a scheduled run only, since `true` would
+    # switch it on for every row.
+    row-overrides: >-
+      {"cache-save":${{ github.event_name == 'push' }},"rust-cache-save":${{ github.event_name == 'push' }},"artifact-cache-save":${{ github.event_name == 'push' }},"rust-cache":${{ github.event_name != 'schedule' }}${{ github.event_name == 'schedule' && ',"artifact-cache":false' || '' }}}
+- name: Upload test results
+  if: always()
+  uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+  with:
+    name: ${{ matrix.make }}-${{ matrix.runner }}
+    path: test-results/
+    if-no-files-found: ignore
+# What the fuel wall measured, in the shape of tool/fuelprobe/totals.tsv:
+# `make fuel-totals-from-ci RUN=<id>` takes it when the change is meant.
+- name: Upload measured totals
+  if: always() && matrix.make == 'test-fuel'
+  uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+  with:
+    name: fuel-totals
+    path: target/fuelprobe-totals.tsv
+    if-no-files-found: ignore

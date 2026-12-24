@@ -111,6 +111,11 @@ class _Pin {
   /// The one resource that covers every channel this handle keeps; null
   /// until the first job that keeps a source succeeds.
   int? resourceId;
+
+  /// Channels of jobs on this handle that failed while the lane could not say
+  /// that the engine dropped their readers. The handle may still read them,
+  /// so they are released when it is disposed.
+  final List<Object> strandedHolds = [];
 }
 
 class _HeldResource {
@@ -260,15 +265,22 @@ class Router implements PdfTransport {
     // pin it to the lane + engine id, and hand the caller the global id.
     var bytes = result.bytes;
 
-    // Only a success promotes kept channels. A failed (or cancelled)
-    // job leaves its channels with the lane, which holds them until
-    // released: free them now, nothing will ever name them again.
+    // Only a success promotes kept channels. A failed (or cancelled) job's
+    // channels are released now when nothing can read them: the job ran on
+    // no handle, or the lane saw the engine drop the reader. Otherwise the
+    // handle it ran on may still read one, and releasing a channel that is
+    // read is memory corruption: it is released with the handle.
     // A router disposed meanwhile already ended every lane.
     final succeeded = bytes.isNotEmpty && bytes[0] == 1;
     if (!succeeded) {
       if (!_disposed) {
-        for (final token in result.holds.values) {
-          slot.lane.releaseHold(token);
+        final live = pin != null && _pins.containsValue(pin);
+        for (final MapEntry(key: index, value: token) in result.holds.entries) {
+          if (live && !result.readerGone.contains(index)) {
+            pin.strandedHolds.add(token);
+          } else {
+            slot.lane.releaseHold(token);
+          }
         }
       }
       return (bytes: bytes, resourceIds: const <int, int>{});
@@ -391,7 +403,11 @@ class Router implements PdfTransport {
 
   void _unpin(int globalHandleId) {
     final pin = _pins.remove(globalHandleId);
-    if (pin != null) pin.slot.pins--;
+    if (pin == null) return;
+    pin.slot.pins--;
+    for (final token in pin.strandedHolds) {
+      pin.slot.lane.releaseHold(token);
+    }
   }
 
   /// The engine's own not-found error for the kind of handle [op] names.

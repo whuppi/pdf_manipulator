@@ -13,7 +13,7 @@
 // The walls themselves are tested on small synthetic folders: each is shown to
 // fail on the break it guards. The built web_assets/ then has to pass them.
 //
-// io-exempt: reads web_assets/, build.json and the release workflow from disk.
+// io-exempt: reads web_assets/, build.json and the release's asset check from disk.
 
 @TestOn('vm')
 library;
@@ -114,9 +114,9 @@ void main() {
     });
   });
 
-  test('build.json, the build outputs and the release workflow agree', () {
+  test('build.json, the build outputs and the release asset check agree', () {
     final constants = BuildConstants.load(Directory.current.uri);
-    final release = File('.github/workflows/release.yml').readAsStringSync();
+    final release = File('tool/ci/release_check_assets.sh').readAsStringSync();
     final shipped = [
       ...constants.webAssets.keys.where((n) => n.endsWith('.wasm')),
       wasmManifestFile,
@@ -131,7 +131,7 @@ void main() {
       );
       expect(
         release,
-        contains('            $asset\n'),
+        contains('  $asset\n'),
         reason: 'the release verifies $asset is present',
       );
     }

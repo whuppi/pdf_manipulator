@@ -14,10 +14,12 @@ import '../core/pdf_doc_battery.dart';
 import '../core/pdf_editor_battery.dart';
 import '../core/pdf_form_battery.dart';
 import '../core/pdf_form_encoding_battery.dart';
+import '../core/pdf_held_sources_battery.dart';
 import '../core/pdf_kept_encryption_battery.dart';
 import '../core/pdf_lzw_battery.dart';
 import '../core/pdf_names_battery.dart';
 import '../core/pdf_merge_battery.dart';
+import '../core/pdf_page_numbers_battery.dart';
 import '../core/pdf_builder_battery.dart';
 import '../core/pdf_standalone_battery.dart';
 import '../core/pdf_sugar_battery.dart';
@@ -86,10 +88,12 @@ void main() {
   registerDocTests(() => pdf);
   registerEditorTests(() => pdf);
   registerFormEncodingTests(() => pdf);
+  registerHeldSourceTests(() => pdf);
   registerKeptEncryptionTests(() => pdf);
   registerLzwTests(() => pdf);
   registerNamesTests(() => pdf);
   registerMergeTests(() => pdf);
+  registerPageNumberTests(() => pdf);
   registerFormTests(() => pdf);
   registerBuilderTests(() => pdf);
   registerStandaloneTests(() => pdf);
@@ -185,11 +189,7 @@ void main() {
     mode: PdfIoMode.opfs,
   );
 
-  registerWebWasmPartsTests(
-    workerUrl: () =>
-        'http://localhost:$serverPort/web_assets/executor_worker.js',
-    mode: PdfIoMode.opfs,
-  );
+  registerWebWasmPartsTests(mode: PdfIoMode.opfs);
 
   registerWebLargeOffsetTests(
     () => pdf,

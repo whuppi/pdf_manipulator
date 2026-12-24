@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -44,6 +45,24 @@ void main() {
     pdf = mode != null ? Pdf(config: PdfConfig(webIoMode: mode)) : Pdf();
   });
   tearDown(() => pdf.dispose());
+
+  // The page a real app has: Atomics runs only on a page its server isolated
+  // with the COOP and COEP headers, and every other mode runs on a page that
+  // is not isolated. The runner script sets the headers per mode.
+  testWidgets(
+    'the page is isolated exactly when the mode is Atomics',
+    (t) async {
+      final mode = _forceMode!;
+      final doc = await pdf.open(PdfInput(_src(minimalPdf)));
+      await doc.dispose();
+      debugPrint(
+        'mode=${pdf.ioMode?.name} crossOriginIsolated=$crossOriginIsolated',
+      );
+      expect(pdf.ioMode, mode);
+      expect(crossOriginIsolated, mode == PdfIoMode.atomics);
+    },
+    skip: _forceMode == null || crossOriginIsolated == null,
+  );
 
   // ── PdfDocument — read-only queries ──────────────────────────────────
 

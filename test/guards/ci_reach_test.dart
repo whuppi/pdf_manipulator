@@ -1,13 +1,16 @@
 // Every check this repo has is run by CI, so none can rot between local runs:
 //
 //   - every Makefile target named test-*, verify-*, check-* or compile-* is
-//     reached from a workflow: named as a `make-target:` (matrix values
-//     substituted), run as `make <target>`, or a prerequisite or recursive
-//     `$(MAKE)` of a reached target. A target with no recipe is reached when
-//     every checked target among its prerequisites is;
-//   - every integration_test/*.dart outside vendor/ is named by a recipe;
-//   - every job of ci.yml is in the CI Gate's `needs`, and the gate reads its
-//     result.
+//     reached from a workflow: named as a row's `make:` (a matrix row of
+//     checks.yml, or the `make` of a `row:` handed to actions/row, matrix
+//     values substituted), run as `make <target>`, or a prerequisite or
+//     recursive `$(MAKE)` of a reached target. A target with no recipe is
+//     reached when every checked target among its prerequisites is;
+//   - every gate of `make check` (its prerequisites) is reached the same way,
+//     whatever its name, or is run by a reusable workflow of whuppi/ci that a
+//     job here calls (see [_byReusableWorkflow]);
+//   - every tool/ci/*_test.sh is named by the recipe of a reached target;
+//   - every integration_test/*.dart outside vendor/ is named by a recipe.
 //
 // A target that has a reason to stay local goes in [_localOnly] with it.
 //
@@ -32,11 +35,11 @@ const _localOnly = {
       'sizes-verify',
 };
 
-/// ci.yml jobs whose result the gate need not read.
-const _gateExempt = {
-  'inputs':
-      'every job needs it: when it fails, changes is skipped and the gate '
-      'fails on that',
+/// Gates of `make check` that a reusable workflow of whuppi/ci runs itself,
+/// not through make: the workflow, and the input that turns the gate off.
+const _byReusableWorkflow = {
+  // Its "Workflow lint" job runs tool/lint_shell.sh, as `make lint-shell` does.
+  'lint-shell': (workflow: 'pr-checks.yml', offInput: 'shell-lint'),
 };
 
 final _checked = RegExp(r'^(test|verify|check|compile)-');
@@ -142,8 +145,14 @@ Iterable<String> _namedTargets(
 ) sync* {
   if (node is YamlMap) {
     for (final entry in node.entries) {
-      if (entry.key == 'make-target' && entry.value is String) {
+      if (entry.key == 'make' && entry.value is String) {
         yield* _expand(entry.value as String, matrix);
+      } else if (entry.key == 'row' && entry.value is String) {
+        for (final make in RegExp(
+          r'"make":"([^"]*)"',
+        ).allMatches(entry.value as String)) {
+          yield* _expand(make[1]!, matrix);
+        }
       } else if (entry.key == 'run' && entry.value is String) {
         for (final command in _expand(entry.value as String, matrix)) {
           yield* RegExp(
@@ -163,7 +172,8 @@ Iterable<String> _namedTargets(
 
 List<String> _tracked(String pattern) {
   final result = Process.runSync('git', ['ls-files', '--', pattern]);
-  expect(result.exitCode, 0, reason: result.stderr as String);
+  // Not an `expect`: the workflows are read once, outside any test.
+  if (result.exitCode != 0) throw StateError('git ls-files: ${result.stderr}');
   return (result.stdout as String)
       .split('\n')
       .where((p) => p.isNotEmpty && !p.startsWith('vendor/'))
@@ -174,44 +184,49 @@ void main() {
   final makefileText = File('Makefile').readAsStringSync();
   final make = _Makefile(makefileText);
 
+  final jobs = <YamlMap>[];
+  final roots = <String>{};
+  for (final path in _tracked(':(glob).github/**/*.yml')) {
+    final doc = loadYaml(File(path).readAsStringSync());
+    if (doc is! YamlMap) continue;
+    final docJobs = doc['jobs'];
+    if (docJobs is YamlMap) {
+      for (final job in docJobs.values) {
+        if (job is! YamlMap) continue;
+        jobs.add(job);
+        roots.addAll(_namedTargets(job, _matrixOf(job), make.targets));
+      }
+    } else {
+      roots.addAll(_namedTargets(doc, const {}, make.targets));
+    }
+  }
+
+  final reached = <String>{};
+  final pending = [...roots.where(make.targets.contains)];
+  while (pending.isNotEmpty) {
+    final target = pending.removeLast();
+    if (reached.add(target)) pending.addAll(make.edges(target));
+  }
+
+  // A target with no recipe is an aggregate: reached when its [parts] are.
+  bool isReached(
+    String target,
+    bool Function(String) parts, [
+    Set<String> seen = const {},
+  ]) {
+    if (reached.contains(target)) return true;
+    if (make.recipes.containsKey(target) || seen.contains(target)) return false;
+    final wanted = (make.prereqs[target] ?? const []).where(parts).toList();
+    return wanted.isNotEmpty &&
+        wanted.every((p) => isReached(p, parts, {...seen, target}));
+  }
+
   test('every check target of the Makefile is run by a workflow', () {
-    final roots = <String>{};
-    for (final path in _tracked(':(glob).github/**/*.yml')) {
-      final doc = loadYaml(File(path).readAsStringSync());
-      if (doc is! YamlMap) continue;
-      final jobs = doc['jobs'];
-      if (jobs is YamlMap) {
-        for (final job in jobs.values) {
-          if (job is! YamlMap) continue;
-          roots.addAll(_namedTargets(job, _matrixOf(job), make.targets));
-        }
-      } else {
-        roots.addAll(_namedTargets(doc, const {}, make.targets));
-      }
-    }
-
-    final reached = <String>{};
-    final pending = [...roots.where(make.targets.contains)];
-    while (pending.isNotEmpty) {
-      final target = pending.removeLast();
-      if (reached.add(target)) pending.addAll(make.edges(target));
-    }
-    // A target with no recipe is an aggregate: reached when its parts are.
-    bool isReached(String target, [Set<String> seen = const {}]) {
-      if (reached.contains(target)) return true;
-      if (make.recipes.containsKey(target) || seen.contains(target)) {
-        return false;
-      }
-      final parts = make.prereqs[target]!.where(_checked.hasMatch).toList();
-      return parts.isNotEmpty &&
-          parts.every((p) => isReached(p, {...seen, target}));
-    }
-
     final unreached = [
       for (final target in make.targets)
         if (_checked.hasMatch(target) &&
             !_localOnly.containsKey(target) &&
-            !isReached(target))
+            !isReached(target, _checked.hasMatch))
           target,
     ]..sort();
     expect(
@@ -219,11 +234,48 @@ void main() {
       isEmpty,
       reason:
           'no workflow runs these targets, so they can break unnoticed: run '
-          'each from a ci.yml job or a full-test.yml row, or add it to '
+          'each from a row (tool/support.yaml) or a workflow, or add it to '
           '_localOnly with the reason it stays local',
     );
     final stale = _localOnly.keys.where((t) => !make.targets.contains(t));
     expect(stale, isEmpty, reason: '_localOnly names a target that is gone');
+  });
+
+  test('every gate of `make check` is run by a workflow', () {
+    final gates = make.prereqs['check'] ?? const <String>[];
+    expect(gates, isNotEmpty, reason: 'the Makefile has no `check` target');
+    bool called(({String workflow, String offInput}) by) => jobs.any(
+      (job) =>
+          '${job['uses']}'.contains('.github/workflows/${by.workflow}@') &&
+          '${(job['with'] as YamlMap?)?[by.offInput]}' != 'false',
+    );
+    final unreached = [
+      for (final gate in gates)
+        if (!isReached(gate, (_) => true) &&
+            !(_byReusableWorkflow[gate] != null &&
+                called(_byReusableWorkflow[gate]!)))
+          gate,
+    ];
+    expect(
+      unreached,
+      isEmpty,
+      reason: '`make check` runs these gates and no workflow does',
+    );
+  });
+
+  test('every shell test of tool/ci is run by a reached target', () {
+    final recipes = [
+      for (final target in reached) ...?make.recipes[target],
+    ].join('\n');
+    final unrun = [
+      for (final path in _tracked(':(glob)tool/ci/*_test.sh'))
+        if (!recipes.contains(path)) path,
+    ];
+    expect(
+      unrun,
+      isEmpty,
+      reason: 'name it in the recipe of a target CI runs, as test-guards does',
+    );
   });
 
   test('every integration test is named by a Makefile recipe', () {
@@ -236,30 +288,6 @@ void main() {
       unnamed,
       isEmpty,
       reason: 'add a Makefile target that runs it, and run that target in CI',
-    );
-  });
-
-  test('the CI Gate needs and reads every ci.yml job', () {
-    final jobs =
-        (loadYaml(File('.github/workflows/ci.yml').readAsStringSync())
-                as YamlMap)['jobs']
-            as YamlMap;
-    final gate = jobs['gate'] as YamlMap;
-    final needs = {for (final n in gate['needs'] as YamlList) n as String};
-    final reads = gate.toString();
-    final missing = [
-      for (final name in jobs.keys.cast<String>())
-        if (name != 'gate' &&
-            !_gateExempt.containsKey(name) &&
-            (!needs.contains(name) || !reads.contains('needs.$name.result')))
-          name,
-    ];
-    expect(
-      missing,
-      isEmpty,
-      reason:
-          'a job the gate does not need, or whose result it does not read, '
-          'blocks nothing',
     );
   });
 }

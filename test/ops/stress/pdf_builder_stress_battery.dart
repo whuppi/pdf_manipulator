@@ -9,15 +9,24 @@ import 'package:test/test.dart';
 import '../../fixtures/generated/fixtures.dart';
 import '../../harness/extract_images.dart';
 import '../../harness/test_source_sink.dart';
-import '../../harness/perf.dart';
+import '../../harness/stress.dart';
 
 void registerBuilderStressTests(Pdf Function() createPdf) {
   group('stress builder', tags: 'stress', () {
-    // Worst ratio over 10 CI runs on every row: 8.28 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'build and open a 15,-page image PDF inline',
-      createPdf,
-      ratio: 16.6,
+      web: const TransportCounts(
+        reads: 18,
+        bytesRead: 947109,
+        writes: 2,
+        bytesWritten: 478439,
+      ),
+      native: const TransportCounts(
+        reads: 34,
+        bytesRead: 1960164,
+        writes: 2,
+        bytesWritten: 478439,
+      ),
       () async {
         // Creation-as-subject: OUR builder constructs the document here,
         // in the test, with its own API — never via fixtures: creation

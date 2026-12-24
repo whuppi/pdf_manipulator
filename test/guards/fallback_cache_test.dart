@@ -2,19 +2,20 @@
 //
 // CI restores a cargo target built from another engine revision when the
 // exact one is missing, then pins every vendor source's mtime to one past
-// instant, which makes cargo trust restored units of path packages. The
-// step "Drop every path package a fallback restore brought" in
-// .github/actions/capabilities/rust/action.yml is the only thing between
-// that and a stale binary. This test runs that step, as written, on a
-// small cargo workspace laid out like vendor/: it builds version 1, keeps
-// the target the way the cache does, moves the sources to version 2,
-// restores, runs the step, pins, and runs the tool. It must print version
-// 2 for the tool and for its path dependency. Without the step the same
-// sequence prints version 1, which the test checks too, so the scenario is
-// proven to reproduce the bug it guards.
+// instant, which makes cargo trust restored units of path packages. What
+// stands between that and a stale binary is the shared rust capability
+// (whuppi/ci), which drops what a fallback restore brought before it pins.
+// This test runs the capability's own two phases, as CI does, on a small
+// cargo workspace laid out like vendor/: it builds version 1, keeps the
+// target the way the cache does, moves the sources to version 2, restores,
+// runs the phases, and runs the tool. It must print version 2 for the tool and
+// for its path dependency. Without the drop the same sequence prints version
+// 1, which the test checks too, so the scenario is proven to reproduce the bug
+// it guards. It reads nothing cargo keeps in the target folder: only what the
+// built program prints.
 //
-// io-exempt: builds a cargo workspace in a temp folder and runs bash and
-// cargo, the tools CI runs the step with.
+// io-exempt: builds a cargo workspace in a temp folder and runs bash, cargo
+// and the shared capability's script.
 
 @TestOn('vm')
 library;
@@ -22,27 +23,20 @@ library;
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:yaml/yaml.dart';
 
 import '../harness/timeouts.dart';
 
-const _stepName = 'Drop every path package a fallback restore brought';
-
-String _dropStep() {
-  final action =
-      loadYaml(
-            File(
-              '.github/actions/capabilities/rust/action.yml',
-            ).readAsStringSync(),
-          )
-          as YamlMap;
-  final steps = (action['runs'] as YamlMap)['steps'] as YamlList;
-  final step = steps.cast<YamlMap>().firstWhere(
-    (s) => s['name'] == _stepName,
-    orElse: () => throw StateError('no step named "$_stepName"'),
-  );
-  return step['run'] as String;
+/// The shared capability's script, from the release the workflows pin.
+String _rustScript() {
+  final root = Process.runSync('bash', ['tool/ci_tool.sh', '--root']);
+  if (root.exitCode != 0) fail('tool/ci_tool.sh --root: ${root.stderr}');
+  return '${(root.stdout as String).trim()}'
+      '/actions/capabilities/rust/rust.sh';
 }
+
+/// The vendored forks, as the rows name them.
+const _forks =
+    'vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser';
 
 void _write(Directory root, String path, String text) =>
     File('${root.path}/$path')
@@ -56,8 +50,18 @@ String _tool(String version) => 'fn main() { println!("tool $version"); }\n';
 String _skia(String version) =>
     'pub fn v() -> &\'static str { "skia $version" }\n';
 
-ProcessResult _run(Directory dir, String exe, List<String> args) {
-  final r = Process.runSync(exe, args, workingDirectory: dir.path);
+ProcessResult _run(
+  Directory dir,
+  String exe,
+  List<String> args, {
+  Map<String, String>? environment,
+}) {
+  final r = Process.runSync(
+    exe,
+    args,
+    workingDirectory: dir.path,
+    environment: environment,
+  );
   if (r.exitCode != 0) {
     fail('$exe ${args.join(' ')} failed in ${dir.path}:\n${r.stderr}');
   }
@@ -137,13 +141,16 @@ edition = "2021"
         _run(root, 'tar', ['-xf', saved]);
       }
 
-      // The step "Pin vendor source mtimes for cargo freshness".
-      const pinScript =
-          "find vendor -type f -not -path '*/target/*' "
-          "-exec touch -t 200001010000 {} + && "
-          "find vendor -name Cargo.toml -not -path '*/target/*' "
-          "-exec touch -t 200001020000 {} +";
-      void pin() => _run(root, 'bash', ['-c', pinScript]);
+      final script = _rustScript();
+      void phase(String name) => _run(
+        root,
+        'bash',
+        [script, name],
+        environment: {
+          'INPUTS_VENDOR_PATHS': _forks,
+          'INPUTS_VENDOR_ROOT': 'vendor',
+        },
+      );
 
       String run(String package) =>
           (_run(engine, 'cargo', [
@@ -158,36 +165,19 @@ edition = "2021"
       String both() => '${run('bindgen_runner')} | ${run('pdf_oxide')}';
 
       restore();
-      pin();
+      phase('pin-mtimes');
       expect(
         both(),
         'tool v1 | engine, skia v1',
-        reason: 'without the step the scenario serves the stale build',
+        reason: 'without the drop the scenario serves the stale build',
       );
 
       restore();
-      final step = File('${root.path}/drop.sh')..writeAsStringSync(_dropStep());
-      _run(root, 'bash', ['-eo', 'pipefail', step.path]);
-      pin();
+      phase('drop-path-packages');
+      phase('pin-mtimes');
       expect(both(), 'tool v2 | engine, skia v2');
     } finally {
       root.deleteSync(recursive: true);
     }
   }, timeout: t(8));
-
-  test('the step fails when cargo cannot list the path packages', () {
-    final root = Directory.systemTemp.createTempSync('fallback_cache_');
-    try {
-      Directory('${root.path}/vendor/pdf_oxide').createSync(recursive: true);
-      final step = File('${root.path}/drop.sh')..writeAsStringSync(_dropStep());
-      final r = Process.runSync('bash', [
-        '-eo',
-        'pipefail',
-        step.path,
-      ], workingDirectory: root.path);
-      expect(r.exitCode, isNot(0), reason: 'an empty list means a stale build');
-    } finally {
-      root.deleteSync(recursive: true);
-    }
-  });
 }

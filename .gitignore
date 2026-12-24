@@ -182,6 +182,8 @@ yarn-error.log*
 
 # ── Dart / Flutter ────────────────────────────────────────────────────────────
 .dart_tool/
+# whuppi/ci's tools, fetched by tool/ci_tool.sh at the pinned release.
+.ci-tool/
 .fvm/
 .flutter-plugins
 .flutter-plugins-dependencies
@@ -312,6 +314,10 @@ build_output/
 
 # Cargo build artifacts from vendor/pdf_oxide
 vendor/pdf_oxide/target/
+
+# The probe crates under tool/ are programs: their Cargo.lock is committed, and CI
+# builds them with --locked.
+!tool/**/Cargo.lock
 
 # WASM binary — downloaded by setup script from GitHub Releases.
 # JS glue + worker.js are committed (small text files, reviewable).

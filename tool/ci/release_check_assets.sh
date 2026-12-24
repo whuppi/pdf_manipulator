@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# release_check_assets.sh <release dir> — fails, naming each, when an asset a
+# release ships is missing from the folder, or the folder holds a file no user's
+# build hook or setup command asks for. test/hook/release_assets_test.dart holds
+# the list below to what they ask for.
+#
+#   bash tool/ci/release_check_assets.sh release
+set -euo pipefail
+
+release="${1:?usage: release_check_assets.sh <release dir>}"
+
+# The guards read this list: one asset a line.
+expected=(
+  android-arm-libpdf_oxide.so
+  android-arm64-libpdf_oxide.so
+  android-x64-libpdf_oxide.so
+  android-x86-libpdf_oxide.so
+  ios-arm64-libpdf_oxide.dylib
+  ios-sim-arm64-libpdf_oxide.dylib
+  ios-sim-x64-libpdf_oxide.dylib
+  linux-arm64-libpdf_oxide.so
+  linux-x64-libpdf_oxide.so
+  macos-arm64-libpdf_oxide.dylib
+  macos-x64-libpdf_oxide.dylib
+  windows-arm64-pdf_oxide.dll
+  windows-x64-pdf_oxide.dll
+  wasm-pdf_oxide.js
+  wasm-pdf_oxide_manifest.json
+  wasm-pdf_oxide_bg.0.wasm
+  wasm-pdf_oxide_bg.1.wasm
+  wasm-pdf_oxide_asyncify_bg.0.wasm
+  wasm-pdf_oxide_asyncify_bg.1.wasm
+  wasm-executor_worker.js
+  NOTICES.txt
+)
+missing=()
+for f in "${expected[@]}"; do
+  [ -f "$release/$f" ] || missing+=("$f")
+done
+if [ "${#missing[@]}" -gt 0 ]; then
+  echo "::error::Missing binaries: ${missing[*]}" >&2
+  exit 1
+fi
+extra=()
+for f in "$release"/*; do
+  name=$(basename "$f")
+  case " ${expected[*]} " in
+    *" $name "*) ;;
+    *) extra+=("$name") ;;
+  esac
+done
+if [ "${#extra[@]}" -gt 0 ]; then
+  echo "::error::Files no release asset names: ${extra[*]}" >&2
+  exit 1
+fi
+echo "All ${#expected[@]} binaries present"

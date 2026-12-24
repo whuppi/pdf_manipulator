@@ -76,7 +76,7 @@ import 'package:web/web.dart' as web;
 import 'package:web/web.dart' show EventStreamProviders;
 
 import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart'
-    show WireErrorKind;
+    show WireErrorKind, decodeResponse;
 import 'package:pdf_manipulator/src/io/blob_source.dart';
 import 'package:pdf_manipulator/src/runtime/lane.dart';
 import 'package:pdf_manipulator/src/runtime/web/protocol.dart';
@@ -85,6 +85,7 @@ import 'package:pdf_manipulator/src/types/data_source.dart';
 import 'package:pdf_manipulator/src/types/errors.dart';
 import 'package:pdf_manipulator/src/types/pdf_config.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
+import 'package:pdf_manipulator/src/version.dart';
 
 part 'host.dart';
 part 'wasm_loader.dart';
@@ -123,9 +124,6 @@ external int _atomicsNotify(JSObject typedArray, int index);
 
 @JS('WebAssembly.compileStreaming')
 external JSPromise<JSObject> _wasmCompileStreaming(JSAny source);
-
-@JS('fetch')
-external JSPromise<JSObject> _fetch(JSString url);
 
 void _sabSignal(JSObject sab, int status) {
   final view = _I32(sab, 0, 1);
@@ -551,6 +549,7 @@ class WebLease implements Lease, LanePhase {
   }
 
   void _finish(_WebJob entry, JobResult result) {
+    result = WebExecutorBooter._notedFirstJob(result, _exec._assetNote);
     _revokeCancelUrl(entry);
     // Every completion path lands here — success, engine error,
     // transport error, cancel. One verb closes the job's disk story:

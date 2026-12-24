@@ -9,24 +9,27 @@ import '../../fixtures/generated/fixtures.dart';
 import '../../harness/extract_text.dart';
 import '../../harness/render_pages.dart';
 import '../../harness/test_source_sink.dart';
-import '../../harness/perf.dart';
+import '../../harness/stress.dart';
 
 void registerDocStressTests(Pdf Function() createPdf) {
   group('stress doc', tags: 'stress', () {
     final largePdf = fThousandPage;
 
-    // Worst ratio over 10 CI runs on every row: 0.17 (Linux (ubuntu-x64)). Budget: twice that.
-    stressTest('open 1000-page PDF', createPdf, ratio: 0.4, () async {
-      final doc = await createPdf().open(PdfInput(src(largePdf)));
-      expect(doc.pageCount, fThousandPageTruth.pages);
-      await doc.dispose();
-    });
+    stressTest(
+      'open 1000-page PDF',
+      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      native: const TransportCounts(reads: 4, bytesRead: 262144),
+      () async {
+        final doc = await createPdf().open(PdfInput(src(largePdf)));
+        expect(doc.pageCount, fThousandPageTruth.pages);
+        await doc.dispose();
+      },
+    );
 
-    // Worst ratio over 10 CI runs on every row: 125.09 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'extract text from 1000-page PDF',
-      createPdf,
-      ratio: 250.2,
+      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      native: const TransportCounts(reads: 183, bytesRead: 11736385),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
         final text = await extractTextToString(
@@ -39,11 +42,10 @@ void registerDocStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 58.40 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'extract single page from middle',
-      createPdf,
-      ratio: 116.8,
+      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      native: const TransportCounts(reads: 44, bytesRead: 2838102),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
         final text = await extractTextToString(
@@ -67,11 +69,10 @@ void registerDocStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 126.25 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
       'search across 1000-page PDF',
-      createPdf,
-      ratio: 252.5,
+      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      native: const TransportCounts(reads: 183, bytesRead: 11736385),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
         final results = await doc.search('Lorem', pages: const PdfPages.all());
@@ -88,43 +89,68 @@ void registerDocStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 1.70 (Linux (ubuntu-x64)). Budget: twice that.
-    stressTest('render first page', createPdf, ratio: 3.4, () async {
-      final doc = await createPdf().open(PdfInput(src(largePdf)));
-      final pages = await renderToMemory(doc, pages: const PdfPages.single(0));
-      expect(pages, hasLength(1));
-      expect(pages.single.width, greaterThan(0));
-      await doc.dispose();
-    });
+    stressTest(
+      'render first page',
+      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      native: const TransportCounts(reads: 6, bytesRead: 393216),
+      () async {
+        final doc = await createPdf().open(PdfInput(src(largePdf)));
+        final pages = await renderToMemory(
+          doc,
+          pages: const PdfPages.single(0),
+        );
+        expect(pages, hasLength(1));
+        expect(pages.single.width, greaterThan(0));
+        await doc.dispose();
+      },
+    );
 
-    // Worst ratio over 10 CI runs on every row: 16.37 (Linux (ubuntu-x64)). Budget: twice that.
-    stressTest('render pages 100-109', createPdf, ratio: 32.8, () async {
-      final doc = await createPdf().open(PdfInput(src(largePdf)));
-      final pages = await renderToMemory(
-        doc,
-        pages: PdfPages.list(List.generate(10, (i) => 100 + i)),
-      );
-      expect(pages, hasLength(10));
-      await doc.dispose();
-    });
+    stressTest(
+      'render pages 100-109',
+      web: const TransportCounts(reads: 10, bytesRead: 611965),
+      native: const TransportCounts(reads: 23, bytesRead: 1507328),
+      () async {
+        final doc = await createPdf().open(PdfInput(src(largePdf)));
+        final pages = await renderToMemory(
+          doc,
+          pages: PdfPages.list(List.generate(10, (i) => 100 + i)),
+        );
+        expect(pages, hasLength(10));
+        await doc.dispose();
+      },
+    );
 
-    // Worst ratio over 10 CI runs on every row: 188.85 (Linux (ubuntu-x64)). Budget: twice that.
-    stressTest('convertToOffice DOCX', createPdf, ratio: 377.7, () async {
-      final pdf = createPdf();
-      final sink = TestSink();
-      await pdf.convertToOffice(
-        PdfInput(src(largePdf)),
-        sink,
-        format: PdfOfficeFormat.docx,
-      );
-      final docx = sink.takeBytes();
-      expect(
-        docx.sublist(0, 2),
-        [0x50, 0x4B],
-        reason:
-            'DOCX is a ZIP — wrong magic means the converter '
-            'wrote something else',
-      );
-    });
+    stressTest(
+      'convertToOffice DOCX',
+      web: const TransportCounts(
+        reads: 10,
+        bytesRead: 611965,
+        writes: 1,
+        bytesWritten: 10675,
+      ),
+      native: const TransportCounts(
+        reads: 197,
+        bytesRead: 12608407,
+        writes: 1,
+        bytesWritten: 10675,
+      ),
+      () async {
+        final pdf = createPdf();
+        final sink = TestSink();
+        await pdf.convertToOffice(
+          PdfInput(src(largePdf)),
+          sink,
+          format: PdfOfficeFormat.docx,
+        );
+        final docx = sink.takeBytes();
+        expect(
+          docx.sublist(0, 2),
+          [0x50, 0x4B],
+          reason:
+              'DOCX is a ZIP — wrong magic means the converter '
+              'wrote something else',
+        );
+      },
+    );
   });
 }

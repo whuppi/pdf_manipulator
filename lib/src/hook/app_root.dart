@@ -26,6 +26,32 @@
 
 library;
 
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+/// The folder of the app the user stands in: the nearest one from [from] up to
+/// [resolutionRoot] that has a pubspec.yaml and the platform [folder]
+/// (`web`, `android`, …), else [resolutionRoot] when it has [folder], else
+/// null. In a pub workspace the resolution root is the workspace's, and the
+/// app is the member below it.
+String? appDirHolding(
+  String folder, {
+  required String from,
+  required String resolutionRoot,
+}) {
+  final root = Directory(resolutionRoot).resolveSymbolicLinksSync();
+  var dir = Directory(from).resolveSymbolicLinksSync();
+  bool holds(String d) => Directory(p.join(d, folder)).existsSync();
+  while (p.isWithin(root, dir)) {
+    if (holds(dir) && File(p.join(dir, 'pubspec.yaml')).existsSync()) {
+      return dir;
+    }
+    dir = p.dirname(dir);
+  }
+  return holds(root) ? root : null;
+}
+
 /// The consuming app's root, derived from any [pathInsideDartTool] under the
 /// app's `.dart_tool/` — a build hook's output directory, or the package
 /// config the VM is running under.

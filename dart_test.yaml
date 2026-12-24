@@ -30,6 +30,10 @@ override_platforms:
       arguments: --no-sandbox --disable-gpu
 
 define_platforms:
+  # The flag, not the headers: `dart test` serves its page itself and cannot
+  # add COOP and COEP, so this page has SharedArrayBuffer without being
+  # cross-origin isolated. The example's web drive (tool/run_web_test.sh) is
+  # the run under real headers and asserts the page is isolated.
   chrome-coi:
     name: Chrome with Cross-Origin Isolation
     extends: chrome

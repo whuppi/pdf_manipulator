@@ -1,0 +1,25 @@
+# Unattended failures — one issue while the newest scheduled or pushed Checks run
+# is red; it closes when they are green. Delegates to the shared reusable
+# workflow, which reads the Actions API only.
+name: Unattended failures
+
+on:
+  schedule:
+    - cron: '0 9 * * *'  # daily at 9am UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    permissions:
+      actions: read  # the runs and their jobs
+      issues: write  # the one issue and its comments
+    uses: whuppi/ci/.github/workflows/unattended-failures.yml@v14.0.0
+    with:
+      workflows: Checks
+      branch: dev

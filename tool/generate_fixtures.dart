@@ -78,7 +78,7 @@ Future<void> main() async {
 
   for (final spec in catalog) {
     final sw = Stopwatch()..start();
-    final bytes = await spec.build(photoPng);
+    final bytes = _pinned(spec.name, await spec.build(photoPng));
     final file = 'f_${spec.name}.dart';
     File('$_generatedDir/$file').writeAsStringSync(_emit(spec, bytes));
     exports.add("export '$file';");
@@ -107,6 +107,37 @@ ${exports.join('\n')}
 
   stampFile.writeAsStringSync(stamp);
   stdout.writeln('fixtures: generated ${catalog.length} fixtures');
+}
+
+final _creationDate = RegExp(r'/CreationDate\(D:\d{14}Z\)');
+final _documentId = RegExp(r'/ID\[<[0-9a-f]{64}><[0-9a-f]{64}>\]');
+
+/// [bytes] of fixture [name] with what depends on the moment it was made
+/// fixed (a file with no Info dictionary has no date). dart-pdf stamps `/CreationDate` with the time of the run and an
+/// `/ID` that hashes it. Both are text of one length, but the engine
+/// compresses what it rewrites, so a fixture of another run changes by a few
+/// bytes the size of what an operation reads and writes, and the exact counts
+/// of the stress tests would differ from run to run and host to host. The date
+/// is a constant and the id the hash of the pinned file, so a fixture is the
+/// same on every machine on every day.
+Uint8List _pinned(String name, Uint8List bytes) {
+  final text = latin1.decode(bytes);
+  if (!_documentId.hasMatch(text)) {
+    throw StateError('fixture $name has no /ID where dart-pdf writes it');
+  }
+  final dated = text.replaceFirst(
+    _creationDate,
+    '/CreationDate(D:20260101000000Z)',
+  );
+  final blank = '0' * 64;
+  final id = sha256
+      .convert(
+        latin1.encode(dated.replaceFirst(_documentId, '/ID[<$blank><$blank>]')),
+      )
+      .toString();
+  return Uint8List.fromList(
+    latin1.encode(dated.replaceFirst(_documentId, '/ID[<$id><$id>]')),
+  );
 }
 
 String _stampInputs() {

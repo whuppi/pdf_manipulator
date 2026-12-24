@@ -1,0 +1,2 @@
+# Shell scripts run in bash on Windows too, and tests read them: LF on every checkout.
+*.sh text eol=lf

@@ -93,6 +93,8 @@ Web can't auto-download native assets, so run setup once. It fetches the prebuil
 flutter pub run pdf_manipulator:setup
 ```
 
+Run it from any folder of your app: the files land in `web/pdf_manipulator/`, replaced together, so a run that fails or is stopped leaves the working set as it was. A plain Dart web app, with no Flutter, runs `dart run pdf_manipulator:setup`. In CI, `--check` fails when the installed files are not what this version and your pubspec would install, without writing anything.
+
 Pin the version, too, so a `pub upgrade` can't bump it behind your back and leave that fetched asset stale:
 
 ```yaml
@@ -106,12 +108,17 @@ pdf_manipulator: X.Y.Z  # exact version
 flutter pub run pdf_manipulator:setup                  # web (default)
 flutter pub run pdf_manipulator:setup <target>         # web|android|ios|macos|linux|windows
 flutter pub run pdf_manipulator:setup --force <target> # re-resolve (debugging)
+flutter pub run pdf_manipulator:setup --check          # web files current? writes nothing
 ```
+
+An unknown flag is refused and nothing is written.
 
 The command never carries config flags. `keep` and `build` live in your
 pubspec (see The engine binary) — web reads the same block native does.
 
-Setup writes into `web/pdf_manipulator/`: `executor_worker.js`, `pdf_oxide.js`, `pdf_oxide_manifest.json` and the wasm in parts of 16 MiB (`pdf_oxide_bg.0.wasm`, `pdf_oxide_bg.1.wasm`, and with `asyncify: true` the `pdf_oxide_asyncify_bg.<n>.wasm` ones).
+Setup writes into `web/pdf_manipulator/`: `executor_worker.js`, `pdf_oxide.js`, `pdf_oxide_manifest.json` and the wasm in parts of 16 MiB (`pdf_oxide_bg.0.wasm`, `pdf_oxide_bg.1.wasm`, and with `asyncify: true` the `pdf_oxide_asyncify_bg.<n>.wasm` ones), and `pdf_manipulator_setup.json`, the record of the version, the pubspec settings and each file's hash that `--check` and the page read. Keep it with the other files: when it names another version than your app runs, or is missing, the browser console says so once and names the command, and a failed start or first operation carries the same line. An app with no `web/` folder is refused (`flutter create --platforms web .` makes one).
+
+Files that an earlier setup wrote and this version no longer uses are removed from that folder. A file of your own there is left alone and named in the output, and a file of setup's that you edited is replaced, with a line that says so.
 
 </details>
 
@@ -726,8 +733,8 @@ Two knobs decide the size — **`keep`** (which capabilities go in) and **`build
 
 | Engine | Native | Web — raw (gzipped) |
 |---|---|---|
-| Full · `speed` (default) | 26.1 MB | 24.1 MB (9.2 MB) |
-| Full · `size` | 17.9 MB | 16.2 MB (7.1 MB) |
+| Full · `speed` (default) | 26.2 MB | 24.2 MB (9.2 MB) |
+| Full · `size` | 17.9 MB | 16.3 MB (7.1 MB) |
 | Core only · `speed` | 8.7 MB | 8.1 MB (2.8 MB) |
 | Core only · `size` | 6.1 MB | 5.4 MB (2.1 MB) |
 
@@ -791,7 +798,7 @@ How do you know what to keep? Each capability covers a small set of methods. Cor
 | `core` | everything else — merge, split, forms, watermark, encrypt, build… | — | always included (~8.7 MB) |
 | `render` | `doc.render()`, `doc.bitmap()`, `doc.extractImages()`, `editor.reduceImages()`, `pdf.compress()`, `editor.redact()`, `editor.markRedaction()`, `editor.applyRedactions()` | — | +2.5 MB |
 | `signatures` | `pdf.sign()`, `doc.signatures()`, `doc.verifySignatures()` | — | +1.3 MB |
-| `pdfa` | `doc.validatePdfA()`, `doc.validatePdfUa()`, `editor.convertToPdfA()` | — | +0.6 MB |
+| `pdfa` | `doc.validatePdfA()`, `doc.validatePdfUa()`, `editor.convertToPdfA()` | — | +0.7 MB |
 | `extract` | `doc.extractText()`, `doc.text()`, `doc.search()`, `doc.classifyPages()`, `doc.classifyDocument()` | — | +3.5 MB |
 | `office` | `pdf.convertToOffice()`, `pdf.convertFromOffice()` (DOCX / PPTX / XLSX) | `extract`, automatically | +5.4 MB on top of `extract` |
 
@@ -852,6 +859,8 @@ Every platform Flutter runs on, one API. Native platforms run a Rust core; web r
 | Windows | x64, arm64 | Windows 10 | Native (Rust) |
 | Web | All modern browsers | See [browser support](#browser-support) | WASM |
 
+Minimum Flutter and Dart: **Flutter 3.38, Dart 3.10**. The package's build hooks need Dart 3.10, so no older release can build it. CI analyzes and tests the package on that release, with every dependency at the lowest version `pubspec.yaml` allows.
+
 ### Browser support
 
 Minimum versions, with no special setup:
@@ -874,7 +883,7 @@ Internally the modes differ in *how* the WASM engine gets your bytes: JSPI, Atom
 
 | Mode | What it means for you | Streams large files | Picked when |
 |---|---|:---:|---|
-| **JSPI** | Best: streams, zero setup | ✅ | Chrome 137+ · Firefox 139+ |
+| **JSPI** | Best: streams, zero setup | ✅ | Chrome 137+ · Firefox 153+ |
 | **Atomics** | Streams, but needs two server headers | ✅ | COOP/COEP headers are set |
 | **OPFS** | Copies the file to disk first, then reads | ❌ | the browser opens its private file system |
 | **Asyncify** | Streams without headers on older browsers, with a second, larger WASM | ✅ | OPFS is refused and you turned on `asyncify: true` ([below](#asyncify-the-second-wasm)) |
@@ -909,9 +918,9 @@ final mode = await pdf.ensureInitialized(); // or just check
 
 Forcing a mode the browser cannot run, or Asyncify when your app did not ship its WASM (no entry in `pdf_oxide_manifest.json`), throws `PdfUnsupported` when the `Pdf` initializes (`ensureInitialized`, or its first operation); it never falls back silently. A missing or unreadable `pdf_oxide_manifest.json` is the same error, naming the file and the setup command.
 
-**Self-hosting the assets.** Serve `.wasm` files as `application/wasm` with compression on: a static host picks the compression from the extension, and the parts total 9.2 MB gzipped (11.7 MB with Asyncify). Keep every file beside `executor_worker.js`. A service worker that precaches assets reads `pdf_oxide_manifest.json` and caches the parts it lists. The page checks each part's size and SHA-256 against the manifest.
+**Self-hosting the assets.** Serve `.wasm` files as `application/wasm` with compression on: a static host picks the compression from the extension, and the parts total 9.2 MB gzipped (11.7 MB with Asyncify). Keep every file beside `executor_worker.js`. A service worker that precaches assets reads `pdf_oxide_manifest.json` and caches the parts it lists. The page checks each part's size and SHA-256 against the manifest. If you deploy while a tab is open and a new worker then fails to start, the error says that the app was updated and the page must be reloaded.
 
-**Enable streaming on older browsers.** Chrome 137+ / Firefox 139+ already stream via JSPI with no setup. For older browsers that have `SharedArrayBuffer`, two server headers switch the fallback from disk-copy (OPFS) to streaming (Atomics):
+**Enable streaming on older browsers.** Chrome 137+ / Firefox 153+ already stream via JSPI with no setup. For older browsers that have `SharedArrayBuffer`, two server headers switch the fallback from disk-copy (OPFS) to streaming (Atomics):
 
 ```
 Cross-Origin-Opener-Policy: same-origin
@@ -947,7 +956,7 @@ hooks:
 
 Setup then also provides the Asyncify wasm's parts, `pdf_oxide_asyncify_bg.0.wasm` and onward, next to the normal one and listed in `pdf_oxide_manifest.json`: downloaded for the full engine, built from source for a `keep:` subset. A browser fetches only the parts of the module its mode runs, so JSPI, Atomics and OPFS visitors never download the larger one; auto-detection picks Asyncify only where OPFS cannot run.
 
-The trade-off, plainly: the Asyncify module is about a third larger than the normal one (the full engine: 32.9 MB against 24.1 MB, 11.7 MB against 9.2 MB gzipped), because most of the engine can be in the middle of a read when it stops. Every module ships as parts of 16 MiB, so neither reaches the 25 MiB per-file limit of Cloudflare Pages and Workers static assets. The instrumented engine also runs slower, and every read is a round trip to the page: on a 300 MB text PDF, opening and extracting 50 pages took 93 s with Asyncify against 41 s with OPFS (the copy included), and merging two such files 16–19 s against 9–10 s. Turn it on when streaming matters more than those costs, and measure your own files.
+The trade-off, plainly: the Asyncify module is about a third larger than the normal one (the full engine: 33.0 MB against 24.2 MB, 11.7 MB against 9.2 MB gzipped), because most of the engine can be in the middle of a read when it stops. Every module ships as parts of 16 MiB, so neither reaches the 25 MiB per-file limit of Cloudflare Pages and Workers static assets. The instrumented engine also runs slower, and every read is a round trip to the page: on a 300 MB text PDF, opening and extracting 50 pages took 93 s with Asyncify against 41 s with OPFS (the copy included), and merging two such files 16–19 s against 9–10 s. Turn it on when streaming matters more than those costs, and measure your own files.
 
 </details>
 

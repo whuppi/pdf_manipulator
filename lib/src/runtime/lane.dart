@@ -95,7 +95,16 @@ class Job {
 class JobResult {
   /// Creates a result. [holds] maps kept source indices to
   /// opaque lane-owned tokens for later [Lease.releaseHold].
-  JobResult(this.bytes, this.holds, {this.executorDied = false});
+  JobResult(
+    this.bytes,
+    this.holds, {
+    this.executorDied = false,
+    this.readerGone = const {},
+  });
+
+  /// The indices of [holds] whose readers the engine has dropped: nothing
+  /// reads those channels any more. A lane that cannot tell names none.
+  final Set<int> readerGone;
 
   /// True when the engine on this executor trapped or panicked: the executor
   /// is dead and its handles are gone, and the Router must retire it.

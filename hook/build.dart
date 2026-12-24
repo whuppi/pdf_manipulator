@@ -85,7 +85,6 @@ import 'dart:io';
 import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart';
 import 'package:logging/logging.dart';
-import 'package:path/path.dart' as p;
 
 import 'package:pdf_manipulator/src/hook/asset_hashes.dart';
 import 'package:pdf_manipulator/src/hook/build_constants.dart';
@@ -96,6 +95,7 @@ import 'package:pdf_manipulator/src/hook/resolver.dart';
 import 'package:pdf_manipulator/src/hook/keep_plan.dart';
 import 'package:pdf_manipulator/src/hook/pdf_config.dart';
 import 'package:pdf_manipulator/src/hook/wasm_parts.dart';
+import 'package:pdf_manipulator/src/hook/web_set.dart';
 
 final _log = Logger('pdf_manipulator:build');
 
@@ -203,7 +203,7 @@ Future<void> _resolveNative({
   required LinkMode linkMode,
   required BuildInput buildInput,
 }) async {
-  final assetName = '$targetKey-$libFileName';
+  final assetName = releaseAssetName(targetKey, libFileName);
 
   // Prebuilt release binaries exist ONLY for the default feature set on the
   // default (speed) build. A kept subset or a non-default build (size/debug)
@@ -221,15 +221,23 @@ Future<void> _resolveNative({
       expectedHash: custom ? null : assetHashes[assetName],
       version: effectiveVersion,
       packageRoot: packageRoot,
-      compile: (File d) => _compileNativeFromHook(
-        buildInput,
-        targetTriple,
-        linkMode,
-        d,
-        constants,
-        plan,
-        engineBuild,
-      ),
+      compile: (File d) {
+        // A release version reaches this only when its prebuilt is missing.
+        if (effectiveVersion != '0.0.0') {
+          stderr.writeln(
+            sourceBuildNotice(packageRoot, assetName, effectiveVersion),
+          );
+        }
+        return _compileNativeFromHook(
+          buildInput,
+          targetTriple,
+          linkMode,
+          d,
+          constants,
+          plan,
+          engineBuild,
+        );
+      },
     ),
   );
 }
@@ -247,7 +255,10 @@ Future<void> _resolveNative({
 // nothing of them is downloaded, built or written, and the manifest written
 // beside the worker has no Asyncify entry.
 //
-// Returns the number of files freshly resolved (0 = all cached).
+// The files are staged beside the live ones and switched in together
+// (StagedWebSet): a run that fails or is killed leaves the set as it was.
+//
+// Returns the number of files that changed (0 = the set was current).
 Future<int> resolveWeb({
   required Uri packageRoot,
   required String version,
@@ -256,85 +267,148 @@ Future<int> resolveWeb({
   String? wasmFeaturesOverride,
   EngineBuild engineBuild = EngineBuild.speed,
   bool asyncify = false,
+  void Function(String)? report,
 }) async {
   final constants = BuildConstants.load(packageRoot);
+  final void Function(String) say = report ?? stdout.writeln;
   // A kept subset OR a non-default build has no prebuilt asset, no pinned
   // hash, and must not reuse a default-set artifact: it compiles afresh.
   final custom = wasmFeaturesOverride != null || !engineBuild.isDefault;
+  final features = wasmFeaturesOverride ?? constants.wasmFeatures;
+  final record = WebSetRecord(
+    version: version,
+    features: features,
+    build: engineBuild.wire,
+    asyncify: asyncify,
+  );
 
-  if (!destDir.existsSync()) {
-    destDir.createSync(recursive: true);
-  }
-
-  if (custom) {
-    return _installCustomWeb(
-      packageRoot: packageRoot,
-      destDir: destDir,
+  // A release's source never changes, so a custom set built from it stays
+  // current; a source checkout (0.0.0) asks cargo every time.
+  if (custom && !force && version != '0.0.0') {
+    final problems = await webSetProblems(
+      dir: destDir,
+      want: record,
+      custom: true,
       constants: constants,
-      features: wasmFeaturesOverride ?? constants.wasmFeatures,
-      engineBuild: engineBuild,
-      asyncify: asyncify,
+      packageRoot: packageRoot,
     );
+    if (problems.isEmpty) return 0;
   }
 
-  var installed = 0;
-  Future<Directory>? outputs;
-
-  for (final entry in constants.webAssets.entries) {
-    final localName = entry.key;
-    final assetName = entry.value;
-    if (!asyncify && localName.startsWith('$asyncifyWasmModule.')) continue;
-    final isWasmBuildOutput = constants.wasmBuildOutputs.contains(localName);
-    Future<void> compile(File d) => _copyBuilt(
-      packageRoot: packageRoot,
-      localName: localName,
-      dest: d,
-      isWasmBuildOutput: isWasmBuildOutput,
-      outputs: () => outputs ??= _defaultWebOutputs(
-        packageRoot,
-        constants,
-        engineBuild,
-        asyncify,
-      ),
+  final set = StagedWebSet(destDir);
+  try {
+    if (custom) {
+      await _stageCustomWeb(
+        set: set,
+        packageRoot: packageRoot,
+        constants: constants,
+        features: features,
+        engineBuild: engineBuild,
+        asyncify: asyncify,
+      );
+    } else {
+      await _stageDefaultWeb(
+        set: set,
+        packageRoot: packageRoot,
+        version: version,
+        constants: constants,
+        engineBuild: engineBuild,
+        asyncify: asyncify,
+        force: force,
+      );
+    }
+    final problems = verifyWasmParts(
+      destDir,
+      WasmManifest.read(set.upcoming(wasmManifestFile)),
+      fileOf: set.upcoming,
     );
-
-    final request = ResolveRequest(
-      assetName: assetName,
-      downloadUrl: constants.downloadUrl(version, assetName),
-      dest: File('${destDir.path}/$localName'),
-      expectedHash: assetHashes[assetName],
-      version: version,
-      packageRoot: packageRoot,
-      force: force,
-      compile: compile,
-    );
-
-    final fresh = localName == wasmManifestFile && !asyncify
-        ? await _resolveManifestWithoutAsyncify(request, destDir)
-        : await resolveAsset(request);
-    if (fresh) installed++;
+    if (problems.isNotEmpty) {
+      throw StateError(
+        'The web assets do not fit together, nothing was changed:\n'
+        '${problems.join('\n')}',
+      );
+    }
+    return await set.commit(record, report: say);
+  } finally {
+    set.discard();
   }
-
-  _pruneUnlistedParts(destDir);
-  return installed;
 }
 
-/// Resolves the release's manifest, which lists both modules, into [destDir]
-/// without the Asyncify entry. The file on disk is no longer the file the
-/// release hashes, so it stands on the parts instead: it is current when it
-/// has no Asyncify entry and every part it lists is on disk as listed, the
-/// parts having been verified against their pinned hashes.
-Future<bool> _resolveManifestWithoutAsyncify(
+/// Stages the release's files that are not current, the manifest last: it is
+/// only good once every part it lists is.
+Future<void> _stageDefaultWeb({
+  required StagedWebSet set,
+  required Uri packageRoot,
+  required String version,
+  required BuildConstants constants,
+  required EngineBuild engineBuild,
+  required bool asyncify,
+  required bool force,
+}) async {
+  Future<Directory>? outputs;
+  final entries = [
+    for (final entry in constants.webAssets.entries)
+      if (entry.key != wasmManifestFile &&
+          (asyncify || !entry.key.startsWith('$asyncifyWasmModule.')))
+        entry,
+    MapEntry(wasmManifestFile, constants.webAssets[wasmManifestFile]!),
+  ];
+
+  for (final MapEntry(key: localName, value: assetName) in entries) {
+    final isWasmBuildOutput = constants.wasmBuildOutputs.contains(localName);
+    ResolveRequest requestInto(File dest, {required bool resolve}) =>
+        ResolveRequest(
+          assetName: assetName,
+          downloadUrl: constants.downloadUrl(version, assetName),
+          dest: dest,
+          expectedHash: assetHashes[assetName],
+          version: version,
+          packageRoot: packageRoot,
+          force: resolve,
+          compile: (File d) => _copyBuilt(
+            packageRoot: packageRoot,
+            localName: localName,
+            dest: d,
+            isWasmBuildOutput: isWasmBuildOutput,
+            outputs: () => outputs ??= _defaultWebOutputs(
+              packageRoot,
+              constants,
+              engineBuild,
+              asyncify,
+            ),
+          ),
+        );
+
+    if (localName == wasmManifestFile && !asyncify) {
+      await _stageManifestWithoutAsyncify(
+        set,
+        requestInto(set.live(localName), resolve: force),
+      );
+    } else if (!force &&
+        await tryCache(requestInto(set.live(localName), resolve: false))) {
+      set.keep(localName);
+    } else {
+      await resolveAsset(requestInto(set.stage(localName), resolve: true));
+    }
+  }
+}
+
+/// Stages the release's manifest, which lists both modules, without the
+/// Asyncify entry. The file on disk is no longer the file the release hashes,
+/// so it stands on the parts instead: it is current when no part was replaced,
+/// it has no Asyncify entry and every part it lists is on disk as listed.
+Future<void> _stageManifestWithoutAsyncify(
+  StagedWebSet set,
   ResolveRequest request,
-  Directory destDir,
 ) async {
-  if (!request.force && request.dest.existsSync()) {
+  if (!request.force && !set.replaces && request.dest.existsSync()) {
     try {
-      final onDisk = WasmManifest.load(destDir);
+      final onDisk = WasmManifest.load(set.dir);
       if (!onDisk.modules.containsKey(asyncifyWasmModule) &&
           onDisk.modules.containsKey(normalWasmModule) &&
-          verifyWasmParts(destDir, onDisk).isEmpty) {
-        return false;
+          verifyWasmParts(set.dir, onDisk).isEmpty) {
+        set.keep(wasmManifestFile);
+        return;
       }
     } on Object {
       // Not a manifest: resolved again below.
@@ -344,12 +418,11 @@ Future<bool> _resolveManifestWithoutAsyncify(
     'pdf_manipulator_manifest_',
   );
   try {
-    final full = File('${staging.path}/$wasmManifestFile');
     await resolveAsset(
       ResolveRequest(
         assetName: request.assetName,
         downloadUrl: request.downloadUrl,
-        dest: full,
+        dest: File('${staging.path}/$wasmManifestFile'),
         expectedHash: request.expectedHash,
         version: request.version,
         packageRoot: request.packageRoot,
@@ -357,18 +430,21 @@ Future<bool> _resolveManifestWithoutAsyncify(
         compile: request.compile,
       ),
     );
-    WasmManifest.load(staging).without(asyncifyWasmModule).storeIn(destDir);
-    return true;
+    set
+        .stage(wasmManifestFile)
+        .writeAsStringSync(
+          WasmManifest.load(staging).without(asyncifyWasmModule).encode(),
+        );
   } finally {
     staging.deleteSync(recursive: true);
   }
 }
 
 /// A kept subset or a non-default build has no prebuilt asset: one compile in
-/// a temp folder, then every output into [destDir].
-Future<int> _installCustomWeb({
+/// a temp folder, then every output staged.
+Future<void> _stageCustomWeb({
+  required StagedWebSet set,
   required Uri packageRoot,
-  required Directory destDir,
   required BuildConstants constants,
   required String features,
   required EngineBuild engineBuild,
@@ -383,36 +459,15 @@ Future<int> _installCustomWeb({
       build: engineBuild,
       asyncify: asyncify,
     );
-    final files = [
-      ...WasmManifest.load(built).files,
-      wasmManifestFile,
-      for (final name in constants.wasmBuildOutputs)
-        if (!name.endsWith('.wasm') && name != wasmManifestFile) name,
-    ];
-    for (final name in files) {
-      File('${built.path}/$name').copySync('${destDir.path}/$name');
+    for (final name in webSetNames(constants, WasmManifest.load(built))) {
+      if (constants.wasmBuildOutputs.contains(name) || name.endsWith('.wasm')) {
+        File('${built.path}/$name').copySync(set.stage(name).path);
+      } else {
+        await _copyWebAsset(packageRoot, set.stage(name), name);
+      }
     }
-    for (final name in constants.webAssets.keys) {
-      if (constants.wasmBuildOutputs.contains(name)) continue;
-      await _copyWebAsset(packageRoot, File('${destDir.path}/$name'), name);
-      files.add(name);
-    }
-    _pruneUnlistedParts(destDir);
-    return files.length;
   } finally {
     built.deleteSync(recursive: true);
-  }
-}
-
-/// Deletes the parts in [destDir] the manifest there does not list: a module
-/// that has fewer parts than it had, or an Asyncify module the app no longer
-/// asks for.
-void _pruneUnlistedParts(Directory destDir) {
-  final listed = WasmManifest.load(destDir).files.toSet();
-  final partName = RegExp(r'^pdf_oxide(_asyncify)?_bg\.\d+\.wasm$');
-  for (final file in destDir.listSync().whereType<File>()) {
-    final name = p.basename(file.path);
-    if (partName.hasMatch(name) && !listed.contains(name)) file.deleteSync();
   }
 }
 

@@ -160,11 +160,15 @@ external void channelInitRead(ffi.Pointer<ffi.Uint8> buf);
 )
 external void channelDestroyRead(ffi.Pointer<ffi.Uint8> buf);
 
-/// Signals the read-channel condvar (request fulfilled).
-@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Uint8>)>(
-  symbol: 'channel_signal_read',
+/// Answers read request [request] with [kind] and wakes the engine.
+@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Uint8>, ffi.Uint32, ffi.Uint32)>(
+  symbol: 'channel_answer_read',
 )
-external void channelSignalRead(ffi.Pointer<ffi.Uint8> buf);
+external void channelAnswerRead(
+  ffi.Pointer<ffi.Uint8> buf,
+  int request,
+  int kind,
+);
 
 /// Initializes the sync pair inside a write-channel buffer.
 @ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Uint8>)>(
@@ -178,8 +182,12 @@ external void channelInitWrite(ffi.Pointer<ffi.Uint8> buf);
 )
 external void channelDestroyWrite(ffi.Pointer<ffi.Uint8> buf);
 
-/// Signals the write-channel condvar (chunk acknowledged).
-@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Uint8>)>(
-  symbol: 'channel_signal_write',
+/// Answers write request [request] with [kind] and wakes the engine.
+@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Uint8>, ffi.Uint32, ffi.Uint32)>(
+  symbol: 'channel_answer_write',
 )
-external void channelSignalWrite(ffi.Pointer<ffi.Uint8> buf);
+external void channelAnswerWrite(
+  ffi.Pointer<ffi.Uint8> buf,
+  int request,
+  int kind,
+);

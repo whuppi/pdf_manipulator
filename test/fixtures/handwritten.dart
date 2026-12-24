@@ -86,6 +86,54 @@ final Uint8List fileIdPdf = _offsetPdf(
       '/ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>]',
 );
 
+/// Three pages that each say which they are: the page at `i` shows the text
+/// `PAGE-` and the letter at `i`, is `200 + 10 * i + base` high, has a text
+/// annotation `NOTE-` letter with an appearance, a text field named after its
+/// letter, and draws an image `i + 2` pixels wide. With [turned] it is also
+/// shown `90 * i` degrees turned.
+Uint8List distinctPagesPdf({
+  String letters = 'ABC',
+  int base = 0,
+  bool turned = false,
+}) {
+  // Objects: 1 catalog, 2 page tree, 3 font, then six per page.
+  final kids = [for (var i = 0; i < letters.length; i++) '${4 + 6 * i} 0 R'];
+  final fields = [for (var i = 0; i < letters.length; i++) '${8 + 6 * i} 0 R'];
+  final objects = [
+    '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [${fields.join(' ')}] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 3 0 R >> >> >> >>',
+    '<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${letters.length} >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  for (var i = 0; i < letters.length; i++) {
+    final letter = letters[i];
+    final at = 4 + 6 * i;
+    final content =
+        'BT /F1 12 Tf 20 100 Td (PAGE-$letter) Tj ET q 20 0 0 10 10 20 cm /Im0 Do Q';
+    final pixels = 'a' * (i + 2);
+    final page =
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 ${200 + 10 * i + base}] '
+        '/Resources << /Font << /F1 3 0 R >> /XObject << /Im0 ${at + 2} 0 R >> >> '
+        '${turned ? '/Rotate ${90 * i} ' : ''}'
+        '/Contents ${at + 1} 0 R /Annots [${at + 3} 0 R ${at + 4} 0 R] >>';
+    final image =
+        '<< /Type /XObject /Subtype /Image /Width ${i + 2} /Height 1 '
+        '/ColorSpace /DeviceGray /BitsPerComponent 8 /Length ${pixels.length} >>\n'
+        'stream\n$pixels\nendstream';
+    final note =
+        '<< /Type /Annot /Subtype /Text /Rect [150 150 170 170] /Contents (NOTE-$letter) '
+        '/AP << /N ${at + 5} 0 R >> >>';
+    objects.addAll([
+      page,
+      '<< /Length ${content.length} >>\nstream\n$content\nendstream',
+      image,
+      note,
+      '<< /Type /Annot /Subtype /Widget /FT /Tx /T (field$letter) /Rect [20 40 90 60] /P $at 0 R >>',
+      '<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 14 >>\nstream\n0 0 20 20 re f\nendstream',
+    ]);
+  }
+  return _offsetPdf(objects);
+}
+
 /// The text each line of [standard14TextPdf] shows after its face number.
 const standard14TextMarker = 'Hamburgefonstiv 0123';
 
@@ -1613,6 +1661,37 @@ Uint8List _build(String content) {
 /// byte length == the `/Length` the reader needs.
 String _streamBody(String dict, String data) =>
     '<< $dict /Length ${data.length} >>\nstream\n$data\nendstream';
+
+/// Three pages of text and a form of one field, every part an object of its
+/// own, each followed by a comment longer than one read of a source. So reading
+/// an object is a read of its own: a sweep that fails one read at a time
+/// reaches every object, the form's parts an append reads after the pages
+/// included, with a handful of reads.
+final Uint8List spreadPagesPdf = _offsetPdf(_spreadObjects);
+
+final List<String> _spreadObjects = () {
+  final filler = 'f' * 70000;
+  return [
+    for (final object in [
+      '<< /Type /Catalog /Pages 2 0 R /AcroForm 10 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>',
+      for (var i = 0; i < 3; i++)
+        [
+          '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200]',
+          if (i == 0) '/Annots [11 0 R]',
+          '/Resources << /Font << /F1 6 0 R >> >> /Contents ${7 + i} 0 R >>',
+        ].join(' '),
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      for (var i = 0; i < 3; i++)
+        _streamBody('', 'BT /F1 12 Tf 20 100 Td (SPREAD-$i) Tj ET'),
+      '<< /Fields 12 0 R /DR 13 0 R /DA (/F1 0 Tf 0 g) >>',
+      '<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /Rect [0 0 10 10] /P 3 0 R >>',
+      '[11 0 R]',
+      '<< /Font << /F1 6 0 R >> >>',
+    ])
+      '$object\n%$filler',
+  ];
+}();
 
 /// Assemble [objects] (each a full object body, numbered 1..N in order) into a
 /// PDF with a correct xref table — byte offsets are computed, not hand-typed,

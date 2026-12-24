@@ -238,6 +238,7 @@ class NativeLease implements Lease {
 
     JobResult buildResult(Uint8List bytes) {
       final holds = <int, Object>{};
+      final readerGone = <int>{};
       for (final i in job.keepSources) {
         final buffer = readChannels[i];
         final callable = readCallables[i];
@@ -245,10 +246,12 @@ class NativeLease implements Lease {
         final held = _HeldChannel(buffer, callable);
         _held.add(held);
         holds[i] = held;
+        if (buffer.readerGone) readerGone.add(i);
       }
       return JobResult(
         bytes,
         holds,
+        readerGone: readerGone,
         executorDied: bindings.executorIsDead(_executorKey) != 0,
       );
     }
@@ -437,7 +440,6 @@ class NativeLease implements Lease {
         if (stale()) return;
         buffer.respond(request, flagError);
       }
-      bindings.channelSignalRead(buffer.ptr);
     });
   }
 
@@ -466,7 +468,6 @@ class NativeLease implements Lease {
         if (stale()) return;
         buffer.respond(request, flagError);
       }
-      bindings.channelSignalWrite(buffer.ptr);
     });
   }
 }

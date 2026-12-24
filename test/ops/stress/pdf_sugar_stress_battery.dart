@@ -7,36 +7,59 @@ import 'package:test/test.dart';
 
 import '../../fixtures/generated/fixtures.dart';
 import '../../harness/test_source_sink.dart';
-import '../../harness/perf.dart';
+import '../../harness/stress.dart';
 
 void registerSugarStressTests(Pdf Function() createPdf) {
   group('stress sugar', tags: 'stress', () {
     final largePdf = fThousandPage;
 
-    // Worst ratio over 10 CI runs on every row: 34.29 (Linux (ubuntu-x64)). Budget: twice that.
-    stressTest('split every 100 pages', createPdf, ratio: 68.6, () async {
-      final pdf = createPdf();
-      final sinks = <TestSink>[];
-      await pdf.split(PdfInput(src(largePdf)), (part) {
-        final s = TestSink();
-        sinks.add(s);
-        return s;
-      }, by: const PdfSplitRule.every(100));
-      expect(sinks.length, 10);
-      for (final s in sinks) {
-        final bytes = s.takeBytes();
-        expect(bytes.length, greaterThan(0));
-        final doc = await pdf.open(PdfInput(src(bytes)));
-        expect(doc.pageCount, 100);
-        await doc.dispose();
-      }
-    });
+    stressTest(
+      'split every 100 pages',
+      web: const TransportCounts(
+        reads: 20,
+        bytesRead: 1065860,
+        writes: 10,
+        bytesWritten: 453895,
+      ),
+      native: const TransportCounts(
+        reads: 40,
+        bytesRead: 2360831,
+        writes: 10,
+        bytesWritten: 453895,
+      ),
+      () async {
+        final pdf = createPdf();
+        final sinks = <TestSink>[];
+        await pdf.split(PdfInput(src(largePdf)), (part) {
+          final s = TestSink();
+          sinks.add(s);
+          return s;
+        }, by: const PdfSplitRule.every(100));
+        expect(sinks.length, 10);
+        for (final s in sinks) {
+          final bytes = s.takeBytes();
+          expect(bytes.length, greaterThan(0));
+          final doc = await pdf.open(PdfInput(src(bytes)));
+          expect(doc.pageCount, 100);
+          await doc.dispose();
+        }
+      },
+    );
 
-    // Worst ratio over 10 CI runs on every row: 12.71 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'split by maxBytes generous limit',
-      createPdf,
-      ratio: 25.5,
+      web: const TransportCounts(
+        reads: 3,
+        bytesRead: 108258,
+        writes: 2,
+        bytesWritten: 46207,
+      ),
+      native: const TransportCounts(
+        reads: 3,
+        bytesRead: 108258,
+        writes: 2,
+        bytesWritten: 46207,
+      ),
       () async {
         final pdf = createPdf();
         final smallPdf = fHundredPage;
@@ -57,11 +80,20 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 32.06 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
       'split by maxBytes tight limit',
-      createPdf,
-      ratio: 64.2,
+      web: const TransportCounts(
+        reads: 11,
+        bytesRead: 118073,
+        writes: 10,
+        bytesWritten: 56022,
+      ),
+      native: const TransportCounts(
+        reads: 11,
+        bytesRead: 118073,
+        writes: 10,
+        bytesWritten: 56022,
+      ),
       () async {
         final pdf = createPdf();
         final smallPdf = fHundredPage;
@@ -88,11 +120,20 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 61.79 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'split by maxBytes smaller than single page',
-      createPdf,
-      ratio: 123.6,
+      web: const TransportCounts(
+        reads: 101,
+        bytesRead: 224138,
+        writes: 100,
+        bytesWritten: 162087,
+      ),
+      native: const TransportCounts(
+        reads: 101,
+        bytesRead: 224138,
+        writes: 100,
+        bytesWritten: 162087,
+      ),
       () async {
         final pdf = createPdf();
         final smallPdf = fHundredPage;
@@ -116,11 +157,20 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 12.33 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'split by maxBytes equal to full PDF → 1 chunk',
-      createPdf,
-      ratio: 24.7,
+      web: const TransportCounts(
+        reads: 2,
+        bytesRead: 106948,
+        writes: 1,
+        bytesWritten: 44897,
+      ),
+      native: const TransportCounts(
+        reads: 2,
+        bytesRead: 106948,
+        writes: 1,
+        bytesWritten: 44897,
+      ),
       () async {
         final pdf = createPdf();
         final smallPdf = fHundredPage;
@@ -137,11 +187,20 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 16.35 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'split by maxBytes keeps every part within the limit',
-      createPdf,
-      ratio: 32.7,
+      web: const TransportCounts(
+        reads: 1,
+        bytesRead: 62051,
+        writes: 3,
+        bytesWritten: 47448,
+      ),
+      native: const TransportCounts(
+        reads: 1,
+        bytesRead: 62051,
+        writes: 3,
+        bytesWritten: 47448,
+      ),
       () async {
         final pdf = createPdf();
         final smallPdf = fHundredPage;
@@ -165,23 +224,46 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 4.56 (Linux (ubuntu-x64)). Budget: twice that.
-    stressTest('delete 990 pages', createPdf, ratio: 9.2, () async {
-      final pdf = createPdf();
-      final sink = TestSink();
-      await pdf
-          .editOnce(PdfInput(src(largePdf)), sink)
-          .removePages(PdfPages.list(List.generate(990, (i) => i)));
-      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
-      expect(doc.pageCount, 10);
-      await doc.dispose();
-    });
+    stressTest(
+      'delete 990 pages',
+      web: const TransportCounts(
+        reads: 11,
+        bytesRead: 617649,
+        writes: 1,
+        bytesWritten: 5684,
+      ),
+      native: const TransportCounts(
+        reads: 14,
+        bytesRead: 747670,
+        writes: 1,
+        bytesWritten: 5684,
+      ),
+      () async {
+        final pdf = createPdf();
+        final sink = TestSink();
+        await pdf
+            .editOnce(PdfInput(src(largePdf)), sink)
+            .removePages(PdfPages.list(List.generate(990, (i) => i)));
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        expect(doc.pageCount, 10);
+        await doc.dispose();
+      },
+    );
 
-    // Worst ratio over 10 CI runs on every row: 57.67 (macOS (macos-arm64)). Budget: twice that.
     stressTest(
       'merge two 1000-page PDFs → 2000 pages',
-      createPdf,
-      ratio: 115.4,
+      web: const TransportCounts(
+        reads: 34,
+        bytesRead: 2110059,
+        writes: 4,
+        bytesWritten: 886129,
+      ),
+      native: const TransportCounts(
+        reads: 4046,
+        bytesRead: 256898026,
+        writes: 4,
+        bytesWritten: 886129,
+      ),
       () async {
         final pdf = createPdf();
         final sink = TestSink();
@@ -195,11 +277,20 @@ void registerSugarStressTests(Pdf Function() createPdf) {
       },
     );
 
-    // Worst ratio over 10 CI runs on every row: 1.75 (Linux (ubuntu-x64)). Budget: twice that.
     stressTest(
       'split by maxBytes on varied-size pages',
-      createPdf,
-      ratio: 3.5,
+      web: const TransportCounts(
+        reads: 7,
+        bytesRead: 17374,
+        writes: 6,
+        bytesWritten: 10717,
+      ),
+      native: const TransportCounts(
+        reads: 7,
+        bytesRead: 17374,
+        writes: 6,
+        bytesWritten: 10717,
+      ),
       () async {
         final pdf = createPdf();
         final variedPdf = fMultisize;

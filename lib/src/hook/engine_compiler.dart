@@ -68,6 +68,10 @@ String targetKeyFor(CodeConfig code) {
   };
 }
 
+/// The release asset the hook downloads for [targetKey]'s [libFileName].
+String releaseAssetName(String targetKey, String libFileName) =>
+    '$targetKey-$libFileName';
+
 /// The [LinkMode] Flutter asked for.
 LinkMode linkModeFor(CodeConfig code) {
   return switch (code.linkModePreference) {
@@ -105,6 +109,86 @@ Map<String, String> androidLinkerEnv(CodeConfig code, String targetTriple) {
   return {'${envKey}_LINKER': linker, '${envKey}_AR': ar};
 }
 
+/// Cargo environment for an iOS dylib, device or simulator: it runs on the
+/// oldest iOS the package supports, names itself `@rpath/...`, and leaves room
+/// in its header for the longer name Flutter gives it with
+/// `install_name_tool`. Empty for every other target.
+Map<String, String> iosLinkerEnv(String targetTriple) {
+  if (!targetTriple.contains('-apple-ios')) return const {};
+  final envKey = targetTriple.toUpperCase().replaceAll('-', '_');
+  return {
+    'IPHONEOS_DEPLOYMENT_TARGET': '13.0',
+    'CARGO_TARGET_${envKey}_RUSTFLAGS':
+        '-C link-arg=-Wl,-headerpad_max_install_names '
+        '-C link-arg=-Wl,-install_name,@rpath/libpdf_oxide.dylib',
+  };
+}
+
+/// [base], this process's environment by default, with rustup's `bin` folder
+/// added to `PATH` when no cargo is on it: a build that Xcode or Android
+/// Studio starts has a short `PATH` that leaves out the folder rustup installs
+/// into.
+Map<String, String> rustEnvironment([Map<String, String>? base]) {
+  final env = <String, String>{...base ?? Platform.environment};
+  if (_onPath('cargo', env) != null) return env;
+  final home = env[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
+  final cargoHome =
+      env['CARGO_HOME'] ?? (home == null ? null : p.join(home, '.cargo'));
+  if (cargoHome == null) return env;
+  final key = _pathKey(env);
+  final bin = p.join(cargoHome, 'bin');
+  final path = env[key];
+  env[key] = path == null ? bin : '$path${Platform.isWindows ? ';' : ':'}$bin';
+  return env;
+}
+
+/// The full path of [tool] on [env]'s `PATH`, else its bare name: a child
+/// process is looked up on this process's `PATH`, not on [env]'s.
+String rustTool(String tool, Map<String, String> env) =>
+    _onPath(tool, env) ?? tool;
+
+/// Windows spells the variable `Path`.
+String _pathKey(Map<String, String> env) =>
+    env.keys.firstWhere((k) => k.toUpperCase() == 'PATH', orElse: () => 'PATH');
+
+String? _onPath(String tool, Map<String, String> env) {
+  final name = Platform.isWindows ? '$tool.exe' : tool;
+  final separator = Platform.isWindows ? ';' : ':';
+  for (final dir in (env[_pathKey(env)] ?? '').split(separator)) {
+    if (dir.isEmpty) continue;
+    final file = p.join(dir, name);
+    if (File(file).existsSync()) return file;
+  }
+  return null;
+}
+
+/// The toolchain a source build needs, named with the pinned version when
+/// there is one.
+String _rustNeeded(Uri packageRoot) {
+  final version = requiredRustVersion(packageRoot);
+  return version == null ? 'Rust' : 'Rust $version or newer';
+}
+
+/// What the hook says before it compiles a release, which happens only when
+/// the prebuilt [assetName] of [version] is missing.
+String sourceBuildNotice(Uri packageRoot, String assetName, String version) =>
+    'pdf_manipulator: no prebuilt $assetName for v$version, so it is compiled '
+    'from source now, which takes several minutes and needs '
+    '${_rustNeeded(packageRoot)} (https://rustup.rs).';
+
+/// What the build says when it must compile and no cargo is found.
+String missingRustMessage(Uri packageRoot) {
+  final install = Platform.isWindows
+      ? 'winget install Rustlang.Rustup'
+      : "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh";
+  return "pdf_manipulator's PDF engine must be compiled from source, which "
+      'needs ${_rustNeeded(packageRoot)}, but no cargo '
+      'was found, neither on PATH nor in the rustup folder.\n'
+      '\n'
+      'Install it, then build again:\n'
+      '    $install';
+}
+
 /// Ensures the Rust target [targetTriple] is installed. Probes rustc's
 /// target-libdir first — a target installed by ANY toolchain manager
 /// (rustup, distro package, nix) has one — and only falls back to
@@ -114,12 +198,13 @@ void ensureRustTarget(String targetTriple) {
   try {
     // target-libdir prints the WOULD-BE path (exit 0) even for
     // uninstalled targets — only the directory existing proves it.
-    final probe = Process.runSync('rustc', [
+    final env = rustEnvironment();
+    final probe = Process.runSync(rustTool('rustc', env), [
       '--print',
       'target-libdir',
       '--target',
       targetTriple,
-    ]);
+    ], environment: env);
     final libdir = (probe.stdout as String).trim();
     if (probe.exitCode == 0 &&
         libdir.isNotEmpty &&
@@ -133,7 +218,12 @@ void ensureRustTarget(String targetTriple) {
   final ProcessResult add;
   try {
     _log.info('installing Rust target: $targetTriple');
-    add = Process.runSync('rustup', ['target', 'add', targetTriple]);
+    final env = rustEnvironment();
+    add = Process.runSync(rustTool('rustup', env), [
+      'target',
+      'add',
+      targetTriple,
+    ], environment: env);
   } on ProcessException {
     throw StateError(
       'Rust target $targetTriple is not installed and rustup is not '
@@ -189,13 +279,15 @@ String? requiredRustVersion(Uri packageRoot) {
 ///     has an explanation).
 /// No-op if cargo or the pin can't be read — those are handled at the
 /// compile call itself.
-void ensureCargoVersion(Uri packageRoot) {
+void ensureCargoVersion(Uri packageRoot, {Map<String, String>? environment}) {
   final required = requiredRustVersion(packageRoot);
   if (required == null) return;
 
+  final env = rustEnvironment(environment);
+  final cargo = rustTool('cargo', env);
   final ProcessResult probe;
   try {
-    probe = Process.runSync('cargo', ['--version']);
+    probe = Process.runSync(cargo, ['--version'], environment: env);
   } on ProcessException {
     return; // absence is reported by the compile step's own check
   }
@@ -212,20 +304,12 @@ void ensureCargoVersion(Uri packageRoot) {
   final cmp = compareRustToPin(detected, required);
   if (cmp == null) return;
   if (cmp < 0) {
-    // Two clearly-labelled options, each command on its own line so it is
-    // obvious what to copy. rustup is one cross-platform tool — the exact
-    // same commands run on macOS, Linux, and Windows.
     throw StateError(
-      "pdf_manipulator's PDF engine needs Rust $required or newer, but you "
-      'have $detected.\n'
+      "pdf_manipulator's PDF engine needs Rust $required or newer, but "
+      '$cargo is $detected.\n'
       '\n'
-      'Update Rust to the latest, then build again:\n'
-      '    rustup update\n'
-      '\n'
-      'Or install exactly $required:\n'
-      '    rustup toolchain install $required && rustup default $required\n'
-      '\n'
-      '(The same rustup commands work on macOS, Linux, and Windows.)',
+      'Run this, then build again:\n'
+      '    rustup default $required',
     );
   }
   if (cmp > 0) {
@@ -421,25 +505,20 @@ Future<void> compileWasmEngine({
   final manifest = p.fromUri(
     packageRoot.resolve('vendor/pdf_oxide/Cargo.toml'),
   );
+  final env = <String, String>{...rustEnvironment(), ...build.cargoEnv};
+  stripXcodeFromPath(env);
+  final cargo = rustTool('cargo', env);
 
   try {
-    Process.runSync('cargo', ['--version']);
+    Process.runSync(cargo, ['--version'], environment: env);
   } on ProcessException {
-    throw StateError(
-      'This build needs to compile the PDF engine WASM from source, but '
-      'Rust is not installed.\n'
-      'Install it from https://rustup.rs (macOS, Linux, and Windows), '
-      'then rerun setup.',
-    );
+    throw StateError(missingRustMessage(packageRoot));
   }
   ensureRustTarget('wasm32-unknown-unknown');
   outDir.createSync(recursive: true);
 
-  final env = <String, String>{...Platform.environment, ...build.cargoEnv};
-  stripXcodeFromPath(env);
-
   _log.info('compiling WASM from source (features: $features)');
-  final compile = await Process.run('cargo', [
+  final compile = await Process.run(cargo, [
     'build',
     '--manifest-path',
     manifest,
@@ -465,7 +544,7 @@ Future<void> compileWasmEngine({
       'vendor/pdf_oxide/target/wasm32-unknown-unknown/release/pdf_oxide.wasm',
     ),
   );
-  final bindgen = await Process.run('cargo', [
+  final bindgen = await Process.run(cargo, [
     'run',
     '--manifest-path',
     manifest,
@@ -514,10 +593,10 @@ Future<void> buildAsyncifyWasm({
     ..writeAsStringSync(asyncifyList(bytes));
   try {
     verifyAsyncifyList(bytes, listFile.readAsStringSync());
-    final env = <String, String>{...Platform.environment, ...build.cargoEnv};
+    final env = <String, String>{...rustEnvironment(), ...build.cargoEnv};
     stripXcodeFromPath(env);
     _log.info('instrumenting the pausing call stack (binaryen asyncify)');
-    final run = await Process.run('cargo', [
+    final run = await Process.run(rustTool('cargo', env), [
       'run',
       '--manifest-path',
       p.fromUri(packageRoot.resolve('vendor/pdf_oxide/Cargo.toml')),
@@ -598,17 +677,20 @@ Future<void> compileEngineForTarget({
 
   _log.info('compiling from source for $targetTriple (features: $features)');
 
+  final env = <String, String>{
+    ...rustEnvironment(),
+    ...iosLinkerEnv(targetTriple),
+    ...environment,
+  };
+  stripXcodeFromPath(env);
+  final cargo = rustTool('cargo', env);
+
   // A missing toolchain must be a clear instruction, not a raw
   // ProcessException from the first rustup/cargo call.
   try {
-    Process.runSync('cargo', ['--version']);
+    Process.runSync(cargo, ['--version'], environment: env);
   } on ProcessException {
-    throw StateError(
-      'This build needs to compile the PDF engine from source (a trimmed '
-      'feature set has no prebuilt binary), but Rust is not installed.\n'
-      'Install it from https://rustup.rs (macOS, Linux, and Windows), '
-      'then build again.',
-    );
+    throw StateError(missingRustMessage(packageRoot));
   }
 
   // A too-old cargo can't parse the engine's manifests — fail with an
@@ -617,32 +699,25 @@ Future<void> compileEngineForTarget({
 
   ensureRustTarget(targetTriple);
 
-  final env = <String, String>{...environment};
-  stripXcodeFromPath(env);
-
-  final result = await Process.run(
-    'cargo',
-    [
-      'build',
-      '--manifest-path',
-      manifestPath,
-      '--lib',
-      '--release',
-      '--target',
-      targetTriple,
-      '--target-dir',
-      targetDir,
-      // Symmetric with the WASM path: the features string is authoritative,
-      // never cargo's [features] default. Safe because the native features
-      // string always seeds from build.json's `native` set, which carries the
-      // crate defaults (icc, legacy-crypto) — they are not capabilities, so the
-      // keep plan never drops them.
-      '--no-default-features',
-      '--features',
-      features,
-    ],
-    environment: {...Platform.environment, ...env},
-  );
+  final result = await Process.run(cargo, [
+    'build',
+    '--manifest-path',
+    manifestPath,
+    '--lib',
+    '--release',
+    '--target',
+    targetTriple,
+    '--target-dir',
+    targetDir,
+    // Symmetric with the WASM path: the features string is authoritative,
+    // never cargo's [features] default. Safe because the native features
+    // string always seeds from build.json's `native` set, which carries the
+    // crate defaults (icc, legacy-crypto) — they are not capabilities, so the
+    // keep plan never drops them.
+    '--no-default-features',
+    '--features',
+    features,
+  ], environment: env);
 
   if (result.exitCode != 0) {
     throw StateError(
