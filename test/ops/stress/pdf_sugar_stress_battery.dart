@@ -22,8 +22,8 @@ void registerSugarStressTests(Pdf Function() createPdf) {
         bytesWritten: 453895,
       ),
       native: const TransportCounts(
-        reads: 40,
-        bytesRead: 2360831,
+        reads: 22,
+        bytesRead: 1153537,
         writes: 10,
         bytesWritten: 453895,
       ),
@@ -238,8 +238,8 @@ void registerSugarStressTests(Pdf Function() createPdf) {
         bytesWritten: 5684,
       ),
       native: const TransportCounts(
-        reads: 14,
-        bytesRead: 747670,
+        reads: 6,
+        bytesRead: 289969,
         writes: 1,
         bytesWritten: 5684,
       ),
@@ -265,8 +265,8 @@ void registerSugarStressTests(Pdf Function() createPdf) {
         bytesWritten: 886129,
       ),
       native: const TransportCounts(
-        reads: 4046,
-        bytesRead: 256898026,
+        reads: 41,
+        bytesRead: 2438626,
         writes: 4,
         bytesWritten: 886129,
       ),

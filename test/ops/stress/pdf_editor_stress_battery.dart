@@ -17,7 +17,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
     stressTest(
       'pageImages across the first 100 pages of a 1000-page PDF',
       web: const TransportCounts(reads: 10, bytesRead: 611965),
-      native: const TransportCounts(reads: 53, bytesRead: 3473408),
+      native: const TransportCounts(reads: 6, bytesRead: 349821),
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(largePdf)));
@@ -38,8 +38,8 @@ void registerEditorStressTests(Pdf Function() createPdf) {
         bytesWritten: 622656,
       ),
       native: const TransportCounts(
-        reads: 7036,
-        bytesRead: 423179570,
+        reads: 43,
+        bytesRead: 2600442,
         writes: 3,
         bytesWritten: 622656,
       ),
@@ -78,8 +78,8 @@ void registerEditorStressTests(Pdf Function() createPdf) {
         bytesWritten: 913007,
       ),
       native: const TransportCounts(
-        reads: 64,
-        bytesRead: 3810654,
+        reads: 35,
+        bytesRead: 2028333,
         writes: 4,
         bytesWritten: 913007,
       ),
@@ -118,8 +118,8 @@ void registerEditorStressTests(Pdf Function() createPdf) {
         bytesWritten: 444840,
       ),
       native: const TransportCounts(
-        reads: 88,
-        bytesRead: 5167877,
+        reads: 37,
+        bytesRead: 2282394,
         writes: 2,
         bytesWritten: 444840,
       ),
@@ -159,7 +159,7 @@ void registerEditorStressTests(Pdf Function() createPdf) {
     stressTest(
       'reduceImages over a 1000-page PDF completes and keeps placement',
       web: const TransportCounts(reads: 10, bytesRead: 611965),
-      native: const TransportCounts(reads: 154, bytesRead: 9928089),
+      native: const TransportCounts(reads: 13, bytesRead: 765178),
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(largePdf)));
@@ -181,8 +181,8 @@ void registerEditorStressTests(Pdf Function() createPdf) {
         bytesWritten: 443082,
       ),
       native: const TransportCounts(
-        reads: 181,
-        bytesRead: 11505445,
+        reads: 32,
+        bytesRead: 1907902,
         writes: 7,
         bytesWritten: 443082,
       ),

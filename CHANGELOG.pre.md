@@ -10,7 +10,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed the engine to leave out its TIFF decoder, which no operation can reach as the API accepts PNG and JPEG images only; a native render engine is 0.3 MB smaller
 - Changed the engine to compile in the twelve fonts `convertToPdfA` embeds for Helvetica, Times and Courier compressed, so a native or web engine that carries them is 2.4 MB smaller; the embedded fonts are the same bytes
 - Changed an engine that keeps `render` without `pdfa` to carry those twelve faces, so it is 1.9 MB larger; an engine with both is the same size
-- Fixed a native merge of two 1000-page PDFs asking its sources for the same 64 KiB 4042 times, and a watermark of 1000 pages 1022 times: the engine keeps the last blocks it read of each source, so they ask 38 and 16 times
+- Fixed a native merge or watermark of 1000-page PDFs asking its sources for the same 64 KiB thousands of times: the engine keeps the last blocks it read of each source, so it asks a few dozen times
 - Changed the web engine to read a Blob, a copy or a file of a document in windows of up to 1 MiB, from 64 KiB, so a merge of two 150 MB Blobs on JSPI takes 1017 ms, from 2483 ms; a job with many sources shares 4 MiB of windows between them
 - Changed the engine to read a JBIG2 image's rows off the decoder's page bitmap and to take `hayro-jbig2` 0.5: rendering a 20000 x 20000 JBIG2 page peaks at 57 MB, from 102 MB, and a page past 256 MiB fails with a resource-limit error
 - Changed the engine to decode a gray or RGB JPEG by MCU rows, with chroma widened as before: rendering a 4096 x 3072 progressive JPEG peaks at 20 MB over the baseline, from 52 MB, and reducing it at 18 MB, from 50 MB
