@@ -513,6 +513,7 @@ void _registerDependencies(BuildInput input, BuildOutputBuilder output) {
 
   if (hasVendorSource(input.packageRoot)) {
     for (final crate in const [
+      'engine',
       'vendor/pdf_oxide',
       'vendor/office_oxide',
       'vendor/tiny_skia',

@@ -1,0 +1,54 @@
+# The library apps receive. It is a crate of our own that builds the shipped
+# cdylib / staticlib and depends on the vendored forks by path. The forks keep
+# their crate names, so upstream syncs stay mechanical.
+#
+# Cargo.lock beside this file is committed. It must lock every crate at the
+# version vendor/pdf_oxide/Cargo.lock locks, because bindgen_runner (in the
+# fork's workspace) has to run the wasm-bindgen this crate was built with; a
+# test holds it.
+[package]
+name = "pdf_manipulator_engine"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "The engine library pdf_manipulator ships."
+license = "MIT"
+
+[lib]
+name = "pdf_manipulator_engine"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+pdf_oxide = { path = "../vendor/pdf_oxide", default-features = false }
+
+# Every feature the build hook, the keep sets and the audits select, forwarded
+# one to one, so a features string of build.json works on this crate unchanged.
+[features]
+icc = ["pdf_oxide/icc"]
+legacy-crypto = ["pdf_oxide/legacy-crypto"]
+rendering = ["pdf_oxide/rendering"]
+signatures = ["pdf_oxide/signatures"]
+native-bridge = ["pdf_oxide/native-bridge"]
+pdfa = ["pdf_oxide/pdfa"]
+office = ["pdf_oxide/office"]
+extract = ["pdf_oxide/extract"]
+wasm = ["pdf_oxide/wasm"]
+public-api = ["pdf_oxide/public-api"]
+test-support = ["pdf_oxide/test-support"]
+
+# This crate is its own workspace root: the forks' workspaces do not apply.
+[workspace]
+
+# Cargo reads profiles from the root package only, so these are the fork's
+# release profiles, repeated.
+#
+# lto is off on purpose. The fork says `lto = true`, but it builds its library
+# as cdylib + rlib + staticlib in one rustc call, and cargo then passes no
+# `-C lto` at all. The library apps have had is built without LTO. Here the
+# library is only a cdylib/staticlib, so `lto = true` would turn on fat LTO,
+# which makes the library about 3 % bigger.
+[profile.release]
+opt-level = 3
+lto = "off"
+codegen-units = 1
+strip = true

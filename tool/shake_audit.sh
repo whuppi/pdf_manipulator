@@ -12,6 +12,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VENDOR="$ROOT/vendor/pdf_oxide"
+ENGINE="$ROOT/engine"
 # shellcheck source=tool/build_lib.sh
 source "$ROOT/tool/build_lib.sh"
 
@@ -65,9 +66,9 @@ dylib_for() {
   # cargo puts the host cdylib at target/release; feature sets share the dir,
   # so build order matters — we capture sizes immediately after each build.
   case "$(uname -s)" in
-    Darwin*)      echo "$VENDOR/target/release/libpdf_oxide.dylib" ;;
-    Linux*)       echo "$VENDOR/target/release/libpdf_oxide.so" ;;
-    MINGW*|MSYS*) echo "$VENDOR/target/release/pdf_oxide.dll" ;;
+    Darwin*)      echo "$VENDOR/target/release/libpdf_manipulator_engine.dylib" ;;
+    Linux*)       echo "$VENDOR/target/release/libpdf_manipulator_engine.so" ;;
+    MINGW*|MSYS*) echo "$VENDOR/target/release/pdf_manipulator_engine.dll" ;;
     *)            fail "unsupported host: $(uname -s)" ;;
   esac
 }
@@ -107,9 +108,10 @@ command -v python3 >/dev/null 2>&1 || fail "python3 is required for the measurem
 # One release build of the host engine with features $1; prints its size.
 # Extra cargo env (a profile override) comes from the caller's environment.
 native_size() {
-  # The library alone: the crate's own programs would link beside it under
-  # LTO, several GB of memory each, and none of them is measured.
-  (cd "$VENDOR" && cargo build --lib --release --features "$1" -q)
+  # The shipped library, built as the hook builds it: the features string is
+  # authoritative, never the crate's defaults.
+  cargo build --manifest-path "$ENGINE/Cargo.toml" --target-dir "$VENDOR/target" \
+    --lib --release --no-default-features --features "$1" -q
   fsize "$(dylib_for)"
 }
 

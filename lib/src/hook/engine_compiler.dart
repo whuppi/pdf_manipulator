@@ -4,6 +4,7 @@
 // hook/link.dart (RecordUse-trimmed release builds) — ONE compile path,
 // two callers. Change compile behavior here, never in a hook.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
@@ -489,6 +490,42 @@ Future<WasmModule> buildAsyncifyParts({
   }
 }
 
+/// The manifest of the crate the shipped library is built from. It depends on
+/// the vendored fork by path.
+const engineManifest = 'engine/Cargo.toml';
+
+/// The cargo target folder of a build from source outside the hook: the
+/// fork's, so its tests, tools and CI caches share one tree with the engine.
+const engineTargetDir = 'vendor/pdf_oxide/target';
+
+/// Cargo arguments that keep the folders of the machine that builds the engine
+/// out of it: panic messages would name them otherwise. rustc applies the last
+/// prefix that matches, so the broad folders come first. They go through
+/// `--config` so that a folder with a space in its name stays one flag and the
+/// per-target flags [iosLinkerEnv] sets still apply.
+List<String> remapPathArgs({
+  required Uri packageRoot,
+  required String targetDir,
+  required Map<String, String> environment,
+}) {
+  final home = environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
+  final cargoHome =
+      environment['CARGO_HOME'] ??
+      (home == null ? null : p.join(home, '.cargo'));
+  final root = p.normalize(p.fromUri(packageRoot));
+  final flags = [
+    for (final (from, to) in [
+      if (home != null) (home, 'home'),
+      if (cargoHome != null) (cargoHome, 'cargo'),
+      (targetDir, 'target'),
+      (root, 'pdf_manipulator'),
+      (p.join(root, 'vendor'), ''),
+    ])
+      '--remap-path-prefix=$from=$to',
+  ];
+  return ['--config', "target.'cfg(all())'.rustflags=${jsonEncode(flags)}"];
+}
+
 /// Compiles the engine to wasm32 and post-processes it (wasm-bindgen +
 /// wasm-opt) via the workspace's `bindgen_runner` crate, writing
 /// `pdf_oxide.js` + `pdf_oxide_bg.wasm` into [outDir], and with [asyncify]
@@ -503,7 +540,9 @@ Future<void> compileWasmEngine({
   bool asyncify = false,
 }) async {
   ensureCargoVersion(packageRoot);
-  final manifest = p.fromUri(
+  final manifest = p.fromUri(packageRoot.resolve(engineManifest));
+  // bindgen_runner is a member of the fork's workspace, not of the engine's.
+  final forkManifest = p.fromUri(
     packageRoot.resolve('vendor/pdf_oxide/Cargo.toml'),
   );
   final env = <String, String>{...rustEnvironment(), ...build.cargoEnv};
@@ -519,6 +558,7 @@ Future<void> compileWasmEngine({
   outDir.createSync(recursive: true);
 
   _log.info('compiling WASM from source (features: $features)');
+  final targetDir = p.fromUri(packageRoot.resolve(engineTargetDir));
   final compile = await Process.run(cargo, [
     'build',
     '--manifest-path',
@@ -527,9 +567,16 @@ Future<void> compileWasmEngine({
     '--release',
     '--target',
     'wasm32-unknown-unknown',
+    '--target-dir',
+    targetDir,
     '--no-default-features',
     '--features',
     features,
+    ...remapPathArgs(
+      packageRoot: packageRoot,
+      targetDir: targetDir,
+      environment: env,
+    ),
   ], environment: env);
   if (compile.exitCode != 0) {
     throw StateError(
@@ -540,15 +587,16 @@ Future<void> compileWasmEngine({
 
   // First run also compiles the runner itself (binaryen builds from
   // source — a few minutes once; cargo caches it after).
-  final rawWasm = p.fromUri(
-    packageRoot.resolve(
-      'vendor/pdf_oxide/target/wasm32-unknown-unknown/release/pdf_oxide.wasm',
-    ),
+  final rawWasm = p.join(
+    targetDir,
+    'wasm32-unknown-unknown',
+    'release',
+    'pdf_manipulator_engine.wasm',
   );
   final bindgen = await Process.run(cargo, [
     'run',
     '--manifest-path',
-    manifest,
+    forkManifest,
     '--release',
     '-p',
     'bindgen_runner',
@@ -672,9 +720,7 @@ Future<void> compileEngineForTarget({
   required File outFile,
   Map<String, String> environment = const {},
 }) async {
-  final manifestPath = p.fromUri(
-    packageRoot.resolve('vendor/pdf_oxide/Cargo.toml'),
-  );
+  final manifestPath = p.fromUri(packageRoot.resolve(engineManifest));
 
   _log.info('compiling from source for $targetTriple (features: $features)');
 
@@ -718,6 +764,11 @@ Future<void> compileEngineForTarget({
     '--no-default-features',
     '--features',
     features,
+    ...remapPathArgs(
+      packageRoot: packageRoot,
+      targetDir: targetDir,
+      environment: env,
+    ),
   ], environment: env);
 
   if (result.exitCode != 0) {

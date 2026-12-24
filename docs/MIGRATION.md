@@ -137,6 +137,7 @@ Each section covers one release that broke something, newest first; a release th
 12. [A switch over `PdfError`](#a-switch-over-pdferror) has three more cases.
 13. [A signature field](#a-signature-field) stays a field through both flattens.
 14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
+15. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -437,6 +438,23 @@ try {
 } on PdfFontMissing catch (missing) {
   print('add a fallback for ${missing.query.fontName} to PdfConfig.fonts');
 }
+```
+
+### The names of the shipped files
+
+**Web files and native libraries** — every file you receive is named `pdf_manipulator_engine`, where it was named `pdf_oxide`: the native libraries, the Apple framework (`pdf_manipulator_engine.framework`), and in `web/pdf_manipulator/` the files `pdf_manipulator_engine.js`, `pdf_manipulator_engine_manifest.json`, `pdf_manipulator_engine_bg.<n>.wasm` and, with `asyncify: true`, `pdf_manipulator_engine_asyncify_bg.<n>.wasm`. Setup removes the old files. Change the names wherever you list them yourself: a service worker's cache list, a host's headers or redirects, a deploy script.
+
+Before:
+```text
+web/pdf_manipulator/pdf_oxide.js
+web/pdf_manipulator/pdf_oxide_manifest.json
+web/pdf_manipulator/pdf_oxide_bg.0.wasm
+```
+After:
+```text
+web/pdf_manipulator/pdf_manipulator_engine.js
+web/pdf_manipulator/pdf_manipulator_engine_manifest.json
+web/pdf_manipulator/pdf_manipulator_engine_bg.0.wasm
 ```
 
 ## From 5.0.1 to 6.0.0
