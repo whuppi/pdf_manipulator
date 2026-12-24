@@ -42,6 +42,25 @@ class _ClosesCounted implements DataSink {
   }
 }
 
+/// A sink that cancels its job at the first chunk it is given.
+class _CancelsOnWrite implements DataSink {
+  _CancelsOnWrite(this.cancel);
+
+  final void Function() cancel;
+  int aborts = 0;
+
+  @override
+  void abort(Object reason) => aborts++;
+
+  @override
+  void close() {}
+
+  @override
+  FutureOr<void> write(Uint8List chunk) {
+    cancel();
+  }
+}
+
 Future<Uint8List> _buildPages(Pdf pdf) =>
     buildBulkyTextPages(pdf, count: _pageCount, label: 'cancel battery');
 
@@ -99,6 +118,24 @@ void registerCancelTests(
       },
       timeout: t(5),
       skip: skipExtract,
+    );
+
+    test(
+      'extract cancelled as it writes its output ends PdfCancelled',
+      () async {
+        final pdf = createPdf();
+        final bytes = await pages200(pdf);
+        final doc = await pdf.open(PdfInput(src(bytes)));
+        addTearDown(doc.dispose);
+
+        late final PdfTask<void> task;
+        final sink = _CancelsOnWrite(() => task.cancel());
+        task = doc.extractText(sink, pages: const PdfPages.all());
+        await expectLater(task, throwsA(isA<PdfCancelled>()));
+        expect(sink.aborts, 1);
+      },
+      timeout: t(5),
+      skip: skipEngineFrames,
     );
 
     test('render cancelled on the first frame stops the engine', () async {
