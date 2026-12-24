@@ -133,7 +133,7 @@ Each section covers one release that broke something, newest first; a release th
 8. [The faces of the web engine](#the-faces-of-the-web-engine) are files beside the worker.
 9. [Text the builder and an office import draw](#text-the-builder-and-an-office-import-draw) uses your fallbacks, or throws.
 10. [Web files of another version](#web-files-of-another-version) are refused.
-11. [A flatten of annotations](#a-flatten-of-annotations) takes the stamps added earlier in the session too.
+11. [`flattenAnnotations`](#flattenannotations) flattens the stamps added earlier in the same session.
 12. [A switch over `PdfError`](#a-switch-over-pdferror) has three more cases.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
@@ -352,19 +352,19 @@ flutter pub upgrade pdf_manipulator
 flutter pub run pdf_manipulator:setup
 ```
 
-### A flatten of annotations
+### `flattenAnnotations`
 
-**`flattenAnnotations`** — A flatten takes the annotations the document has when it runs, so a stamp added earlier in the same session is flattened too, where it stayed an annotation. To keep a stamp live, add it after the flatten.
+`flattenAnnotations` flattens every annotation the document has when the call runs, those `addStamp` and `addImageStamp` added earlier in the same session among them, where it left them as annotations. To keep a stamp an annotation, add it after the flatten.
 
 Before:
 ```dart
-await editor.addStamp(PdfStamp.approved, bounds: rect);
-await editor.flattenAnnotations();
+await editor.addStamp(PdfStamp.draft, bounds: rect);
+await editor.flattenAnnotations(); // the stamp stayed an annotation
 ```
 After:
 ```dart
 await editor.flattenAnnotations();
-await editor.addStamp(PdfStamp.approved, bounds: rect);
+await editor.addStamp(PdfStamp.draft, bounds: rect); // stays an annotation
 ```
 
 ### A switch over `PdfError`

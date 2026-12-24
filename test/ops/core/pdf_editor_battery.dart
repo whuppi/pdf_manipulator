@@ -2510,6 +2510,127 @@ void registerEditorTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
+    test('flattenAnnotations covers the annotations staged in the same '
+        'session, and none staged after it', () async {
+      final pdf = createPdf();
+      final mergeSink = TestSink();
+      await pdf.merge([
+        PdfInput(src(minimalPdf)),
+        PdfInput(src(letterPdf)),
+      ], mergeSink);
+      final twoPage = mergeSink.takeBytes();
+      const imageBounds = PdfRect(x: 40, y: 300, width: 120, height: 120);
+      const stampBounds = PdfRect(x: 50, y: 50, width: 200, height: 60);
+
+      Future<PdfEditorHandle> stage() async {
+        final editor = await pdf.edit(PdfInput(src(twoPage)));
+        addTearDown(editor.dispose);
+        await editor.movePage(from: 0, to: 1);
+        final page = PdfPages.single(1);
+        await editor.addImageStamp(
+          src(transparentPng),
+          bounds: imageBounds,
+          pages: page,
+        );
+        await editor.addStamp(
+          PdfStamp.draft,
+          bounds: stampBounds,
+          pages: page,
+        );
+        await editor.addWatermark('COMPOWM', pages: page);
+        return editor;
+      }
+
+      Future<(List<int>, List<Uint8List>, String)> saved(
+        PdfEditorHandle editor,
+      ) async {
+        final sink = TestSink();
+        await editor.save(sink);
+        await editor.dispose();
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        final counts = <int>[
+          for (var i = 0; i < doc.pageCount; i++)
+            (await doc.annotations(i)).length,
+        ];
+        final rendered = await renderToMemory(
+          doc,
+          pages: const PdfPages.all(),
+          size: const PdfRenderSize.fit(maxWidth: 300, maxHeight: 300),
+        );
+        final text = await extractTextToString(
+          doc,
+          pages: const PdfPages.all(),
+        );
+        await doc.dispose();
+        return (counts, [for (final page in rendered) page.data], text);
+      }
+
+      final (countsBefore, pixelsBefore, _) = await saved(await stage());
+      expect(countsBefore, [0, 3]);
+
+      final flattening = await stage();
+      await flattening.flattenAnnotations();
+      final (countsAfter, pixelsAfter, text) = await saved(flattening);
+      expect(countsAfter, [0, 0]);
+      expect(text, contains('COMPOWM'));
+      expect(text.toUpperCase(), contains('DRAFT'));
+      // A flattened stroke is antialiased a little differently from the same
+      // stroke of an annotation; content that moved or went is a full step.
+      for (var page = 0; page < pixelsBefore.length; page++) {
+        final before = img.decodePng(pixelsBefore[page])!;
+        final after = img.decodePng(pixelsAfter[page])!;
+        var changed = 0;
+        for (var y = 0; y < before.height; y++) {
+          for (var x = 0; x < before.width; x++) {
+            final a = before.getPixel(x, y);
+            final b = after.getPixel(x, y);
+            if ((a.r - b.r).abs() > 160 || (a.g - b.g).abs() > 160) changed++;
+          }
+        }
+        expect(changed, 0, reason: 'page $page renders as it did');
+      }
+
+      final later = await stage();
+      await later.flattenAnnotations();
+      await later.addStamp(
+        PdfStamp.draft,
+        bounds: stampBounds,
+        pages: const PdfPages.all(),
+      );
+      await later.addImageStamp(
+        src(transparentPng),
+        bounds: imageBounds,
+        pages: PdfPages.single(1),
+      );
+      final (countsLater, _, _) = await saved(later);
+      expect(countsLater, [1, 2]);
+    }, timeout: t(1));
+
+    test(
+      'flattenAnnotations draws a value set earlier in the session',
+      () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(fFormFields)));
+        addTearDown(editor.dispose);
+        await editor
+            .field('fullname')
+            .setValue(PdfFormFieldValue.text('Jane Roe'));
+        await editor.flattenAnnotations();
+        final sink = TestSink();
+        await editor.save(sink);
+        await editor.dispose();
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        expect(
+          await extractTextToString(doc, pages: const PdfPages.all()),
+          contains('Jane Roe'),
+        );
+        await doc.dispose();
+      },
+      timeout: t(1),
+    );
+
     test('cropMargins produces valid PDF', () async {
       final pdf = createPdf();
       final formBytes = fFormFields;

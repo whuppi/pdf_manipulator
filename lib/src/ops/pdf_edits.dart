@@ -145,6 +145,15 @@ abstract base class PdfEdits {
   /// runs, those an earlier call of this session added (`addStamp`,
   /// `addImageStamp`) among them. An annotation added after it stays an
   /// annotation. Refuses the pages [addStamp] refuses.
+  ///
+  /// A link stops working on a page where another annotation is drawn, since
+  /// all of that page's annotations are removed; on a page with nothing to
+  /// draw they stay. A `/Redact` annotation the document already has is
+  /// removed and redacts nothing; a mark of [PdfEditor.markRedaction] not yet applied
+  /// stays. A signature field is drawn as it looks and its signature is lost.
+  /// A field value set this session in characters no font can draw is written
+  /// as `?` without an error; a fallback font of the instance that forbids
+  /// embedding fails the save with [PdfFontNotEmbeddable].
   PdfTask<void> flattenAnnotations({PdfPages pages = const PdfPages.all()}) =>
       _run((handle) => handle.flattenAnnotations(pages));
 
