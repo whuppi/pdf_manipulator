@@ -109,5 +109,7 @@ packages:
     expect(cut, isNot(contains('analyzer')));
     expect(cut, contains('  lints: ^6.1.0'));
     expect(cut.replaceFirst('  lints: ^6.1.0\n', ''), _pubspec);
-  });
+    // The floor tools run on Linux in CI and on a maintainer's Mac; on
+    // Windows `bash` can be the launcher of WSL, which has no system here.
+  }, testOn: '!windows');
 }
