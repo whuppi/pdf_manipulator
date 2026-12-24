@@ -418,12 +418,13 @@ class Pdf {
     return _withInput(
       input,
       output,
-      (source) => _bridge.sign(
+      (source, hook) => _bridge.sign(
         source,
         output,
         credentials: credentials,
         reason: reason,
         location: location,
+        scope: hook,
       ),
     );
   }
@@ -439,7 +440,7 @@ class Pdf {
     return _withInput(
       input,
       output,
-      (source) => _bridge.convertToOffice(
+      (source, _) => _bridge.convertToOffice(
         source,
         output,
         format: format,
@@ -466,7 +467,7 @@ class Pdf {
     return _withInput(
       input,
       output,
-      (source) => _bridge.convertXfaToAcroForm(
+      (source, _) => _bridge.convertXfaToAcroForm(
         source,
         output,
         password: input.password,

@@ -236,6 +236,124 @@ void registerFormTests(Pdf Function() createPdf) {
     }, timeout: t(1));
 
     test(
+      'a read-only text field built by the builder saves read-only',
+      () async {
+        final pdf = createPdf();
+        final builder = await pdf.build();
+        addTearDown(builder.dispose);
+        final page = await builder.addPage();
+        await page.textField(
+          'locked',
+          const PdfRect(x: 50, y: 700, width: 200, height: 20),
+          readOnly: true,
+        );
+        final sink = TestSink();
+        await builder.save(sink);
+        await builder.dispose();
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        expect((await formFieldNamed(doc, 'locked'))!.isReadOnly, isTrue);
+        await doc.dispose();
+      },
+      timeout: t(1),
+    );
+
+    test('a read-only checkbox built by the builder saves read-only', () async {
+      final pdf = createPdf();
+      final builder = await pdf.build();
+      addTearDown(builder.dispose);
+      final page = await builder.addPage();
+      await page.checkbox(
+        'lockedBox',
+        const PdfRect(x: 50, y: 700, width: 14, height: 14),
+        readOnly: true,
+      );
+      final sink = TestSink();
+      await builder.save(sink);
+      await builder.dispose();
+      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
+      expect((await formFieldNamed(doc, 'lockedBox'))!.isReadOnly, isTrue);
+      await doc.dispose();
+    }, timeout: t(1));
+
+    test(
+      'a read-only combo box built by the builder saves read-only',
+      () async {
+        final pdf = createPdf();
+        final builder = await pdf.build();
+        addTearDown(builder.dispose);
+        final page = await builder.addPage();
+        await page.comboBox(
+          'lockedPick',
+          const PdfRect(x: 50, y: 700, width: 200, height: 20),
+          const ['one', 'two'],
+          readOnly: true,
+        );
+        final sink = TestSink();
+        await builder.save(sink);
+        await builder.dispose();
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        expect((await formFieldNamed(doc, 'lockedPick'))!.isReadOnly, isTrue);
+        await doc.dispose();
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'a read-only radio group built by the builder saves read-only',
+      () async {
+        final pdf = createPdf();
+        final builder = await pdf.build();
+        addTearDown(builder.dispose);
+        final page = await builder.addPage();
+        await page.radioGroup('lockedSize', const [
+          PdfRadioOption(
+            'small',
+            PdfRect(x: 50, y: 700, width: 14, height: 14),
+          ),
+          PdfRadioOption(
+            'large',
+            PdfRect(x: 50, y: 670, width: 14, height: 14),
+          ),
+        ], readOnly: true);
+        final sink = TestSink();
+        await builder.save(sink);
+        await builder.dispose();
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        expect((await formFieldNamed(doc, 'lockedSize'))!.isReadOnly, isTrue);
+        await doc.dispose();
+      },
+      timeout: t(1),
+    );
+
+    test(
+      'a read-only push button built by the builder saves read-only',
+      () async {
+        final pdf = createPdf();
+        final builder = await pdf.build();
+        addTearDown(builder.dispose);
+        final page = await builder.addPage();
+        await page.pushButton(
+          'lockedButton',
+          const PdfRect(x: 50, y: 700, width: 80, height: 20),
+          'Go',
+          readOnly: true,
+        );
+        final sink = TestSink();
+        await builder.save(sink);
+        await builder.dispose();
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        expect((await formFieldNamed(doc, 'lockedButton'))!.isReadOnly, isTrue);
+        await doc.dispose();
+      },
+      timeout: t(1),
+    );
+
+    test(
       'setFormFieldFlags(multiline) leaves the field listed and flattenable',
       () async {
         final pdf = createPdf();
