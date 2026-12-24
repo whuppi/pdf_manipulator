@@ -1855,6 +1855,27 @@ final Uint8List mixedAnnotationsForm = _offsetPdf([
   ),
 ]);
 
+/// A list box `list` over two options in characters the `/DA` font has no code
+/// for (東京都, 渋谷区), the second chosen, a push button `button` whose value
+/// is its caption (東京), and a combo box `combo` holding やあ. None has an
+/// appearance.
+final Uint8List cjkListAndCaptionForm = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 5 0 R 7 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 6 0 R >> >> >> >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R 5 0 R 7 0 R] >>',
+  // 4: list box
+  '<< /FT /Ch /T (list) /Type /Annot /Subtype /Widget /Rect [20 150 200 210] /DA (/Helv 14 Tf 0 g) /Opt [<FEFF67714EAC90FD> <FEFF6E0B8C37533A>] /V <FEFF6E0B8C37533A> >>',
+  // 5: push button
+  '<< /FT /Btn /Ff 65536 /T (button) /V <FEFF67714EAC> /Type /Annot /Subtype /Widget /Rect [20 50 200 90] /DA (/Helv 14 Tf 0 g) >>',
+  // 6: Helvetica
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  // 7: combo box
+  '<< /FT /Ch /Ff 131072 /T (combo) /Opt [<FEFF30843042>] /V <FEFF30843042> /Type /Annot /Subtype /Widget /Rect [20 230 200 260] /DA (/Helv 14 Tf 0 g) >>',
+]);
+
 /// One page with four choice fields over the options `red green blue amber`:
 /// the combo box `combo`, the list box `list`, the multi-select list box
 /// `multi` and the editable combo box `free`, each holding `red`. The form
