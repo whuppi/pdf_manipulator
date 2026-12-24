@@ -160,28 +160,14 @@ void registerFormEncodingTests(
       await doc.dispose();
     }, timeout: t(2));
 
-    test('CJK value without a fallback font degrades, never crashes', () async {
+    test('a flatten of a CJK value without a fallback font throws', () async {
       final pdf = createPdf();
       const value = '東京都渋谷区 123';
       final editor = await pdf.edit(PdfInput(src(formUtf16NamePdf)));
       addTearDown(editor.dispose);
       await editor.field(_sharedName).setValue(PdfFormFieldValue.text(value));
-      await editor.flattenForms();
-      final sink = TestSink();
-      await editor.save(sink);
+      await expectLater(editor.flattenForms(), throwsA(isA<PdfFontMissing>()));
       await editor.dispose();
-      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
-      addTearDown(doc.dispose);
-      final text = await extractTextToString(doc, pages: const PdfPages.all());
-      expect(
-        text,
-        isNot(contains('東京都渋谷区')),
-        reason:
-            'without a registered fallback font (and none compiled in) the '
-            'CJK run cannot bake — it degrades to the /DA path with a '
-            'flatten warning instead of fake glyphs or a crash',
-      );
-      await doc.dispose();
     }, timeout: t(2));
 
     test(

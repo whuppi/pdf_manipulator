@@ -356,7 +356,7 @@ flutter pub run pdf_manipulator:setup
 
 ### `flattenAnnotations`
 
-`flattenAnnotations` flattens every annotation the document has when the call runs, those `addStamp` and `addImageStamp` added earlier in the same session among them, where it left them as annotations. To keep a stamp an annotation, add it after the flatten.
+**`flattenAnnotations`** — A flatten takes every annotation the document has when the call runs, those `addStamp` and `addImageStamp` added earlier in the same session among them, where it left them as annotations. To keep a stamp an annotation, add it after the flatten.
 
 Before:
 ```dart
@@ -411,7 +411,7 @@ String label(PdfError error) => switch (error) {
 
 ### A signature field
 
-`flattenForms` and `flattenAnnotations` leave a signature field as it was, signed or empty, where they drew its look into the page and removed it. A picture of a signature cannot be verified, and an empty field must stay signable. If you need the picture, render the page.
+**`flattenForms`, `flattenAnnotations`** — Both leave a signature field as it was, signed or empty, where they drew its look into the page and removed it. A picture of a signature cannot be verified, and an empty field must stay signable. If you need the picture, render the page.
 
 Before:
 ```dart
@@ -424,7 +424,7 @@ await editor.flattenForms(); // signature fields stay fields
 
 ### A value no font draws
 
-`flattenForms` and `flattenAnnotations` throw `PdfFontMissing` for a field value that has to be drawn anew and holds characters no font of the instance can draw, where they wrote `?`. The editor stays as it was. Add a font that covers the text to `PdfFonts.fallbacks`.
+**`flattenForms`, `flattenAnnotations`** — Both throw `PdfFontMissing` for a field value that has to be drawn anew and holds characters no font of the instance can draw, where they wrote `?`. The editor stays as it was. Add a font that covers the text to `PdfFonts.fallbacks`.
 
 Before:
 ```dart

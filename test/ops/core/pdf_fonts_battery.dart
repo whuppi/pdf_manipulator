@@ -346,9 +346,8 @@ void registerFontsTests(
         ('flattenForms', (PdfEditorHandle e) => e.flattenForms()),
         ('flattenAnnotations', (PdfEditorHandle e) => e.flattenAnnotations()),
       ]) {
-        Matcher missing() => throwsA(
-          isA<PdfFontMissing>().having((e) => e.op, 'op', op),
-        );
+        Matcher missing() =>
+            throwsA(isA<PdfFontMissing>().having((e) => e.op, 'op', op));
 
         test('set in the session: $op throws and keeps the editor', () async {
           final pdf = createPdf();
@@ -371,9 +370,7 @@ void registerFontsTests(
           final pdf = createPdf();
           final first = await pdf.edit(PdfInput(src(fFormFields)));
           addTearDown(first.dispose);
-          await first
-              .field('fullname')
-              .setValue(PdfFormFieldValue.text('日本語'));
+          await first.field('fullname').setValue(PdfFormFieldValue.text('日本語'));
           final filled = await saved(first);
           final editor = await pdf.edit(PdfInput(src(filled)));
           addTearDown(editor.dispose);
@@ -443,7 +440,10 @@ void registerFontsTests(
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(cjkListAndCaptionForm)));
         addTearDown(editor.dispose);
-        await expectLater(editor.flattenForms(), throwsA(isA<PdfFontMissing>()));
+        await expectLater(
+          editor.flattenForms(),
+          throwsA(isA<PdfFontMissing>()),
+        );
       }, timeout: t(2));
     });
 

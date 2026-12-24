@@ -22,7 +22,7 @@ src/document.rs::remove_repeated_text#2  # bounded: no host op reaches it; no ca
 src/document.rs::to_html_all#1  # bounded: no host op reaches it; no call chain by function name from src/host/ops, dispatch or bridge_api
 src/document.rs::to_plain_text_all#1  # bounded: no host op reaches it; no call chain by function name from src/host/ops, dispatch or bridge_api
 src/editor/document_editor.rs::collect_copy_work#1  # bounded: no host op reaches it; no call chain by function name from src/host/ops, dispatch or bridge_api
-src/editor/document_editor.rs::embed_fallback_text_appearance#1  # bounded: the fonts, entries or samples of one resource dictionary or one function, not of the document
+src/editor/document_editor.rs::fallback_runs#1  # bounded: the fonts, entries or samples of one resource dictionary or one function, not of the document
 src/editor/document_editor.rs::write_image_mods_content#1  # bounded: no host op reaches it; no call chain by function name from src/host/ops, dispatch or bridge_api
 src/editor/dom.rs::to_svg#1  # bounded: no host op reaches it; no call chain by function name from src/host/ops, dispatch or bridge_api
 src/editor/resource_manager.rs::register_font#1  # bounded: the fonts, entries or samples of one resource dictionary or one function, not of the document

@@ -267,14 +267,11 @@ void registerExecutorTests(
       );
       await a.dispose();
 
+      // No font of its own draws the value, so its flatten refuses it.
+      // Registered before the editor's teardown, so it runs after it.
       final b = createPdf();
-      final text = await flattened(b);
-      await b.dispose();
-      expect(
-        text,
-        isNot(contains('東京都渋谷区')),
-        reason: 'the second instance baked the first one\'s font',
-      );
+      addTearDown(b.dispose);
+      await expectLater(flattened(b), throwsA(isA<PdfFontMissing>()));
     }, timeout: t(10));
 
     test(
@@ -290,16 +287,16 @@ void registerExecutorTests(
         // shows in whichever instance asks second.
         for (var i = 0; i < 2; i++) {
           final fromA = await flattened(a);
-          final fromB = await flattened(b);
+          await expectLater(
+            flattened(b),
+            throwsA(isA<PdfFontMissing>()),
+            reason:
+                'round $i: b drew with the font of a live instance beside it',
+          );
           expect(
             fromA,
             contains('東京都渋谷区'),
             reason: 'round $i: a lost its font',
-          );
-          expect(
-            fromB,
-            isNot(contains('東京都渋谷区')),
-            reason: 'round $i: b baked the font of a live instance beside it',
           );
         }
       },

@@ -2532,11 +2532,7 @@ void registerEditorTests(Pdf Function() createPdf) {
           bounds: imageBounds,
           pages: page,
         );
-        await editor.addStamp(
-          PdfStamp.draft,
-          bounds: stampBounds,
-          pages: page,
-        );
+        await editor.addStamp(PdfStamp.draft, bounds: stampBounds, pages: page);
         await editor.addWatermark('COMPOWM', pages: page);
         return editor;
       }
