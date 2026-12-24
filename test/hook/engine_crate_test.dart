@@ -51,8 +51,11 @@ void main() {
       ).entries)
         if (crate != 'pdf_manipulator_engine' &&
             !versions.every((v) => fork[crate]?.contains(v) ?? false))
-          '$crate ${versions.join(',')} '
-              '(fork ${fork[crate]?.join(',') ?? 'none'})',
+          [
+            crate,
+            versions.join(','),
+            fork[crate]?.join(',') ?? 'none',
+          ].join(' '),
     ];
     expect(
       drift,
