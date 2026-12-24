@@ -67,3 +67,4 @@ if [ "${#extra[@]}" -gt 0 ]; then
   exit 1
 fi
 echo "All ${#expected[@]} binaries present"
+bash "$(dirname "$0")/release_check_glibc.sh" "$release"

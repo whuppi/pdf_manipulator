@@ -864,7 +864,7 @@ Every platform Flutter runs on, one API. Native platforms run a Rust core; web r
 | Android | arm64, arm, x64, x86 | API 21 (Android 5.0) | Native (Rust) |
 | iOS | arm64 device, arm64 + x64 simulator | 13.0 | Native (Rust) |
 | macOS | arm64, x64 | 10.15 (Catalina) | Native (Rust) |
-| Linux | x64, arm64 | glibc 2.31+ (Ubuntu 20.04+) | Native (Rust) |
+| Linux | x64, arm64 | glibc 2.35+ (Ubuntu 22.04+, Debian 12+); no musl (Alpine) | Native (Rust) |
 | Windows | x64, arm64 | Windows 10 | Native (Rust) |
 | Web | All modern browsers | See [browser support](#browser-support) | WASM |
 
