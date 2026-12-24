@@ -20,9 +20,7 @@ export function engine_state_new() {
 /**
  * Execute one job against this executor's state.
  *
- * source_lengths: packed f64 array — each 8 bytes is one source
- * length (f64 because JS numbers cross the boundary as doubles).
- * Sources get indexed readers (0, 1, 2, ...).
+ * source_lengths and held_count: see [`own_sources`].
  * sink_count: how many output sinks exist.
  * Sinks get indexed writers (0, 1, 2, ...).
  *
@@ -32,17 +30,18 @@ export function engine_state_new() {
  * @param {number} state_ptr
  * @param {Uint8Array} request_bytes
  * @param {Uint8Array} source_lengths
+ * @param {number} held_count
  * @param {number} sink_count
  * @returns {Uint8Array}
  */
-export function execute(state_ptr, request_bytes, source_lengths, sink_count) {
+export function execute(state_ptr, request_bytes, source_lengths, held_count, sink_count) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(request_bytes, wasm.__wbindgen_export2);
         const len0 = WASM_VECTOR_LEN;
         const ptr1 = passArray8ToWasm0(source_lengths, wasm.__wbindgen_export2);
         const len1 = WASM_VECTOR_LEN;
-        wasm.execute(retptr, state_ptr, ptr0, len0, ptr1, len1, sink_count);
+        wasm.execute(retptr, state_ptr, ptr0, len0, ptr1, len1, held_count, sink_count);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         var v3 = getArrayU8FromWasm0(r0, r1).slice();

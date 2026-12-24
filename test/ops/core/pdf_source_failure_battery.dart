@@ -73,10 +73,10 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
       skip: skipMidOp,
       () async {
         final pdf = createPdf();
-        final source = _FlakySource(fThousandPage);
+        final source = _FlakySource(spreadPagesPdf);
         final doc = await pdf.open(PdfInput(source));
         final afterOpen = source.reads;
-        await doc.text(pages: const PdfPages.single(900));
+        await doc.text(pages: const PdfPages.single(2));
         final lastRead = source.reads;
         expect(
           lastRead,
@@ -85,10 +85,10 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
         );
 
         for (var read = afterOpen + 1; read <= lastRead; read++) {
-          final flaky = _FlakySource(fThousandPage, failing: {read});
+          final flaky = _FlakySource(spreadPagesPdf, failing: {read});
           final failing = await pdf.open(PdfInput(flaky));
           await expectLater(
-            failing.text(pages: const PdfPages.single(900)),
+            failing.text(pages: const PdfPages.single(2)),
             throwsA(isA<PdfIoFailed>()),
             reason: 'the source threw on read $read',
           );
@@ -103,17 +103,16 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
       'an append whose source fails on any read leaves the editor as it was',
       () async {
         final pdf = createPdf();
-        final probe = _FlakySource(fThousandPage);
+        final probe = _FlakySource(spreadPagesPdf);
         final whole = await pdf.edit(PdfInput(TestSource(minimalPdf)));
         await whole.appendPages(PdfInput(probe), pages: const PdfPages.all());
         await whole.dispose();
         expect(probe.reads, greaterThan(1));
-
         for (var read = 1; read <= probe.reads; read++) {
           final editor = await pdf.edit(PdfInput(TestSource(minimalPdf)));
           await expectLater(
             editor.appendPages(
-              PdfInput(_FlakySource(fThousandPage, failing: {read})),
+              PdfInput(_FlakySource(spreadPagesPdf, failing: {read})),
               pages: const PdfPages.all(),
             ),
             throwsA(isA<PdfIoFailed>()),

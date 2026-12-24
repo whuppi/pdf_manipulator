@@ -621,7 +621,7 @@ function wrapJspiImports(imports) {
 // __wbindgen_export_N aliases: those are renumbered whenever the module's
 // export set changes, which turns into memory corruption here.
 // (__wbindgen_add_to_stack_pointer is a fixed name and safe.)
-async function callLane(requestBytes, sourceLengthsPacked, sinkCount, run) {
+async function callLane(requestBytes, sourceLengthsPacked, heldCount, sinkCount, run) {
   const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
   const ptr0 = wasm.executor_alloc(requestBytes.length) >>> 0;
   if (requestBytes.length && !ptr0) throw new Error('executor_alloc failed');
@@ -630,7 +630,8 @@ async function callLane(requestBytes, sourceLengthsPacked, sinkCount, run) {
   if (sourceLengthsPacked.length && !ptr1) throw new Error('executor_alloc failed');
   new Uint8Array(wasm.memory.buffer).set(sourceLengthsPacked, ptr1);
   try {
-    await run(retptr, statePtr, ptr0, requestBytes.length, ptr1, sourceLengthsPacked.length, sinkCount);
+    await run(retptr, statePtr, ptr0, requestBytes.length, ptr1, sourceLengthsPacked.length,
+      heldCount, sinkCount);
     const mem = new DataView(wasm.memory.buffer);
     const r0 = mem.getInt32(retptr, true);
     const r1 = mem.getInt32(retptr + 4, true);
@@ -1142,12 +1143,12 @@ async function exec(msg) {
   try {
     if (ioMode === 'opfs') await openSpools(jobId, sinkCount);
     if (ioMode === 'jspi') {
-      responseBytes = await callLane(new Uint8Array(requestBytes), packed, sinkCount, jspiLaneExecute);
+      responseBytes = await callLane(new Uint8Array(requestBytes), packed, heldCount, sinkCount, jspiLaneExecute);
     } else if (ioMode === 'asyncify') {
-      responseBytes = await callLane(new Uint8Array(requestBytes), packed, sinkCount, runAsyncify);
+      responseBytes = await callLane(new Uint8Array(requestBytes), packed, heldCount, sinkCount, runAsyncify);
     } else {
       const { execute } = await import(wasmBaseUrl + 'pdf_oxide.js');
-      responseBytes = execute(statePtr, new Uint8Array(requestBytes), packed, sinkCount);
+      responseBytes = execute(statePtr, new Uint8Array(requestBytes), packed, heldCount, sinkCount);
     }
 
     if (ioMode === 'opfs' && sinkCount > 0) spoolOut = flushSpools();

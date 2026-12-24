@@ -12,6 +12,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed `setup` to refuse an unknown flag, naming it, where it used to skip it and install
 - Added `setup --check`, which writes nothing and fails when the installed web files are not what this version and your pubspec would install, for CI
 - Changed `setup` to refuse an app with no `web/` folder, where it used to create one
+- Fixed web using an earlier file instead of yours: a second attachment, image stamp, appended file or builder image on one open document could get an earlier one's bytes, with no error, and `merge` of three or more files repeated the second in place of later ones — native was unaffected
 - Fixed `setup` run from a subfolder writing the web files there and leaving the app's own stale — they now always land in the app's `web/pdf_manipulator/`
 - Fixed a failed or interrupted `setup` leaving mixed versions or no files — files are downloaded beside the old ones and switched in together
 - Fixed files of an earlier `setup` staying in `web/pdf_manipulator/` and being deployed — they are removed, and your own files there are left alone
@@ -21,6 +22,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed iOS apps needing Rust to build: the release now holds the engine as the dylibs Flutter asks for, and a build that does compile from source finds Rust from Xcode and says what it needs before it starts
 - Fixed a valid PDF being refused as invalid or read with wrong bytes, in rare cases on ARM devices — the engine could see an answer before its bytes
 - Fixed a merge or an image stamp whose source failed partway leaving a partly made edit, which could crash a later save — a failed or cancelled operation now leaves the editor as it was
+- Fixed a background watermark marking another page than the one given, with no error, after pages were deleted, moved or merged
 - Fixed stamps taking longer on each later page of a long document — a page is now found through the document's page index, not by reading every page before it
 
 ## 6.0.15-dev.0
