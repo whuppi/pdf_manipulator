@@ -24,6 +24,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Added `isReadOnly` to `textField`, `checkbox`, `comboBox`, `radioGroup` and `pushButton` of the page builder: the person who opens the file cannot change a read-only field or click a read-only button
 - Fixed a `sign`, `convertToOffice` or `convertXfaToAcroForm` that fails or is cancelled aborting its output twice
 - Fixed an unembedded ZapfDingbats, which drew only its disc and read several shapes as the wrong character, so a ticked box or radio button looked empty: every code, by number or glyph name, now draws its own shape with a thirteenth bundled face, about 23 KB, and reads as its own character
+- Fixed `convertToPdfA` claiming, and `validatePdfA` passing, a file whose annotation appearances, forms or patterns draw with a font that is not embedded, such as a ticked box in ZapfDingbats or Helvetica: the conversion now embeds it, ZapfDingbats from the bundled face, or refuses, and the validator reports it
 
 ## 6.0.17-dev.0
 

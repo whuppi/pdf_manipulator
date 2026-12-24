@@ -1853,6 +1853,113 @@ final Uint8List zapfCheckFormPdf = _widgetPage(
   ],
 );
 
+/// One page with the annotation [annotation] (object 4) and the objects
+/// [extra] (numbered from 5), for the proofs of what an appearance draws with.
+/// A field has no form dictionary here; a widget is found through the page.
+Uint8List _appearancePage(String annotation, List<String> extra) => _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R] >>',
+  annotation,
+  ...extra,
+]);
+
+const String _stamp =
+    '/Type /Annot /Subtype /Stamp /F 4 /Rect [20 200 120 260]';
+
+const String _appearanceFont =
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+
+/// A form XObject 100 by 60 with the resources [resources] that draws [content].
+String _appearanceForm(String resources, String content) => _streamBody(
+  '/Type /XObject /Subtype /Form /BBox [0 0 100 60] /Resources << $resources >>',
+  content,
+);
+
+/// A stamp whose appearance writes a word in Helvetica, not embedded.
+final Uint8List appearanceHelveticaPdf = _appearancePage(
+  '<< $_stamp /AP << /N 5 0 R >> >>',
+  [
+    _appearanceForm('/Font << /F1 6 0 R >>', 'BT /F1 14 Tf 5 20 Td (OK) Tj ET'),
+    _appearanceFont,
+  ],
+);
+
+/// A stamp whose appearance draws a red, green, blue and yellow image, and
+/// nothing that PDF/A may not hold.
+final Uint8List
+appearanceImagePdf = _appearancePage('<< $_stamp /AP << /N 5 0 R >> >>', [
+  _appearanceForm('/XObject << /Im0 6 0 R >>', 'q 50 0 0 50 0 0 cm /Im0 Do Q'),
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB '
+        '/BitsPerComponent 8 /Filter /ASCIIHexDecode',
+    'FF000000FF000000FFFFFF00>',
+  ),
+]);
+
+/// A stamp whose appearance fills a rectangle at half opacity, which PDF/A-1
+/// does not allow.
+final Uint8List appearanceAlphaPdf =
+    _appearancePage('<< $_stamp /AP << /N 5 0 R >> >>', [
+      _appearanceForm(
+        '/ExtGState << /G0 << /Type /ExtGState /ca 0.5 >> >>',
+        'q /G0 gs 1 0 0 rg 10 10 60 30 re f Q',
+      ),
+    ]);
+
+/// A stamp whose rollover appearance alone writes in Helvetica, not embedded.
+final Uint8List appearanceRolloverPdf = _appearancePage(
+  '<< $_stamp /AP << /N 5 0 R /R 6 0 R >> >>',
+  [
+    _appearanceForm('', 'q 1 0 0 rg 10 10 60 30 re f Q'),
+    _appearanceForm('/Font << /F1 7 0 R >>', 'BT /F1 14 Tf 5 20 Td (OK) Tj ET'),
+    _appearanceFont,
+  ],
+);
+
+/// A stamp whose appearance draws a form that draws a form, and the inner one
+/// writes in Helvetica, not embedded.
+final Uint8List appearanceNestedPdf = _appearancePage(
+  '<< $_stamp /AP << /N 5 0 R >> >>',
+  [
+    _appearanceForm('/XObject << /Fm1 6 0 R >>', '/Fm1 Do'),
+    _appearanceForm('/XObject << /Fm2 7 0 R >>', '/Fm2 Do'),
+    _appearanceForm('/Font << /F1 8 0 R >>', 'BT /F1 14 Tf 5 20 Td (OK) Tj ET'),
+    _appearanceFont,
+  ],
+);
+
+/// A stamp whose appearance paints a tiling pattern that writes in Helvetica,
+/// not embedded.
+final Uint8List
+appearancePatternPdf = _appearancePage('<< $_stamp /AP << /N 5 0 R >> >>', [
+  _appearanceForm(
+    '/Pattern << /P1 6 0 R >>',
+    '/Pattern cs /P1 scn 0 0 100 60 re f',
+  ),
+  _streamBody(
+    '/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 50 30] '
+        '/XStep 50 /YStep 30 /Resources << /Font << /F1 7 0 R >> >>',
+    'BT /F1 10 Tf 5 10 Td (OK) Tj ET',
+  ),
+  _appearanceFont,
+]);
+
+/// A stamp whose appearance writes with a Type 3 font whose glyph procedure
+/// writes in Helvetica, not embedded.
+final Uint8List appearanceType3Pdf = _appearancePage(
+  '<< $_stamp /AP << /N 5 0 R >> >>',
+  [
+    _appearanceForm('/Font << /T3 6 0 R >>', 'BT /T3 20 Tf 10 20 Td (a) Tj ET'),
+    ('<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] '
+        '/FontMatrix [0.001 0 0 0.001 0 0] /FirstChar 97 /LastChar 97 '
+        '/Widths [600] /Encoding << /Differences [97 /a] >> '
+        '/CharProcs << /a 7 0 R >> /Resources << /Font << /F1 8 0 R >> >> >>'),
+    _streamBody('', '600 0 d0 BT /F1 500 Tf 0 0 Td (b) Tj ET'),
+    _appearanceFont,
+  ],
+);
+
 /// A password field whose value is `secret` and whose appearance draws six
 /// bullets (octal 267 in the standard encoding), as a viewer's own
 /// appearance does.

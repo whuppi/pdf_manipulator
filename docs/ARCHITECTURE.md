@@ -1761,7 +1761,7 @@ Users speak capabilities, never cargo features. Core
 |---|---|
 | `render` | page rasterization, image re-compression; carries the 12 Liberation faces (1.9 MB, brotli-compressed) and the ZapfDingbats face (23 KB) a font with no face on the machine is drawn with |
 | `signatures` | signing + verification |
-| `pdfa` | PDF/A validation + conversion; with `render`, the conversion embeds the faces for Helvetica, Times and Courier |
+| `pdfa` | PDF/A validation + conversion; with `render`, the conversion embeds the faces for Helvetica, Times, Courier and ZapfDingbats |
 | `office` | PDF ↔ DOCX/PPTX/XLSX (gates the office_oxide crate; requires `extract`) |
 | `extract` | text extraction + search + page/document classification (includes the CJK CID→Unicode tables) |
 

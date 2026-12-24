@@ -67,7 +67,7 @@ name = "PdfManipulator Dingbats, a modified subset of Noto Sans Symbols 2 2.008 
 licence = "vendor/pdf_oxide/src/compliance/fonts/LICENSE-Dingbats"
 
 [fonts.group.sha256]
-"PdfManipulatorDingbats-Regular.ttf" = "96daf40f112898cfeabde02d0f8eab78ea4c083bdfc0796f8649ef5e719d3acc"
+"PdfManipulatorDingbats-Regular.ttf" = "928927f23dede5e0d79650b6c0db4112c0325526be56d47b6de4f8171396a540"
 
 # The colour profile the PDF/A conversion writes into the output intent. It is
 # CC0, which asks for no notice, so NOTICES carries nothing for it; the checksum

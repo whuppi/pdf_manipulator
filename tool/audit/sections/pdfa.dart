@@ -31,6 +31,7 @@ import 'dart:typed_data';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 
+import '../../../test/fixtures/handwritten.dart';
 import '../gate.dart';
 import '../support.dart';
 
@@ -43,7 +44,19 @@ final pdfaSection = Section(
   run: _run,
 );
 
-final Map<String, Uint8List> _registry = gateFixtures;
+// The annotation appearances, whose fonts and images the conversion has to see,
+// beside the gate's own fixtures.
+final Map<String, Uint8List> _registry = {
+  ...gateFixtures,
+  'zapfCheckFormPdf': zapfCheckFormPdf,
+  'appearanceHelveticaPdf': appearanceHelveticaPdf,
+  'appearanceImagePdf': appearanceImagePdf,
+  'appearanceAlphaPdf': appearanceAlphaPdf,
+  'appearanceRolloverPdf': appearanceRolloverPdf,
+  'appearanceNestedPdf': appearanceNestedPdf,
+  'appearancePatternPdf': appearancePatternPdf,
+  'appearanceType3Pdf': appearanceType3Pdf,
+};
 
 const _levels = [PdfALevel.a1, PdfALevel.a2, PdfALevel.a3];
 
