@@ -1,4 +1,4 @@
-.PHONY: support support-write check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses bench bench-gate \
+.PHONY: support support-write support-lock check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm compile-natives \
        test test-pkg-native test-unit test-audit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
@@ -50,6 +50,12 @@ support:
 
 support-write:
 	@DART="$(SUPPORT_DART)" bash tool/ci_tool.sh tool/support_matrix/support.sh write
+
+# make support-lock   Reads the pinned maker tables and the seam folders and
+#                     writes tool/support.lock.json; needs the network. After
+#                     it, `make support-write`.
+support-lock:
+	@DART="$(SUPPORT_DART)" bash tool/ci_tool.sh tool/support_matrix/lock.sh
 
 # ═══════════════════════════════════════════════════════════════════
 # § 2 — Analyze
@@ -571,29 +577,63 @@ define run_browser_tests
 	$(DART) tool/clean_browser_leftovers.dart; exit $$rc
 endef
 
-test-ops-web: fixtures test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify
+# BROWSER picks the browser the web targets run in: chrome (the default),
+# firefox, safari on a Mac, or iphone-safari with an iOS simulator booted.
+# VERSION=floor is the oldest release the support table claims for BROWSER.
+# FIREFOX_EXECUTABLE names a Firefox that is not installed in the usual place.
+BROWSER ?= chrome
+VERSION ?= newest
+# The modes each browser runs, per release: at its floor a browser lacks JSPI,
+# and Chrome also the file handles OPFS mode needs. A listed mode that cannot
+# start fails.
+WEB_MODES_newest := opfs jspi atomics asyncify
+WEB_MODES_floor_chrome := atomics asyncify
+WEB_MODES_floor_firefox := opfs atomics asyncify
+WEB_MODES_floor_iphone-safari := opfs atomics asyncify
+WEB_MODES ?= $(if $(filter floor,$(VERSION)),$(WEB_MODES_floor_$(BROWSER)),$(WEB_MODES_newest))
+# The `-coi` platforms of Firefox, Safari and the iPhone run tool/coi_*.sh (on
+# PATH, with whuppi/ci's phone_browser.sh), and FIREFOX_EXECUTABLE would override
+# that program: it names the Firefox the wrapper starts instead.
+BROWSER_TOOLS = $(CURDIR)/tool$(if $(filter iphone-safari,$(BROWSER)),:$$(bash tool/ci_tool.sh --root)/tool)
+BROWSER_ENV = env PATH="$(BROWSER_TOOLS):$$PATH"
+COI_ENV = env -u FIREFOX_EXECUTABLE PATH="$(BROWSER_TOOLS):$$PATH" \
+	$(if $(filter firefox,$(BROWSER)),COI_BROWSER="$$FIREFOX_EXECUTABLE")
+
+test-ops-web: fixtures
+ifneq ($(filter opfs,$(WEB_MODES)),)
+test-ops-web: test-ops-opfs
+endif
+ifneq ($(filter jspi,$(WEB_MODES)),)
+test-ops-web: test-ops-jspi
+endif
+ifneq ($(filter atomics,$(WEB_MODES)),)
+test-ops-web: test-ops-atomics
+endif
+ifneq ($(filter asyncify,$(WEB_MODES)),)
+test-ops-web: test-ops-asyncify
+endif
 
 test-ops-opfs: $(WASM_OUT)
 	@echo "=== Ops: Web OPFS ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_opfs_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-opfs.json)
+	$(call run_browser_tests,$(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_opfs_runner_test.dart -p $(BROWSER) --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-opfs.json)
 
 test-ops-jspi: $(WASM_OUT)
 	@echo "=== Ops: Web JSPI ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_jspi_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-jspi.json)
+	$(call run_browser_tests,$(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_jspi_runner_test.dart -p $(BROWSER) --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-jspi.json)
 
 test-ops-atomics: $(WASM_OUT)
 	@echo "=== Ops: Web Atomics ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_atomics_runner_test.dart -p chrome-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-atomics.json)
+	$(call run_browser_tests,$(COI_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_atomics_runner_test.dart -p $(BROWSER)-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-atomics.json)
 
 test-ops-asyncify: $(ASYNCIFY_OUT)
 	@echo "=== Ops: Web Asyncify ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(TEST_NO_HOOK) $(ASYNCIFY_TIMEOUT) test/ops/runners/web_asyncify_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-asyncify.json)
-	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode.json)
-	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p chrome-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode-coi.json)
+	$(call run_browser_tests,$(BROWSER_ENV) $(TEST_NO_HOOK) $(ASYNCIFY_TIMEOUT) test/ops/runners/web_asyncify_runner_test.dart -p $(BROWSER) --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-asyncify.json)
+	$(call run_browser_tests,$(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p $(BROWSER) --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode.json)
+	$(call run_browser_tests,$(COI_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p $(BROWSER)-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode-coi.json)
 
 # Keep guarantee verifier: core-only build must drop the heavy modules
 # (symbols absent, size under ceiling) and excluded ops must answer the

@@ -73,7 +73,6 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:web/web.dart' as web;
-import 'package:web/web.dart' show EventStreamProviders;
 
 import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart'
     show WireErrorKind, decodeResponse;
