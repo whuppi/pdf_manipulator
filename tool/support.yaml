@@ -15,7 +15,113 @@
 # `portability`; every pull request runs base and portability rows.
 row_keys: tool/row_keys.txt
 row_steps: .github/row-steps.yml
-generated: [.github/workflows/checks.yml]
+lock: tool/support.lock.json
+doc: docs/SUPPORT.md
+doc_link: {}
+generated: [.github/workflows/checks.yml, README.md]
+
+# A browser's floor is the newest first version among the calls the Dart seam
+# folders make there, the calls of the worker JavaScript (`extra_calls`) and the
+# WebAssembly features the built engine uses (`needs_features`). No version is
+# typed here. A mode's range adds what only that mode needs, so each I/O mode
+# has a floor of its own.
+ranges:
+  chrome:           { tracks: bcd/chrome, arch: WebAssembly, needs_features: &worker [webassembly.sign-extension-operations, webassembly.non-trapping-float-to-int-conversions, webassembly.bulk-memory-operations, api.Worker.Worker.ecmascript_modules, api.FileReaderSync, api.TransformStream, webassembly.api.compileStreaming_static, api.Crypto.getRandomValues, api.TextDecoder] }
+  chrome-android:   { tracks: bcd/chrome_android, arch: WebAssembly, engine_of: chrome, needs_features: *worker }
+  firefox:          { tracks: bcd/firefox, arch: WebAssembly, needs_features: *worker }
+  safari:           { tracks: bcd/safari, arch: WebAssembly, needs_features: *worker }
+  safari-ios:       { tracks: bcd/safari_ios, arch: WebAssembly, engine_of: safari, needs_features: *worker }
+  edge:             { tracks: bcd/edge, arch: WebAssembly, engine_of: chrome, needs_features: *worker }
+  samsung-internet: { tracks: bcd/samsunginternet_android, arch: WebAssembly, engine_of: chrome, needs_features: *worker }
+  # The I/O modes. Asyncify needs nothing that the base range does not, so its
+  # floor is the browser's own.
+  chrome-opfs:              { tracks: bcd/chrome, arch: WebAssembly, needs_features: &opfs [webassembly.sign-extension-operations, webassembly.non-trapping-float-to-int-conversions, webassembly.bulk-memory-operations, api.Worker.Worker.ecmascript_modules, api.FileReaderSync, api.TransformStream, webassembly.api.compileStreaming_static, api.Crypto.getRandomValues, api.TextDecoder, api.FileSystemFileHandle.createSyncAccessHandle, api.StorageManager.getDirectory, api.FileSystemDirectoryHandle.removeEntry] }
+  chrome-jspi:              { tracks: bcd/chrome, arch: WebAssembly, needs_features: &jspi [webassembly.sign-extension-operations, webassembly.non-trapping-float-to-int-conversions, webassembly.bulk-memory-operations, api.Worker.Worker.ecmascript_modules, api.FileReaderSync, api.TransformStream, webassembly.api.compileStreaming_static, api.Crypto.getRandomValues, api.TextDecoder, webassembly.api.Suspending] }
+  chrome-atomics:           { tracks: bcd/chrome, arch: WebAssembly, needs_features: &atomics [webassembly.sign-extension-operations, webassembly.non-trapping-float-to-int-conversions, webassembly.bulk-memory-operations, api.Worker.Worker.ecmascript_modules, api.FileReaderSync, api.TransformStream, webassembly.api.compileStreaming_static, api.Crypto.getRandomValues, api.TextDecoder, javascript.builtins.SharedArrayBuffer, javascript.builtins.Atomics.wait] }
+  firefox-opfs:             { tracks: bcd/firefox, arch: WebAssembly, needs_features: *opfs }
+  firefox-jspi:             { tracks: bcd/firefox, arch: WebAssembly, needs_features: *jspi }
+  firefox-atomics:          { tracks: bcd/firefox, arch: WebAssembly, needs_features: *atomics }
+  safari-opfs:              { tracks: bcd/safari, arch: WebAssembly, needs_features: *opfs }
+  safari-jspi:              { tracks: bcd/safari, arch: WebAssembly, needs_features: *jspi }
+  safari-atomics:           { tracks: bcd/safari, arch: WebAssembly, needs_features: *atomics }
+  safari-ios-opfs:          { tracks: bcd/safari_ios, arch: WebAssembly, needs_features: *opfs }
+  safari-ios-jspi:          { tracks: bcd/safari_ios, arch: WebAssembly, needs_features: *jspi }
+  safari-ios-atomics:       { tracks: bcd/safari_ios, arch: WebAssembly, needs_features: *atomics }
+  chrome-android-opfs:      { tracks: bcd/chrome_android, arch: WebAssembly, needs_features: *opfs }
+  chrome-android-jspi:      { tracks: bcd/chrome_android, arch: WebAssembly, needs_features: *jspi }
+  chrome-android-atomics:   { tracks: bcd/chrome_android, arch: WebAssembly, needs_features: *atomics }
+  edge-opfs:                { tracks: bcd/edge, arch: WebAssembly, needs_features: *opfs }
+  edge-jspi:                { tracks: bcd/edge, arch: WebAssembly, needs_features: *jspi }
+  edge-atomics:             { tracks: bcd/edge, arch: WebAssembly, needs_features: *atomics }
+  samsung-internet-opfs:    { tracks: bcd/samsunginternet_android, arch: WebAssembly, needs_features: *opfs }
+  samsung-internet-jspi:    { tracks: bcd/samsunginternet_android, arch: WebAssembly, needs_features: *jspi }
+  samsung-internet-atomics: { tracks: bcd/samsunginternet_android, arch: WebAssembly, needs_features: *atomics }
+
+claims:
+  - { target: Chrome, range: chrome }
+  - { target: "Chrome on Android", range: chrome-android }
+  - { target: Firefox, range: firefox }
+  - { target: Safari, range: safari }
+  - { target: "Safari on iPhone and iPad", range: safari-ios }
+  - { target: Edge, range: edge }
+  - { target: "Samsung Internet", range: samsung-internet }
+  - { target: "Chrome, OPFS mode", range: chrome-opfs }
+  - { target: "Chrome, JSPI mode", range: chrome-jspi }
+  - { target: "Chrome, Atomics mode", range: chrome-atomics }
+  - { target: "Firefox, OPFS mode", range: firefox-opfs }
+  - { target: "Firefox, JSPI mode", range: firefox-jspi }
+  - { target: "Firefox, Atomics mode", range: firefox-atomics }
+  - { target: "Safari, OPFS mode", range: safari-opfs }
+  - { target: "Safari, JSPI mode", range: safari-jspi }
+  - { target: "Safari, Atomics mode", range: safari-atomics }
+  - { target: "Safari on iPhone and iPad, OPFS mode", range: safari-ios-opfs }
+  - { target: "Safari on iPhone and iPad, JSPI mode", range: safari-ios-jspi }
+  - { target: "Safari on iPhone and iPad, Atomics mode", range: safari-ios-atomics }
+  - { target: "Chrome on Android, OPFS mode", range: chrome-android-opfs }
+  - { target: "Chrome on Android, JSPI mode", range: chrome-android-jspi }
+  - { target: "Chrome on Android, Atomics mode", range: chrome-android-atomics }
+  - { target: "Edge, OPFS mode", range: edge-opfs }
+  - { target: "Edge, JSPI mode", range: edge-jspi }
+  - { target: "Edge, Atomics mode", range: edge-atomics }
+  - { target: "Samsung Internet, OPFS mode", range: samsung-internet-opfs }
+  - { target: "Samsung Internet, JSPI mode", range: samsung-internet-jspi }
+  - { target: "Samsung Internet, Atomics mode", range: samsung-internet-atomics }
+
+seams:
+  web: [lib/src/runtime/web, lib/src/io, lib/src/bridge]
+  native: [lib/src/runtime/native]
+
+# Names the Dart code reads as text. `SharedArrayBuffer` and `Suspending` are
+# only asked for; the mode's range states what using them needs.
+names:
+  SharedArrayBuffer: builtin
+  Suspending: builtin
+  subtle: Crypto.subtle
+  crypto: Crypto
+  fetch: fetch
+  keys: FileSystemDirectoryHandle.keys
+  next: builtin
+
+# What the scan of the Dart seams does not see: the worker JavaScript
+# (web_assets/executor_worker.js, pdf_oxide.js) and what the compiled
+# program calls by itself. A new browser API of those files goes into the
+# ranges' `needs_features`, a new language feature here.
+extra_calls:
+  - key: javascript.builtins.Array.at
+    why: "the JavaScript that Dart compiles calls it where an async function rethrows"
+  - key: javascript.operators.import
+    why: "the worker loads pdf_oxide.js with import()"
+  - key: javascript.operators.optional_chaining
+    why: "executor_worker.js"
+  - key: javascript.operators.nullish_coalescing
+    why: "executor_worker.js"
+  - key: javascript.builtins.Promise.allSettled
+    why: "executor_worker.js waits for its housekeeping"
+
+exceptions:
+  - call: [StorageManager.getDirectory, "FileSystemDirectoryHandle.*"]
+    how: ignored
+    why: "only OPFS mode needs the private file system: in the other modes the host catches the refusal and opens no directory"
 
 runners:
   ubuntu-24.04:        { title: ubuntu-x64,  at: { host: linux } }
@@ -112,8 +218,8 @@ checks:
   # surfaces when that host builds the artifact it tests. Never hand these rows
   # a Linux-built wasm.
   test-ops-web:
-    { group: pkg, title: Web, world: web, timeout_minutes: 18, permissions: *write, permissions_why: *why, on_forks: true,
-      capabilities: &wasm { cache-backend: ghcr, chrome: true, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_oxide*_bg.*.wasm web_assets/pdf_oxide_manifest.json", artifact-cache-ready-files: "web_assets/pdf_oxide_bg.0.wasm web_assets/pdf_oxide_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env", artifact-cache-make: build-wasm } }
+    { group: pkg, title: Web, world: browsers, timeout_minutes: 18, permissions: *write, permissions_why: *why, on_forks: true,
+      capabilities: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_oxide*_bg.*.wasm web_assets/pdf_oxide_manifest.json", artifact-cache-ready-files: "web_assets/pdf_oxide_bg.0.wasm web_assets/pdf_oxide_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env", artifact-cache-make: build-wasm } }
 
   # ── Integration tests ──
   # The example app built the way a consumer builds it (the hook runs inside
@@ -152,7 +258,7 @@ checks:
       capabilities: { cache-backend: ghcr, xcode-cache: true, xcode-cache-target: macos, rust: true, rust-cache-key: native, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
 
   test-example-web:
-    { group: int, title: Web, world: web, timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true, capabilities: *wasm }
+    { group: int, title: Web, world: web, timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true, capabilities: { cache-backend: ghcr, chrome: true, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_oxide*_bg.*.wasm web_assets/pdf_oxide_manifest.json", artifact-cache-ready-files: "web_assets/pdf_oxide_bg.0.wasm web_assets/pdf_oxide_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env", artifact-cache-make: build-wasm } }
 
   test-example-windows:
     { group: int, title: Windows, world: windows, not_in_check: "it runs on Windows only; the Checks rows run it", timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,
@@ -246,6 +352,64 @@ worlds:
           linux:   { capabilities: { headless-display: true } }
           macos:   {}
           windows: {}
+  # The ops battery in each browser the README claims, at its newest release and
+  # at its floor. The make target runs the I/O modes the release has
+  # (WEB_MODES), and a listed mode that cannot start fails.
+  browsers:
+    view: [browser, host]
+    factors:
+      check: { from: check }
+      browser:
+        arg: BROWSER
+        bases: [chrome, firefox, safari, iphone-safari]
+        values:
+          chrome:        { title: Chrome, capabilities: { chrome: true } }
+          firefox:       { title: Firefox, capabilities: { firefox: true } }
+          safari:        { title: Safari, capabilities: { safari: true } }
+          iphone-safari: { title: iPhone Safari, capabilities: { ios-simulator: true } }
+      host:
+        from: runner
+        values:
+          linux:   { capabilities: { headless-display: true } }
+          macos:   {}
+          windows: {}
+      version:
+        arg: VERSION
+        range: { by: browser, of: { chrome: chrome, firefox: firefox, safari: safari, iphone-safari: safari-ios } }
+        values:
+          newest:
+            capabilities:
+              by: browser
+              of:
+                chrome: {}
+                firefox: {}
+                safari: {}
+                iphone-safari: { ios-simulator-runtime: "27.2", ios-simulator-model: iPhone 16 }
+          floor:
+            title: "{floor}"
+            capabilities:
+              by: browser
+              of:
+                chrome:        { chrome: "{floor}" }
+                firefox:       { firefox: "{floor}" }
+                safari:        {}
+                iphone-safari: { ios-simulator-runtime: "{floor}", ios-simulator-model: iPhone 13 }
+    never:
+      - { at: { browser: [safari, iphone-safari], host: [linux, windows] }, why: "Safari and the iOS simulator exist on macOS only" }
+    verdicts:
+      - at: { browser: safari, version: floor }
+        verdict: argued
+        rests_on: { browser: iphone-safari }
+        why: "a Mac runs only its own Safari; Safari on a Mac and on an iPhone are one engine, and the floor runs in the iPhone simulator of that iOS version"
+      - at: { browser: [chrome, firefox], version: floor, host: [macos, windows] }
+        verdict: argued
+        rests_on: { host: linux }
+        why: "a floor build runs on its cheapest host: what an old Chrome or Firefox lacks, it lacks on every system"
+      - at: { browser: firefox, version: newest, host: [macos, windows] }
+        verdict: argued
+        rests_on: { host: linux }
+        why: "the web build is checked on macOS and Windows by the Chrome rows; Firefox on Linux runs what the engine does in Firefox"
+
   # The Android emulator needs an x86 machine: the ARM macOS runners are VMs
   # that cannot virtualize it
   # (https://docs.github.com/en/actions/reference/runners/github-hosted-runners#limitations-for-arm64-macos-runners),
@@ -275,9 +439,15 @@ rows:
   - { cell: hosts/test-pkg-native/linux,        runner: ubuntu-24.04 }
   - { cell: hosts/test-pkg-native/macos,        runner: macos-15 }
   - { cell: hosts/test-pkg-native/windows,      runner: windows-2025-vs2026, timeout_minutes: 40 }
-  - { cell: web/test-ops-web/linux,             runner: ubuntu-24.04, timeout_minutes: 40 }
-  - { cell: web/test-ops-web/macos,             runner: macos-15, timeout_minutes: 45 }
-  - { cell: web/test-ops-web/windows,           runner: windows-2025-vs2026, timeout_minutes: 57 }
+  - { cell: browsers/test-ops-web/chrome/linux/newest,          runner: ubuntu-24.04, timeout_minutes: 40 }
+  - { cell: browsers/test-ops-web/chrome/macos/newest,          runner: macos-15, timeout_minutes: 45 }
+  - { cell: browsers/test-ops-web/chrome/windows/newest,        runner: windows-2025-vs2026, timeout_minutes: 57 }
+  - { cell: browsers/test-ops-web/firefox/linux/newest,         runner: ubuntu-24.04, timeout_minutes: 45 }
+  - { cell: browsers/test-ops-web/safari/macos/newest,          runner: macos-15, timeout_minutes: 45 }
+  - { cell: browsers/test-ops-web/iphone-safari/macos/newest,   runner: macos-15, timeout_minutes: 60 }
+  - { cell: browsers/test-ops-web/chrome/linux/floor,           runner: ubuntu-24.04, timeout_minutes: 40 }
+  - { cell: browsers/test-ops-web/firefox/linux/floor,          runner: ubuntu-24.04, timeout_minutes: 45 }
+  - { cell: browsers/test-ops-web/iphone-safari/macos/floor,    runner: macos-15, timeout_minutes: 60 }
   - { cell: emulator/test-example-android/linux,       runner: ubuntu-24.04 }
   - { cell: emulator/test-example-android/macos-intel, runner: macos-15-intel, timeout_minutes: 60 }
   - { cell: emulator/test-example-android/windows,     runner: windows-2025-vs2026, timeout_minutes: 60 }

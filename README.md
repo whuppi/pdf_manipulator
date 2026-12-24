@@ -872,17 +872,41 @@ Minimum Flutter and Dart: **Flutter 3.38, Dart 3.10**. The package's build hooks
 
 ### Browser support
 
-Minimum versions, with no special setup:
+The engine compiles to WASM and runs in Web Workers, so PDF work never runs on your UI thread. The versions below are computed from the browser calls and WebAssembly features the package uses, per browser and per [web I/O mode](#web-io-modes). A mode that needs headers is the Atomics row.
 
-| Browser | Version | Released |
+<!-- support:begin readme -->
+| Target | Architectures | Supported versions |
 |---|---|---|
-| Chrome / Edge | 102+ | May 2022 |
-| Firefox | 111+ | Mar 2023 |
-| Safari / Safari iOS | 15.2+ | Dec 2021 |
-| Chrome Android | 102+ | May 2022 |
-| Samsung Internet | 21+ | 2023 |
-
-The engine compiles to WASM and runs in isolated Web Workers, so your UI thread never touches PDF work. No jank, even on large files. (These floors can go further back with two extra headers; see [Web I/O modes](#web-io-modes).)
+| Chrome | WebAssembly | 92 and newer |
+| Chrome on Android | WebAssembly | 92 and newer |
+| Firefox | WebAssembly | 114 and newer |
+| Safari | WebAssembly | 15.4 and newer |
+| Safari on iPhone and iPad | WebAssembly | 15.4 and newer |
+| Edge | WebAssembly | 92 and newer |
+| Samsung Internet | WebAssembly | 16.0 and newer |
+| Chrome, OPFS mode | WebAssembly | 102 and newer |
+| Chrome, JSPI mode | WebAssembly | 137 and newer |
+| Chrome, Atomics mode | WebAssembly | 92 and newer |
+| Firefox, OPFS mode | WebAssembly | 114 and newer |
+| Firefox, JSPI mode | WebAssembly | 153 and newer |
+| Firefox, Atomics mode | WebAssembly | 114 and newer |
+| Safari, OPFS mode | WebAssembly | 15.4 and newer |
+| Safari, JSPI mode | WebAssembly | 27 and newer |
+| Safari, Atomics mode | WebAssembly | 15.4 and newer |
+| Safari on iPhone and iPad, OPFS mode | WebAssembly | 15.4 and newer |
+| Safari on iPhone and iPad, JSPI mode | WebAssembly | 27 and newer |
+| Safari on iPhone and iPad, Atomics mode | WebAssembly | 15.4 and newer |
+| Chrome on Android, OPFS mode | WebAssembly | 109 and newer |
+| Chrome on Android, JSPI mode | WebAssembly | 137 and newer |
+| Chrome on Android, Atomics mode | WebAssembly | 92 and newer |
+| Edge, OPFS mode | WebAssembly | 102 and newer |
+| Edge, JSPI mode | WebAssembly | 137 and newer |
+| Edge, Atomics mode | WebAssembly | 92 and newer |
+| Samsung Internet, OPFS mode | WebAssembly | 21.0 and newer |
+| Samsung Internet, JSPI mode | WebAssembly | 30.0 and newer |
+| Samsung Internet, Atomics mode | WebAssembly | 16.0 and newer |
+Every cell, its verdict and its command: [docs/SUPPORT.md](https://github.com/whuppi/pdf_manipulator/blob/v0.0.0/docs/SUPPORT.md)
+<!-- support:end readme -->
 
 ### Web I/O modes
 
@@ -892,7 +916,7 @@ Internally the modes differ in *how* the WASM engine gets your bytes: JSPI, Atom
 
 | Mode | What it means for you | Streams large files | Picked when |
 |---|---|:---:|---|
-| **JSPI** | Best: streams, zero setup | ✅ | Chrome 137+ · Firefox 153+ |
+| **JSPI** | Best: streams, zero setup | ✅ | Chrome 137+ · Firefox 153+ · Safari 27+ |
 | **Atomics** | Streams, but needs two server headers | ✅ | COOP/COEP headers are set |
 | **OPFS** | Copies the file to disk first, then reads | ❌ | the browser opens its private file system |
 | **Asyncify** | Streams without headers on older browsers, with a second, larger WASM | ✅ | OPFS is refused and you turned on `asyncify: true` ([below](#asyncify-the-second-wasm)) |
@@ -929,7 +953,7 @@ Forcing a mode the browser cannot run, or Asyncify when your app did not ship it
 
 **Self-hosting the assets.** Serve `.wasm` files as `application/wasm` with compression on: a static host picks the compression from the extension, and the parts total 9.2 MB gzipped (11.7 MB with Asyncify). Keep every file beside `executor_worker.js`. A service worker that precaches assets reads `pdf_oxide_manifest.json` and caches the parts it lists. The page checks each part's size and SHA-256 against the manifest. If you deploy while a tab is open and a new worker then fails to start, the error says that the app was updated and the page must be reloaded.
 
-**Enable streaming on older browsers.** Chrome 137+ / Firefox 153+ already stream via JSPI with no setup. For older browsers that have `SharedArrayBuffer`, two server headers switch the fallback from disk-copy (OPFS) to streaming (Atomics):
+**Enable streaming on older browsers.** Chrome 137+ / Firefox 153+ / Safari 27+ already stream via JSPI with no setup. For older browsers that have `SharedArrayBuffer`, two server headers switch the fallback from disk-copy (OPFS) to streaming (Atomics):
 
 ```
 Cross-Origin-Opener-Policy: same-origin
@@ -938,13 +962,7 @@ Cross-Origin-Embedder-Policy: require-corp
 
 **⚠️ These headers have side effects.** `require-corp` blocks *any* cross-origin resource (images, fonts, scripts, iframes) that doesn't opt in via `Cross-Origin-Resource-Policy` or CORS. Google Fonts, CDN images, analytics, OAuth popups, embedded video all break unless their servers send the right headers. Add them only if your app controls its resource origins, or you've tested thoroughly.
 
-With the headers set, streaming reaches further back:
-
-| Browser | Version | Released |
-|---|---|---|
-| Chrome / Edge | 68+ | Jul 2018 |
-| Firefox | 79+ | Jul 2020 |
-| Safari / Safari iOS | 15.2+ | Dec 2021 |
+With the headers set, streaming reaches further back: see the Atomics rows of [browser support](#browser-support).
 
 For local dev, Flutter adds the headers for you:
 

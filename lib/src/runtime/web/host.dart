@@ -13,6 +13,11 @@
 
 part of 'lease.dart';
 
+// The worker events, built here: the support tool finds no compat data for the
+// typed `EventStreamProviders` statics.
+const _messageEvents = web.EventStreamProvider<web.MessageEvent>('message');
+const _errorEvents = web.EventStreamProvider<web.Event>('error');
+
 // ── Host ────────────────────────────────────────────────────────────
 
 /// Boots web executors. Decides the I/O mode once, from the manifest the app
@@ -409,7 +414,7 @@ class WebExecutorBooter implements ExecutorBooter {
       // that fails meanwhile must not surface its error unobserved either.
       booted.future.ignore();
       ready.future.ignore();
-      sub = EventStreamProviders.messageEvent.forTarget(worker).listen((event) {
+      sub = _messageEvents.forTarget(worker).listen((event) {
         final obj = event.data as JSObject?;
         if (obj == null) return;
         final type = (obj[LaneMsgFields.type] as JSString?)?.toDart;
@@ -439,9 +444,7 @@ class WebExecutorBooter implements ExecutorBooter {
           ready.completeError(error);
         }
       });
-      errSub = EventStreamProviders.errorEvent.forTarget(worker).listen((
-        event,
-      ) {
+      errSub = _errorEvents.forTarget(worker).listen((event) {
         if (!ready.isCompleted) {
           final error = StateError('worker script failed to load');
           if (!booted.isCompleted) booted.completeError(error);
@@ -920,7 +923,7 @@ class WebExecutor implements Executor {
 
   /// Routes the worker's messages to the lane that holds the lease now.
   void attach() {
-    _sub = EventStreamProviders.messageEvent.forTarget(js).listen((event) {
+    _sub = _messageEvents.forTarget(js).listen((event) {
       _lane?.deliver(event.data as JSObject?);
     });
   }

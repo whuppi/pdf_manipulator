@@ -25,7 +25,7 @@ List<String> _browserLines() {
   final lines = File('Makefile').readAsStringSync().split('\n');
   return [
     for (final line in lines)
-      if (line.startsWith('\t') && RegExp(r'-p chrome').hasMatch(line)) line,
+      if (line.startsWith('\t') && RegExp(r'-p (chrome|\$\(BROWSER\))').hasMatch(line)) line,
   ];
 }
 
