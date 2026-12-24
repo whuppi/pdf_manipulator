@@ -50,10 +50,6 @@ const throwExclusions = <String, Map<String, ThrowReason>>{
       reason: 'empty inputs: List is not a value type of ours',
     ),
     'PdfCancelled': (count: 2, reason: _cancel),
-    'PdfIoFailed': (
-      count: 1,
-      reason: 'a source that ends before its declared length',
-    ),
   },
   'pdf_reads.dart': {
     'FormatException': (
