@@ -131,8 +131,10 @@ _filter_warnings() {
     grep -q '"reason":"compiler-message"' <<< "$json_line" || continue
     grep -q '"level":"warning"' <<< "$json_line" || continue
     local span_file span_line msg_text
-    span_file=$(jq -r '.message.spans[0].file_name // empty' <<< "$json_line" 2>/dev/null)
-    span_line=$(jq -r '.message.spans[0].line_start // empty' <<< "$json_line" 2>/dev/null)
+    # The primary span: the first may be only a label, such as the `impl` a
+    # method that is never used sits in.
+    span_file=$(jq -r 'first(.message.spans[] | select(.is_primary)).file_name // empty' <<< "$json_line" 2>/dev/null)
+    span_line=$(jq -r 'first(.message.spans[] | select(.is_primary)).line_start // empty' <<< "$json_line" 2>/dev/null)
     msg_text=$(jq -r '.message.message // empty' <<< "$json_line" 2>/dev/null)
     if [ -z "$span_file" ] || [ -z "$span_line" ]; then
       skipped=$((skipped + 1))
@@ -192,7 +194,8 @@ check_rust_warnings() {
   fi
 
   local diff_output
-  diff_output=$(git diff --unified=0 "$base_tag..HEAD" -- src/)
+  # The tree cargo compiles, uncommitted edits included, so the lines match.
+  diff_output=$(git diff --unified=0 "$base_tag" -- src/)
 
   local feature_flag=""
   if [ -n "$features" ]; then
