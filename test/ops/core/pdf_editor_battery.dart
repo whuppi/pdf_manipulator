@@ -2483,6 +2483,120 @@ void registerEditorTests(Pdf Function() createPdf) {
       expect(countsLater, [1, 2]);
     }, timeout: t(1));
 
+    group('a flatten removes only what it drew', () {
+      Future<Uint8List> flattened(
+        Uint8List source,
+        Future<void> Function(PdfEditorHandle editor) flatten,
+      ) async {
+        final editor = await createPdf().edit(PdfInput(src(source)));
+        addTearDown(editor.dispose);
+        await flatten(editor);
+        final sink = TestSink();
+        await editor.save(
+          sink,
+          save: const PdfSave.full(
+            deflate: PdfDeflate.none,
+            useObjectStreams: false,
+          ),
+        );
+        await editor.dispose();
+        return sink.takeBytes();
+      }
+
+      Future<(List<String>, List<String>, String)> read(Uint8List bytes) async {
+        final doc = await createPdf().open(PdfInput(src(bytes)));
+        addTearDown(doc.dispose);
+        final annotations = [
+          for (final a in await doc.annotations(0))
+            '${a.subtypeName} ${a.fieldName ?? ''}'.trim(),
+        ];
+        final fields = [for (final f in await doc.formFields()) f.name];
+        final text = await extractTextToString(
+          doc,
+          pages: const PdfPages.all(),
+        );
+        await doc.dispose();
+        return (annotations, fields, text);
+      }
+
+      const kept = [
+        'Link',
+        'Redact',
+        'Widget signed',
+        'Widget empty',
+        'Widget hidden',
+      ];
+
+      test('flattenAnnotations', () async {
+        final bytes = await flattened(
+          mixedAnnotationsForm,
+          (e) => e.flattenAnnotations(),
+        );
+        final (annotations, fields, text) = await read(bytes);
+        expect(annotations, [
+          ...kept,
+          'Square',
+          'Text',
+          'Popup',
+          'FileAttachment',
+        ]);
+        expect(fields, unorderedEquals(['signed', 'empty', 'hidden']));
+        expect(text, contains('SHOWNVALUE'));
+        expect(latin1.decode(bytes), contains('/SigFlags 3'));
+        expect(latin1.decode(bytes), contains('/DR'));
+      }, timeout: t(2));
+
+      test('flattenForms draws the fields and touches nothing else', () async {
+        final bytes = await flattened(
+          mixedAnnotationsForm,
+          (e) => e.flattenForms(),
+        );
+        final (annotations, fields, text) = await read(bytes);
+        expect(annotations, [
+          'Link',
+          'Square',
+          'Redact',
+          'Widget signed',
+          'Widget empty',
+          'Widget hidden',
+          'Square',
+          'Text',
+          'Popup',
+          'Text',
+          'Popup',
+          'FileAttachment',
+        ]);
+        expect(fields, unorderedEquals(['signed', 'empty', 'hidden']));
+        expect(text, contains('SHOWNVALUE'));
+        expect(latin1.decode(bytes), contains('/SigFlags 3'));
+      }, timeout: t(2));
+
+      test('a form with no field left loses its AcroForm', () async {
+        for (final flatten in <Future<void> Function(PdfEditorHandle)>[
+          (e) => e.flattenForms(),
+          (e) => e.flattenAnnotations(),
+        ]) {
+          final bytes = await flattened(fFormFields, flatten);
+          final (annotations, fields, _) = await read(bytes);
+          expect(fields, isEmpty);
+          expect(annotations.where((a) => a.startsWith('Widget')), isEmpty);
+          expect(latin1.decode(bytes), isNot(contains('/AcroForm')));
+        }
+      }, timeout: t(2));
+
+      test('a flatten is refused by an incremental save', () async {
+        final editor = await createPdf().edit(
+          PdfInput(src(mixedAnnotationsForm)),
+        );
+        addTearDown(editor.dispose);
+        await editor.flattenAnnotations();
+        await expectLater(
+          editor.save(TestSink(), save: const PdfSave.incremental()),
+          throwsA(isA<PdfIncrementalRefused>()),
+        );
+      }, timeout: t(1));
+    });
+
     test(
       'flattenAnnotations draws a value set earlier in the session',
       () async {
@@ -3448,6 +3562,36 @@ void registerEditorTests(Pdf Function() createPdf) {
       expect(stamp.bounds!.width, closeTo(rect.width, 0.5));
       expect(stamp.bounds!.height, closeTo(rect.height, 0.5));
     }, timeout: t(1));
+
+    test('addImageStamp opacity shows the page through, stamped and '
+        'flattened', () async {
+      final pdf = createPdf();
+      for (final flatten in [false, true]) {
+        final editor = await pdf.edit(PdfInput(src(fBlankA4)));
+        addTearDown(editor.dispose);
+        await editor.addImageStamp(
+          src(transparentPng),
+          bounds: const PdfRect(x: 0, y: 0, width: 600, height: 850),
+          pages: PdfPages.single(0),
+          opacity: 0.5,
+        );
+        if (flatten) await editor.flattenAnnotations();
+        final sink = TestSink();
+        await editor.save(sink);
+        await editor.dispose();
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        final page = (await renderToMemory(
+          doc,
+          pages: PdfPages.single(0),
+          size: const PdfRenderSize.fit(maxWidth: 100, maxHeight: 100),
+        )).single;
+        final pixel = img.decodePng(page.data)!.getPixel(15, 50);
+        expect(pixel.r, greaterThan(240), reason: 'flattened: $flatten');
+        expect(pixel.g, inInclusiveRange(100, 160), reason: '$flatten');
+        await doc.dispose();
+      }
+    }, timeout: t(2));
 
     test('addImageStamp embeds image data', () async {
       final pdf = createPdf();

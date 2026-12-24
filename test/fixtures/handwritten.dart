@@ -1777,6 +1777,84 @@ final Uint8List indirectAnnotsForm = _offsetPdf([
   _streamBody('', 'q Q\n'),
 ]);
 
+/// A text field `city` whose `/V` (日本) is in characters the `/DA` font has
+/// no code for, with an appearance of its own that draws `OLDLOOK`, and no
+/// `/NeedAppearances`.
+final Uint8List cjkValueWithAppearanceForm = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> >> >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R] >>',
+  // 4: merged field and widget
+  '<< /FT /Tx /T (city) /V <FEFF65E5672C> /Type /Annot /Subtype /Widget /Rect [50 100 250 130] /DA (/Helv 0 Tf 0 g) /AP << /N 6 0 R >> >>',
+  // 5: Helvetica
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  // 6: the appearance
+  _streamBody(
+    '/Type /XObject /Subtype /Form /BBox [0 0 200 30] /Resources << /Font << /Helv 5 0 R >> >>',
+    'BT /Helv 12 Tf 2 10 Td (OLDLOOK) Tj ET\n',
+  ),
+]);
+
+/// One page with one annotation of every kind a flatten treats its own way:
+/// a link, a square, a redaction mark, a signed and an empty signature field,
+/// a hidden and a shown text field, a square off the screen (NoView), a note
+/// with an appearance and its popup, a note without one and its popup, and a
+/// file attachment. Every appearance but the two text fields' is a box.
+final Uint8List mixedAnnotationsForm = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R 9 0 R 10 0 R 11 0 R] /SigFlags 3 /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> >> >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R 6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R] >>',
+  // 4: link
+  '<< /Type /Annot /Subtype /Link /Rect [10 10 90 30] /A << /S /URI /URI (https://example.com) >> >>',
+  // 5: Helvetica
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  // 6: square
+  '<< /Type /Annot /Subtype /Square /Rect [10 40 60 60] /AP << /N 18 0 R >> >>',
+  // 7: redaction mark
+  '<< /Type /Annot /Subtype /Redact /Rect [10 70 60 90] >>',
+  // 8: signed signature field
+  '<< /FT /Sig /T (signed) /Type /Annot /Subtype /Widget /Rect [10 100 90 120] /V << /Type /Sig /Filter /Adobe.PPKLite /Contents <00> /ByteRange [0 0 0 0] >> /AP << /N 18 0 R >> >>',
+  // 9: empty signature field
+  '<< /FT /Sig /T (empty) /Type /Annot /Subtype /Widget /Rect [10 130 90 150] >>',
+  // 10: hidden text field
+  '<< /FT /Tx /T (hidden) /V (HIDDENVALUE) /Type /Annot /Subtype /Widget /F 2 /Rect [10 160 120 180] /DA (/Helv 0 Tf 0 g) /AP << /N 19 0 R >> >>',
+  // 11: shown text field
+  '<< /FT /Tx /T (shown) /V (SHOWNVALUE) /Type /Annot /Subtype /Widget /Rect [10 190 120 210] /DA (/Helv 0 Tf 0 g) /AP << /N 20 0 R >> >>',
+  // 12: square that prints and is not shown
+  '<< /Type /Annot /Subtype /Square /F 36 /Rect [10 220 60 240] /AP << /N 18 0 R >> >>',
+  // 13: note with an appearance
+  '<< /Type /Annot /Subtype /Text /Rect [150 10 170 30] /Popup 14 0 R /AP << /N 18 0 R >> >>',
+  // 14: its popup
+  '<< /Type /Annot /Subtype /Popup /Rect [180 10 280 60] /Parent 13 0 R >>',
+  // 15: note without an appearance
+  '<< /Type /Annot /Subtype /Text /Rect [150 70 170 90] /Popup 16 0 R >>',
+  // 16: its popup
+  '<< /Type /Annot /Subtype /Popup /Rect [180 70 280 120] /Parent 15 0 R >>',
+  // 17: file attachment
+  '<< /Type /Annot /Subtype /FileAttachment /Rect [150 130 170 150] /FS << /Type /Filespec /F (a.txt) >> /AP << /N 18 0 R >> >>',
+  // 18: the box
+  _streamBody(
+    '/Type /XObject /Subtype /Form /BBox [0 0 20 20]',
+    '0 g 0 0 20 20 re f\n',
+  ),
+  // 19: the hidden value's appearance
+  _streamBody(
+    '/Type /XObject /Subtype /Form /BBox [0 0 110 20] /Resources << /Font << /Helv 5 0 R >> >>',
+    'BT /Helv 10 Tf 2 6 Td (HIDDENVALUE) Tj ET\n',
+  ),
+  // 20: the shown value's appearance
+  _streamBody(
+    '/Type /XObject /Subtype /Form /BBox [0 0 110 20] /Resources << /Font << /Helv 5 0 R >> >>',
+    'BT /Helv 10 Tf 2 6 Td (SHOWNVALUE) Tj ET\n',
+  ),
+]);
+
 /// One page with four choice fields over the options `red green blue amber`:
 /// the combo box `combo`, the list box `list`, the multi-select list box
 /// `multi` and the editable combo box `free`, each holding `red`. The form

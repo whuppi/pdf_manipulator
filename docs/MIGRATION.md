@@ -134,6 +134,8 @@ Each section covers one release that broke something, newest first; a release th
 9. [Text the builder and an office import draw](#text-the-builder-and-an-office-import-draw) uses your fallbacks, or throws.
 10. [Web files of another version](#web-files-of-another-version) are refused.
 11. [`flattenAnnotations`](#flattenannotations) flattens the stamps added earlier in the same session.
+12. [A signature field](#a-signature-field) stays a field through both flattens.
+13. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -362,6 +364,36 @@ After:
 ```dart
 await editor.flattenAnnotations();
 await editor.addStamp(PdfStamp.draft, bounds: rect); // stays an annotation
+```
+
+### A signature field
+
+`flattenForms` and `flattenAnnotations` leave a signature field as it was, signed or empty, where they drew its look into the page and removed it. A picture of a signature cannot be verified, and an empty field must stay signable. If you need the picture, render the page.
+
+Before:
+```dart
+await editor.flattenForms(); // a signature's look was drawn into the page
+```
+After:
+```dart
+await editor.flattenForms(); // signature fields stay fields
+```
+
+### A value no font draws
+
+`flattenForms` and `flattenAnnotations` throw `PdfFontMissing` for a field value that has to be drawn anew and holds characters no font of the instance can draw, where they wrote `?`. The editor stays as it was. Add a font that covers the text to `PdfFonts.fallbacks`.
+
+Before:
+```dart
+await editor.flattenForms(); // drew '??' for '東京'
+```
+After:
+```dart
+try {
+  await editor.flattenForms();
+} on PdfFontMissing catch (missing) {
+  print('add a fallback for ${missing.query.fontName} to PdfConfig.fonts');
+}
 ```
 
 ## From 5.0.1 to 6.0.0
