@@ -10,7 +10,9 @@ part of 'pdf.dart';
 
 /// A mutable PDF editor — what a [Pdf.rewrite] body edits: every edit of
 /// [PdfEdits] plus reads of the document as the edits have left it. The
-/// library saves it when the body returns.
+/// library saves it when the body returns. Each edit applies to the document
+/// as the edits before it left it; an edit made later is not touched by an
+/// earlier one.
 base class PdfEditor extends PdfEdits {
   /// Internal constructor — use [Pdf.edit] to create instances.
   @internal

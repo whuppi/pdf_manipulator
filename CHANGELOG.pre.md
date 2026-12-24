@@ -21,6 +21,8 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** the web engine refuses to run on web files of another version than your app, or with no setup record, where 6.0.x only warned; the first operation throws `PdfUnsupported` naming the command → run `flutter pub run pdf_manipulator:setup` after every upgrade and deploy `pdf_manipulator_setup.json` with the other files
 - **Breaking:** `convertToPdfA` returns a `PdfAConversionReport`, the level it claims and each fix with its kind and the clauses of the standard it cleared, where it returned nothing, and it never returns a file it has not claimed → read the result instead of validating the file, or ignore it as before
 - **Breaking:** builder and office-import text a standard font cannot encode is drawn from `PdfConfig.fonts` in every path (paragraphs, tables, headers, watermarks, free text, form fields), where it was written as `?`, and a character no face covers throws `PdfFontMissing`, and a script that needs shaping throws `PdfUnsupported` → add a fallback that covers the text
+- **Breaking:** `flattenAnnotations` flattens the stamps `addStamp` and `addImageStamp` added earlier in the same session too, where it left them as annotations; an annotation added after it stays one → to keep a stamp live, add it after the flatten
+- Changed the first value set on each form field of a session to stop reading every field of the form, so filling a form of thousands of fields takes time in proportion to what you fill
 
 ## 6.0.17-dev.0
 
