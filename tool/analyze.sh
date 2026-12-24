@@ -155,21 +155,44 @@ _filter_warnings() {
   fi
 }
 
+# The upstream tag a fork's patches sit on. A patch branch names it
+# (`<name>/X.Y.Z-patches`). On any other branch, and on CI's detached checkout,
+# build.json names pdf_oxide's and tool/fork_notices.tsv every other fork's.
+_base_tag() {
+  local fork="$1" branch
+  branch=$(git -C "$PKG_ROOT/vendor/$fork" rev-parse --abbrev-ref HEAD)
+  if [[ "$branch" == */*-patches ]]; then
+    branch="${branch##*/}"
+    echo "v${branch%-patches}"
+  elif [ "$fork" = pdf_oxide ]; then
+    json_get '.baseTag'
+  else
+    awk -F'\t' -v path="vendor/$fork" \
+      '$1 == path { print $2; found = 1; exit } END { exit !found }' \
+      "$PKG_ROOT/tool/fork_notices.tsv" \
+      || { echo "analyze: no base tag for vendor/$fork in tool/fork_notices.tsv" >&2; return 1; }
+  fi
+}
+
 check_rust_warnings() {
   local crate_dir="$1" features="$2" extra_args="${3:-}"
 
+  local base_tag
+  base_tag=$(_base_tag "$(basename "$crate_dir")")
+
   cd "$crate_dir"
 
-  local branch base_tag
-  branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
-  if [[ "$branch" == *"/"* ]]; then
-    base_tag="v$(cut -d/ -f2 <<< "$branch" | sed 's/-patches$//')"
-  else
-    base_tag=$(json_get '.baseTag')
+  # Without the tag there are no changed lines and every warning passes, so a
+  # missing one is fetched (CI's submodules are shallow and hold no tags) and
+  # a diff that fails fails the check.
+  if ! git rev-parse -q --verify "refs/tags/$base_tag" >/dev/null; then
+    git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 \
+      fetch --quiet --depth=1 origin "refs/tags/$base_tag:refs/tags/$base_tag" \
+      || { echo "analyze: $crate_dir has no tag $base_tag and it could not be fetched" >&2; return 1; }
   fi
 
   local diff_output
-  diff_output=$(git diff --unified=0 "$base_tag..HEAD" -- src/ 2>/dev/null || true)
+  diff_output=$(git diff --unified=0 "$base_tag..HEAD" -- src/)
 
   local feature_flag=""
   if [ -n "$features" ]; then
