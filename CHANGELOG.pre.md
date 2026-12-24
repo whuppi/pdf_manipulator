@@ -21,8 +21,8 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** the web engine refuses to run on web files of another version than your app, or with no setup record, where 6.0.x only warned; the first operation throws `PdfUnsupported` naming the command → run `flutter pub run pdf_manipulator:setup` after every upgrade and deploy `pdf_manipulator_setup.json` with the other files
 - **Breaking:** `convertToPdfA` returns a `PdfAConversionReport`, the level it claims and each fix with its kind and the clauses of the standard it cleared, where it returned nothing, and it never returns a file it has not claimed → read the result instead of validating the file, or ignore it as before
 - **Breaking:** builder and office-import text a standard font cannot encode is drawn from `PdfConfig.fonts` in every path (paragraphs, tables, headers, watermarks, free text, form fields), where it was written as `?`, and a character no face covers throws `PdfFontMissing`, and a script that needs shaping throws `PdfUnsupported` → add a fallback that covers the text
-- Changed the oldest browsers the web engine supports, now computed from what it calls: Chrome 92, Firefox 114 and Safari 15.4, with OPFS mode from Chrome 102, so a page on Chrome 92 to 101 needs the COOP and COEP headers
-- Fixed `cancel()` in Safari not stopping a running operation on a page without the COOP and COEP headers, where the task completed normally; every browser now notices a cancel on such a page within 100 ms
+- Changed the oldest browsers the web engine supports, now computed from what it calls: Chrome 92, Firefox 114 and Safari 15.4, with OPFS mode from Chrome 102, so a page on Chrome 92 to 101 needs the COOP and COEP headers or the Asyncify engine
+- Fixed `cancel()` not stopping a running operation in Safari without the COOP and COEP headers, which every browser now notices within 100 ms, and OPFS mode failing on Chrome 102 to 107 and Safari 15.4 to 16.3, whose file handle methods return promises
 
 ## 6.0.17-dev.0
 

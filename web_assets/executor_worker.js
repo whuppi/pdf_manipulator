@@ -199,7 +199,9 @@ async function dropReader(id, r) {
   // same-agent and race-free by construction. If this worker dies
   // before dropping, the host reclaims the whole directory via the
   // liveness lock instead; no third party ever touches a live file.
-  if (r.opfsHandle) { try { r.opfsHandle.close(); } catch (_) {} }
+  // `close`, `flush` and `getSize` are awaited: Chrome before 108 and Safari
+  // before 16.4 answer them with promises.
+  if (r.opfsHandle) { try { await r.opfsHandle.close(); } catch (_) {} }
   readers.delete(id);
   if (r.opfsFile) {
     // Awaited: whoever drops a reader (exec's finally, releaseHold, reset)
@@ -844,7 +846,7 @@ function removeOverdue(name, entry) {
 
 async function finishAbandoned(name, created) {
   let outcome = 'answered';
-  try { (await created).close(); } catch (err) { outcome = 'rejected (' + (err.name || err) + ')'; }
+  try { await (await created).close(); } catch (err) { outcome = 'rejected (' + (err.name || err) + ')'; }
   let removed = 'removed';
   try {
     await (await laneDir()).removeEntry(name);
@@ -934,7 +936,7 @@ async function opfsWrite(jobId, filename, chunk, offset, last) {
     if (!sh) return retried;
   }
   sh.write(new Uint8Array(chunk), { at: offset });
-  if (last) sh.flush();
+  if (last) await sh.flush();
   return retried;
 }
 
@@ -955,7 +957,7 @@ async function opfsDrop(jobId) {
   const dir = await laneDir();
   for (const f of files) {
     const sh = opfsWriteHandles.get(f);
-    if (sh) { try { sh.close(); } catch (_) {} opfsWriteHandles.delete(f); }
+    if (sh) { try { await sh.close(); } catch (_) {} opfsWriteHandles.delete(f); }
     const name = physicalNames.get(f) ?? f;
     physicalNames.delete(f);
     if (abandonedFiles.has(name)) continue;
@@ -1011,7 +1013,7 @@ function writeToSpool(sinkIndex, chunk) {
 
 // The bytes of one sink's spool, flushed; called once the engine returned.
 function flushSpools() {
-  return spools.map((spool) => { spool.sh.flush(); return spool.size; });
+  return Promise.all(spools.map(async (spool) => { await spool.sh.flush(); return spool.size; }));
 }
 
 function spoolRead(msg) {
@@ -1060,7 +1062,7 @@ async function resetLane() {
   await settleSetAsides();
   await Promise.allSettled([...housekeeping]);
   for (const [id, r] of [...readers]) await dropReader(id, r);
-  for (const sh of opfsWriteHandles.values()) { try { sh.close(); } catch (_) {} }
+  for (const sh of opfsWriteHandles.values()) { try { await sh.close(); } catch (_) {} }
   opfsWriteHandles.clear();
   physicalNames.clear();
   spoolNames.clear();
@@ -1171,7 +1173,7 @@ async function exec(msg) {
       opfsWriteHandles.delete(file);
       onDisk = physicalNames.get(file) ?? file;
       physicalNames.delete(file);
-      length = handle.getSize();
+      length = await handle.getSize();
       jobFiles.get(jobId)?.delete(file);
     }
     const id = nextReaderId++;
@@ -1198,7 +1200,7 @@ async function exec(msg) {
       responseBytes = execute(statePtr, new Uint8Array(requestBytes), packed, heldCount, sinkCount);
     }
 
-    if (ioMode === 'opfs' && sinkCount > 0) spoolOut = flushSpools();
+    if (ioMode === 'opfs' && sinkCount > 0) spoolOut = await flushSpools();
 
     // Promote kept readers to held (success responses only — status 1).
     // keepSources indexes the op's OWN sources, which sit after the

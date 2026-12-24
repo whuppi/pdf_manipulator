@@ -755,6 +755,19 @@
       }
     },
     {
+      "call": "web member Event.preventDefault",
+      "key": "api.Event.preventDefault",
+      "since": {
+        "chrome": "1",
+        "chrome_android": "18",
+        "firefox": "1",
+        "safari": "1",
+        "safari_ios": "1",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
       "call": "web member EventStreamProvider.forTarget",
       "note": "a member of an object with no data of its own"
     },

@@ -335,7 +335,8 @@ class WebExecutorBooter implements ExecutorBooter {
     }
     throw PdfUnsupported(
       'no web I/O mode can run here: opfs needs the origin private file '
-      'system, which this browser does not open, and asyncify needs the '
+      'system with sync access handles in a worker, which this browser does '
+      'not have, and asyncify needs the '
       'Asyncify wasm, which the app did not ship (set asyncify: true under '
       'hooks: user_defines: pdf_manipulator: and run $_setupCommand).',
     );
@@ -516,17 +517,67 @@ class WebExecutorBooter implements ExecutorBooter {
   static bool get _hasSharedArrayBuffer =>
       globalContext.hasProperty('SharedArrayBuffer'.toJS).toDart;
 
-  /// Whether the origin private file system opens: `getDirectory()` resolves.
-  /// Some private-browsing modes reject it, so the property merely existing
-  /// proves nothing.
+  /// Whether OPFS mode can run: the origin private file system opens
+  /// (`getDirectory()` resolves; some private-browsing modes reject it, so the
+  /// property merely existing proves nothing) and a worker has sync access
+  /// handles, which Chrome got later, in 102.
   static Future<bool> _opfsRuns() async {
     try {
       await web.window.navigator.storage.getDirectory().toDart;
-      return true;
     } catch (_) {
       return false;
     }
+    return syncHandleProbe ??= _probeSyncHandles();
   }
+
+  /// Whether this page's workers have sync access handles: asked once, since a
+  /// browser does not change under a page. Tests that hide the handle from a
+  /// worker clear it.
+  static Future<bool>? syncHandleProbe;
+
+  /// A page cannot see `createSyncAccessHandle`, so a throwaway worker
+  /// answers. Where none can be asked (a content policy without blob workers),
+  /// true: the first job then says.
+  static Future<bool> _probeSyncHandles() async {
+    const script =
+        "postMessage(typeof FileSystemFileHandle === 'function' && "
+        "'createSyncAccessHandle' in FileSystemFileHandle.prototype);";
+    final url = web.URL.createObjectURL(
+      web.Blob(
+        [script.toJS].toJS,
+        web.BlobPropertyBag(type: 'application/javascript'),
+      ),
+    );
+    web.Worker? worker;
+    StreamSubscription<web.MessageEvent>? message;
+    StreamSubscription<web.Event>? error;
+    final answer = Completer<bool>();
+    try {
+      final probe = worker = web.Worker(
+        url.toJS,
+        web.WorkerOptions(type: 'module'),
+      );
+      message = _messageEvents.forTarget(probe).listen((event) {
+        if (!answer.isCompleted) {
+          answer.complete((event.data! as JSBoolean).toDart);
+        }
+      });
+      error = _errorEvents.forTarget(probe).listen((event) {
+        event.preventDefault();
+        if (!answer.isCompleted) answer.complete(true);
+      });
+      return await answer.future.timeout(_probeBound, onTimeout: () => true);
+    } catch (_) {
+      return true;
+    } finally {
+      unawaited(message?.cancel());
+      unawaited(error?.cancel());
+      worker?.terminate();
+      web.URL.revokeObjectURL(url);
+    }
+  }
+
+  static const _probeBound = Duration(seconds: 5);
 
   static Future<void> _requireRunnable(
     PdfIoMode mode,
@@ -551,7 +602,8 @@ class WebExecutorBooter implements ExecutorBooter {
       PdfIoMode.opfs =>
         await _opfsRuns()
             ? null
-            : 'this browser does not open its origin private file system',
+            : 'this browser does not open its origin private file system, or '
+                  'its workers have no sync access handle',
     };
     if (lacks != null) {
       throw PdfUnsupported('webIoMode ${mode.name} cannot run here: $lacks.');
