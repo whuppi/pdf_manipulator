@@ -6,11 +6,11 @@
 // round-trip the log:
 //
 //   hide             paths (as requested, e.g.
-//                    `web_assets/pdf_oxide_asyncify_bg.0.wasm`) the server
+//                    `web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm`) the server
 //                    answers with 404;
 //   spa              true: a single-page-app host, which answers every path
 //                    that is hidden or has no file with 200 and an HTML page;
-//   manifestWithout  module names the served pdf_oxide_manifest.json leaves
+//   manifestWithout  module names the served pdf_manipulator_engine_manifest.json leaves
 //                    out, as the manifest of an app that did not ship them;
 //   corrupt          paths whose served body has one byte changed;
 //   truncate         paths whose served body lacks its last bytes;
@@ -43,7 +43,7 @@
 // order the server saw them.
 //
 //   final channel = spawnHybridUri('/test/harness/audited_asset_server.dart',
-//       message: {'hide': ['web_assets/pdf_oxide_asyncify_bg.0.wasm']},
+//       message: {'hide': ['web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm']},
 //       stayAlive: true);
 //   final events = StreamQueue(channel.stream);
 //   final port = (await events.next as double).toInt();
@@ -61,7 +61,7 @@ import 'package:shelf_static/shelf_static.dart';
 import 'package:stream_channel/stream_channel.dart';
 
 const _headers = {'Access-Control-Allow-Origin': '*'};
-const _manifest = 'web_assets/pdf_oxide_manifest.json';
+const _manifest = 'web_assets/pdf_manipulator_engine_manifest.json';
 const _record = 'web_assets/pdf_manipulator_setup.json';
 final _scope = RegExp(r'^t\d+$');
 

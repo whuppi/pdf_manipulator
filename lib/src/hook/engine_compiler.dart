@@ -121,7 +121,7 @@ Map<String, String> iosLinkerEnv(String targetTriple) {
     'IPHONEOS_DEPLOYMENT_TARGET': '13.0',
     'CARGO_TARGET_${envKey}_RUSTFLAGS':
         '-C link-arg=-Wl,-headerpad_max_install_names '
-        '-C link-arg=-Wl,-install_name,@rpath/libpdf_oxide.dylib',
+        '-C link-arg=-Wl,-install_name,@rpath/libpdf_manipulator_engine.dylib',
   };
 }
 
@@ -414,7 +414,7 @@ String? _latestVersionSubdir(String base) {
   return p.join(base, names.last);
 }
 
-/// Builds the web assets of the engine into [outDir]: `pdf_oxide.js`, and the
+/// Builds the web assets of the engine into [outDir]: `pdf_manipulator_engine.js`, and the
 /// parts and manifest of the normal wasm, with [asyncify] those of the
 /// Asyncify wasm too, and the shipped faces in `fonts/`. The whole modules exist only in a temp folder for the
 /// time of the build. Any Asyncify module [outDir] held is gone unless
@@ -437,8 +437,8 @@ Future<void> buildWasmParts({
     );
     outDir.createSync(recursive: true);
     File(
-      p.join(whole.path, 'pdf_oxide.js'),
-    ).copySync(p.join(outDir.path, 'pdf_oxide.js'));
+      p.join(whole.path, 'pdf_manipulator_engine.js'),
+    ).copySync(p.join(outDir.path, 'pdf_manipulator_engine.js'));
     removeWasmModule(outDir, asyncifyWasmModule);
     writeWasmParts(
       wasm: File(p.join(whole.path, '$normalWasmModule.wasm')),
@@ -528,8 +528,8 @@ List<String> remapPathArgs({
 
 /// Compiles the engine to wasm32 and post-processes it (wasm-bindgen +
 /// wasm-opt) via the workspace's `bindgen_runner` crate, writing
-/// `pdf_oxide.js` + `pdf_oxide_bg.wasm` into [outDir], and with [asyncify]
-/// also `pdf_oxide_asyncify_bg.wasm` ([buildAsyncifyWasm]). [build] sets
+/// `pdf_manipulator_engine.js` + `pdf_manipulator_engine_bg.wasm` into [outDir], and with [asyncify]
+/// also `pdf_manipulator_engine_asyncify_bg.wasm` ([buildAsyncifyWasm]). [build] sets
 /// cargo's release profile and wasm-opt's level for both. These are whole
 /// modules, the input of the cut ([buildWasmParts]); never a web asset.
 Future<void> compileWasmEngine({
@@ -616,8 +616,8 @@ Future<void> compileWasmEngine({
   if (asyncify) {
     await buildAsyncifyWasm(
       packageRoot: packageRoot,
-      wasm: File(p.join(outDir.path, 'pdf_oxide_bg.wasm')),
-      out: File(p.join(outDir.path, 'pdf_oxide_asyncify_bg.wasm')),
+      wasm: File(p.join(outDir.path, 'pdf_manipulator_engine_bg.wasm')),
+      out: File(p.join(outDir.path, 'pdf_manipulator_engine_asyncify_bg.wasm')),
       build: build,
     );
   }

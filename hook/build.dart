@@ -247,7 +247,7 @@ Future<void> _resolveNative({
 // Flutter serves destDir as static files — no registration needed.
 //
 // Two asset types with different compile fallbacks:
-//   WASM build outputs (the wasm parts, pdf_oxide_manifest.json, pdf_oxide.js)
+//   WASM build outputs (the wasm parts, pdf_manipulator_engine_manifest.json, pdf_manipulator_engine.js)
 //     → cargo + bindgen_runner, cut by writeWasmParts
 //   Hand-written JS (executor_worker.js) → copy from package
 //
@@ -592,7 +592,7 @@ Future<void> _compileNativeFromHook(
   );
 }
 
-// ── Web: WASM build outputs (pdf_oxide.js, the wasm parts, the manifest) ───
+// ── Web: WASM build outputs (pdf_manipulator_engine.js, the wasm parts, the manifest) ───
 //
 // Pure Dart + cargo, like the native hook path: compile the engine to
 // wasm32, then run the workspace's own bindgen_runner crate, which
@@ -630,7 +630,7 @@ Future<Directory> _defaultWebOutputs(
   final intact =
       built.modules.containsKey(normalWasmModule) &&
       verifyWasmParts(webAssets, built).isEmpty &&
-      File('${webAssets.path}/pdf_oxide.js').existsSync();
+      File('${webAssets.path}/pdf_manipulator_engine.js').existsSync();
   // The faces are copies of engine source files, not a product of the
   // compile: a folder that lacks some gets them without a rebuild.
   if (shippedFaceProblems(webAssets, constants).isNotEmpty) {

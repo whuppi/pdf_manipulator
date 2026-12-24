@@ -1147,7 +1147,7 @@
     {
       "call": "web need javascript.operators.import",
       "key": "javascript.operators.import",
-      "note": "the worker loads pdf_oxide.js with import()",
+      "note": "the worker loads pdf_manipulator_engine.js with import()",
       "since": {
         "chrome": "63",
         "chrome_android": "63",

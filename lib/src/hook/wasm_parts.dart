@@ -1,5 +1,5 @@
 // The web wasm as parts: every module the package ships is cut into parts of
-// wasmPartBytes, listed with their hashes in pdf_oxide_manifest.json. Every
+// wasmPartBytes, listed with their hashes in pdf_manipulator_engine_manifest.json. Every
 // producer (`make build-wasm`, the release, the hook's from-source build) cuts
 // through writeWasmParts, so there is one cut and one manifest shape. The
 // browser side, executor_worker.js and host.dart, joins the parts it reads from
@@ -15,14 +15,14 @@ import 'package:path/path.dart' as p;
 import 'build_constants.dart';
 
 /// The manifest file beside `executor_worker.js`.
-const wasmManifestFile = 'pdf_oxide_manifest.json';
+const wasmManifestFile = 'pdf_manipulator_engine_manifest.json';
 
 /// The module every mode but Asyncify runs.
-const normalWasmModule = 'pdf_oxide_bg';
+const normalWasmModule = 'pdf_manipulator_engine_bg';
 
 /// The Asyncify engine's module: shipped only to apps that set
 /// `asyncify: true`, and fetched by a browser only in Asyncify mode.
-const asyncifyWasmModule = 'pdf_oxide_asyncify_bg';
+const asyncifyWasmModule = 'pdf_manipulator_engine_asyncify_bg';
 
 const _moduleOrder = [normalWasmModule, asyncifyWasmModule];
 
@@ -95,7 +95,7 @@ class WasmModule {
   };
 }
 
-/// `pdf_oxide_manifest.json`: the modules a web build shipped, by name.
+/// `pdf_manipulator_engine_manifest.json`: the modules a web build shipped, by name.
 class WasmManifest {
   /// A manifest of [modules].
   const WasmManifest(this.modules);

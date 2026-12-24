@@ -15,7 +15,10 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-const _files = ['web_assets/executor_worker.js', 'web_assets/pdf_oxide.js'];
+const _files = [
+  'web_assets/executor_worker.js',
+  'web_assets/pdf_manipulator_engine.js',
+];
 
 const _calls = <String, String?>{
   'AbortController': null,

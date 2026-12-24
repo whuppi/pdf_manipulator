@@ -15,8 +15,8 @@ import '../../../harness/test_source_sink.dart';
 import '../../../harness/timeouts.dart';
 
 const _asyncifyParts = [
-  'web_assets/pdf_oxide_asyncify_bg.0.wasm',
-  'web_assets/pdf_oxide_asyncify_bg.1.wasm',
+  'web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm',
+  'web_assets/pdf_manipulator_engine_asyncify_bg.1.wasm',
 ];
 
 void registerWebAsyncifyAssetTests({
@@ -39,7 +39,7 @@ void registerWebAsyncifyAssetTests({
       test('a page without the Asyncify wasm never asks for it', () async {
         final server = await AuditedServer.start(
           _asyncifyParts,
-          manifestWithout: const ['pdf_oxide_asyncify_bg'],
+          manifestWithout: const ['pdf_manipulator_engine_asyncify_bg'],
         );
         final pdf = Pdf(
           config: PdfConfig(webWorkerUrl: server.workerUrl, webIoMode: mode),
@@ -51,8 +51,14 @@ void registerWebAsyncifyAssetTests({
         await pdf.dispose();
         await server.settle();
 
-        expect(server.asked('pdf_oxide_asyncify_bg.0.wasm'), isEmpty);
-        expect(server.asked('pdf_oxide_asyncify_bg.1.wasm'), isEmpty);
+        expect(
+          server.asked('pdf_manipulator_engine_asyncify_bg.0.wasm'),
+          isEmpty,
+        );
+        expect(
+          server.asked('pdf_manipulator_engine_asyncify_bg.1.wasm'),
+          isEmpty,
+        );
         await restoreSuiteConfig();
       }, timeout: t(4));
     }
@@ -62,7 +68,7 @@ void registerWebAsyncifyAssetTests({
       () async {
         final server = await AuditedServer.start(
           _asyncifyParts,
-          manifestWithout: const ['pdf_oxide_asyncify_bg'],
+          manifestWithout: const ['pdf_manipulator_engine_asyncify_bg'],
         );
         final pdf = Pdf(
           config: PdfConfig(
@@ -76,7 +82,10 @@ void registerWebAsyncifyAssetTests({
             isA<PdfUnsupported>().having(
               (e) => e.message,
               'message',
-              allOf(contains('asyncify'), contains('pdf_oxide_manifest.json')),
+              allOf(
+                contains('asyncify'),
+                contains('pdf_manipulator_engine_manifest.json'),
+              ),
             ),
           ),
         );
@@ -113,8 +122,8 @@ void registerWebAsyncifyAssetTests({
           // this file may have served it; what this instance must never do
           // is ask for the normal one. The engine only starts on the
           // Asyncify build: the worker refuses a module without its exports.
-          expect(server.asked('pdf_oxide_bg.0.wasm'), isEmpty);
-          expect(server.asked('pdf_oxide_bg.1.wasm'), isEmpty);
+          expect(server.asked('pdf_manipulator_engine_bg.0.wasm'), isEmpty);
+          expect(server.asked('pdf_manipulator_engine_bg.1.wasm'), isEmpty);
 
           await restoreSuiteConfig();
         },

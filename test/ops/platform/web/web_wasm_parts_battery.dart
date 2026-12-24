@@ -21,20 +21,21 @@ import '../../../harness/audited_server.dart';
 import '../../../harness/test_source_sink.dart';
 import '../../../harness/timeouts.dart';
 
-const _manifestPath = 'web_assets/pdf_oxide_manifest.json';
+const _manifestPath = 'web_assets/pdf_manipulator_engine_manifest.json';
 
 /// The module [mode] runs, and the file names of its parts that
 /// `web_assets/` holds.
-String _moduleOf(PdfIoMode mode) =>
-    mode == PdfIoMode.asyncify ? 'pdf_oxide_asyncify_bg' : 'pdf_oxide_bg';
+String _moduleOf(PdfIoMode mode) => mode == PdfIoMode.asyncify
+    ? 'pdf_manipulator_engine_asyncify_bg'
+    : 'pdf_manipulator_engine_bg';
 
 String _partPath(String module, int n) => 'web_assets/$module.$n.wasm';
 
 void registerWebWasmPartsTests({required PdfIoMode mode}) {
   final module = _moduleOf(mode);
   final other = mode == PdfIoMode.asyncify
-      ? 'pdf_oxide_bg'
-      : 'pdf_oxide_asyncify_bg';
+      ? 'pdf_manipulator_engine_bg'
+      : 'pdf_manipulator_engine_asyncify_bg';
 
   group('web wasm parts (${mode.name})', () {
     // One server serves the group, and each test gets a location of its own on
@@ -81,7 +82,9 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
       await pdf.dispose();
       await server.settle();
 
-      expect(server.asked('pdf_oxide_manifest.json'), ['GET $_manifestPath']);
+      expect(server.asked('pdf_manipulator_engine_manifest.json'), [
+        'GET $_manifestPath',
+      ]);
       final wasm = server.asked('.wasm');
       final pattern = RegExp('^GET web_assets/$module\\.(\\d+)\\.wasm\$');
       final numbers = [
@@ -98,7 +101,9 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
       expect(server.asked('$other.0.wasm'), isEmpty);
       expect(
         server.requests.where(
-          (r) => r.endsWith('/pdf_oxide_bg.wasm') || r.endsWith('_bg.wasm'),
+          (r) =>
+              r.endsWith('/pdf_manipulator_engine_bg.wasm') ||
+              r.endsWith('_bg.wasm'),
         ),
         isEmpty,
         reason: 'a whole wasm is never fetched',
@@ -115,11 +120,13 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
       await slow.begin(const []);
       final manifest = slow.workerUrl.replaceFirst(
         'executor_worker.js',
-        'pdf_oxide_manifest.json',
+        'pdf_manipulator_engine_manifest.json',
       );
       await web.window.fetch(manifest.toJS).toDart;
       await slow.settle();
-      expect(slow.asked('pdf_oxide_manifest.json'), ['GET $_manifestPath']);
+      expect(slow.asked('pdf_manipulator_engine_manifest.json'), [
+        'GET $_manifestPath',
+      ]);
     }, timeout: t(12));
 
     // A host that lets a browser keep files for long must not make a page use
@@ -131,7 +138,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
       await cached.begin(const []);
       final manifest = cached.workerUrl.replaceFirst(
         'executor_worker.js',
-        'pdf_oxide_manifest.json',
+        'pdf_manipulator_engine_manifest.json',
       );
       final primed = await web.window.fetch(manifest.toJS).toDart;
       await primed.text().toDart;
@@ -181,7 +188,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
         addTearDown(cached.close);
         await cached.begin(const []);
         final names = [
-          'pdf_oxide_manifest.json',
+          'pdf_manipulator_engine_manifest.json',
           '$module.0.wasm',
           '$module.1.wasm',
         ];
@@ -386,7 +393,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
           final pdf = pdfOn();
           await pdf.ensureInitialized();
           await server.change(
-            hide: ['web_assets/pdf_oxide.js'],
+            hide: ['web_assets/pdf_manipulator_engine.js'],
             manifestRevised: revised,
           );
           await expectLater(
@@ -417,7 +424,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
             (e) => e.message,
             'message',
             allOf(
-              contains('pdf_oxide_manifest.json'),
+              contains('pdf_manipulator_engine_manifest.json'),
               contains('pdf_manipulator:setup'),
             ),
           ),
@@ -438,7 +445,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
           isA<PdfUnsupported>().having(
             (e) => e.message,
             'message',
-            contains('pdf_oxide_manifest.json'),
+            contains('pdf_manipulator_engine_manifest.json'),
           ),
         ),
       );
@@ -454,11 +461,11 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
         () async {
           await server.begin(
             [
-              _partPath('pdf_oxide_asyncify_bg', 0),
-              _partPath('pdf_oxide_asyncify_bg', 1),
+              _partPath('pdf_manipulator_engine_asyncify_bg', 0),
+              _partPath('pdf_manipulator_engine_asyncify_bg', 1),
             ],
             spa: true,
-            manifestWithout: const ['pdf_oxide_asyncify_bg'],
+            manifestWithout: const ['pdf_manipulator_engine_asyncify_bg'],
           );
           final pdf = pdfOn();
           await expectLater(
@@ -469,7 +476,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
                 'message',
                 allOf(
                   contains('asyncify'),
-                  contains('pdf_oxide_manifest.json'),
+                  contains('pdf_manipulator_engine_manifest.json'),
                 ),
               ),
             ),
@@ -488,7 +495,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
           await server.begin(
             const [],
             spa: true,
-            manifestWithout: const ['pdf_oxide_asyncify_bg'],
+            manifestWithout: const ['pdf_manipulator_engine_asyncify_bg'],
           );
           final pdf = pdfOn();
           final doc = await pdf.open(PdfInput(src(minimalPdf)));
@@ -497,8 +504,14 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
           await doc.dispose();
           await pdf.dispose();
           await server.settle();
-          expect(server.asked('pdf_oxide_asyncify_bg.0.wasm'), isEmpty);
-          expect(server.asked('pdf_oxide_asyncify_bg.1.wasm'), isEmpty);
+          expect(
+            server.asked('pdf_manipulator_engine_asyncify_bg.0.wasm'),
+            isEmpty,
+          );
+          expect(
+            server.asked('pdf_manipulator_engine_asyncify_bg.1.wasm'),
+            isEmpty,
+          );
         },
         timeout: t(4),
       );
@@ -520,7 +533,7 @@ Future<_BootOutcome> _bootWorker(
 ) async {
   final base = workerUrl.substring(0, workerUrl.lastIndexOf('/') + 1);
   final response = await web.window
-      .fetch('${base}pdf_oxide_manifest.json'.toJS)
+      .fetch('${base}pdf_manipulator_engine_manifest.json'.toJS)
       .toDart;
   final manifest =
       jsonDecode((await response.text().toDart).toDart) as Map<String, dynamic>;

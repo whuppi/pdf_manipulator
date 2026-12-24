@@ -11,16 +11,16 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 
 a="$dir/artifacts"
 put() { mkdir -p "$(dirname "$a/$1")"; echo x > "$a/$1"; }
-for t in arm arm64 x64 x86; do put "bin-android/android-$t/libpdf_oxide.so"; done
-put bin-ios/ios-arm64/libpdf_oxide.dylib
-put bin-ios/ios-sim-arm64/libpdf_oxide.dylib
-put bin-ios/ios-sim-x64/libpdf_oxide.dylib
+for t in arm arm64 x64 x86; do put "bin-android/android-$t/libpdf_manipulator_engine.so"; done
+put bin-ios/ios-arm64/libpdf_manipulator_engine.dylib
+put bin-ios/ios-sim-arm64/libpdf_manipulator_engine.dylib
+put bin-ios/ios-sim-x64/libpdf_manipulator_engine.dylib
 for t in arm64 x64; do
-  put "bin-linux/linux-$t/libpdf_oxide.so"
-  put "bin-macos/macos-$t/libpdf_oxide.dylib"
-  put "bin-windows/windows-$t/pdf_oxide.dll"
+  put "bin-linux/linux-$t/libpdf_manipulator_engine.so"
+  put "bin-macos/macos-$t/libpdf_manipulator_engine.dylib"
+  put "bin-windows/windows-$t/pdf_manipulator_engine.dll"
 done
-for f in pdf_oxide.js pdf_oxide_manifest.json pdf_oxide_bg.0.wasm pdf_oxide_bg.1.wasm pdf_oxide_asyncify_bg.0.wasm pdf_oxide_asyncify_bg.1.wasm; do
+for f in pdf_manipulator_engine.js pdf_manipulator_engine_manifest.json pdf_manipulator_engine_bg.0.wasm pdf_manipulator_engine_bg.1.wasm pdf_manipulator_engine_asyncify_bg.0.wasm pdf_manipulator_engine_asyncify_bg.1.wasm; do
   put "bin-wasm/wasm/$f"
 done
 for family in Mono Sans Serif; do
@@ -33,7 +33,7 @@ put "bin-wasm/wasm/PdfManipulatorDingbats-Regular.face"
 mkdir -p "$dir/web_assets"
 echo js > "$dir/web_assets/executor_worker.js"
 (cd "$dir" && bash "$here/release_flatten.sh" "$a" "$dir/release" > /dev/null)
-[ -f "$dir/release/ios-sim-x64-libpdf_oxide.dylib" ] && [ -f "$dir/release/wasm-pdf_oxide.js" ] && [ -f "$dir/release/wasm-executor_worker.js" ] || fail "flattened names"
+[ -f "$dir/release/ios-sim-x64-libpdf_manipulator_engine.dylib" ] && [ -f "$dir/release/wasm-pdf_manipulator_engine.js" ] && [ -f "$dir/release/wasm-executor_worker.js" ] || fail "flattened names"
 
 if bash "$here/release_check_assets.sh" "$dir/release" > "$dir/out" 2>&1; then
   fail "it passed without NOTICES.txt"
@@ -44,9 +44,9 @@ echo notices > "$dir/release/NOTICES.txt"
 bash "$here/release_check_assets.sh" "$dir/release" > "$dir/out" 2>&1 || fail "a complete folder failed: $(cat "$dir/out")"
 grep -q "All 34 binaries present" "$dir/out" || fail "count: $(cat "$dir/out")"
 
-echo stray > "$dir/release/linux-x64-libpdf_oxide.a"
+echo stray > "$dir/release/linux-x64-libpdf_manipulator_engine.a"
 if bash "$here/release_check_assets.sh" "$dir/release" > "$dir/out" 2>&1; then
   fail "it uploaded a file nothing asks for"
 fi
-grep -q "Files no release asset names: linux-x64-libpdf_oxide.a" "$dir/out" || fail "it does not name the stray file: $(cat "$dir/out")"
+grep -q "Files no release asset names: linux-x64-libpdf_manipulator_engine.a" "$dir/out" || fail "it does not name the stray file: $(cat "$dir/out")"
 echo "release_assets_test: ok"

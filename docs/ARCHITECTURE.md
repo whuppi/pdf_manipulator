@@ -806,7 +806,7 @@ pinned to the engine's table by `test/runtime/web/read_window_test.dart`).
 |---|---|---|
 | **JSPI** | `WebAssembly.Suspending` suspends wasm, JS fetches async, wasm resumes | Chrome 137+ / Firefox 153+ |
 | **Atomics** | `Atomics.wait` blocks wasm, JS fills a SAB, `Atomics.notify` wakes it | `SharedArrayBuffer` (COOP/COEP headers) |
-| **Asyncify** | The instrumented wasm unwinds at the read or write, the worker awaits the answer and rewinds | The app shipped the Asyncify module (an entry in `pdf_oxide_manifest.json`, `asyncify: true`) |
+| **Asyncify** | The instrumented wasm unwinds at the read or write, the worker awaits the answer and rewinds | The app shipped the Asyncify module (an entry in `pdf_manipulator_engine_manifest.json`, `asyncify: true`) |
 | **OPFS** | Sources past the transfer budget (see **Web reader backings**) are pre-copied to OPFS disk, wasm reads through `SyncAccessHandle` | All modern browsers |
 
 Detection (`WebExecutorBooter.resolveMode`, asynchronous: it first fetches the manifest, once per page and location), best first:
@@ -911,10 +911,10 @@ Static hosts cap each uploaded file (Cloudflare Pages and Workers: 25 MiB), not 
 a module a browser compiles, so every wasm the package ships is cut into parts: consecutive
 pieces of exactly `wasmPartBytes` (16 MiB, `build_constants.dart`), the last one shorter,
 named `<module>.<n>.wasm` (the extension makes hosts pick `application/wasm` and compression).
-The modules are `pdf_oxide_bg` and, with `asyncify: true`, `pdf_oxide_asyncify_bg`. Every module
+The modules are `pdf_manipulator_engine_bg` and, with `asyncify: true`, `pdf_manipulator_engine_asyncify_bg`. Every module
 is cut, even one that would fit in a file, so every mode runs the same join path.
 
-`pdf_oxide_manifest.json` sits beside `executor_worker.js` and lists each module: its bytes,
+`pdf_manipulator_engine_manifest.json` sits beside `executor_worker.js` and lists each module: its bytes,
 the SHA-256 of the whole, and its parts (file, bytes, SHA-256). It is the only way the runtime
 learns which modules exist: there is no probe, so a host that answers any path with an HTML
 page cannot pass for one that shipped Asyncify. One function, `writeWasmParts`
@@ -1219,12 +1219,12 @@ lib/
 web_assets/                                 ← committed in git (except .wasm, which is too large)
 ├── executor_worker.js                      ← the executor body: reader registry, 4 I/O modes,
 │                                              reset, execute (no routing logic)
-├── pdf_oxide.js                            ← wasm-bindgen glue (committed, paired with .wasm)
-├── pdf_oxide_bg.<n>.wasm                   ← the wasm binary in 16 MiB parts (gitignored; built or
+├── pdf_manipulator_engine.js                            ← wasm-bindgen glue (committed, paired with .wasm)
+├── pdf_manipulator_engine_bg.<n>.wasm                   ← the wasm binary in 16 MiB parts (gitignored; built or
 │                                              downloaded from releases)
-├── pdf_oxide_asyncify_bg.<n>.wasm          ← its Asyncify twin's parts, for apps with `asyncify: true`
+├── pdf_manipulator_engine_asyncify_bg.<n>.wasm          ← its Asyncify twin's parts, for apps with `asyncify: true`
 │                                              (gitignored)
-└── pdf_oxide_manifest.json                 ← the modules, parts and hashes (gitignored)
+└── pdf_manipulator_engine_manifest.json                 ← the modules, parts and hashes (gitignored)
 
 build.json                                  ← single source of truth: crate name, repo,
                                                cargo features, web asset map

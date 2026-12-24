@@ -1,5 +1,5 @@
 {
-  "crate": "pdf_oxide",
+  "crate": "pdf_manipulator_engine",
   "repo": "whuppi/pdf_manipulator",
   "baseTag": "v0.3.78",
   "features": {
@@ -7,12 +7,12 @@
     "wasm": "wasm,icc,legacy-crypto,rendering,signatures,pdfa,office,extract"
   },
   "web": {
-    "pdf_oxide_bg.0.wasm": "wasm-pdf_oxide_bg.0.wasm",
-    "pdf_oxide_bg.1.wasm": "wasm-pdf_oxide_bg.1.wasm",
-    "pdf_oxide_asyncify_bg.0.wasm": "wasm-pdf_oxide_asyncify_bg.0.wasm",
-    "pdf_oxide_asyncify_bg.1.wasm": "wasm-pdf_oxide_asyncify_bg.1.wasm",
-    "pdf_oxide_manifest.json": "wasm-pdf_oxide_manifest.json",
-    "pdf_oxide.js": "wasm-pdf_oxide.js",
+    "pdf_manipulator_engine_bg.0.wasm": "wasm-pdf_manipulator_engine_bg.0.wasm",
+    "pdf_manipulator_engine_bg.1.wasm": "wasm-pdf_manipulator_engine_bg.1.wasm",
+    "pdf_manipulator_engine_asyncify_bg.0.wasm": "wasm-pdf_manipulator_engine_asyncify_bg.0.wasm",
+    "pdf_manipulator_engine_asyncify_bg.1.wasm": "wasm-pdf_manipulator_engine_asyncify_bg.1.wasm",
+    "pdf_manipulator_engine_manifest.json": "wasm-pdf_manipulator_engine_manifest.json",
+    "pdf_manipulator_engine.js": "wasm-pdf_manipulator_engine.js",
     "executor_worker.js": "wasm-executor_worker.js",
     "fonts/LiberationMono-Bold.face": "wasm-LiberationMono-Bold.face",
     "fonts/LiberationMono-BoldItalic.face": "wasm-LiberationMono-BoldItalic.face",
@@ -29,12 +29,12 @@
     "fonts/PdfManipulatorDingbats-Regular.face": "wasm-PdfManipulatorDingbats-Regular.face"
   },
   "wasmBuildOutputs": [
-    "pdf_oxide_bg.0.wasm",
-    "pdf_oxide_bg.1.wasm",
-    "pdf_oxide_asyncify_bg.0.wasm",
-    "pdf_oxide_asyncify_bg.1.wasm",
-    "pdf_oxide_manifest.json",
-    "pdf_oxide.js",
+    "pdf_manipulator_engine_bg.0.wasm",
+    "pdf_manipulator_engine_bg.1.wasm",
+    "pdf_manipulator_engine_asyncify_bg.0.wasm",
+    "pdf_manipulator_engine_asyncify_bg.1.wasm",
+    "pdf_manipulator_engine_manifest.json",
+    "pdf_manipulator_engine.js",
     "fonts/LiberationMono-Bold.face",
     "fonts/LiberationMono-BoldItalic.face",
     "fonts/LiberationMono-Italic.face",

@@ -1,5 +1,5 @@
 // The walls around the web wasm. Every module the package ships is cut into
-// parts listed in pdf_oxide_manifest.json, because static hosts cap each
+// parts listed in pdf_manipulator_engine_manifest.json, because static hosts cap each
 // uploaded file (Cloudflare Pages and Workers static assets: 25 MiB), not the
 // module a browser compiles. A file over the cap would deploy as a broken
 // site, so the walls fail here and in the release compile (tool/compile.dart),
@@ -202,8 +202,8 @@ void main() {
       constants.webAssets.keys,
       isNot(
         anyOf(
-          contains('pdf_oxide_bg.wasm'),
-          contains('pdf_oxide_asyncify_bg.wasm'),
+          contains('pdf_manipulator_engine_bg.wasm'),
+          contains('pdf_manipulator_engine_asyncify_bg.wasm'),
         ),
       ),
       reason: 'no whole wasm is a web asset: every module ships as parts',

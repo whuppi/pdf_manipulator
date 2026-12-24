@@ -103,14 +103,14 @@ names:
   next: builtin
 
 # What the scan of the Dart seams does not see: the worker JavaScript
-# (web_assets/executor_worker.js, pdf_oxide.js) and what the compiled
+# (web_assets/executor_worker.js, pdf_manipulator_engine.js) and what the compiled
 # program calls by itself. A new browser API of those files goes into the
 # ranges' `needs_features`, a new language feature here.
 extra_calls:
   - key: javascript.builtins.Array.at
     why: "the JavaScript that Dart compiles calls it where an async function rethrows"
   - key: javascript.operators.import
-    why: "the worker loads pdf_oxide.js with import()"
+    why: "the worker loads pdf_manipulator_engine.js with import()"
   - key: javascript.operators.optional_chaining
     why: "executor_worker.js"
   - key: javascript.operators.nullish_coalescing
@@ -149,7 +149,7 @@ unread:
 checks:
   analyze:
     { group: pkg, title: Analyze, world: linux, timeout_minutes: 15, permissions: &write { packages: write }, permissions_why: &why "the caches the row restores and saves live on ghcr.io", on_forks: true,
-      capabilities: &check-caps { cache-backend: ghcr, rust: true, rust-cache-key: check, rust-vendor-paths: &forks "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-engine-glob: &glob "*_oxide", rust-target-dir-file: &dir ".pdf_manipulator/cargo-target-dir" } }
+      capabilities: &check-caps { cache-backend: ghcr, rust: true, rust-cache-key: check, rust-vendor-paths: &forks "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-engine-glob: &glob "pdf_*", rust-target-dir-file: &dir ".pdf_manipulator/cargo-target-dir" } }
 
   # The floors: the oldest Flutter the package supports, its dependencies at
   # their lower bounds. Dart only, so no Rust.
@@ -219,7 +219,7 @@ checks:
   # a Linux-built wasm.
   test-ops-web:
     { group: pkg, title: Web, world: browsers, timeout_minutes: 18, permissions: *write, permissions_why: *why, on_forks: true,
-      capabilities: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_oxide*_bg.*.wasm web_assets/pdf_oxide_manifest.json", artifact-cache-ready-files: "web_assets/pdf_oxide_bg.0.wasm web_assets/pdf_oxide_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env", artifact-cache-make: build-wasm } }
+      capabilities: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env", artifact-cache-make: build-wasm } }
 
   # ── Integration tests ──
   # The example app built the way a consumer builds it (the hook runs inside
@@ -258,7 +258,7 @@ checks:
       capabilities: { cache-backend: ghcr, xcode-cache: true, xcode-cache-target: macos, rust: true, rust-cache-key: native, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
 
   test-example-web:
-    { group: int, title: Web, world: web, timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true, capabilities: { cache-backend: ghcr, chrome: true, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_oxide*_bg.*.wasm web_assets/pdf_oxide_manifest.json", artifact-cache-ready-files: "web_assets/pdf_oxide_bg.0.wasm web_assets/pdf_oxide_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env", artifact-cache-make: build-wasm } }
+    { group: int, title: Web, world: web, timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true, capabilities: { cache-backend: ghcr, chrome: true, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env", artifact-cache-make: build-wasm } }
 
   test-example-windows:
     { group: int, title: Windows, world: windows, not_in_check: "it runs on Windows only; the Checks rows run it", timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,
@@ -291,7 +291,7 @@ checks:
 
   verify-web:
     { group: verify, title: Web, world: hosts, timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,
-      capabilities: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_oxide*_bg.*.wasm web_assets/pdf_oxide_manifest.json", artifact-cache-ready-files: "web_assets/pdf_oxide_bg.0.wasm web_assets/pdf_oxide_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env", artifact-cache-make: build-wasm } }
+      capabilities: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env", artifact-cache-make: build-wasm } }
 
   verify-windows:
     { group: verify, title: Windows, world: windows, not_in_check: "it runs on Windows only; the Checks rows run it", timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,

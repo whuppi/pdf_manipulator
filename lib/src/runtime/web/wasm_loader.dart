@@ -1,7 +1,7 @@
 // The wasm manifest and the main thread's loader of a wasm module.
 //
 // Part of lease.dart. Every module the package ships is cut into parts listed
-// in pdf_oxide_manifest.json (see lib/src/hook/wasm_parts.dart); nothing
+// in pdf_manipulator_engine_manifest.json (see lib/src/hook/wasm_parts.dart); nothing
 // fetches a whole `.wasm`. [_compileParts] is the main-thread twin of
 // compileParts in executor_worker.js, which the worker runs when the host
 // could not compile for a reason other than a part at fault: both fetch every
@@ -12,7 +12,7 @@
 
 part of 'lease.dart';
 
-/// `pdf_oxide_manifest.json`: the modules the app shipped, by name.
+/// `pdf_manipulator_engine_manifest.json`: the modules the app shipped, by name.
 class _WasmManifest {
   _WasmManifest._(this.modules, this.text);
 

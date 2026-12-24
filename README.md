@@ -116,7 +116,7 @@ An unknown flag is refused and nothing is written.
 The command never carries config flags. `keep` and `build` live in your
 pubspec (see The engine binary) — web reads the same block native does.
 
-Setup writes into `web/pdf_manipulator/`: `executor_worker.js`, `pdf_oxide.js`, `pdf_oxide_manifest.json` and the wasm in parts of 16 MiB (`pdf_oxide_bg.0.wasm`, `pdf_oxide_bg.1.wasm`, and with `asyncify: true` the `pdf_oxide_asyncify_bg.<n>.wasm` ones), the twelve standard faces in `fonts/`, and `pdf_manipulator_setup.json`, the record of the version, the pubspec settings and each file's hash that `--check` and the page read. Keep it with the other files: when it names another version than your app runs, or is missing, the page refuses to run the engine, and the first operation throws `PdfUnsupported` naming the command. An app with no `web/` folder is refused (`flutter create --platforms web .` makes one).
+Setup writes into `web/pdf_manipulator/`: `executor_worker.js`, `pdf_manipulator_engine.js`, `pdf_manipulator_engine_manifest.json` and the wasm in parts of 16 MiB (`pdf_manipulator_engine_bg.0.wasm`, `pdf_manipulator_engine_bg.1.wasm`, and with `asyncify: true` the `pdf_manipulator_engine_asyncify_bg.<n>.wasm` ones), the twelve standard faces in `fonts/`, and `pdf_manipulator_setup.json`, the record of the version, the pubspec settings and each file's hash that `--check` and the page read. Keep it with the other files: when it names another version than your app runs, or is missing, the page refuses to run the engine, and the first operation throws `PdfUnsupported` naming the command. An app with no `web/` folder is refused (`flutter create --platforms web .` makes one).
 
 Files that an earlier setup wrote and this version no longer uses are removed from that folder. A file of your own there is left alone and named in the output, and a file of setup's that you edited is replaced, with a line that says so.
 
@@ -951,9 +951,9 @@ final pdf = Pdf(config: PdfConfig(webIoMode: PdfIoMode.atomics)); // pin a mode
 final mode = await pdf.ensureInitialized(); // or just check
 ```
 
-Forcing a mode the browser cannot run, or Asyncify when your app did not ship its WASM (no entry in `pdf_oxide_manifest.json`), throws `PdfUnsupported` when the `Pdf` initializes (`ensureInitialized`, or its first operation); it never falls back silently. A missing or unreadable `pdf_oxide_manifest.json` is the same error, naming the file and the setup command.
+Forcing a mode the browser cannot run, or Asyncify when your app did not ship its WASM (no entry in `pdf_manipulator_engine_manifest.json`), throws `PdfUnsupported` when the `Pdf` initializes (`ensureInitialized`, or its first operation); it never falls back silently. A missing or unreadable `pdf_manipulator_engine_manifest.json` is the same error, naming the file and the setup command.
 
-**Self-hosting the assets.** Serve `.wasm` files as `application/wasm` with compression on: a static host picks the compression from the extension, and the parts total 9.2 MB gzipped (11.7 MB with Asyncify). Keep every file beside `executor_worker.js`. A service worker that precaches assets reads `pdf_oxide_manifest.json` and caches the parts it lists. The page checks each part's size and SHA-256 against the manifest. If you deploy while a tab is open and a new worker then fails to start, the error says that the app was updated and the page must be reloaded.
+**Self-hosting the assets.** Serve `.wasm` files as `application/wasm` with compression on: a static host picks the compression from the extension, and the parts total 9.2 MB gzipped (11.7 MB with Asyncify). Keep every file beside `executor_worker.js`. A service worker that precaches assets reads `pdf_manipulator_engine_manifest.json` and caches the parts it lists. The page checks each part's size and SHA-256 against the manifest. If you deploy while a tab is open and a new worker then fails to start, the error says that the app was updated and the page must be reloaded.
 
 **Enable streaming on older browsers.** Chrome 137+ / Firefox 153+ / Safari 27+ already stream via JSPI with no setup. For older browsers that have `SharedArrayBuffer`, two server headers switch the fallback from disk-copy (OPFS) to streaming (Atomics):
 
@@ -983,7 +983,7 @@ hooks:
       asyncify: true   # false (default) ships nothing new
 ```
 
-Setup then also provides the Asyncify wasm's parts, `pdf_oxide_asyncify_bg.0.wasm` and onward, next to the normal one and listed in `pdf_oxide_manifest.json`: downloaded for the full engine, built from source for a `keep:` subset. A browser fetches only the parts of the module its mode runs, so JSPI, Atomics and OPFS visitors never download the larger one; auto-detection picks Asyncify only where OPFS cannot run.
+Setup then also provides the Asyncify wasm's parts, `pdf_manipulator_engine_asyncify_bg.0.wasm` and onward, next to the normal one and listed in `pdf_manipulator_engine_manifest.json`: downloaded for the full engine, built from source for a `keep:` subset. A browser fetches only the parts of the module its mode runs, so JSPI, Atomics and OPFS visitors never download the larger one; auto-detection picks Asyncify only where OPFS cannot run.
 
 The trade-off, plainly: the Asyncify module is about a third larger than the normal one (the full engine: 33.0 MB against 24.2 MB, 11.7 MB against 9.2 MB gzipped), because most of the engine can be in the middle of a read when it stops. Every module ships as parts of 16 MiB, so neither reaches the 25 MiB per-file limit of Cloudflare Pages and Workers static assets. The instrumented engine also runs slower, and every read is a round trip to the page: on a 300 MB text PDF, opening and extracting 50 pages took 93 s with Asyncify against 41 s with OPFS (the copy included), and merging two such files 16–19 s against 9–10 s. Turn it on when streaming matters more than those costs, and measure your own files.
 

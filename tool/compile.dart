@@ -42,9 +42,9 @@ class _Target {
   final String lib;
 }
 
-const _dylib = 'libpdf_oxide.dylib';
-const _so = 'libpdf_oxide.so';
-const _dll = 'pdf_oxide.dll';
+const _dylib = 'libpdf_manipulator_engine.dylib';
+const _so = 'libpdf_manipulator_engine.so';
+const _dll = 'pdf_manipulator_engine.dll';
 
 const _macos = [
   _Target('aarch64-apple-darwin', 'macos-arm64', _dylib),
@@ -259,7 +259,11 @@ Future<void> _doWasm() async {
     final wasmOut = Directory(p.join(base, 'wasm'))
       ..createSync(recursive: true);
     final manifest = WasmManifest.load(webAssets);
-    for (final f in ['pdf_oxide.js', wasmManifestFile, ...manifest.files]) {
+    for (final f in [
+      'pdf_manipulator_engine.js',
+      wasmManifestFile,
+      ...manifest.files,
+    ]) {
       File(p.join(webAssets.path, f)).copySync(p.join(wasmOut.path, f));
     }
     // The shipped faces go flat: a release asset is a file name, and the

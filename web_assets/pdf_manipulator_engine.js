@@ -150,7 +150,7 @@ function __wbg_get_imports() {
     };
     return {
         __proto__: null,
-        "./pdf_oxide_bg.js": import0,
+        "./pdf_manipulator_engine_bg.js": import0,
     };
 }
 
@@ -320,7 +320,7 @@ async function __wbg_init(module_or_path) {
     }
 
     if (module_or_path === undefined) {
-        module_or_path = new URL('pdf_oxide_bg.wasm', import.meta.url);
+        module_or_path = new URL('pdf_manipulator_engine_bg.wasm', import.meta.url);
     }
     const imports = __wbg_get_imports();
 
