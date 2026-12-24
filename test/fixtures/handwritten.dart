@@ -89,8 +89,13 @@ final Uint8List fileIdPdf = _offsetPdf(
 /// Three pages that each say which they are: the page at `i` shows the text
 /// `PAGE-` and the letter at `i`, is `200 + 10 * i + base` high, has a text
 /// annotation `NOTE-` letter with an appearance, a text field named after its
-/// letter, and draws an image `i + 2` pixels wide.
-Uint8List distinctPagesPdf({String letters = 'ABC', int base = 0}) {
+/// letter, and draws an image `i + 2` pixels wide. With [turned] it is also
+/// shown `90 * i` degrees turned.
+Uint8List distinctPagesPdf({
+  String letters = 'ABC',
+  int base = 0,
+  bool turned = false,
+}) {
   // Objects: 1 catalog, 2 page tree, 3 font, then six per page.
   final kids = [for (var i = 0; i < letters.length; i++) '${4 + 6 * i} 0 R'];
   final fields = [for (var i = 0; i < letters.length; i++) '${8 + 6 * i} 0 R'];
@@ -108,6 +113,7 @@ Uint8List distinctPagesPdf({String letters = 'ABC', int base = 0}) {
     final page =
         '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 ${200 + 10 * i + base}] '
         '/Resources << /Font << /F1 3 0 R >> /XObject << /Im0 ${at + 2} 0 R >> >> '
+        '${turned ? '/Rotate ${90 * i} ' : ''}'
         '/Contents ${at + 1} 0 R /Annots [${at + 3} 0 R ${at + 4} 0 R] >>';
     final image =
         '<< /Type /XObject /Subtype /Image /Width ${i + 2} /Height 1 '

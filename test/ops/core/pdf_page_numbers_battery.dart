@@ -160,23 +160,53 @@ void registerPageNumberTests(Pdf Function() createPdf) {
     }
 
     for (final order in _orders) {
-      test('pageInfo ${order.name} reads the page it was asked for', () async {
+      // The height says which page of which document it is. The pages opened
+      // are turned by their place; the appended ones are upright.
+      final letter = order.left[order.n];
+      final of = 'ABC'.contains(letter) ? 'ABC' : 'DEF';
+      final height = (of == 'ABC' ? 200 : 300) + 10 * of.indexOf(letter);
+      final turn = of == 'ABC' ? of.indexOf(letter) : 0;
+
+      /// An editor of the turned pages in this order.
+      Future<PdfEditorHandle> turned() async {
         final editor = await createPdf().edit(
-          PdfInput(src(distinctPagesPdf())),
+          PdfInput(src(distinctPagesPdf(turned: true))),
         );
+        await order.apply(editor);
+        return editor;
+      }
+
+      test('pageInfo ${order.name} reads the page it was asked for', () async {
+        final editor = await turned();
         try {
-          await order.apply(editor);
-          final info = await editor.pageInfo(pages: PdfPages.single(order.n));
-          final letter = order.left[order.n];
-          // The height says which page of which document it is.
-          final at = 'ABC'.indexOf(letter);
-          expect(
-            info.single.height,
-            at >= 0 ? 200 + 10 * at : 300 + 10 * 'DEF'.indexOf(letter),
-          );
+          final info = (await editor.pageInfo(
+            pages: PdfPages.single(order.n),
+          )).single;
+          expect(info.height, height);
+          expect(info.rotation, PdfRotation.values[turn]);
         } finally {
           await editor.dispose();
         }
+      }, timeout: t(2));
+
+      test('a turn ${order.name} starts from the page\'s own', () async {
+        final editor = await turned();
+        final sink = TestSink();
+        try {
+          await editor.rotatePages(
+            pages: PdfPages.single(order.n),
+            by: PdfRotation.r90,
+          );
+          await editor.save(sink);
+        } finally {
+          await editor.dispose();
+        }
+        final doc = await createPdf().open(PdfInput(src(sink.takeBytes())));
+        expect(
+          (await doc.pageInfo())[order.n].rotation,
+          PdfRotation.values[(turn + 1) % 4],
+        );
+        await doc.dispose();
       }, timeout: t(2));
 
       final merged = order.name == 'on a merged page';
