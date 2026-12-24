@@ -45,8 +45,11 @@
 
 import 'dart:async';
 
+import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart'
+    show WireErrorKind;
 import 'package:pdf_manipulator/src/runtime/lane.dart';
 import 'package:pdf_manipulator/src/runtime/wire_peek.dart';
+import 'package:pdf_manipulator/src/types/errors.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
 
 /// Most executors alive at once in one pool. Instances the app never
@@ -649,7 +652,13 @@ class Lane {
     _request = null;
     // The boot failed: every job waiting on it fails with it, and the next
     // job submitted asks the pool again.
-    final failed = JobResult(buildErrorResponse(error.toString()), const {});
+    final failed = JobResult(switch (error) {
+      PdfUnsupported(:final message) => buildErrorResponse(
+        message,
+        kind: WireErrorKind.unsupported,
+      ),
+      _ => buildErrorResponse(error.toString()),
+    }, const {});
     for (final waiting in _waiting) {
       waiting.completer.complete(failed);
     }

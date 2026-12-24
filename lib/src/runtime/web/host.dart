@@ -315,8 +315,12 @@ class WebExecutorBooter implements ExecutorBooter {
   }
 
   Future<PdfIoMode> _decideMode() async {
-    await _refuseOtherAssets(_baseUrl);
-    final manifest = await _manifestOf(_baseUrl);
+    // The record and the manifest are fetched at once; the record's refusal
+    // is the one a caller gets when both fail.
+    final checking = _refuseOtherAssets(_baseUrl);
+    final loading = _manifestOf(_baseUrl)..ignore();
+    await checking;
+    final manifest = await loading;
     final force = _forceMode;
     if (force != null) {
       await _requireRunnable(force, manifest);
@@ -411,9 +415,21 @@ class WebExecutorBooter implements ExecutorBooter {
         final type = (obj[LaneMsgFields.type] as JSString?)?.toDart;
         if (type == LaneMsg.booted && !booted.isCompleted) {
           revokeBootstrap();
-          booted.complete();
+          // A worker that says nothing of what its engine can do is of an
+          // older version, whatever the setup record says.
+          if (obj[LaneMsgFields.tellsHeld] == null) {
+            final error = _otherVersionWorker(_baseUrl);
+            booted.completeError(error);
+            ready.completeError(error);
+          } else {
+            booted.complete();
+          }
         } else if (type == LaneMsg.ready && !ready.isCompleted) {
-          ready.complete();
+          if ((obj[LaneMsgFields.heldApart] as JSBoolean?)?.toDart ?? false) {
+            ready.complete();
+          } else {
+            ready.completeError(_otherVersionWorker(_baseUrl));
+          }
         } else if ((type == LaneMsg.error || type == LaneMsg.bootFailed) &&
             !ready.isCompleted) {
           final error = StateError(
@@ -472,7 +488,7 @@ class WebExecutorBooter implements ExecutorBooter {
       await ready.future;
       mark('ready');
       _recordBoot(mode, marks);
-      return WebExecutor._(worker, opfsDir, lockName, mode)..attach();
+      return WebExecutor._(worker, opfsDir, lockName, mode, _baseUrl)..attach();
     } catch (error, stack) {
       // A worker that never readied wrote no files (writing requires
       // work, work requires ready) — no directory to reclaim.
@@ -611,7 +627,20 @@ class WebExecutorBooter implements ExecutorBooter {
 
   /// The record of each location whose files were found to be of this version,
   /// or are being read.
-  static final Map<String, Future<String?>> _assetChecks = {};
+  static final Map<String, Future<_Record>> _assetChecks = {};
+
+  /// What a boot says whose worker at [baseUrl], or its engine, is of another
+  /// version than the app runs.
+  static PdfUnsupported _otherVersionWorker(String baseUrl) => PdfUnsupported(
+    'pdf_manipulator: the web files at $baseUrl are from another version than '
+    'this page runs. $_reloadOrSetUp',
+  );
+
+  /// What a call says that ended ok at [baseUrl] with no byte of its document.
+  static String _noDocumentMessage(String baseUrl) =>
+      'the web assets at $baseUrl wrote no byte of the document and answered '
+      'ok: they are not of this version of pdf_manipulator. Run '
+      '$_setupCommand.';
 
   /// Forgets what the page has checked. Internal: for the tests of the check.
   static void forgetAssetChecks() => _assetChecks.clear();
@@ -625,32 +654,49 @@ class WebExecutorBooter implements ExecutorBooter {
     final check = _assetChecks[baseUrl] ??= _recordedVersion(
       '$baseUrl$_recordFile',
     ).timeout(recordWait);
-    final String? installed;
+    final _Record record;
     try {
-      installed = await check;
+      record = await check;
     } catch (_) {
       _assetChecks.removeWhere((_, kept) => identical(kept, check));
       return;
     }
+    final (:installed, :answered) = record;
     if (installed == assetVersion) return;
     // Not kept: running setup and opening again works without a reload.
     _assetChecks.removeWhere((_, kept) => identical(kept, check));
     throw PdfUnsupported(
-      'the web assets at $baseUrl '
-      '${installed == null ? 'have no setup record (an older setup made them)' : 'were set up by pdf_manipulator $installed'}, '
-      'and the app runs pdf_manipulator $assetVersion: run $_setupCommand.',
+      installed != null
+          ? 'pdf_manipulator: the web files at $baseUrl are from version '
+                '$installed, and this page runs version $assetVersion. '
+                '$_reloadOrSetUp'
+          : 'pdf_manipulator: the web files at $baseUrl have no $_recordFile, '
+                'so their version is unknown ($baseUrl$_recordFile answered '
+                '$answered). This page runs version $assetVersion. Run '
+                '`$_setupCommand` and $_deploy',
     );
   }
 
-  /// The version in the record at [url], or null when the host has none.
-  static Future<String?> _recordedVersion(String url) async {
+  static const _deploy =
+      'deploy web/pdf_manipulator/ again, every file and the fonts/ folder.';
+
+  static const _reloadOrSetUp =
+      'If the app was updated while this page was open, reload the page. '
+      'Otherwise run `$_setupCommand` and $_deploy';
+
+  /// The version in the record at [url]; without one, what the host answered.
+  static Future<_Record> _recordedVersion(String url) async {
     final response = await _fetchFresh(url);
-    if (!response.ok) return null;
+    if (!response.ok) {
+      return (installed: null, answered: 'HTTP ${response.status}');
+    }
     try {
       final json = jsonDecode((await response.text().toDart).toDart);
-      return (json as Map<String, dynamic>)['version'] as String?;
+      final version = (json as Map<String, dynamic>)['version'] as String?;
+      return (installed: version, answered: 'JSON without a version');
     } on Object {
-      return null; // A host that answers every path with a page.
+      // A host that answers every path with a page.
+      return (installed: null, answered: 'a page that is not JSON');
     }
   }
 
@@ -794,11 +840,20 @@ class WebExecutorBooter implements ExecutorBooter {
 
 // ── A booted worker: the web executor ─────────────────────────────
 
+/// What a setup record said: the version in it, or what was answered for it.
+typedef _Record = ({String? installed, String answered});
+
 /// A ready worker with its OPFS identity, as the pool leases it. [opfsDir]
 /// is the worker's own directory name under the session (OPFS mode only) —
 /// the key the host reclaims by after the worker is terminated.
 class WebExecutor implements Executor {
-  WebExecutor._(this.js, this.opfsDir, this.lockName, this._mode);
+  WebExecutor._(
+    this.js,
+    this.opfsDir,
+    this.lockName,
+    this._mode,
+    this._assetsAt,
+  );
 
   /// The underlying Web Worker.
   final web.Worker js;
@@ -812,6 +867,7 @@ class WebExecutor implements Executor {
   final String lockName;
 
   final PdfIoMode _mode;
+  final String _assetsAt;
   WebLease? _lane;
   StreamSubscription<web.MessageEvent>? _sub;
   int _lastLease = 0;

@@ -183,6 +183,13 @@ abstract final class LaneMsg {
 
 /// Envelope field names on every lane message (both directions).
 abstract final class LaneMsgFields {
+  /// On `ready`: the engine gives a job its own sources alone.
+  static const heldApart = 'heldApart';
+
+  /// On `booted`: the worker's `ready` carries [heldApart]. An older worker
+  /// sends neither.
+  static const tellsHeld = 'tellsHeld';
+
   /// The discriminator field on every message.
   static const type = 'type';
 

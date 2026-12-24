@@ -50,6 +50,7 @@ import '../platform/web/web_cancel_channel_battery.dart';
 import '../platform/web/web_backing_battery.dart';
 import '../platform/web/web_large_offset_battery.dart';
 import '../platform/web/web_lane_protocol_battery.dart';
+import '../platform/web/web_old_files_battery.dart';
 import '../platform/web/web_runtime_battery.dart';
 import '../../harness/timeouts.dart';
 
@@ -243,6 +244,10 @@ void main() {
   );
 
   // LAST on purpose: its residue check sweeps the whole suite.
+  registerOldWebFilesTests(
+    serverUrl: () => 'http://localhost:$serverPort',
+    mode: PdfIoMode.opfs,
+  );
   registerWebPlatformTests(
     workerUrl: () =>
         'http://localhost:$serverPort/web_assets/executor_worker.js',

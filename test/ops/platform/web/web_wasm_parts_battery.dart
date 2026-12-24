@@ -341,7 +341,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
 
       test('no record refuses the first operation', () async {
         await server.begin(const []);
-        await expectLater(open(pdfOn()), refused('no setup record'));
+        await expectLater(open(pdfOn()), refused('answered HTTP 404'));
       }, timeout: t(12));
 
       test('a record of this version opens', () async {
@@ -358,7 +358,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
       test('a page that was refused opens once setup has run', () async {
         await server.begin(const []);
         final pdf = pdfOn();
-        await expectLater(open(pdf), refused('no setup record'));
+        await expectLater(open(pdf), refused('answered HTTP 404'));
         await server.begin(const [], record: '{"version":"7.7.7"}');
         await open(pdf);
       }, timeout: t(12));

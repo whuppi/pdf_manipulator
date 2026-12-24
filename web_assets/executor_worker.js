@@ -425,6 +425,14 @@ function writeViaJspi(sinkIndex, chunk) {
 let jspiLaneExecute = null;
 const JSPI_ASYNC_IMPORTS = ['__wbg_host_read_at', '__wbg_host_write_chunk'];
 
+// Whether the loaded engine has the request door this worker calls,
+// `execute_own_sources`: it takes the count of sources a job's handle holds and
+// gives the job its own alone. An engine without it is of another version,
+// which the host refuses when `ready` says so.
+function engineHasDoor() {
+  return typeof wasm.execute_own_sources === 'function';
+}
+
 async function ensureInit() {
   if (initialized) return;
 
@@ -454,7 +462,7 @@ async function ensureInit() {
   }
 
   if (ioMode === 'jspi') {
-    jspiLaneExecute = WebAssembly.promising(wasm.execute);
+    if (engineHasDoor()) jspiLaneExecute = WebAssembly.promising(wasm.execute_own_sources);
   }
   if (ioMode === 'asyncify') {
     if (typeof wasm.asyncify_start_unwind !== 'function') {
@@ -693,7 +701,7 @@ async function callLane(requestBytes, sourceLengthsPacked, heldCount, sinkCount,
 async function runAsyncify(...args) {
   new Int32Array(wasm.memory.buffer, asyncifyData, 1)[0] = asyncifyData + 8;
   for (;;) {
-    wasm.execute(...args);
+    wasm.execute_own_sources(...args);
     if (wasm.asyncify_get_state() !== 1) return;
     wasm.asyncify_stop_unwind();
     // The pass writes the frames without a bound, so an overflow is found
@@ -1185,14 +1193,10 @@ async function exec(msg) {
   spoolOut = null;
   try {
     if (ioMode === 'opfs') await openSpools(jobId, sinkCount);
-    if (ioMode === 'jspi') {
-      responseBytes = await callLane(new Uint8Array(requestBytes), packed, heldCount, sinkCount, jspiLaneExecute);
-    } else if (ioMode === 'asyncify') {
-      responseBytes = await callLane(new Uint8Array(requestBytes), packed, heldCount, sinkCount, runAsyncify);
-    } else {
-      const { execute } = await import(wasmBaseUrl + 'pdf_oxide.js');
-      responseBytes = execute(statePtr, new Uint8Array(requestBytes), packed, heldCount, sinkCount);
-    }
+    const run = ioMode === 'jspi' ? jspiLaneExecute
+      : ioMode === 'asyncify' ? runAsyncify
+      : wasm.execute_own_sources;
+    responseBytes = await callLane(new Uint8Array(requestBytes), packed, heldCount, sinkCount, run);
 
     if (ioMode === 'opfs' && sinkCount > 0) spoolOut = flushSpools();
 
@@ -1250,7 +1254,7 @@ self.onmessage = async (e) => {
         await ensureInit();
         const { engine_state_new } = await import(wasmBaseUrl + 'pdf_oxide.js');
         statePtr = engine_state_new();
-        self.postMessage({ type: 'ready' });
+        self.postMessage({ type: 'ready', heldApart: engineHasDoor() });
       } catch (err) {
         self.postMessage({ type: 'error', error: 'WASM init failed: ' + err.message });
       }
@@ -1353,4 +1357,7 @@ self.onmessage = async (e) => {
 // correct on every engine: the dynamic import in the cross-origin
 // blob bootstrap finishes module evaluation BEFORE this script runs,
 // so un-announced messages would be delivered into the void.
-self.postMessage({ type: 'booted' });
+// `tellsHeld` marks a worker whose `ready` says whether the engine gives a job
+// its own sources alone: the host takes one without it for an older one, from
+// the first message on, so a boot that fails can say so too.
+self.postMessage({ type: 'booted', tellsHeld: true });

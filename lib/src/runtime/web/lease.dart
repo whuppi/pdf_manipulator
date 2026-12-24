@@ -144,6 +144,9 @@ class _WebJob {
   /// only the worker can end the job.
   bool posted = false;
 
+  /// The bytes this job's sinks have taken.
+  int sinkBytes = 0;
+
   /// Wakes a job parked on host I/O outside the worker — the OPFS
   /// pre-copy awaits the caller's DataSource, which a cancel cannot
   /// reach any other way (same instant-wake contract as the native
@@ -466,6 +469,13 @@ class WebLease implements Lease, LanePhase {
     final entry = _queue.removeAt(0);
     _running = entry;
     unawaited(_runJob(entry));
+  }
+
+  /// Whether [entry]'s job was to write a document and its sinks got nothing.
+  bool _wroteNoDocument(_WebJob entry) {
+    return entry.job.writesDocument &&
+        entry.job.sinks.isNotEmpty &&
+        entry.sinkBytes == 0;
   }
 
   Future<void> _runJob(_WebJob entry) async {
@@ -819,6 +829,7 @@ class WebLease implements Lease, LanePhase {
           _ended.future.then((_) => false),
         ]);
         if (!wrote) return false;
+        entry.sinkBytes += chunk.length;
         offset += count;
       }
     }
@@ -871,6 +882,15 @@ class WebLease implements Lease, LanePhase {
     final succeeded = bytes.isNotEmpty && bytes[0] == 1;
     if (entry.cancelled && !succeeded) {
       return JobResult(buildCancelledResponse(), const {});
+    }
+    if (succeeded && _wroteNoDocument(entry)) {
+      return JobResult(
+        buildErrorResponse(
+          WebExecutorBooter._noDocumentMessage(_exec._assetsAt),
+          kind: WireErrorKind.unsupported,
+        ),
+        const {},
+      );
     }
 
     final holds = <int, Object>{};
@@ -995,6 +1015,7 @@ class WebLease implements Lease, LanePhase {
         // chain behind it.
       } else if (sinkIndex < entry.job.sinks.length) {
         await Future<void>.value(entry.job.sinks[sinkIndex].write(data));
+        entry.sinkBytes += data.length;
       } else {
         error = 'no sink[$sinkIndex]';
       }

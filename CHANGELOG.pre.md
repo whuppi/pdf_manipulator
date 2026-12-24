@@ -8,7 +8,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 
 7.0.0 changes what a few calls mean: a search reads plain text, fonts come from the `Pdf` instance's configuration, and a form's images can be moved. Migrating from 6.0.9: the [migration guide](https://github.com/whuppi/pdf_manipulator/blob/dev/docs/MIGRATION.md#from-609-to-700) has the before and after code for every breaking change below.
 
-- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup` (native updates itself)
 - **Breaking:** `search` reads its query as plain text, where it read a regular expression, and an invalid expression throws an `ArgumentError`, where it threw `PdfEngineFailed` → pass `regex: true` to keep the old reading; `caseSensitive: false` and `wholeWord: true` are new
 - **Breaking:** `DataSource.readAt` is asked for up to 1 MiB a call, where it was asked for 64 KiB at most; a source of 64 KiB or less, or one of many in a job, is still asked for 64 KiB → do not size a buffer or an assertion at 64 KiB: allocate the `count` you are given
 - **Breaking:** `pageImages` lists the images a form draws too, and `PdfImagePlacement` has a `formPath` naming the forms that lead to its image; `setImageBounds` takes the same `formPath` and moves the image on copies of those forms, for that page alone → pass `formPath: placement.formPath` with the placement's `name`; the default is the page's own content
@@ -37,6 +37,11 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed the engine to sort and reorder the characters, spans and blocks of a page in place, so sorting 20,000 spans takes 0.16 MB, from 3.8 MB
 - Changed the engine to hold the structure of a tagged page with no spare room, to build its table of bare marked-content ids only for a page that needs it, and to keep the ids it has emitted as bits: extracting the text of a 600,000-run tagged page peaks at 327 MB, from 409 MB
 - Fixed `render` and `bitmap` drawing a solid block for each letter of an unembedded Helvetica, Times or Courier font on the web and Android, and bold or italic Helvetica and Courier in a Times face on macOS ([#356](https://github.com/whuppi/pdf_manipulator/issues/356) reported by [@SerenGTI](https://github.com/SerenGTI), who also sent the fix)
+
+## 6.0.16-dev.1
+
+- **Action:** web: re-run `flutter pub run pdf_manipulator:setup --force web` — the fix for calls using the wrong file only takes effect with the new web files
+- Fixed web files left from an older version still using an earlier call's file, with no error: a second attachment, image stamp, appended or builder image, and `merge` of three or more files, now fail with `PdfUnsupported` naming `setup`, as does a save or conversion that writes nothing
 
 ## 6.0.16-dev.0
 
