@@ -24,10 +24,12 @@ import 'package:pdf_manipulator/src/hook/build_constants.dart';
 import 'package:pdf_manipulator/src/hook/engine_build.dart';
 import 'package:pdf_manipulator/src/hook/engine_compiler.dart';
 import 'package:pdf_manipulator/src/hook/keep_plan.dart';
+import 'package:pdf_manipulator/src/hook/log_sink.dart';
 import 'package:pdf_manipulator/src/hook/pdf_config.dart';
 import 'package:pdf_manipulator/src/keep/capabilities.dart';
 
 void main(List<String> args) async {
+  writeWarningsToStderr();
   await link(args, (LinkInput input, LinkOutputBuilder output) async {
     final ud = input.userDefines;
     final cfg = PdfManipulatorConfig.parse({

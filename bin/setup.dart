@@ -32,6 +32,7 @@ import '../hook/build.dart' as build;
 import 'package:pdf_manipulator/src/hook/app_root.dart';
 import 'package:pdf_manipulator/src/hook/build_constants.dart';
 import 'package:pdf_manipulator/src/hook/keep_plan.dart';
+import 'package:pdf_manipulator/src/hook/log_sink.dart';
 import 'package:pdf_manipulator/src/hook/pdf_config.dart';
 import 'package:pdf_manipulator/src/hook/resolver.dart';
 import 'package:pdf_manipulator/src/hook/user_defines.dart';
@@ -96,6 +97,7 @@ void main(List<String> args) async {
     return;
   }
 
+  writeWarningsToStderr();
   final force = args.contains('--force');
   final check = args.contains('--check');
   final targets = args.where((a) => !a.startsWith('-')).toList();

@@ -91,6 +91,7 @@ import 'package:pdf_manipulator/src/hook/build_constants.dart';
 import 'package:pdf_manipulator/src/hook/engine_build.dart';
 import 'package:pdf_manipulator/src/hook/app_root.dart';
 import 'package:pdf_manipulator/src/hook/engine_compiler.dart';
+import 'package:pdf_manipulator/src/hook/log_sink.dart';
 import 'package:pdf_manipulator/src/hook/resolver.dart';
 import 'package:pdf_manipulator/src/hook/keep_plan.dart';
 import 'package:pdf_manipulator/src/hook/pdf_config.dart';
@@ -109,6 +110,7 @@ const _assetId = 'src/ffi/native_bindings.g.dart';
 // ══════════════════════════════════════════════════════════════════
 
 void main(List<String> args) async {
+  writeWarningsToStderr();
   await build(args, (BuildInput input, BuildOutputBuilder output) async {
     if (!input.config.buildCodeAssets) return;
 
@@ -221,11 +223,16 @@ Future<void> _resolveNative({
       expectedHash: custom ? null : assetHashes[assetName],
       version: effectiveVersion,
       packageRoot: packageRoot,
-      compile: (File d) {
-        // A release version reaches this only when its prebuilt is missing.
+      compile: (File d, DownloadFailure? failure) {
+        // A release version reaches this only when its prebuilt is not used.
         if (effectiveVersion != '0.0.0') {
           stderr.writeln(
-            sourceBuildNotice(packageRoot, assetName, effectiveVersion),
+            sourceBuildNotice(
+              packageRoot,
+              assetName,
+              effectiveVersion,
+              missing: failure?.missing ?? false,
+            ),
           );
         }
         return _compileNativeFromHook(
@@ -365,7 +372,7 @@ Future<void> _stageDefaultWeb({
           version: version,
           packageRoot: packageRoot,
           force: resolve,
-          compile: (File d) => _copyBuilt(
+          compile: (File d, DownloadFailure? _) => _copyBuilt(
             packageRoot: packageRoot,
             localName: localName,
             dest: d,

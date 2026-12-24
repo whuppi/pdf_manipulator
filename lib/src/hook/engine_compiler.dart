@@ -171,10 +171,17 @@ String _rustNeeded(Uri packageRoot) {
 }
 
 /// What the hook says before it compiles a release, which happens only when
-/// the prebuilt [assetName] of [version] is missing.
-String sourceBuildNotice(Uri packageRoot, String assetName, String version) =>
-    'pdf_manipulator: no prebuilt $assetName for v$version, so it is compiled '
-    'from source now, which takes several minutes and needs '
+/// the prebuilt [assetName] of [version] is not used. [missing] says the
+/// release holds none; otherwise the download failed, and the line before this
+/// one says why.
+String sourceBuildNotice(
+  Uri packageRoot,
+  String assetName,
+  String version, {
+  required bool missing,
+}) =>
+    '${missing ? 'pdf_manipulator: no prebuilt $assetName for v$version, so it is' : 'pdf_manipulator: without the prebuilt $assetName of v$version, the engine is'} '
+    'compiled from source now, which takes several minutes and needs '
     '${_rustNeeded(packageRoot)} (https://rustup.rs).';
 
 /// What the build says when it must compile and no cargo is found.
