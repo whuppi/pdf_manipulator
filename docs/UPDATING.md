@@ -622,7 +622,7 @@ Edit mutations are sub-dispatched inside `editorMutate`:
 
 ```sh
 make build-wasm
-ls -lh web_assets/pdf_oxide*
+ls -lh web_assets/pdf_manipulator_engine*
 git add web_assets/
 ```
 
