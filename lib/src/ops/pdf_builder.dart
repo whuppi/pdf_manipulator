@@ -253,77 +253,84 @@ class PdfPageBuilder {
   // ── Form fields ──
 
   /// Adds an interactive text input field in [bounds], holding [value]. Its
-  /// [scripts] run on the field.
+  /// [scripts] run on the field. A read-only field cannot be changed by the
+  /// person who opens the file; `editor.field(name).setValue` still changes it.
   PdfTask<void> textField(
     String name,
     PdfRect bounds, {
     String? value,
-    bool readOnly = false,
+    bool isReadOnly = false,
     PdfFieldScripts scripts = const PdfFieldScripts(),
   }) => _handle.textField(
     name,
     bounds,
     value: value,
-    readOnly: readOnly,
+    isReadOnly: isReadOnly,
     scripts: scripts,
   );
 
   /// Adds a checkbox form field in [bounds]. Its [scripts] run on the field.
+  /// A read-only field cannot be changed by the person who opens the file;
+  /// `editor.field(name).setValue` still changes it.
   PdfTask<void> checkbox(
     String name,
     PdfRect bounds, {
     bool isChecked = false,
-    bool readOnly = false,
+    bool isReadOnly = false,
     PdfFieldScripts scripts = const PdfFieldScripts(),
   }) => _handle.checkbox(
     name,
     bounds,
     isChecked: isChecked,
-    readOnly: readOnly,
+    isReadOnly: isReadOnly,
     scripts: scripts,
   );
 
   /// Adds a dropdown combo box form field in [bounds] offering [options].
-  /// Its [scripts] run on the field.
+  /// Its [scripts] run on the field. A read-only field cannot be changed by
+  /// the person who opens the file; `editor.field(name).setValue` still changes
+  /// it.
   PdfTask<void> comboBox(
     String name,
     PdfRect bounds,
     List<String> options, {
     String? selected,
-    bool readOnly = false,
+    bool isReadOnly = false,
     PdfFieldScripts scripts = const PdfFieldScripts(),
   }) => _handle.comboBox(
     name,
     bounds,
     options,
     selected: selected,
-    readOnly: readOnly,
+    isReadOnly: isReadOnly,
     scripts: scripts,
   );
 
   /// Adds a radio button group with the given [options]. Its [scripts] run
-  /// on the group.
+  /// on the group. A read-only group cannot be changed by the person who opens
+  /// the file; `editor.field(name).setValue` still changes it.
   PdfTask<void> radioGroup(
     String name,
     List<PdfRadioOption> options, {
     String? selected,
-    bool readOnly = false,
+    bool isReadOnly = false,
     PdfFieldScripts scripts = const PdfFieldScripts(),
   }) => _handle.radioGroup(
     name,
     options,
     selected: selected,
-    readOnly: readOnly,
+    isReadOnly: isReadOnly,
     scripts: scripts,
   );
 
-  /// Adds a push button in [bounds] with the given [caption].
+  /// Adds a push button in [bounds] with the given [caption]. A read-only
+  /// button does not respond to a click.
   PdfTask<void> pushButton(
     String name,
     PdfRect bounds,
     String caption, {
-    bool readOnly = false,
-  }) => _handle.pushButton(name, bounds, caption, readOnly: readOnly);
+    bool isReadOnly = false,
+  }) => _handle.pushButton(name, bounds, caption, isReadOnly: isReadOnly);
 
   /// Adds a digital signature field in [bounds].
   PdfTask<void> signatureField(String name, PdfRect bounds) =>

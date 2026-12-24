@@ -21,6 +21,9 @@ PdfTask<void> _withInput(
     final opened = await input.opened;
     try {
       await hook.guard(run(opened.source, hook));
+      // A cancel that lands after the op finished still ends the job cancelled,
+      // as `_own` does, so the output is aborted rather than delivered.
+      if (hook.isCancelled) throw const PdfCancelled();
     } finally {
       await opened.close();
     }
