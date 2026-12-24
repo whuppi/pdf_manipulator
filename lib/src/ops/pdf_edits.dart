@@ -132,28 +132,49 @@ abstract base class PdfEdits {
         handle.addImageStamp(pages, image, bounds: bounds, opacity: opacity),
   );
 
-  /// Flattens the interactive form fields on every page in [pages] into
-  /// static content. With every page the form is gone; with some, the other
-  /// pages stay fillable. Refuses the pages [addStamp] refuses. A fallback
-  /// font of `PdfConfig.fonts` that a value needs and whose licence forbids
-  /// embedding it is [PdfFontNotEmbeddable], and nothing is written.
+  /// Draws the form fields on every page in [pages] into the page content,
+  /// each with its value, and removes them: the page looks the same and can
+  /// no longer be filled. A hidden field and a signature field stay, by the
+  /// rule of [flattenAnnotations], and no other annotation is touched. With
+  /// every page the form is gone, unless such a field remains; with some, the
+  /// other pages stay fillable. Refuses the pages [addStamp] refuses.
+  ///
+  /// Throws [PdfFontMissing] when a field value that has to be drawn anew
+  /// holds characters no font of the instance can draw, and
+  /// [PdfFontNotEmbeddable] when the only font that can forbids embedding;
+  /// the editor stays as it was.
   PdfTask<void> flattenForms({PdfPages pages = const PdfPages.all()}) =>
       _run((handle) => handle.flattenForms(pages));
 
-  /// Flattens the annotations (forms, comments, stamps) on every page in
-  /// [pages] into static content: the ones the document has when the call
-  /// runs, those an earlier call of this session added (`addStamp`,
-  /// `addImageStamp`) among them. An annotation added after it stays an
-  /// annotation. Refuses the pages [addStamp] refuses.
+  /// Draws the annotations on every page in [pages] into the page content and
+  /// removes them: comments, markup, stamps, and form fields with their
+  /// values. The page looks the same in a viewer and holds nothing a reader
+  /// can move, edit or delete. It takes the annotations the document has when
+  /// the call runs, those an earlier call of this session added among them;
+  /// one added later stays an annotation.
   ///
-  /// A link stops working on a page where another annotation is drawn, since
-  /// all of that page's annotations are removed; on a page with nothing to
-  /// draw they stay. A `/Redact` annotation the document already has is
-  /// removed and redacts nothing; a mark of [PdfEditor.markRedaction] not yet applied
-  /// stays. A signature field is drawn as it looks and its signature is lost.
-  /// A field value set this session in characters no font can draw is written
-  /// as `?` without an error; a fallback font of the instance that forbids
-  /// embedding fails the save with [PdfFontNotEmbeddable].
+  /// It draws what a viewer shows on the page and removes only what it drew.
+  /// Everything else stays exactly as it was:
+  ///
+  /// - a link stays a link, and so does any annotation that acts or carries
+  ///   data instead of marking the page (a file attachment, a media clip);
+  /// - an annotation or field whose flags keep it off the screen (Hidden,
+  ///   NoView) stays, still hidden: what it holds is never drawn;
+  /// - a signature field stays a field, signed or empty. A signature is not a
+  ///   picture, and this edit, like every edit, leaves a signature the file
+  ///   had invalid;
+  /// - a redaction mark (`/Redact`) stays pending and is not drawn: a drawn
+  ///   mark would look like a redaction over text that is still there. Call
+  ///   `PdfEditor.applyRedactions` first to remove what the marks cover;
+  /// - an annotation the engine cannot draw stays.
+  ///
+  /// So a flattened file can still hold annotations: `PdfDocument.annotations`
+  /// on the saved file lists them. Refuses the pages [addStamp] refuses.
+  ///
+  /// Throws [PdfFontMissing] when a field value that has to be drawn anew
+  /// holds characters no font of the instance can draw, and
+  /// [PdfFontNotEmbeddable] when the only font that can forbids embedding;
+  /// the editor stays as it was.
   PdfTask<void> flattenAnnotations({PdfPages pages = const PdfPages.all()}) =>
       _run((handle) => handle.flattenAnnotations(pages));
 

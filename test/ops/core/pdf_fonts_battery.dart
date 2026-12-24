@@ -15,6 +15,7 @@ import 'package:image/image.dart' as img;
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
 
+import '../../fixtures/generated/fixtures.dart';
 import '../../fixtures/handwritten.dart';
 import '../../fixtures/handwritten_docx.dart';
 import '../../fixtures/subset_fallback_font.dart';
@@ -338,6 +339,62 @@ void registerFontsTests(
         }
       }
     }, timeout: t(2));
+
+    group('a flatten of a value no font draws', () {
+      for (final (op, flatten) in [
+        ('flattenForms', (PdfEditorHandle e) => e.flattenForms()),
+        ('flattenAnnotations', (PdfEditorHandle e) => e.flattenAnnotations()),
+      ]) {
+        Matcher missing() => throwsA(
+          isA<PdfFontMissing>().having((e) => e.op, 'op', op),
+        );
+
+        test('set in the session: $op throws and keeps the editor', () async {
+          final pdf = createPdf();
+          final editor = await pdf.edit(PdfInput(src(fFormFields)));
+          addTearDown(editor.dispose);
+          await editor
+              .field('fullname')
+              .setValue(PdfFormFieldValue.text('日本語'));
+          await expectLater(flatten(editor), missing());
+          final doc = await pdf.open(PdfInput(src(await saved(editor))));
+          addTearDown(doc.dispose);
+          expect(
+            (await doc.formFields()).map((f) => f.name),
+            contains('fullname'),
+          );
+          expect(await doc.annotations(0), isNotEmpty);
+        }, timeout: t(2));
+
+        test('in the file, to be rebuilt: $op throws', () async {
+          final pdf = createPdf();
+          final first = await pdf.edit(PdfInput(src(fFormFields)));
+          addTearDown(first.dispose);
+          await first
+              .field('fullname')
+              .setValue(PdfFormFieldValue.text('日本語'));
+          final filled = await saved(first);
+          final editor = await pdf.edit(PdfInput(src(filled)));
+          addTearDown(editor.dispose);
+          await expectLater(flatten(editor), missing());
+        }, timeout: t(2));
+
+        test('with an appearance of its own: $op flattens it', () async {
+          final pdf = createPdf();
+          final editor = await pdf.edit(
+            PdfInput(src(cjkValueWithAppearanceForm)),
+          );
+          addTearDown(editor.dispose);
+          await flatten(editor);
+          final doc = await pdf.open(PdfInput(src(await saved(editor))));
+          addTearDown(doc.dispose);
+          expect(
+            await extractTextToString(doc, pages: const PdfPages.all()),
+            contains('OLDLOOK'),
+          );
+        }, timeout: t(2));
+      }
+    });
 
     group('a font whose licence forbids embedding', () {
       Future<void> flattenCjk(Pdf pdf) async {
