@@ -10,7 +10,8 @@ part of 'pdf.dart';
 
 /// Opens [input] for the length of [run] and releases it afterwards, on
 /// success, error and cancel. [output], when the job has one, is aborted if
-/// the input cannot be opened.
+/// the input cannot be opened. [run] gets the job's hook: an op that writes to
+/// [output] passes it as its `scope`, or the sink is aborted twice.
 PdfTask<void> _withInput(
   PdfInput input,
   DataSink output,

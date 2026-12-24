@@ -224,6 +224,7 @@ class SharedBridge extends PdfBridge {
     DataSink output, {
     required PdfOfficeFormat format,
     String? password,
+    CancelHook? scope,
   }) => _exec(
     EngineOp.convertTo,
     {
@@ -233,6 +234,7 @@ class SharedBridge extends PdfBridge {
     },
     sources: [source],
     sinks: [output],
+    scope: scope,
   );
 
   @override
@@ -240,11 +242,13 @@ class SharedBridge extends PdfBridge {
     DataSource source,
     DataSink output, {
     String? password,
+    CancelHook? scope,
   }) => _exec(
     EngineOp.convertXfaToAcroForm,
     {'sourceLength': source.length, 'password': password},
     sources: [source],
     sinks: [output],
+    scope: scope,
   );
 
   @override
