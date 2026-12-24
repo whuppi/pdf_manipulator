@@ -78,7 +78,7 @@ Cross-platform PDF manipulation for Dart & Flutter. Merge, split, render, extrac
 
 ```yaml
 dependencies:
-  pdf_manipulator:
+  pdf_manipulator: ^6.0.16-dev.0
 ```
 
 ### Native
@@ -98,7 +98,7 @@ Run it from any folder of your app: the files land in `web/pdf_manipulator/`, re
 Pin the version, too, so a `pub upgrade` can't bump it behind your back and leave that fetched asset stale:
 
 ```yaml
-pdf_manipulator: X.Y.Z  # exact version
+pdf_manipulator: 6.0.16-dev.0  # exact version
 ```
 
 <details>
