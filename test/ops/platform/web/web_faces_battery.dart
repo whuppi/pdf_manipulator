@@ -20,10 +20,20 @@ import '../../../fixtures/handwritten.dart';
 import '../../../harness/audited_server.dart';
 import '../../../harness/test_source_sink.dart';
 import '../../../harness/timeouts.dart';
+import '../../../harness/worker_prelude.dart';
 
 String _facePath(String file) => 'web_assets/fonts/$file';
 
 const _sans = 'LiberationSans-Regular.face';
+
+/// A worker whose long waits for a synchronous request are cut to a second.
+const _hurriedWaits = '''
+const send = XMLHttpRequest.prototype.send;
+XMLHttpRequest.prototype.send = function (body) {
+  if (this.timeout > 1000) this.timeout = 1000;
+  return send.call(this, body);
+};
+''';
 
 void registerWebFacesTests({
   required String Function() workerUrl,
@@ -142,6 +152,14 @@ void registerWebFacesTests({
       },
       timeout: t(8),
     );
+
+    test('a face file that is never served fails the render, and does not '
+        'hang it', () async {
+      final server = await AuditedServer.start(const []);
+      await server.begin(const [], stall: [_facePath(_sans)]);
+      await withWorkerPrelude(_hurriedWaits, () => expectRefused(server));
+      await restoreSuiteConfig();
+    }, timeout: t(8));
 
     for (final (label, fault) in [
       ('is missing', 'hide'),

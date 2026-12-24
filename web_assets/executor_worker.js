@@ -335,6 +335,8 @@ function readViaJspi(sourceIndex, offset, count, bufPtr) {
 // Asyncify list): neither suspends. The engine checks the bytes against the
 // hash of its catalogue, so a wrong or short file is refused there.
 const heldFaces = new Map();
+// A face not served within this is an I/O failure.
+const FACE_TIMEOUT_MS = 30000;
 
 function hostFaceSize(file) {
   try {
@@ -343,6 +345,8 @@ function hostFaceSize(file) {
       const request = new XMLHttpRequest();
       request.open('GET', wasmBaseUrl + 'fonts/' + file, false);
       request.responseType = 'arraybuffer';
+      // A synchronous request holds the worker, the cancel poll with it.
+      request.timeout = FACE_TIMEOUT_MS;
       request.send(null);
       if (request.status !== 200) return P.hostIoError;
       bytes = new Uint8Array(request.response);
