@@ -384,6 +384,16 @@ function writeViaJspi(sinkIndex, chunk) {
 let jspiLaneExecute = null;
 const JSPI_ASYNC_IMPORTS = ['__wbg_host_read_at', '__wbg_host_write_chunk'];
 
+// The loaded engine's request door. `execute_own_sources` takes the count of
+// sources a job's handle holds and gives the job its own alone. An engine
+// without it is of an older version, and its `execute` takes that count only
+// when it has the parameter for it: 6.0.16-dev.0's does, earlier ones do not
+// and must not be handed one.
+function engineDoor() {
+  if (wasm.execute_own_sources) return { call: wasm.execute_own_sources, heldApart: true };
+  return { call: wasm.execute, heldApart: wasm.execute?.length === 8 };
+}
+
 async function ensureInit() {
   if (initialized) return;
 
@@ -411,7 +421,7 @@ async function ensureInit() {
   }
 
   if (ioMode === 'jspi') {
-    jspiLaneExecute = WebAssembly.promising(wasm.execute);
+    jspiLaneExecute = WebAssembly.promising(engineDoor().call);
   }
   if (ioMode === 'asyncify') {
     if (typeof wasm.asyncify_start_unwind !== 'function') {
@@ -630,8 +640,11 @@ async function callLane(requestBytes, sourceLengthsPacked, heldCount, sinkCount,
   if (sourceLengthsPacked.length && !ptr1) throw new Error('executor_alloc failed');
   new Uint8Array(wasm.memory.buffer).set(sourceLengthsPacked, ptr1);
   try {
-    await run(retptr, statePtr, ptr0, requestBytes.length, ptr1, sourceLengthsPacked.length,
-      heldCount, sinkCount);
+    const args = [retptr, statePtr, ptr0, requestBytes.length, ptr1, sourceLengthsPacked.length];
+    // An engine from older files is never handed the held count: it would take
+    // it for the number of sinks.
+    if (engineDoor().heldApart) args.push(heldCount);
+    await run(...args, sinkCount);
     const mem = new DataView(wasm.memory.buffer);
     const r0 = mem.getInt32(retptr, true);
     const r1 = mem.getInt32(retptr + 4, true);
@@ -650,7 +663,7 @@ async function callLane(requestBytes, sourceLengthsPacked, heldCount, sinkCount,
 async function runAsyncify(...args) {
   new Int32Array(wasm.memory.buffer, asyncifyData, 1)[0] = asyncifyData + 8;
   for (;;) {
-    wasm.execute(...args);
+    engineDoor().call(...args);
     if (wasm.asyncify_get_state() !== 1) return;
     wasm.asyncify_stop_unwind();
     // The pass writes the frames without a bound, so an overflow is found
@@ -1142,14 +1155,10 @@ async function exec(msg) {
   spoolOut = null;
   try {
     if (ioMode === 'opfs') await openSpools(jobId, sinkCount);
-    if (ioMode === 'jspi') {
-      responseBytes = await callLane(new Uint8Array(requestBytes), packed, heldCount, sinkCount, jspiLaneExecute);
-    } else if (ioMode === 'asyncify') {
-      responseBytes = await callLane(new Uint8Array(requestBytes), packed, heldCount, sinkCount, runAsyncify);
-    } else {
-      const { execute } = await import(wasmBaseUrl + 'pdf_oxide.js');
-      responseBytes = execute(statePtr, new Uint8Array(requestBytes), packed, heldCount, sinkCount);
-    }
+    const run = ioMode === 'jspi' ? jspiLaneExecute
+      : ioMode === 'asyncify' ? runAsyncify
+      : engineDoor().call;
+    responseBytes = await callLane(new Uint8Array(requestBytes), packed, heldCount, sinkCount, run);
 
     if (ioMode === 'opfs' && sinkCount > 0) spoolOut = flushSpools();
 
@@ -1207,7 +1216,7 @@ self.onmessage = async (e) => {
         await ensureInit();
         const { engine_state_new } = await import(wasmBaseUrl + 'pdf_oxide.js');
         statePtr = engine_state_new();
-        self.postMessage({ type: 'ready' });
+        self.postMessage({ type: 'ready', heldApart: engineDoor().heldApart });
       } catch (err) {
         self.postMessage({ type: 'error', error: 'WASM init failed: ' + err.message });
       }
@@ -1310,4 +1319,7 @@ self.onmessage = async (e) => {
 // correct on every engine: the dynamic import in the cross-origin
 // blob bootstrap finishes module evaluation BEFORE this script runs,
 // so un-announced messages would be delivered into the void.
-self.postMessage({ type: 'booted' });
+// `tellsHeld` marks a worker whose `ready` says whether the engine gives a job
+// its own sources alone: the host takes one without it for an older one, from
+// the first message on, so a boot that fails can say so too.
+self.postMessage({ type: 'booted', tellsHeld: true });

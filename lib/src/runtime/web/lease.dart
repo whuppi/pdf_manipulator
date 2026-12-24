@@ -79,6 +79,7 @@ import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart'
     show WireErrorKind, decodeResponse;
 import 'package:pdf_manipulator/src/io/blob_source.dart';
 import 'package:pdf_manipulator/src/runtime/lane.dart';
+import 'package:pdf_manipulator/src/runtime/held_rule.dart';
 import 'package:pdf_manipulator/src/runtime/web/protocol.dart';
 import 'package:pdf_manipulator/src/runtime/wire_peek.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
@@ -143,6 +144,9 @@ class _WebJob {
   /// True once the exec message is on its way to the worker: from then on
   /// only the worker can end the job.
   bool posted = false;
+
+  /// The bytes this job's sinks have taken.
+  int sinkBytes = 0;
 
   /// Wakes a job parked on host I/O outside the worker — the OPFS
   /// pre-copy awaits the caller's DataSource, which a cancel cannot
@@ -468,10 +472,42 @@ class WebLease implements Lease, LanePhase {
     unawaited(_runJob(entry));
   }
 
+  /// Whether [entry]'s job was to write a document and its sinks got nothing.
+  bool _wroteNoDocument(_WebJob entry) {
+    return entry.job.writesDocument &&
+        entry.job.sinks.isNotEmpty &&
+        entry.sinkBytes == 0;
+  }
+
+  /// Whether the worker's files would answer [job] from a source its handle
+  /// holds. Asked when the job is posted, after every earlier one has ended.
+  bool _readsAnother(Job job) {
+    final group = job.holdGroupId;
+    if (_exec._heldApart || group == null || job.sources.isEmpty) return false;
+    return oldFilesReadAnother(
+      inBuilder: job.inBuilder,
+      held: _heldSources[group]?.length ?? 0,
+    );
+  }
+
   Future<void> _runJob(_WebJob entry) async {
     try {
       if (_abandoned || entry.cancelled) {
         _finish(entry, JobResult(buildCancelledResponse(), const {}));
+        return;
+      }
+
+      if (_readsAnother(entry.job)) {
+        _finish(
+          entry,
+          JobResult(
+            buildErrorResponse(
+              WebExecutorBooter._oldFilesMessage(_exec._assetsAt),
+              kind: WireErrorKind.unsupported,
+            ),
+            const {},
+          ),
+        );
         return;
       }
 
@@ -728,7 +764,11 @@ class WebLease implements Lease, LanePhase {
           );
           _bury();
         } else if (entry != null && answered) {
-          final message = _str(obj, 'message') ?? 'web lane error';
+          var message = _str(obj, 'message') ?? 'web lane error';
+          if (_exec._oldWorker && obj['io'] == null) {
+            message =
+                '$message ${WebExecutorBooter._oldWorkerNote(_exec._assetsAt)}';
+          }
           final bytes = entry.cancelled
               ? buildCancelledResponse()
               : buildErrorResponse(
@@ -810,6 +850,7 @@ class WebLease implements Lease, LanePhase {
           _ended.future.then((_) => false),
         ]);
         if (!wrote) return false;
+        entry.sinkBytes += chunk.length;
         offset += count;
       }
     }
@@ -862,6 +903,15 @@ class WebLease implements Lease, LanePhase {
     final succeeded = bytes.isNotEmpty && bytes[0] == 1;
     if (entry.cancelled && !succeeded) {
       return JobResult(buildCancelledResponse(), const {});
+    }
+    if (succeeded && _wroteNoDocument(entry)) {
+      return JobResult(
+        buildErrorResponse(
+          WebExecutorBooter._noDocumentMessage(_exec._assetsAt),
+          kind: WireErrorKind.unsupported,
+        ),
+        const {},
+      );
     }
 
     final holds = <int, Object>{};
@@ -986,6 +1036,7 @@ class WebLease implements Lease, LanePhase {
         // chain behind it.
       } else if (sinkIndex < entry.job.sinks.length) {
         await Future<void>.value(entry.job.sinks[sinkIndex].write(data));
+        entry.sinkBytes += data.length;
       } else {
         error = 'no sink[$sinkIndex]';
       }

@@ -25,13 +25,58 @@ Middleware _cors() => createMiddleware(
 
 const _headers = {'Access-Control-Allow-Origin': '*'};
 
+/// The marks by which the worker says that it passes a call's sources apart
+/// from those its handle holds.
+const _marks = [', tellsHeld: true', ', heldApart: engineDoor().heldApart'];
+
+/// The engine's door as this version's worker asks for it.
+const _door = 'if (wasm.execute_own_sources)';
+
+/// The argument by which the worker tells the engine how many sinks it has.
+const _sinks = 'await run(...args, sinkCount);';
+
+/// [files], and sets of the web assets with an altered worker. Two are as of
+/// an older version, which says nothing about held sources: `silent_assets/`
+/// on the current engine's door, and `old_call_assets/` asking for the
+/// `execute` export an older worker calls. `no_sink_assets/` tells the engine
+/// of no sink, as a worker and an engine of different versions can.
+Handler _withAlteredWorkers(Handler files) => (request) async {
+  final parts = request.url.pathSegments;
+  final set = parts.isEmpty ? '' : parts.first;
+  const sets = ['silent_assets', 'old_call_assets', 'no_sink_assets'];
+  if (!sets.contains(set)) return files(request);
+  final name = parts.skip(1).join('/');
+  if (name != 'executor_worker.js') {
+    return files(
+      Request(
+        request.method,
+        request.requestedUri.replace(path: '/web_assets/$name'),
+      ),
+    );
+  }
+  var source = await File('web_assets/$name').readAsString();
+  final cuts = [
+    if (set == 'no_sink_assets') (_sinks, 'await run(...args, 0);'),
+    if (set != 'no_sink_assets')
+      for (final mark in _marks) (mark, ''),
+    if (set == 'old_call_assets') (_door, 'if (false)'),
+  ];
+  for (final (from, to) in cuts) {
+    if (!source.contains(from)) {
+      return Response.internalServerError(body: 'the worker has no $from');
+    }
+    source = source.replaceFirst(from, to);
+  }
+  return Response.ok(source, headers: {'Content-Type': 'text/javascript'});
+};
+
 Future<void> hybridMain(StreamChannel<Object?> channel) async {
   final server = await HttpServer.bind('localhost', 0);
   io.serveRequests(
     server,
     const Pipeline()
         .addMiddleware(_cors())
-        .addHandler(createStaticHandler('.')),
+        .addHandler(_withAlteredWorkers(createStaticHandler('.'))),
   );
   channel.sink.add(server.port);
   await channel.stream

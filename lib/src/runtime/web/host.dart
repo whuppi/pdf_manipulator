@@ -394,9 +394,13 @@ class WebExecutorBooter implements ExecutorBooter {
     // must still terminate the worker.
     StreamSubscription<web.MessageEvent>? sub;
     StreamSubscription<web.Event>? errSub;
+    // True from the first message of a worker of an older version on.
+    var oldWorker = false;
     try {
       final booted = Completer<void>();
-      final ready = Completer<void>();
+      // Answers whether the worker's engine gives a job its own sources alone.
+      // A worker of an older version says nothing, which means it does not.
+      final ready = Completer<bool>();
       // On boot failure both completers carry the error but only `booted`
       // is awaited (its throw aborts before the `ready` await exists) —
       // mark `ready` observed so the abandoned error can't surface as an
@@ -411,9 +415,11 @@ class WebExecutorBooter implements ExecutorBooter {
         final type = (obj[LaneMsgFields.type] as JSString?)?.toDart;
         if (type == LaneMsg.booted && !booted.isCompleted) {
           revokeBootstrap();
+          oldWorker = obj[LaneMsgFields.tellsHeld] == null;
           booted.complete();
         } else if (type == LaneMsg.ready && !ready.isCompleted) {
-          ready.complete();
+          final apart = obj[LaneMsgFields.heldApart];
+          ready.complete((apart as JSBoolean?)?.toDart ?? false);
         } else if ((type == LaneMsg.error || type == LaneMsg.bootFailed) &&
             !ready.isCompleted) {
           final error = StateError(
@@ -469,16 +475,28 @@ class WebExecutorBooter implements ExecutorBooter {
       // No deadline here either: asset-fetch and engine-init failures
       // arrive as worker error messages; a 21MB wasm on a slow network
       // takes as long as it takes and is not a failure.
-      await ready.future;
+      final heldApart = await ready.future;
       mark('ready');
       _recordBoot(mode, marks);
-      return WebExecutor._(worker, opfsDir, lockName, mode, _baseUrl)..attach();
+      if (!heldApart) _warnOldFiles(_baseUrl);
+      return WebExecutor._(
+        worker,
+        opfsDir,
+        lockName,
+        mode,
+        _baseUrl,
+        heldApart,
+        oldWorker,
+      )..attach();
     } catch (error, stack) {
       // A worker that never readied wrote no files (writing requires
       // work, work requires ready) — no directory to reclaim.
       revokeBootstrap();
       worker.terminate();
-      Error.throwWithStackTrace(await _explained(error, manifest), stack);
+      final said = oldWorker && error is StateError
+          ? StateError('${error.message} ${_oldWorkerNote(_baseUrl)}')
+          : error;
+      Error.throwWithStackTrace(await _explained(said, manifest), stack);
     } finally {
       unawaited(sub?.cancel() ?? Future<void>.value());
       unawaited(errSub?.cancel() ?? Future<void>.value());
@@ -616,6 +634,7 @@ class WebExecutorBooter implements ExecutorBooter {
   /// so nothing waits for a check.
   static final Map<String, String> _knownNotes = {};
   static bool _assetWarned = false;
+  static bool _oldFilesWarned = false;
   static bool _firstJobSeen = false;
 
   /// Forgets what the page has checked and said about its assets. Internal:
@@ -624,7 +643,36 @@ class WebExecutorBooter implements ExecutorBooter {
     _assetNotes.clear();
     _knownNotes.clear();
     _assetWarned = false;
+    _oldFilesWarned = false;
     _firstJobSeen = false;
+  }
+
+  /// What a call refused over the files at [baseUrl] says.
+  static String _oldFilesMessage(String baseUrl) =>
+      'the web assets at $baseUrl are from an older version and would read '
+      'another file than the one given to this call. Run $_setupCommand '
+      '--force web.';
+
+  /// What a failure of an older worker at [baseUrl] carries: its engine may be
+  /// newer than it, and then nothing it calls is there.
+  static String _oldWorkerNote(String baseUrl) =>
+      'executor_worker.js at $baseUrl is from an older version of '
+      'pdf_manipulator than the app runs. Run $_setupCommand --force web.';
+
+  /// What a call says that ended ok at [baseUrl] with no byte of its document.
+  static String _noDocumentMessage(String baseUrl) =>
+      'the web assets at $baseUrl wrote no byte of the document and answered '
+      'ok: they are not of this version of pdf_manipulator. Run '
+      '$_setupCommand --force web.';
+
+  static void _warnOldFiles(String baseUrl) {
+    if (_oldFilesWarned) return;
+    _oldFilesWarned = true;
+    web.console.warn(
+      ('The web assets at $baseUrl are from an older version: some operations '
+              'will refuse until $_setupCommand --force web has run.')
+          .toJS,
+    );
   }
 
   /// Returns once every check started so far has answered. Internal: for the
@@ -853,6 +901,8 @@ class WebExecutor implements Executor {
     this.lockName,
     this._mode,
     this._assetsAt,
+    this._heldApart,
+    this._oldWorker,
   );
 
   /// The underlying Web Worker.
@@ -868,6 +918,12 @@ class WebExecutor implements Executor {
 
   final PdfIoMode _mode;
   final String _assetsAt;
+
+  /// Whether this worker's engine gives a job its own sources alone.
+  final bool _heldApart;
+
+  /// Whether the worker is from a version that says nothing about it.
+  final bool _oldWorker;
 
   /// What is out of date about the assets this worker booted from, once the
   /// check has answered; null until then.

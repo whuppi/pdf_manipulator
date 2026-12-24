@@ -62,6 +62,8 @@ class Job {
     required this.sinks,
     required this.keepSources,
     this.holdGroupId,
+    this.writesDocument = false,
+    this.inBuilder = false,
   });
 
   /// Router-assigned identity (single-threaded counter — the one
@@ -89,6 +91,13 @@ class Job {
   /// handle's held readers and to file newly kept ones; native lanes
   /// ignore it (the engine holds its readers inside the document).
   final int? holdGroupId;
+
+  /// Whether the op writes a document into its sink, which is never empty.
+  final bool writesDocument;
+
+  /// Whether the job runs on a builder handle, which holds no document of its
+  /// own.
+  final bool inBuilder;
 }
 
 /// What a completed job hands back to the Router.

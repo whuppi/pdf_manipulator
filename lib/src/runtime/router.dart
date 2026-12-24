@@ -25,8 +25,10 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart' as bin;
+import 'package:pdf_manipulator/src/bridge/protocol/op.dart';
 import 'package:pdf_manipulator/src/types/cancel_hook.dart';
 import 'package:pdf_manipulator/src/io/memory_source.dart';
+import 'package:pdf_manipulator/src/runtime/document_ops.dart';
 import 'package:pdf_manipulator/src/runtime/lane.dart';
 import 'package:pdf_manipulator/src/runtime/pool.dart';
 import 'package:pdf_manipulator/src/runtime/wire_peek.dart';
@@ -216,6 +218,7 @@ class Router implements PdfTransport {
       req = rewriteRequestHandleId(req, pin.engineHandleId);
     }
     final slot = pin?.slot ?? _placeFor(req);
+    final op = peekRequestOp(req);
     final job = Job(
       jobId: _nextJobId++,
       request: req,
@@ -223,6 +226,10 @@ class Router implements PdfTransport {
       sinks: sinks,
       keepSources: keepSources,
       holdGroupId: pin?.groupId,
+      writesDocument: EngineOp.values.any(
+        (known) => known.wire == op && writesDocument(known),
+      ),
+      inBuilder: op != null && op.startsWith('builder'),
     );
 
     slot.activeJobs++;

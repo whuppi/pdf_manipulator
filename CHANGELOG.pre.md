@@ -4,6 +4,11 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 
 <!-- Add new versions below, newest first. -->
 
+## 6.0.16-dev.1
+
+- **Action:** web: re-run `flutter pub run pdf_manipulator:setup --force web` — the fix for calls using the wrong file only takes effect with the new web files
+- Fixed web files left from an older version still using an earlier call's file, with no error: a second attachment, image stamp, appended or builder image, and `merge` of three or more files, now fail with `PdfUnsupported` naming `setup`, as does a save or conversion that writes nothing
+
 ## 6.0.16-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)

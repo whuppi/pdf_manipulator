@@ -207,6 +207,32 @@ void main() {
     await doc.dispose();
   });
 
+  // Each input says which it is: web files older than the package could put
+  // one in the place of another.
+  testWidgets('merge of three keeps each file', (t) async {
+    final inputs = <Uint8List>[];
+    for (final word in ['FIRST', 'SECOND', 'THIRD']) {
+      final sink = MemorySink();
+      await pdf.buildTo(sink, (builder) async {
+        final page = await builder.addPage();
+        await page.text(word);
+      });
+      inputs.add(sink.takeBytes());
+    }
+    final sink = MemorySink();
+    await pdf.merge([for (final bytes in inputs) PdfInput(_src(bytes))], sink);
+    final doc = await pdf.open(PdfInput(_src(sink.takeBytes())));
+    expect([
+      for (var i = 0; i < doc.pageCount; i++)
+        (await _text(doc, pages: PdfPages.single(i))).trim(),
+    ], [
+      'FIRST',
+      'SECOND',
+      'THIRD'
+    ]);
+    await doc.dispose();
+  });
+
   testWidgets('split', (t) async {
     // Make a 2-page PDF first
     final mergeSink = MemorySink();
@@ -428,6 +454,24 @@ void main() {
         .addAttachment('test.txt', _src(Uint8List.fromList('hello'.codeUnits)));
     final doc = await pdf.open(PdfInput(_src(sink.takeBytes())));
     expect(doc.pageCount, 1);
+    await doc.dispose();
+  });
+
+  testWidgets('two attachments keep their own bytes', (t) async {
+    final files = {'one.txt': 'the first', 'two.txt': 'the second'};
+    final sink = MemorySink();
+    await pdf.rewrite(PdfInput(_src(minimalPdf)), sink, (editor) async {
+      for (final MapEntry(key: name, value: text) in files.entries) {
+        await editor.addAttachment(
+            name, _src(Uint8List.fromList(text.codeUnits)));
+      }
+    });
+    final doc = await pdf.open(PdfInput(_src(sink.takeBytes())));
+    for (final MapEntry(key: name, value: text) in files.entries) {
+      final out = MemorySink();
+      await doc.extractAttachment(name, out);
+      expect(out.takeString(), text, reason: name);
+    }
     await doc.dispose();
   });
 

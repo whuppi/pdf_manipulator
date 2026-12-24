@@ -822,6 +822,19 @@ completes the job cancelled before its exec is posted, and a read that returns f
 than asked fails the job. A `File` changed on disk makes `FileReaderSync` throw, which the
 host reports as an I/O error to the engine.
 
+A worker mounts the readers its handle holds in front of a job's own, and passes their count to
+the engine's door, `execute_own_sources`, which gives the op its own alone. The door's name says
+that it takes the count: a worker that does not know it finds no export to call and fails on its
+first op. A worker says at boot whether the loaded engine has the door (`heldApart` on `ready`),
+and calls an older engine's `execute` with the arguments that one takes. A worker that says
+nothing runs files of an older version, whose engine picks a source by position: the lane answers
+`PdfUnsupported`, before posting, for the jobs whose pick would not be their own
+(`held_rule.dart`; the Router marks each job, the lane only reads the marks).
+
+No document file is empty, so on web a job that writes one (`document_ops.dart` sorts the ops)
+and ends ok with no byte in its sink fails with `PdfUnsupported`: the worker and the engine
+beside it are of different versions, whichever they are.
+
 ### Web assets — the manifest and the parts
 
 Static hosts cap each uploaded file (Cloudflare Pages and Workers: 25 MiB), not the size of
@@ -1089,6 +1102,8 @@ lib/
     │   ├── host_stub.dart                  ← neutral default target (no platform library,
     │   │                                      so pub.dev keeps web supported)
     │   ├── wire_peek.dart                  ← minimal wire reads (op, handle id)
+    │   ├── document_ops.dart               ← which ops write a document file (never empty)
+    │   ├── held_rule.dart                  ← which calls an older version's web files would misread
     │   ├── native/
     │   │   ├── lease.dart                  ← NativeExecutor, NativeLease: the verbs over FFI
     │   │   ├── host.dart                   ← NativeExecutorBooter (part of lease.dart)
