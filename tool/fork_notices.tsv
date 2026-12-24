@@ -14,3 +14,4 @@ vendor/tiny_skia	v0.12.0	LICENSE	6d41e05f1d54fe726997cb0334ec539f1dff50600b1d5d9
 vendor/ttf_parser	v0.25.1	LICENSE-APACHE	a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
 vendor/ttf_parser	v0.25.1	LICENSE-MIT	f3c9fe731c701ed77fd5fbaac573872af04dc5869385eb9bd5e3c73c42713814
 vendor/pdf_oxide	Liberation-2.1.5	src/compliance/fonts/LICENSE-Liberation	93fed46019c38bbe566b479d22148e2e8a1e85ada614accb0211c37b2c61c19b
+vendor/pdf_oxide	NotoSansSymbols-2.008	src/compliance/fonts/LICENSE-Dingbats	b118dd41337806a5d4797052c77caf3bd096aed783e5eb21b4d11154351e1ac0

@@ -5,12 +5,13 @@
 // conversion that needs a face the instance lacks throws PdfFontMissing and
 // leaves the editor as it was.
 //
-// Diet: the handwritten standard14TextPdf (twelve unembedded standard faces)
-// and the subset CJK face as a family of the caller's.
+// Diet: the handwritten standard14TextPdf (twelve unembedded standard faces),
+// zapfCheckFormPdf (a ticked box drawn in ZapfDingbats) and the subset CJK face as a family of the caller's.
 
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as img;
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
 
@@ -203,6 +204,43 @@ void registerFontsTests(
         );
       }
     }, timeout: t(10));
+
+    test(
+      'a ticked box draws its ZapfDingbats mark, filled and flattened',
+      () async {
+        final pdf = createPdf();
+        Future<void> expectMark(Uint8List bytes) async {
+          final doc = await pdf.open(PdfInput(src(bytes)));
+          addTearDown(doc.dispose);
+          final sink = TestSink();
+          final pages = await doc.render(
+            (page) => sink,
+            pages: const PdfPages.single(0),
+            size: const PdfRenderSize.fit(maxWidth: 300, maxHeight: 300),
+          );
+          final fonts = pages.single.substitutedFonts;
+          final zapf = fonts.singleWhere((f) => f.requested == 'ZapfDingbats');
+          expect(zapf.drawnWith, 'PdfManipulator Dingbats');
+          final page = img.decodePng(sink.takeBytes())!;
+          // The box spans x 20..120 and y 250..270 of a 300 pt page; the mark
+          // is the only thing drawn in it.
+          var ink = 0;
+          for (var y = 30; y < 50; y++) {
+            for (var x = 20; x < 120; x++) {
+              if (page.getPixel(x, y).r < 128) ink++;
+            }
+          }
+          expect(ink, greaterThan(20), reason: 'the check mark left no ink');
+        }
+
+        await expectMark(zapfCheckFormPdf);
+        final editor = await pdf.edit(PdfInput(src(zapfCheckFormPdf)));
+        addTearDown(editor.dispose);
+        await editor.flattenForms();
+        await expectMark(await saved(editor));
+      },
+      timeout: t(10),
+    );
 
     test('a PDF/A conversion embeds the faces of the instance', () async {
       final pdf = createPdf();

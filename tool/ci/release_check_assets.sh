@@ -43,6 +43,7 @@ expected=(
   wasm-LiberationSerif-BoldItalic.ttf.br
   wasm-LiberationSerif-Italic.ttf.br
   wasm-LiberationSerif-Regular.ttf.br
+  wasm-PdfManipulatorDingbats-Regular.ttf.br
   NOTICES.txt
 )
 missing=()

@@ -318,23 +318,27 @@ def decompressed_sha256(binary, compressed):
             return hashlib.sha256(f.read()).hexdigest()
 
 
-def font_block(cfg):
+def font_blocks(cfg):
     fonts = cfg["fonts"]
     directory = path(fonts["dir"])
     packed = sorted(f for f in os.listdir(directory) if f.endswith(".br"))
     found = [f.removesuffix(".br") for f in packed]
-    if found != sorted(fonts["sha256"]):
-        fail(f"the fonts in {fonts['dir']} are {found}, notices.toml lists {sorted(fonts['sha256'])}")
+    listed = sorted(name for group in fonts["group"] for name in group["sha256"])
+    if found != listed:
+        fail(f"the fonts in {fonts['dir']} are {found}, notices.toml lists {listed}")
     binary = brotli_binary()
-    for name, file in zip(found, packed):
-        digest = decompressed_sha256(binary, os.path.join(directory, file))
-        if digest != fonts["sha256"][name]:
-            fail(f"{name} changed (sha256 {digest}); read its licence, then update notices.toml")
-    licence = normalise(read(fonts["licence"]))
-    lead = f"Liberation Fonts {fonts['version']}, compiled into the engine ({len(found)} files):\n" + "\n".join(
-        f"    {name}" for name in found
-    )
-    return (["Liberation Fonts " + fonts["version"]], lead + "\n\n" + licence)
+    blocks = []
+    for group in fonts["group"]:
+        names = sorted(group["sha256"])
+        for name in names:
+            digest = decompressed_sha256(binary, os.path.join(directory, name + ".br"))
+            if digest != group["sha256"][name]:
+                fail(f"{name} changed (sha256 {digest}); read its licence, then update notices.toml")
+        lead = f"{group['name']}, compiled into the engine ({len(names)} file{'s' if len(names) != 1 else ''}):\n" + "\n".join(
+            f"    {name}" for name in names
+        )
+        blocks.append(([group["name"]], lead + "\n\n" + normalise(read(group["licence"]))))
+    return blocks
 
 
 # ── the output intent profile ────────────────────────────────────────────
@@ -387,7 +391,7 @@ def assemble(cfg, data):
     rest = (
         crate_blocks(cfg, data)
         + std_blocks(versions["RUST_VERSION"])
-        + [font_block(cfg)]
+        + font_blocks(cfg)
         + statics
         + separate
     )

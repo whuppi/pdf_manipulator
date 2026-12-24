@@ -578,8 +578,8 @@ of live and peak bytes, and in a process-wide pair.
   never retire one wrongly.
 - A font the machine has no face for is drawn with a bundled Liberation face
   (`host/font_embed/faces.rs`). A face is decoded when a page first draws with it, held
-  once for the life of the process and counted to the process. One face is about
-  0.37 MB, all twelve 4.4 MB. On web each worker is its own wasm instance, so each lane
+  once for the life of the process and counted to the process. One text face is about
+  0.37 MB, all twelve 4.4 MB; the ZapfDingbats face is 38 KB. On web each worker is its own wasm instance, so each lane
   that renders holds its own copy: the ceiling is 4.4 MB times the number of those lanes.
 - The web `mem` field is the wasm linear memory. It never falls and no decision reads it.
 - On web, a non-Blob source under the transfer budget is copied once into the worker, as the
@@ -870,7 +870,12 @@ script that needs shaping fails with `Unsupported`; a `?` is never written, and 
 record of a character it could not encode fails any build the router did not reach.
 
 The twelve faces behind Helvetica, Times and Courier are Liberation 2, stored brotli-compressed
-(1.9 MB). The catalogue (`host/font_embed/faces.rs`) names each with its family, weight, style,
+(1.9 MB). A thirteenth face, PdfManipulator Dingbats (23 KB), draws ZapfDingbats: every code of the
+font's encoding (ISO 32000-2, Table D.6), in the shapes of Noto Sans Symbols and Symbols 2
+(SIL OFL, renamed), each fitted to the font's standard box and advance by the fork's
+`tools/dingbats_face.py`. It draws only for the name ZapfDingbats, and only with the bundled
+faces: an env with its own standard faces, or none, keeps what it had. The catalogue
+(`host/font_embed/faces.rs`) names each with its family, weight, style,
 file, size and SHA-256 and a test proves every row against its file. The face database of the
 bundled env is built from the catalogue and reads no face: a face is decoded once for the
 process when something first draws with it. A native engine has the stored files compiled in.
@@ -1275,7 +1280,7 @@ vendor/pdf_oxide/src/
 │       └── js_writer.rs                    ← Write via host_write_chunk
 │
 ├── cancel.rs                               ← CancelCheck, Stride, cancel::enter and poll (fork-only)
-├── compliance/fonts/                       ← 12 Liberation faces, brotli-compressed (SIL OFL)
+├── compliance/fonts/                       ← 12 Liberation faces and the Dingbats face, brotli-compressed (SIL OFL)
 ├── ffi.rs                                  ← UPSTREAM (never called; patched only where the engine's types force it)
 ├── wasm.rs                                 ← UPSTREAM (never called; patched only where the engine's types force it)
 └── (engine: document.rs, editor/, renderer/, search/, signatures/, ...)
@@ -1738,7 +1743,7 @@ Users speak capabilities, never cargo features. Core
 
 | Capability | Gates |
 |---|---|
-| `render` | page rasterization, image re-compression; carries the 12 Liberation faces (1.9 MB, brotli-compressed) a font with no face on the machine is drawn with |
+| `render` | page rasterization, image re-compression; carries the 12 Liberation faces (1.9 MB, brotli-compressed) and the ZapfDingbats face (23 KB) a font with no face on the machine is drawn with |
 | `signatures` | signing + verification |
 | `pdfa` | PDF/A validation + conversion; with `render`, the conversion embeds the faces for Helvetica, Times and Courier |
 | `office` | PDF ↔ DOCX/PPTX/XLSX (gates the office_oxide crate; requires `extract`) |

@@ -28,6 +28,7 @@ for family in Mono Sans Serif; do
     put "bin-wasm/wasm/Liberation$family-$style.ttf.br"
   done
 done
+put "bin-wasm/wasm/PdfManipulatorDingbats-Regular.ttf.br"
 
 mkdir -p "$dir/web_assets"
 echo js > "$dir/web_assets/executor_worker.js"
@@ -41,7 +42,7 @@ grep -q "Missing binaries: NOTICES.txt" "$dir/out" || fail "it does not name wha
 
 echo notices > "$dir/release/NOTICES.txt"
 bash "$here/release_check_assets.sh" "$dir/release" > "$dir/out" 2>&1 || fail "a complete folder failed: $(cat "$dir/out")"
-grep -q "All 33 binaries present" "$dir/out" || fail "count: $(cat "$dir/out")"
+grep -q "All 34 binaries present" "$dir/out" || fail "count: $(cat "$dir/out")"
 
 echo stray > "$dir/release/linux-x64-libpdf_oxide.a"
 if bash "$here/release_check_assets.sh" "$dir/release" > "$dir/out" 2>&1; then

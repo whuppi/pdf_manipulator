@@ -38,8 +38,9 @@ const requiredFiles = [
   'vendor/pdf_oxide/LICENSE-MIT',
   'vendor/pdf_oxide/LICENSE-APACHE',
   'vendor/pdf_oxide/NOTICE',
+  'vendor/pdf_oxide/src/compliance/fonts/LICENSE-Dingbats',
   'vendor/pdf_oxide/src/compliance/fonts/LICENSE-Liberation',
-  // The twelve compressed fonts the engine compiles in, beside their licence.
+  // The compressed fonts the engine compiles in, beside their licences.
   'vendor/pdf_oxide/src/compliance/fonts/LiberationMono-Bold.ttf.br',
   'vendor/pdf_oxide/src/compliance/fonts/LiberationMono-BoldItalic.ttf.br',
   'vendor/pdf_oxide/src/compliance/fonts/LiberationMono-Italic.ttf.br',
@@ -52,6 +53,7 @@ const requiredFiles = [
   'vendor/pdf_oxide/src/compliance/fonts/LiberationSerif-BoldItalic.ttf.br',
   'vendor/pdf_oxide/src/compliance/fonts/LiberationSerif-Italic.ttf.br',
   'vendor/pdf_oxide/src/compliance/fonts/LiberationSerif-Regular.ttf.br',
+  'vendor/pdf_oxide/src/compliance/fonts/PdfManipulatorDingbats-Regular.ttf.br',
   'vendor/office_oxide/LICENSE-MIT',
   'vendor/office_oxide/LICENSE-APACHE',
   'vendor/office_oxide/NOTICE',

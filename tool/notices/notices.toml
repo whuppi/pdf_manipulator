@@ -32,19 +32,21 @@ targets = [
   "wasm32-unknown-unknown",
 ]
 
-# The twelve fonts compiled into every binary (src/compliance/fonts), each kept
-# as a brotli-compressed `<name>.br`. The checksum pins the TrueType file of the
-# Liberation release the generator decompresses it to, never the compressed
-# bytes, which depend on the compressor's version and quality. Their licence
-# text is the file the fork keeps beside them. A font that is not in this
-# table, or whose decompressed bytes differ, fails the generator: a new font
-# needs its licence read.
+# The fonts compiled into every binary (src/compliance/fonts), each kept as a
+# brotli-compressed `<name>.br`. Each group is one source under one licence, its
+# licence text the file the fork keeps beside them. The checksum pins the
+# TrueType file the generator decompresses the stored one to, never the
+# compressed bytes, which depend on the compressor's version and quality. A font
+# that is in no group, or whose decompressed bytes differ, fails the generator: a
+# new font needs its licence read.
 [fonts]
 dir = "vendor/pdf_oxide/src/compliance/fonts"
-licence = "vendor/pdf_oxide/src/compliance/fonts/LICENSE-Liberation"
-version = "2.1.5"
 
-[fonts.sha256]
+[[fonts.group]]
+name = "Liberation Fonts 2.1.5"
+licence = "vendor/pdf_oxide/src/compliance/fonts/LICENSE-Liberation"
+
+[fonts.group.sha256]
 "LiberationMono-Bold.ttf" = "bd62a0672d0b9b6710b01df434c80ad54fa5f0835207eb7b17b7a761463067bb"
 "LiberationMono-BoldItalic.ttf" = "79451f3c09fe25116098853b7a2ca6e2436220ccc11af022979adbcf195be130"
 "LiberationMono-Italic.ttf" = "605c01c711b44480a7508d349dfbf3264e81fa43d69e61cfa7d10b86e764c4d1"
@@ -57,6 +59,15 @@ version = "2.1.5"
 "LiberationSerif-BoldItalic.ttf" = "f17db8af71e24d2066b587546021d4f0b296be389512b658dec3c09affeb11a7"
 "LiberationSerif-Italic.ttf" = "0e3dea9f8d613e006ccfa62201f33e265d19167bd0907725c3e145368b04fc2e"
 "LiberationSerif-Regular.ttf" = "058ea80864aef09a23f45cbec2bb5400bc3dfbdea01c3f10538a21fcb497fb74"
+
+# The ZapfDingbats face, cut and renamed by the engine's tools/dingbats_face.py
+# from Noto Sans Symbols 2 (2.008) and Noto Sans Symbols (2.003).
+[[fonts.group]]
+name = "PdfManipulator Dingbats, a modified subset of Noto Sans Symbols 2 2.008 and Noto Sans Symbols 2.003"
+licence = "vendor/pdf_oxide/src/compliance/fonts/LICENSE-Dingbats"
+
+[fonts.group.sha256]
+"PdfManipulatorDingbats-Regular.ttf" = "96daf40f112898cfeabde02d0f8eab78ea4c083bdfc0796f8649ef5e719d3acc"
 
 # The colour profile the PDF/A conversion writes into the output intent. It is
 # CC0, which asks for no notice, so NOTICES carries nothing for it; the checksum

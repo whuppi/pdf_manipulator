@@ -94,7 +94,7 @@ branch not currently checked out.
 `NOTICES` at the package root carries the licence notices of the code the
 release binaries are built from: this package's own MIT licence first, then
 every crate of the release's feature sets and targets, the Rust standard
-library, the Liberation fonts and the Adobe CMap data. It
+library, the bundled fonts and the Adobe CMap data. It
 is in Flutter's licence file format, so a Flutter app shows it on its licence
 page, and the release attaches the same bytes as `NOTICES.txt`. `make notices`
 writes it from `vendor/pdf_oxide/Cargo.lock`, `build.json`, `RUST_VERSION` in
@@ -108,7 +108,7 @@ fonts' checksums. Never edit `NOTICES` by hand.
 | A crate arrives under a licence that `notices.toml` does not accept: read its terms, then add the licence to `accepted` | `make check-licenses`, in `make test-guards` (cargo-deny, the same list) |
 | A crate arrives with no licence file in its package: add a `clarify` entry (a file of the package or of its repository at the published commit, with its checksum), or a `separate` entry when no text exists anywhere | `make notices` fails and names the crate |
 | The colour profile of the PDF/A output intent (`src/compliance/srgb_v2_magic.icc`, CC0) is replaced: read the new profile's licence, then record its source, licence and checksum under `[profile]` in `notices.toml` | `make notices` fails on another checksum or copyright tag |
-| A font is added, replaced or changed: read its licence, compress it (`brotli -q 11 -w 24 -o <name>.ttf.br <name>.ttf`), put the checksum of the `.br` file in `notices.toml` and its licence file beside it in the fork, and pin the SHA-256 of the TrueType file in the engine test of `host/font_embed/faces.rs` | `make notices` fails on a font with no row or another checksum; the engine test fails on a face that decodes to other bytes; `make verify-tarball` requires the Liberation licence file |
+| A font is added, replaced or changed: read its licence, compress it (`brotli -q 11 -w 24 -o <name>.ttf.br <name>.ttf`), put the checksum of the TrueType file in its group of `notices.toml` and the licence file beside the `.br` file in the fork, and pin the same checksum in the engine test of `host/font_embed/faces.rs` | `make notices` fails on a font with no row or another checksum; the engine test fails on a face that decodes to other bytes; `make verify-tarball` requires the licence files |
 | Rebase a fork onto a new base tag: read the new tag's `LICENSE*`, `NOTICE`, `TRADEMARKS.md`, `FORKS.md` and `CLA.md`; a changed licence or policy is the user's decision, not a rebase detail. Then update the rows of `tool/fork_notices.tsv` | `tool/check_fork_notices.sh`, in `make test-guards`, fails on a file whose bytes differ from its row |
 | Keep the fork's README banner (the first line is the patch marker `what this fork is`) | `tool/check_fork_notices.sh` |
 | Add a licence file of a fork to the pub archive's required list | `make verify-tarball` fails when an upstream ignore rule strips one |
@@ -123,6 +123,11 @@ file of the pdf_oxide fork (it carries no patch marker, being no upstream
 code). `make notices` reads the fonts' licence text from it. The fonts are
 kept brotli-compressed (`*.ttf.br`, 1.9 MB against 4.4 MB): to read one,
 `brotli -d -c <name>.ttf.br > <name>.ttf`.
+
+The ZapfDingbats face, `PdfManipulatorDingbats-Regular.ttf.br`, is built from two Noto
+releases and Adobe's ZapfDingbats metrics by the fork's
+`tools/dingbats_face.py`, which names the releases and the commands; its licence
+is `src/compliance/fonts/LICENSE-Dingbats`.
 
 ### Adding a fork
 
