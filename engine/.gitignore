@@ -1,0 +1,3 @@
+# The engine crate is built into apps: its lock ships, in git and in the pub
+# archive, which both read this file over the repo's own.
+!Cargo.lock
