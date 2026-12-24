@@ -8,6 +8,8 @@
 // A failure means: add the name here, and where a browser may lack it, its
 // compat key to `needs_features` (an API) or `extra_calls` (a language
 // feature) in tool/support.yaml, then `make support-lock support-write`.
+//
+// io-exempt: the scan reads the worker JavaScript from disk.
 
 import 'dart:io';
 
