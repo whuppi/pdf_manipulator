@@ -296,6 +296,42 @@ void registerAbortTests(Pdf Function() createPdf) {
         );
       }, timeout: t(2));
 
+      test('sign', () async {
+        final pdf = createPdf();
+        await cancelledFromTheSink(
+          (out) => pdf.sign(
+            PdfInput(src(minimalPdf)),
+            out,
+            credentials: PdfSigningCredentials.pkcs12(
+              src(testPkcs12),
+              'changeit',
+            ),
+          ),
+        );
+      }, timeout: t(2));
+
+      test(
+        'sign whose password is wrong fails and aborts its output once',
+        () async {
+          final pdf = createPdf();
+          final out = CountingSink();
+          await expectLater(
+            pdf.sign(
+              PdfInput(src(minimalPdf)),
+              out,
+              credentials: PdfSigningCredentials.pkcs12(
+                src(testPkcs12),
+                'wrong-password',
+              ),
+            ),
+            throwsA(anything),
+          );
+          await out.close();
+          _expectAbortedOnce(out, reason: 'a sign that fails');
+        },
+        timeout: t(2),
+      );
+
       test('rewrite whose edits throw', () async {
         final pdf = createPdf();
         final out = CountingSink();

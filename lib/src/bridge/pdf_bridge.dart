@@ -58,13 +58,16 @@ abstract class PdfBridge {
 
   // ── One-shot ops (no handle — source consumed in one call) ──
 
-  /// Digitally signs a PDF document.
+  /// Digitally signs a PDF document. [scope] is the caller's cancel hook: the
+  /// op registers under it and aborts [output] through it, so a caller that
+  /// aborts the same sink shares the one record.
   PdfTask<void> sign(
     DataSource source,
     DataSink output, {
     required PdfSigningCredentials credentials,
     String? reason,
     String? location,
+    CancelHook? scope,
   });
 
   /// Converts a PDF to another document format.
@@ -523,6 +526,7 @@ abstract class BridgePageBuilderHandle {
     String name,
     PdfRect bounds, {
     String? value,
+    required bool readOnly,
     required PdfFieldScripts scripts,
   });
 
@@ -531,6 +535,7 @@ abstract class BridgePageBuilderHandle {
     String name,
     PdfRect bounds, {
     required bool isChecked,
+    required bool readOnly,
     required PdfFieldScripts scripts,
   });
 
@@ -540,6 +545,7 @@ abstract class BridgePageBuilderHandle {
     PdfRect bounds,
     List<String> options, {
     String? selected,
+    required bool readOnly,
     required PdfFieldScripts scripts,
   });
 
@@ -548,11 +554,17 @@ abstract class BridgePageBuilderHandle {
     String name,
     List<PdfRadioOption> options, {
     String? selected,
+    required bool readOnly,
     required PdfFieldScripts scripts,
   });
 
   /// Creates a push button with [name] in [bounds].
-  PdfTask<void> pushButton(String name, PdfRect bounds, String caption);
+  PdfTask<void> pushButton(
+    String name,
+    PdfRect bounds,
+    String caption, {
+    required bool readOnly,
+  });
 
   /// Creates a digital signature field with [name] in [bounds].
   PdfTask<void> signatureField(String name, PdfRect bounds);

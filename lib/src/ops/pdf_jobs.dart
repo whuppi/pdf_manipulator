@@ -14,12 +14,12 @@ part of 'pdf.dart';
 PdfTask<void> _withInput(
   PdfInput input,
   DataSink output,
-  PdfTask<void> Function(DataSource source) run,
+  PdfTask<void> Function(DataSource source, CancelHook hook) run,
 ) => PdfTask.group((hook) async {
   try {
     final opened = await input.opened;
     try {
-      await hook.guard(run(opened.source));
+      await hook.guard(run(opened.source, hook));
     } finally {
       await opened.close();
     }
@@ -124,7 +124,7 @@ PdfTask<void> _compress(
   return _withInput(
     input,
     output,
-    (source) => _own(pdf.edit(PdfInput(source, password: input.password)), (
+    (source, _) => _own(pdf.edit(PdfInput(source, password: input.password)), (
       editor,
       ownHook,
     ) async {

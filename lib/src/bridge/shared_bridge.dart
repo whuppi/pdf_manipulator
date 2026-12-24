@@ -190,6 +190,7 @@ class SharedBridge extends PdfBridge {
     required PdfSigningCredentials credentials,
     String? reason,
     String? location,
+    CancelHook? scope,
   }) => PdfTask.group((hook) async {
     final args = <String, Object?>{
       'sourceLength': source.length,
@@ -207,7 +208,13 @@ class SharedBridge extends PdfBridge {
         args['keyPem'] = keyPem;
     }
     await hook.guard(
-      _exec(EngineOp.sign, args, sources: [source], sinks: [output]),
+      _exec(
+        EngineOp.sign,
+        args,
+        sources: [source],
+        sinks: [output],
+        scope: scope,
+      ),
     );
   });
 

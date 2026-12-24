@@ -258,16 +258,30 @@ class PdfPageBuilder {
     String name,
     PdfRect bounds, {
     String? value,
+    bool readOnly = false,
     PdfFieldScripts scripts = const PdfFieldScripts(),
-  }) => _handle.textField(name, bounds, value: value, scripts: scripts);
+  }) => _handle.textField(
+    name,
+    bounds,
+    value: value,
+    readOnly: readOnly,
+    scripts: scripts,
+  );
 
   /// Adds a checkbox form field in [bounds]. Its [scripts] run on the field.
   PdfTask<void> checkbox(
     String name,
     PdfRect bounds, {
     bool isChecked = false,
+    bool readOnly = false,
     PdfFieldScripts scripts = const PdfFieldScripts(),
-  }) => _handle.checkbox(name, bounds, isChecked: isChecked, scripts: scripts);
+  }) => _handle.checkbox(
+    name,
+    bounds,
+    isChecked: isChecked,
+    readOnly: readOnly,
+    scripts: scripts,
+  );
 
   /// Adds a dropdown combo box form field in [bounds] offering [options].
   /// Its [scripts] run on the field.
@@ -276,12 +290,14 @@ class PdfPageBuilder {
     PdfRect bounds,
     List<String> options, {
     String? selected,
+    bool readOnly = false,
     PdfFieldScripts scripts = const PdfFieldScripts(),
   }) => _handle.comboBox(
     name,
     bounds,
     options,
     selected: selected,
+    readOnly: readOnly,
     scripts: scripts,
   );
 
@@ -291,12 +307,23 @@ class PdfPageBuilder {
     String name,
     List<PdfRadioOption> options, {
     String? selected,
+    bool readOnly = false,
     PdfFieldScripts scripts = const PdfFieldScripts(),
-  }) => _handle.radioGroup(name, options, selected: selected, scripts: scripts);
+  }) => _handle.radioGroup(
+    name,
+    options,
+    selected: selected,
+    readOnly: readOnly,
+    scripts: scripts,
+  );
 
   /// Adds a push button in [bounds] with the given [caption].
-  PdfTask<void> pushButton(String name, PdfRect bounds, String caption) =>
-      _handle.pushButton(name, bounds, caption);
+  PdfTask<void> pushButton(
+    String name,
+    PdfRect bounds,
+    String caption, {
+    bool readOnly = false,
+  }) => _handle.pushButton(name, bounds, caption, readOnly: readOnly);
 
   /// Adds a digital signature field in [bounds].
   PdfTask<void> signatureField(String name, PdfRect bounds) =>

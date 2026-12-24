@@ -231,12 +231,14 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     String name,
     PdfRect bounds, {
     String? value,
+    required bool readOnly,
     required PdfFieldScripts scripts,
   }) => _sequence(
     () => _op(PageOp.textField, {
       'name': name,
       ...codec.encodeRectArgs(bounds),
       'defaultValue': value,
+      'readOnly': readOnly,
     }),
     _scripts(scripts),
   );
@@ -245,12 +247,14 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     String name,
     PdfRect bounds, {
     required bool isChecked,
+    required bool readOnly,
     required PdfFieldScripts scripts,
   }) => _sequence(
     () => _op(PageOp.checkbox, {
       'name': name,
       ...codec.encodeRectArgs(bounds),
       'checked': isChecked,
+      'readOnly': readOnly,
     }),
     _scripts(scripts),
   );
@@ -260,6 +264,7 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     PdfRect bounds,
     List<String> options, {
     String? selected,
+    required bool readOnly,
     required PdfFieldScripts scripts,
   }) => _sequence(
     () => _op(PageOp.comboBox, {
@@ -267,14 +272,22 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
       ...codec.encodeRectArgs(bounds),
       'options': options,
       'selected': selected,
+      'readOnly': readOnly,
     }),
     _scripts(scripts),
   );
   @override
-  PdfTask<void> pushButton(String name, PdfRect bounds, String caption) => _op(
-    PageOp.pushButton,
-    {'name': name, ...codec.encodeRectArgs(bounds), 'caption': caption},
-  );
+  PdfTask<void> pushButton(
+    String name,
+    PdfRect bounds,
+    String caption, {
+    required bool readOnly,
+  }) => _op(PageOp.pushButton, {
+    'name': name,
+    ...codec.encodeRectArgs(bounds),
+    'caption': caption,
+    'readOnly': readOnly,
+  });
   @override
   PdfTask<void> signatureField(String name, PdfRect bounds) => _op(
     PageOp.signatureField,
@@ -285,9 +298,11 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     String name,
     List<PdfRadioOption> options, {
     String? selected,
+    required bool readOnly,
     required PdfFieldScripts scripts,
   }) => _sequence(
     () => _op(PageOp.radioGroup, {
+      'readOnly': readOnly,
       'name': name,
       'options': options
           .map(
