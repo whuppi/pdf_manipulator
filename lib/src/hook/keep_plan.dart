@@ -94,12 +94,14 @@ Future<KeepPlan> resolveKeepPlan({
         break;
       }
       // A workspace root's own code says nothing about what its member apps
-      // call, and the hook cannot tell which member is being built.
-      if (_isWorkspaceRoot(appRootCandidate)) {
+      // call, and the hook cannot tell which member is being built. scan-dirs
+      // is the app's own word on where its code is.
+      if (scanDirs.isEmpty && _isWorkspaceRoot(appRootCandidate)) {
         stderr.writeln(
           'pdf_manipulator keep: the app is in a pub workspace, whose members '
           'the scan cannot tell apart — keeping the FULL binary (fail closed). '
-          'Use keep: [...] for a guaranteed native trim.',
+          'Name the app code in scan-dirs, relative to the workspace pubspec, '
+          'to trim, or use keep: [...].',
         );
         break;
       }
