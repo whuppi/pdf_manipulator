@@ -76,7 +76,7 @@ import 'package:web/web.dart' as web;
 import 'package:web/web.dart' show EventStreamProviders;
 
 import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart'
-    show WireErrorKind, decodeResponse;
+    show WireErrorKind;
 import 'package:pdf_manipulator/src/io/blob_source.dart';
 import 'package:pdf_manipulator/src/runtime/lane.dart';
 import 'package:pdf_manipulator/src/runtime/web/protocol.dart';
