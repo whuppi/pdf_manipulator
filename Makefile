@@ -599,6 +599,12 @@ BROWSER_ENV = env PATH="$(BROWSER_TOOLS):$$PATH"
 COI_ENV = env -u FIREFOX_EXECUTABLE PATH="$(BROWSER_TOOLS):$$PATH" \
 	$(if $(filter firefox,$(BROWSER)),COI_BROWSER="$$FIREFOX_EXECUTABLE")
 
+# Each browser run ends within WEB_LIMIT seconds, or fails: the tests' own
+# timeouts are timers of the page, which a suspended page never runs.
+# TEST_ARGS passes more arguments to the runner, such as a name filter.
+WEB_LIMIT ?= 1800
+TEST_ARGS ?=
+
 test-ops-web: fixtures
 ifneq ($(filter opfs,$(WEB_MODES)),)
 test-ops-web: test-ops-opfs
@@ -616,24 +622,24 @@ endif
 test-ops-opfs: $(WASM_OUT)
 	@echo "=== Ops: Web OPFS ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_opfs_runner_test.dart -p $(BROWSER) --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-opfs.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_opfs_runner_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-opfs.json)
 
 test-ops-jspi: $(WASM_OUT)
 	@echo "=== Ops: Web JSPI ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_jspi_runner_test.dart -p $(BROWSER) --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-jspi.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_jspi_runner_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-jspi.json)
 
 test-ops-atomics: $(WASM_OUT)
 	@echo "=== Ops: Web Atomics ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(COI_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_atomics_runner_test.dart -p $(BROWSER)-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-atomics.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(COI_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_atomics_runner_test.dart -p $(BROWSER)-coi --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-atomics.json)
 
 test-ops-asyncify: $(ASYNCIFY_OUT)
 	@echo "=== Ops: Web Asyncify ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(BROWSER_ENV) $(TEST_NO_HOOK) $(ASYNCIFY_TIMEOUT) test/ops/runners/web_asyncify_runner_test.dart -p $(BROWSER) --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-asyncify.json)
-	$(call run_browser_tests,$(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p $(BROWSER) --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode.json)
-	$(call run_browser_tests,$(COI_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p $(BROWSER)-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode-coi.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(ASYNCIFY_TIMEOUT) test/ops/runners/web_asyncify_runner_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-asyncify.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(COI_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p $(BROWSER)-coi --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode-coi.json)
 
 # Keep guarantee verifier: core-only build must drop the heavy modules
 # (symbols absent, size under ceiling) and excluded ops must answer the
