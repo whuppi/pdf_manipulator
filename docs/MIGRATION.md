@@ -138,6 +138,7 @@ Each section covers one release that broke something, newest first; a release th
 13. [A signature field](#a-signature-field) stays a field through both flattens.
 14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
 15. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
+16. [The format of a render](#the-format-of-a-render) is a value you construct.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -372,7 +373,7 @@ await editor.addStamp(PdfStamp.draft, bounds: rect); // stays an annotation
 
 ### A switch over `PdfError`
 
-**`PdfError`** — Three subtypes are new: `PdfFontMissing`, `PdfFontNotEmbeddable` and `PdfAConversionRefused`. A `switch` over `PdfError` without a default no longer compiles until it names them.
+**`PdfError`** — Three subtypes are new: `PdfFontMissing`, `PdfFontNotEmbeddable` and `PdfAConversionRefused`. A `switch` over `PdfError` without a default no longer compiles until it names them. A later release may add more, so end the switch with a default.
 
 Before:
 ```dart
@@ -407,6 +408,8 @@ String label(PdfError error) => switch (error) {
   PdfFontMissing() => 'font missing',
   PdfFontNotEmbeddable() => 'font not embeddable',
   PdfAConversionRefused() => 'PDF/A refused',
+  // ignore: unreachable_switch_case
+  _ => 'other',
 };
 ```
 
@@ -455,6 +458,19 @@ After:
 web/pdf_manipulator/pdf_manipulator_engine.js
 web/pdf_manipulator/pdf_manipulator_engine_manifest.json
 web/pdf_manipulator/pdf_manipulator_engine_bg.0.wasm
+```
+
+### The format of a render
+
+**`PdfRenderFormat`** — It is a sealed class, where it was an enum, so that a later release can add a format that carries options. Write the format you want as a `const` value; `values`, `name` and `index` are gone.
+
+Before:
+```dart
+final pages = await doc.render((PdfRenderedPage page) => output, format: PdfRenderFormat.rgba);
+```
+After:
+```dart
+final pages = await doc.render((PdfRenderTarget target) => output, format: const PdfRenderFormat.rgba());
 ```
 
 ## From 5.0.1 to 6.0.0

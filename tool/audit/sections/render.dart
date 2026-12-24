@@ -111,7 +111,7 @@ Future<void> _compare(
     (doc) => doc.bitmap(
       page - 1,
       size: PdfRenderSize.dpi(dpi),
-      format: PdfRenderFormat.rgba,
+      format: const PdfRenderFormat.rgba(),
     ),
   );
   final ours = Rgba(bitmap.width, bitmap.height, bitmap.bytes);

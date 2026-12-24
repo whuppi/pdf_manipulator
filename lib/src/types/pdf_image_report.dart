@@ -3,6 +3,9 @@ import 'package:pdf_manipulator/src/types/equality.dart';
 import 'package:pdf_manipulator/src/types/pdf_wire.dart';
 
 /// How an image's samples are stored.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfImageEncoding implements PdfWire {
   /// A lossless container (Flate, LZW, RunLength, ASCII, or none).
   raw('raw'),
@@ -29,6 +32,9 @@ enum PdfImageEncoding implements PdfWire {
 }
 
 /// What an image's decoded samples mean.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfImageColor implements PdfWire {
   /// A stencil mask or a 1-bit gray image.
   bilevel('bilevel'),
@@ -52,6 +58,9 @@ enum PdfImageColor implements PdfWire {
 }
 
 /// What `PdfEdits.reduceImages` did to one image.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfImageAction implements PdfWire {
   /// Bytes unchanged.
   kept('kept'),
@@ -69,6 +78,9 @@ enum PdfImageAction implements PdfWire {
 }
 
 /// Why an image was kept as stored.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfImageKeepReason implements PdfWire {
   /// JPEG 2000: not decoded in this build, never re-encoded.
   unsupportedJpx('unsupportedJpx'),

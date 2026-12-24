@@ -18,6 +18,9 @@ import 'package:pdf_manipulator/src/types/equality.dart';
 ///
 /// An index is 0-based. A range's end is exclusive, as in
 /// `List.sublist(start, end)`.
+///
+/// A later release may add a subtype and is not a breaking release for it:
+/// give a `switch` over this a default.
 sealed class PdfPages {
   const PdfPages();
 

@@ -1419,7 +1419,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         final page = await doc.bitmap(
           0,
           size: const PdfRenderSize.dpi(72),
-          format: PdfRenderFormat.rgba,
+          format: const PdfRenderFormat.rgba(),
         );
         int red(double x, double y) =>
             page.bytes[((page.height - y.round()) * page.width + x.round()) *

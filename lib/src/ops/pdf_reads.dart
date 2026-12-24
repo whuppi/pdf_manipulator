@@ -154,7 +154,7 @@ abstract base class PdfReads {
     FutureOr<DataSink> Function(PdfRenderTarget target) sinkFor, {
     PdfPages pages = const PdfPages.all(),
     PdfRenderSize size = const PdfRenderSize.dpi(150),
-    PdfRenderFormat format = PdfRenderFormat.png,
+    PdfRenderFormat format = const PdfRenderFormat.png(),
   }) {
     KeepRecord.op('render');
     return _run(
@@ -169,7 +169,7 @@ abstract base class PdfReads {
   PdfTask<PdfBitmap> bitmap(
     int page, {
     PdfRenderSize size = const PdfRenderSize.dpi(150),
-    PdfRenderFormat format = PdfRenderFormat.png,
+    PdfRenderFormat format = const PdfRenderFormat.png(),
   }) {
     KeepRecord.op('render');
     return _run(

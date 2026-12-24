@@ -3,18 +3,40 @@ import 'package:meta/meta.dart';
 import 'package:pdf_manipulator/src/types/pdf_wire.dart';
 
 /// What the bytes a render writes for a page are.
-enum PdfRenderFormat implements PdfWire {
+///
+/// ```dart
+/// const PdfRenderFormat.png();
+/// ```
+///
+/// A later release may add a format and is not a breaking release for it: give
+/// a `switch` over this a default.
+sealed class PdfRenderFormat implements PdfWire {
+  const PdfRenderFormat._();
+
   /// A PNG file.
-  png('png'),
+  const factory PdfRenderFormat.png() = PdfRenderPng;
 
   /// Raw rows: straight-alpha RGBA, four bytes a pixel, top to bottom, with
   /// no header. The page's size is in its [PdfRenderedPage].
-  rgba('rgba');
+  const factory PdfRenderFormat.rgba() = PdfRenderRgba;
+}
 
-  const PdfRenderFormat(this.wire);
+/// [PdfRenderFormat.png].
+final class PdfRenderPng extends PdfRenderFormat {
+  /// Creates the PNG format.
+  const PdfRenderPng() : super._();
 
   @override
-  final String wire;
+  String get wire => 'png';
+}
+
+/// [PdfRenderFormat.rgba].
+final class PdfRenderRgba extends PdfRenderFormat {
+  /// Creates the raw RGBA format.
+  const PdfRenderRgba() : super._();
+
+  @override
+  String get wire => 'rgba';
 }
 
 /// How large a rendered page is. Pixels appear only here, in
@@ -24,6 +46,9 @@ enum PdfRenderFormat implements PdfWire {
 /// const PdfRenderSize.dpi(150);                       // the default
 /// const PdfRenderSize.fit(maxWidth: 800, maxHeight: 600);
 /// ```
+///
+/// A later release may add a subtype and is not a breaking release for it:
+/// give a `switch` over this a default.
 sealed class PdfRenderSize {
   const PdfRenderSize();
 

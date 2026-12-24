@@ -4,6 +4,9 @@
 ///
 /// The named sizes match the engine's: A4 is 595 × 842, US Letter 612 ×
 /// 792, US Legal 612 × 1008, A3 842 × 1190 and A5 420 × 595.
+///
+/// A later release may add a subtype and is not a breaking release for it:
+/// give a `switch` over this a default.
 sealed class PdfPageSize {
   const PdfPageSize();
 

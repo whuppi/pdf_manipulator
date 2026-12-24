@@ -4,6 +4,9 @@ import 'package:pdf_manipulator/src/types/pdf_params.dart';
 
 /// Where a link over text goes. `PdfPageBuilder.text` and `appendText` take
 /// one and anchor it on the text they write.
+///
+/// A later release may add a subtype and is not a breaking release for it:
+/// give a `switch` over this a default.
 sealed class PdfLink {
   const PdfLink();
 
