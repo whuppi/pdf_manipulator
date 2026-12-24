@@ -46,7 +46,7 @@
 import 'dart:async';
 
 import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart'
-    show WireErrorKind;
+    show WireErrorKind, decodeResponse;
 import 'package:pdf_manipulator/src/runtime/lane.dart';
 import 'package:pdf_manipulator/src/runtime/wire_peek.dart';
 import 'package:pdf_manipulator/src/types/errors.dart';
@@ -500,7 +500,8 @@ class _Waiting {
 class Lane {
   /// Creates a lane over a pool. [prelude] builds the jobs that run first
   /// under every new lease (fonts registered by the app): the engine state
-  /// of a leased executor starts empty.
+  /// of a leased executor starts empty. No other job reaches it until they
+  /// answered; one that fails ends the lease.
   Lane(this._pool, {required List<Job> Function() prelude})
     : _prelude = prelude;
 
@@ -522,6 +523,9 @@ class Lane {
   /// ran one has nothing to reset.
   bool _touched = false;
 
+  /// True while the lease's prelude runs: jobs wait for it.
+  bool _priming = false;
+
   /// True while an executor is leased.
   bool get leased => _lease != null;
 
@@ -533,7 +537,7 @@ class Lane {
   Future<JobResult> submit(Job job) {
     if (_ended) return Future.value(_cancelled());
     final inner = _lease?.lane;
-    if (inner != null) {
+    if (inner != null && !_priming) {
       _touched = true;
       return inner.submit(job);
     }
@@ -565,6 +569,7 @@ class Lane {
     final lease = _lease;
     if (lease == null) return;
     _lease = null;
+    _priming = false;
     final untouched = !_touched;
     _touched = false;
     _returnTimer?.cancel();
@@ -627,11 +632,39 @@ class Lane {
       return;
     }
     _lease = lease;
-    final inner = lease.lane;
-    for (final job in _prelude()) {
-      _touched = true;
-      unawaited(inner.submit(job));
+    final prelude = _prelude();
+    if (prelude.isEmpty) return _runQueued(lease.lane);
+    _priming = true;
+    _touched = true;
+    unawaited(
+      Future.wait([
+        for (final job in prelude) lease.lane.submit(job),
+      ]).then((results) => _primed(lease, results)),
+    );
+  }
+
+  /// Takes the answers of [lease]'s prelude: on a failure the waiting jobs fail
+  /// with it and the executor goes back, reset.
+  void _primed(PoolLease lease, List<JobResult> results) {
+    // Released or ended meanwhile: what waits leases again or was cancelled.
+    if (!identical(_lease, lease)) return;
+    _priming = false;
+    for (final result in results) {
+      try {
+        decodeResponse(result.bytes);
+      } on PdfError {
+        for (final waiting in _waiting) {
+          waiting.completer.complete(JobResult(result.bytes, const {}));
+        }
+        _waiting.clear();
+        release();
+        return;
+      }
     }
+    _runQueued(lease.lane);
+  }
+
+  void _runQueued(Lease inner) {
     final queued = List.of(_waiting);
     _waiting.clear();
     for (final waiting in queued) {

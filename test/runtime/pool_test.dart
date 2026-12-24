@@ -588,6 +588,9 @@ void main() {
       final lane = laneOver(p, prelude: () => [job(100 + built++)]);
       final first = lane.submit(job(1));
       await flush();
+      expect(host.lanes.single.submitted.map((j) => j.jobId), [100]);
+      host.lanes.single.completeAllPending();
+      await flush();
       expect(host.lanes.single.submitted.map((j) => j.jobId), [100, 1]);
       host.lanes.single.completeAllPending();
       await first;
@@ -596,9 +599,51 @@ void main() {
       await flush();
       final second = lane.submit(job(2));
       await flush();
+      expect(host.lanes.single.submitted.map((j) => j.jobId), [100, 1, 101]);
+      host.lanes.single.completeAllPending();
+      await flush();
       expect(host.lanes.single.submitted.map((j) => j.jobId), [100, 1, 101, 2]);
       host.lanes.single.completeAllPending();
       await second;
+    });
+
+    test('a prelude that fails ends the lease and fails the waiting jobs, and '
+        'the next job replays it', () async {
+      final p = pool();
+      var built = 0;
+      final lane = laneOver(p, prelude: () => [job(100 + built++)]);
+      final first = lane.submit(job(1));
+      await flush();
+      final refused = buildErrorResponse('no font');
+      host.lanes.single.pending[100]!.complete(JobResult(refused, const {}));
+
+      expect((await first).bytes, refused);
+      await flush();
+      expect(host.lanes.single.submitted.map((j) => j.jobId), [
+        100,
+      ], reason: 'no job draws without the fonts');
+      expect(host.executors.single.events, ['lease', 'drain', 'reset']);
+      expect(lane.leased, isFalse);
+
+      final second = lane.submit(job(2));
+      await flush();
+      expect(host.lanes.single.submitted.map((j) => j.jobId), [100, 101]);
+      host.lanes.single.completeAllPending();
+      await flush();
+      host.lanes.single.completeAllPending();
+      await second;
+    });
+
+    test('a prelude cut off by the lane ending fails nothing twice', () async {
+      final p = pool();
+      final lane = laneOver(p, prelude: () => [job(100)]);
+      final waiting = lane.submit(job(1));
+      await flush();
+      lane.end();
+      expect((await waiting).bytes, buildCancelledResponse());
+      await flush();
+      expect(host.lanes.single.submitted.map((j) => j.jobId), [100]);
+      expect(p.idleCount, 1);
     });
 
     test('end cancels waiting and running jobs at once and returns the '
