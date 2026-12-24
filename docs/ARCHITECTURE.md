@@ -873,8 +873,10 @@ The twelve faces behind Helvetica, Times and Courier are Liberation 2, stored br
 (1.9 MB). A thirteenth face, PdfManipulator Dingbats (23 KB), draws ZapfDingbats: every code of the
 font's encoding (ISO 32000-2, Table D.6), in the shapes of Noto Sans Symbols and Symbols 2
 (SIL OFL, renamed), each fitted to the font's standard box and advance by the fork's
-`tools/dingbats_face.py`. It draws only for the name ZapfDingbats, and only with the bundled
-faces: an env with its own standard faces, or none, keeps what it had. The catalogue
+`tools/dingbats_face.py`. It draws only for the name ZapfDingbats, with the bundled standard
+faces and with a caller's own (which hold no symbols), never with none. A `/Differences`
+glyph name of the font (`a1` to `a206`, `fonts/zapf_names.rs`) picks the mark, and what the
+face lacks no fallback draws. The catalogue
 (`host/font_embed/faces.rs`) names each with its family, weight, style,
 file, size and SHA-256 and a test proves every row against its file. The face database of the
 bundled env is built from the catalogue and reads no face: a face is decoded once for the

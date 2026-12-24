@@ -48,10 +48,12 @@ sealed class PdfStandardFonts {
   const factory PdfStandardFonts.bundled() = PdfBundledStandardFonts;
 
   /// No standard faces: only the families and fallbacks of [PdfFonts] draw,
-  /// and a document that names another font gets none.
+  /// and a document that names another font gets none. Nothing bundled is used,
+  /// so ZapfDingbats marks paint nothing and are reported missing.
   const factory PdfStandardFonts.none() = PdfNoStandardFonts;
 
-  /// Your own faces for the three classes of standard font.
+  /// Your own faces for the three classes of standard font. They hold no
+  /// symbols, so ZapfDingbats keeps the bundled face.
   const factory PdfStandardFonts.custom({
     required PdfFontFamily sans,
     required PdfFontFamily serif,

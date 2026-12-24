@@ -242,6 +242,61 @@ void registerFontsTests(
       timeout: t(10),
     );
 
+    Future<(PdfSubstitutedFont, int)> renderBox(Pdf pdf) async {
+      final doc = await pdf.open(PdfInput(src(zapfCheckFormPdf)));
+      addTearDown(doc.dispose);
+      final sink = TestSink();
+      final pages = await doc.render(
+        (page) => sink,
+        pages: const PdfPages.single(0),
+        size: const PdfRenderSize.fit(maxWidth: 300, maxHeight: 300),
+      );
+      final zapf = pages.single.substitutedFonts.singleWhere(
+        (f) => f.requested == 'ZapfDingbats',
+      );
+      final page = img.decodePng(sink.takeBytes())!;
+      var ink = 0;
+      for (var y = 30; y < 50; y++) {
+        for (var x = 20; x < 120; x++) {
+          if (page.getPixel(x, y).r < 128) ink++;
+        }
+      }
+      return (zapf, ink);
+    }
+
+    test(
+      'faces of your own for the standard fonts keep the bundled ZapfDingbats',
+      () async {
+        PdfFontFamily own() =>
+            PdfFontFamily(regular: PdfFont(src(subsetCjkFallbackFont)));
+        final pdf = createPdfWithFonts(
+          PdfFonts(
+            standard: PdfStandardFonts.custom(
+              sans: own(),
+              serif: own(),
+              mono: own(),
+            ),
+          ),
+        );
+        addTearDown(pdf.dispose);
+        final (zapf, ink) = await renderBox(pdf);
+        expect(zapf.drawnWith, 'PdfManipulator Dingbats');
+        expect(ink, greaterThan(20), reason: 'the check mark left no ink');
+      },
+      timeout: t(10),
+    );
+
+    test('with no standard fonts a ZapfDingbats mark is reported missing and '
+        'paints nothing', () async {
+      final pdf = createPdfWithFonts(
+        const PdfFonts(standard: PdfStandardFonts.none()),
+      );
+      addTearDown(pdf.dispose);
+      final (zapf, ink) = await renderBox(pdf);
+      expect(zapf.isMissing, isTrue);
+      expect(ink, 0, reason: 'a missing face painted something');
+    }, timeout: t(10));
+
     test('a PDF/A conversion embeds the faces of the instance', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(standard14TextPdf)));
