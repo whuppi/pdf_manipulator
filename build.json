@@ -25,7 +25,8 @@
     "fonts/LiberationSerif-Bold.ttf.br": "wasm-LiberationSerif-Bold.ttf.br",
     "fonts/LiberationSerif-BoldItalic.ttf.br": "wasm-LiberationSerif-BoldItalic.ttf.br",
     "fonts/LiberationSerif-Italic.ttf.br": "wasm-LiberationSerif-Italic.ttf.br",
-    "fonts/LiberationSerif-Regular.ttf.br": "wasm-LiberationSerif-Regular.ttf.br"
+    "fonts/LiberationSerif-Regular.ttf.br": "wasm-LiberationSerif-Regular.ttf.br",
+    "fonts/PdfManipulatorDingbats-Regular.ttf.br": "wasm-PdfManipulatorDingbats-Regular.ttf.br"
   },
   "wasmBuildOutputs": [
     "pdf_oxide_bg.0.wasm",
@@ -45,6 +46,7 @@
     "fonts/LiberationSerif-Bold.ttf.br",
     "fonts/LiberationSerif-BoldItalic.ttf.br",
     "fonts/LiberationSerif-Italic.ttf.br",
-    "fonts/LiberationSerif-Regular.ttf.br"
+    "fonts/LiberationSerif-Regular.ttf.br",
+    "fonts/PdfManipulatorDingbats-Regular.ttf.br"
   ]
 }

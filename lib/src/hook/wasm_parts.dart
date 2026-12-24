@@ -333,7 +333,7 @@ List<String> buildJsonPartProblems(
 }
 
 /// The folder beside the worker the shipped faces are fetched from: the
-/// twelve brotli files the engine's catalogue names, which a web engine does
+/// brotli files the engine's catalogue names, which a web engine does
 /// not carry in its wasm.
 const shippedFacesFolder = 'fonts';
 

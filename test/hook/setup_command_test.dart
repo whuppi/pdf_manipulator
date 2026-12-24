@@ -23,6 +23,7 @@ final _faces = [
   for (final family in ['Mono', 'Sans', 'Serif'])
     for (final style in ['Bold', 'BoldItalic', 'Italic', 'Regular'])
       'fonts/Liberation$family-$style.ttf.br',
+  'fonts/PdfManipulatorDingbats-Regular.ttf.br',
 ];
 final _installed = [
   ..._parts,

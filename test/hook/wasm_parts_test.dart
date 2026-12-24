@@ -203,7 +203,7 @@ void main() {
         for (final f in source.listSync().whereType<File>())
           if (f.path.endsWith('.br')) f.uri.pathSegments.last,
       ]..sort();
-      expect(stored, hasLength(12));
+      expect(stored, hasLength(13));
       expect(shippedFaceNames(constants)..sort(), [
         for (final name in stored) 'fonts/$name',
       ]);
@@ -239,7 +239,7 @@ void main() {
         contains('fonts/LiberationSans-Bold.ttf.br'),
       ]);
       // A release folder holds them flat.
-      expect(shippedFaceProblems(out, constants, flat: true), hasLength(12));
+      expect(shippedFaceProblems(out, constants, flat: true), hasLength(13));
     });
 
     test('no face reaches the size a file may not reach', () {

@@ -42,8 +42,9 @@ final class PdfFontFamily {
 sealed class PdfStandardFonts {
   const PdfStandardFonts();
 
-  /// The twelve Liberation faces the engine carries: metric-compatible with
-  /// Helvetica, Times and Courier.
+  /// The faces the engine carries: twelve Liberation faces, metric-compatible
+  /// with Helvetica, Times and Courier, and one for ZapfDingbats (the marks of
+  /// check boxes and radio buttons).
   const factory PdfStandardFonts.bundled() = PdfBundledStandardFonts;
 
   /// No standard faces: only the families and fallbacks of [PdfFonts] draw,
