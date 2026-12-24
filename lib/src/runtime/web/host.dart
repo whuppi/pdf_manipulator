@@ -358,10 +358,10 @@ class WebExecutorBooter implements ExecutorBooter {
 
   /// The module of the instrumented engine in the manifest, present only in
   /// an app that set `asyncify: true`.
-  static const asyncifyWasmModule = 'pdf_oxide_asyncify_bg';
+  static const asyncifyWasmModule = 'pdf_manipulator_engine_asyncify_bg';
 
   /// The module every other mode runs.
-  static const normalWasmModule = 'pdf_oxide_bg';
+  static const normalWasmModule = 'pdf_manipulator_engine_bg';
 
   static final Map<String, JSObject> _cachedModules = {};
 
@@ -574,7 +574,7 @@ class WebExecutorBooter implements ExecutorBooter {
     }
   }
 
-  static const _manifestFile = 'pdf_oxide_manifest.json';
+  static const _manifestFile = 'pdf_manipulator_engine_manifest.json';
 
   static final Map<String, Future<_WasmManifest>> _manifests = {};
 

@@ -78,7 +78,7 @@
 // ── Four I/O modes (selected by Dart, passed in init) ──────────────
 //   jspi     — JSPI Promise suspension (host_read_at returns Promise)
 //   atomics  — per-job SAB + Atomics.wait; Dart fills + notifies
-//   asyncify — the instrumented wasm (pdf_oxide_asyncify_bg) unwinds
+//   asyncify — the instrumented wasm (pdf_manipulator_engine_asyncify_bg) unwinds
 //              at host_read_at / host_write_chunk, the worker awaits the
 //              answer and rewinds; the messages are JSPI's
 //   opfs     — sources pre-copied to OPFS; reads via SyncAccessHandle
@@ -442,7 +442,7 @@ async function ensureInit() {
   self.host_face_size = hostFaceSize;
   self.host_face_read = hostFaceRead;
 
-  const jsModule = await import(wasmBaseUrl + 'pdf_oxide.js');
+  const jsModule = await import(wasmBaseUrl + 'pdf_manipulator_engine.js');
 
   // Intercept instantiation to capture the raw exports and, for JSPI, wrap the
   // host imports in WebAssembly.Suspending. Restored after.
@@ -480,7 +480,7 @@ async function ensureInit() {
 }
 
 // The one loader of a wasm module. [entry] is a module of
-// pdf_oxide_manifest.json: the module is cut into parts, and nothing fetches a
+// pdf_manipulator_engine_manifest.json: the module is cut into parts, and nothing fetches a
 // whole `.wasm`. Every part is fetched at once and the parts are joined, in
 // order, into one stream the browser compiles while it arrives. Each part
 // passes through a transform that counts its bytes and checks its SHA-256
@@ -1072,7 +1072,7 @@ async function resetLane() {
   if (opfsDirParts) await emptyLaneDir();
   jspiReadResolve = null;
   jspiWriteResolve = null;
-  const { engine_state_new, engine_state_drop } = await import(wasmBaseUrl + 'pdf_oxide.js');
+  const { engine_state_new, engine_state_drop } = await import(wasmBaseUrl + 'pdf_manipulator_engine.js');
   engine_state_drop(statePtr);
   statePtr = engine_state_new();
 }
@@ -1252,7 +1252,7 @@ self.onmessage = async (e) => {
         // lets the host reclaim it.
         await acquireLivenessLock();
         await ensureInit();
-        const { engine_state_new } = await import(wasmBaseUrl + 'pdf_oxide.js');
+        const { engine_state_new } = await import(wasmBaseUrl + 'pdf_manipulator_engine.js');
         statePtr = engine_state_new();
         self.postMessage({ type: 'ready', heldApart: engineHasDoor() });
       } catch (err) {

@@ -18,9 +18,9 @@ import '../../../harness/timeouts.dart';
 void registerNativeFinalizerTests() {
   test('dispose exits cleanly (no dangling NativeCallable)', () async {
     // Do NOT change to `dart run` — it will fail on Windows with:
-    //   PathAccessException: Cannot delete file, path = '...pdf_oxide.dll'
+    //   PathAccessException: Cannot delete file, path = '...pdf_manipulator_engine.dll'
     //   (OS Error: Access is denied, errno = 5)
-    // Windows locks loaded DLLs. The parent test process has pdf_oxide.dll
+    // Windows locks loaded DLLs. The parent test process has pdf_manipulator_engine.dll
     // loaded via @Native FFI. `dart run` triggers build hooks which try to
     // copy the DLL → Access denied. `dart <file>` skips hooks entirely.
     final repro = File(

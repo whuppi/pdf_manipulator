@@ -17,7 +17,7 @@ final class PdfConfig {
 
   /// Force a specific web I/O mode. Ignored on native. Null = auto-detect.
   /// A mode the browser cannot run, or the Asyncify mode when the app did not
-  /// ship the Asyncify wasm (no entry for it in `pdf_oxide_manifest.json`),
+  /// ship the Asyncify wasm (no entry for it in `pdf_manipulator_engine_manifest.json`),
   /// throws [PdfUnsupported] when the instance initializes; there is no silent
   /// fallback.
   ///

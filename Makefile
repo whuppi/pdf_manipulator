@@ -330,8 +330,8 @@ build-wasm:
 	$(DART) tool/compile.dart wasm
 
 # make build-wasm-asyncify   The Asyncify twin of the wasm (web_assets/
-#                            pdf_oxide_asyncify_bg.<n>.wasm and its entry in
-#                            pdf_oxide_manifest.json), from the normal one.
+#                            pdf_manipulator_engine_asyncify_bg.<n>.wasm and its entry in
+#                            pdf_manipulator_engine_manifest.json), from the normal one.
 build-wasm-asyncify:
 	$(DART) tool/compile.dart wasm-asyncify
 
@@ -341,7 +341,7 @@ build-wasm-asyncify:
 # manifest under vendor/ (the build output dirs excluded), the wasm feature
 # list in build.json, and the Dart that drives the compile and the cut. `make build-wasm` forces a rebuild; the web
 # test targets depend on this file, never on the phony target.
-WASM_OUT := web_assets/pdf_oxide_bg.0.wasm
+WASM_OUT := web_assets/pdf_manipulator_engine_bg.0.wasm
 WASM_INPUTS := $(shell find vendor \( -name target -o -name .git \) -prune -o \
 		-type f \( -name '*.rs' -o -name Cargo.toml -o -name Cargo.lock \) -print) \
 	build.json tool/compile.dart \
@@ -362,7 +362,7 @@ $(WASM_OUT): $(WASM_INPUTS) | $(WEB_FACES)
 
 # The Asyncify wasm is a function of the normal one and of the instrumentation
 # code, so it rebuilds when either is newer.
-ASYNCIFY_OUT := web_assets/pdf_oxide_asyncify_bg.0.wasm
+ASYNCIFY_OUT := web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm
 
 # Every read of the Asyncify mode unwinds and rewinds the engine's stack, so
 # its tests need more of the local one-second budget than the other modes;

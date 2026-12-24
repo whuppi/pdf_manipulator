@@ -17,8 +17,11 @@ import 'package:test/test.dart';
 
 import '../harness/timeouts.dart';
 
-const _parts = ['pdf_oxide_bg.0.wasm', 'pdf_oxide_bg.1.wasm'];
-const _manifest = 'pdf_oxide_manifest.json';
+const _parts = [
+  'pdf_manipulator_engine_bg.0.wasm',
+  'pdf_manipulator_engine_bg.1.wasm',
+];
+const _manifest = 'pdf_manipulator_engine_manifest.json';
 final _faces = [
   for (final family in ['Mono', 'Sans', 'Serif'])
     for (final style in ['Bold', 'BoldItalic', 'Italic', 'Regular'])
@@ -28,7 +31,7 @@ final _faces = [
 final _installed = [
   ..._parts,
   _manifest,
-  'pdf_oxide.js',
+  'pdf_manipulator_engine.js',
   'executor_worker.js',
   ..._faces,
 ];
@@ -55,8 +58,8 @@ Map<String, List<int>> _release(String version) {
   return {
     _parts[0]: parts[0],
     _parts[1]: parts[1],
-    _manifest: utf8.encode(jsonEncode({'pdf_oxide_bg': module})),
-    'pdf_oxide.js': utf8.encode('// glue $version'),
+    _manifest: utf8.encode(jsonEncode({'pdf_manipulator_engine_bg': module})),
+    'pdf_manipulator_engine.js': utf8.encode('// glue $version'),
     'executor_worker.js': utf8.encode('// worker $version'),
     for (final face in _faces) face: utf8.encode('$face of $version'),
   };

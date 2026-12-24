@@ -11,25 +11,25 @@ release="${1:?usage: release_check_assets.sh <release dir>}"
 
 # The guards read this list: one asset a line.
 expected=(
-  android-arm-libpdf_oxide.so
-  android-arm64-libpdf_oxide.so
-  android-x64-libpdf_oxide.so
-  android-x86-libpdf_oxide.so
-  ios-arm64-libpdf_oxide.dylib
-  ios-sim-arm64-libpdf_oxide.dylib
-  ios-sim-x64-libpdf_oxide.dylib
-  linux-arm64-libpdf_oxide.so
-  linux-x64-libpdf_oxide.so
-  macos-arm64-libpdf_oxide.dylib
-  macos-x64-libpdf_oxide.dylib
-  windows-arm64-pdf_oxide.dll
-  windows-x64-pdf_oxide.dll
-  wasm-pdf_oxide.js
-  wasm-pdf_oxide_manifest.json
-  wasm-pdf_oxide_bg.0.wasm
-  wasm-pdf_oxide_bg.1.wasm
-  wasm-pdf_oxide_asyncify_bg.0.wasm
-  wasm-pdf_oxide_asyncify_bg.1.wasm
+  android-arm-libpdf_manipulator_engine.so
+  android-arm64-libpdf_manipulator_engine.so
+  android-x64-libpdf_manipulator_engine.so
+  android-x86-libpdf_manipulator_engine.so
+  ios-arm64-libpdf_manipulator_engine.dylib
+  ios-sim-arm64-libpdf_manipulator_engine.dylib
+  ios-sim-x64-libpdf_manipulator_engine.dylib
+  linux-arm64-libpdf_manipulator_engine.so
+  linux-x64-libpdf_manipulator_engine.so
+  macos-arm64-libpdf_manipulator_engine.dylib
+  macos-x64-libpdf_manipulator_engine.dylib
+  windows-arm64-pdf_manipulator_engine.dll
+  windows-x64-pdf_manipulator_engine.dll
+  wasm-pdf_manipulator_engine.js
+  wasm-pdf_manipulator_engine_manifest.json
+  wasm-pdf_manipulator_engine_bg.0.wasm
+  wasm-pdf_manipulator_engine_bg.1.wasm
+  wasm-pdf_manipulator_engine_asyncify_bg.0.wasm
+  wasm-pdf_manipulator_engine_asyncify_bg.1.wasm
   wasm-executor_worker.js
   wasm-LiberationMono-Bold.ttf.br
   wasm-LiberationMono-BoldItalic.ttf.br

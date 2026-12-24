@@ -69,7 +69,7 @@ dependencies:
 # (.pubignore), so its fixture certs need no entry.
 false_secrets:
   - /example/lib/main.dart
-  - /web_assets/pdf_oxide.js
+  - /web_assets/pdf_manipulator_engine.js
 
 dev_dependencies:
   # Fixture generator — the INDEPENDENT PDF producer (dart-pdf). Test

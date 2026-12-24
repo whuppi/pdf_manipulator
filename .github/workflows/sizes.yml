@@ -78,7 +78,7 @@ jobs:
       - uses: whuppi/ci/actions/row@v14.0.0
         with:
           row: >-
-            {"make":"sizes-part-${{ matrix.part }}","rust":true,"rust-cache-key":"sizes","rust-vendor-paths":"vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser","rust-engine-glob":"*_oxide","rust-target-dir-file":".pdf_manipulator/cargo-target-dir","cache-backend":"ghcr","rust-cache-save":${{ github.event_name == 'schedule' && matrix.part == 'guarantee' }},"cache-save":${{ github.event_name == 'schedule' && matrix.part == 'wasm' }},"artifact-cache":${{ matrix.part == 'wasm' }},"artifact-cache-save":${{ github.event_name == 'schedule' }},"artifact-cache-name":"wasm","artifact-cache-paths":"web_assets/pdf_oxide*_bg.*.wasm web_assets/pdf_oxide_manifest.json","artifact-cache-ready-files":"web_assets/pdf_oxide_bg.0.wasm web_assets/pdf_oxide_manifest.json","artifact-cache-key-paths":"vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser","artifact-cache-key-files":"build.json tool/versions.env","artifact-cache-make":"build-wasm","timeout_minutes":150}
+            {"make":"sizes-part-${{ matrix.part }}","rust":true,"rust-cache-key":"sizes","rust-vendor-paths":"vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser","rust-engine-glob":"pdf_*","rust-target-dir-file":".pdf_manipulator/cargo-target-dir","cache-backend":"ghcr","rust-cache-save":${{ github.event_name == 'schedule' && matrix.part == 'guarantee' }},"cache-save":${{ github.event_name == 'schedule' && matrix.part == 'wasm' }},"artifact-cache":${{ matrix.part == 'wasm' }},"artifact-cache-save":${{ github.event_name == 'schedule' }},"artifact-cache-name":"wasm","artifact-cache-paths":"web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json","artifact-cache-ready-files":"web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json","artifact-cache-key-paths":"vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser","artifact-cache-key-files":"build.json tool/versions.env","artifact-cache-make":"build-wasm","timeout_minutes":150}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sizes-${{ matrix.part }}
@@ -92,9 +92,9 @@ jobs:
         with:
           name: web-assets
           path: |
-            web_assets/pdf_oxide_manifest.json
-            web_assets/pdf_oxide_bg.*.wasm
-            web_assets/pdf_oxide_asyncify_bg.*.wasm
+            web_assets/pdf_manipulator_engine_manifest.json
+            web_assets/pdf_manipulator_engine_bg.*.wasm
+            web_assets/pdf_manipulator_engine_asyncify_bg.*.wasm
           if-no-files-found: error
 
   verify:
