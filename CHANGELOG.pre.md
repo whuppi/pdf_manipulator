@@ -9,7 +9,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 7.0.0 changes what a few calls mean: a search reads plain text, fonts come from the `Pdf` instance's configuration, and a form's images can be moved. Migrating from 6.0.9: the [migration guide](https://github.com/whuppi/pdf_manipulator/blob/dev/docs/MIGRATION.md#from-609-to-700) has the before and after code for every breaking change below.
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup` (native updates itself)
-- Changed a file that nests past 256 levels, points at itself, or holds a stream, object or image that would expand past 1 GiB: it ends in a typed error, a resource-limit one for the size, where it could close the app or the system's memory decided
+- Changed a file whose objects nest past 256 levels, points at itself, or holds a stream, object or image that would expand past 1 GiB: it ends in a typed error, a resource-limit one for the size, where it could close the app or the system's memory decided
 - **Breaking:** `verifySignatures` answers a `PdfDocumentSignatureStatus`, or null for an unsigned file, where it answered `bool` and called a file appended to after signing valid; `PdfSignatureInfo.isValid` is `status`, `signerName` comes from the certificate with the file's claim in `statedName`, `digest` names the hash, and `certificate` is filled → compare with `PdfDocumentSignatureStatus.valid`
 - Changed a signature whose `/ByteRange` gap holds anything but its `/Contents` string to count as invalid, where it was called valid
 - **Breaking:** `search` reads its query as plain text, where it read a regular expression, and an invalid expression throws a `FormatException` that carries it, where it threw `PdfEngineFailed` → pass `regex: true` to keep the old reading; `caseSensitive: false` and `wholeWord: true` are new
@@ -32,6 +32,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Added `isReadOnly` to `textField`, `checkbox`, `comboBox`, `radioGroup` and `pushButton` of the page builder: the person who opens the file cannot change a read-only field or click a read-only button
 - Changed the oldest browsers the web engine supports, now computed from what it calls: Chrome 92, Firefox 114 and Safari 15.4, with OPFS mode from Chrome 102, so a page on Chrome 92 to 101 needs the COOP and COEP headers or the Asyncify engine
 - Changed the first value set on each form field of a session to stop reading every field of the form, so filling a form of thousands of fields takes time in proportion to what you fill
+- Fixed reading and saving a document with thousands of pages under one node of its page tree taking time with the square of the page count
 - Changed flattening a form of thousands of fields to take time in proportion to its fields, where it grew with their square
 - Changed `convertToPdfA` to read a document's fonts once, where it walked every page again for each font it embedded, so a document with many fonts converts faster
 - Fixed a `sign`, `convertToOffice` or `convertXfaToAcroForm` that fails or is cancelled aborting its output twice

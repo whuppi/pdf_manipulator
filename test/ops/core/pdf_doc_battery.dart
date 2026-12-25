@@ -1559,6 +1559,29 @@ void registerDocTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
+    test('a page tree 300 levels deep opens, extracts and merges', () async {
+      final pdf = createPdf();
+      final deep = _chainOfPages(300);
+      final doc = await pdf.open(PdfInput(src(deep)));
+      addTearDown(doc.dispose);
+      expect(doc.pageCount, 300);
+      final last = await extractTextToString(doc, pages: PdfPages.single(299));
+      expect(last.trim(), 'leaf 299');
+      await doc.dispose();
+
+      final sink = TestSink();
+      await pdf.merge([PdfInput(src(deep)), PdfInput(src(minimalPdf))], sink);
+      final merged = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(merged.dispose);
+      expect(merged.pageCount, 301);
+      final kept = await extractTextToString(
+        merged,
+        pages: PdfPages.single(299),
+      );
+      expect(kept.trim(), 'leaf 299');
+      await merged.dispose();
+    }, timeout: t(3));
+
     // ── Signatures ────────────────────────────────────────────────
 
     test('signatures empty for unsigned PDF', () async {
@@ -2089,6 +2112,51 @@ class _FailingOnWrite extends _ClosesCounted {
   @override
   Future<void> write(Uint8List chunk) async =>
       throw StateError('the sink refused the bytes');
+}
+
+/// A file whose page tree is a chain of [levels] `/Pages` nodes, each holding
+/// one page and the next node, as a tool that appends by wrapping the old root
+/// writes it. The box and the font are on the root alone.
+Uint8List _chainOfPages(int levels) {
+  final objects = <int, String>{
+    1: '<< /Type /Catalog /Pages 10 0 R >>',
+    2: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  };
+  for (var level = 0; level < levels; level++) {
+    final id = 10 + level * 3;
+    final below = level + 1 < levels ? ' ${id + 3} 0 R' : '';
+    final up = level == 0
+        ? '/MediaBox [0 0 200 200] /Resources << /Font << /F1 2 0 R >> >>'
+        : '/Parent ${id - 3} 0 R';
+    final content = 'BT /F1 12 Tf 10 100 Td (leaf $level) Tj ET';
+    objects[id] =
+        '<< /Type /Pages /Kids [${id + 1} 0 R$below] '
+        '/Count ${levels - level} $up >>';
+    objects[id + 1] =
+        '<< /Type /Page /Parent $id 0 R /Contents ${id + 2} 0 R >>';
+    objects[id + 2] =
+        '<< /Length ${content.length} >>\nstream\n$content\nendstream';
+  }
+  final out = StringBuffer('%PDF-1.7\n');
+  final offsets = <int, int>{};
+  for (final MapEntry(key: id, value: body) in objects.entries) {
+    offsets[id] = out.length;
+    out.write('$id 0 obj\n$body\nendobj\n');
+  }
+  final table = out.length;
+  out.write('xref\n0 3\n0000000000 65535 f \n');
+  for (var id = 1; id <= 2; id++) {
+    out.write('${'${offsets[id]}'.padLeft(10, '0')} 00000 n \n');
+  }
+  out.write('10 ${levels * 3}\n');
+  for (var id = 10; id < 10 + levels * 3; id++) {
+    out.write('${'${offsets[id]}'.padLeft(10, '0')} 00000 n \n');
+  }
+  out.write(
+    'trailer\n<< /Size ${10 + levels * 3} /Root 1 0 R >>\n'
+    'startxref\n$table\n%%EOF\n',
+  );
+  return latin1.encode(out.toString());
 }
 
 /// Finds [needle] in [haystack] at `at`.
