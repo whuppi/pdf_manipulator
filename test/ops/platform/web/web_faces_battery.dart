@@ -161,6 +161,29 @@ void registerWebFacesTests({
       await restoreSuiteConfig();
     }, timeout: t(8));
 
+    test('a face file that outruns the wait is fetched on, so the next render '
+        'has it', () async {
+      final server = await AuditedServer.start(const []);
+      await server.begin(const [], slow: [_facePath(_sans)]);
+      await withWorkerPrelude(_hurriedWaits, () async {
+        final pdf = pdfOn(server);
+        await expectLater(
+          render(pdf, standardEncodingQuotesPdf),
+          throwsA(isA<PdfIoFailed>()),
+        );
+        await Future<void>.delayed(const Duration(seconds: 4));
+        await render(pdf, standardEncodingQuotesPdf);
+        await pdf.dispose();
+      });
+      await server.settle();
+      expect(
+        server.asked(_sans),
+        hasLength(2),
+        reason: 'the refused wait and the fetch that outlived it',
+      );
+      await restoreSuiteConfig();
+    }, timeout: t(20));
+
     for (final (label, fault) in [
       ('is missing', 'hide'),
       ('is corrupt', 'corrupt'),

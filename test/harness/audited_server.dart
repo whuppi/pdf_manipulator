@@ -83,6 +83,7 @@ class AuditedServer {
     List<String> truncate = const [],
     String? record,
     List<String> stall = const [],
+    List<String> slow = const [],
   }) async {
     _channel.sink.add({
       'faults': {
@@ -93,6 +94,7 @@ class AuditedServer {
         'truncate': truncate,
         'record': record,
         'stall': stall,
+        'slow': slow,
       },
     });
     _scope = 't${++_scopes}/';
