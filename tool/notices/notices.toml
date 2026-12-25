@@ -8,11 +8,11 @@
 # allows exactly this set. A crate under any other licence fails
 # `make check-licenses` until someone reads its terms and adds the licence
 # here.
-# Advisories `make check-advisories` lets through, each with why. Drop a row
-# the day its reason ends.
+# Advisories `make check-advisories` lets through, each with why and the date
+# it fails again. Drop a row the day its reason ends.
 [advisories]
 ignored = [
-    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained and has no successor release; the engine formats the current time with it and parses nothing a file says" },
+    { id = "RUSTSEC-2026-0543", expiry = "2027-04-01", reason = "chrono is unmaintained (jiff and time replace it); the engine formats the current time with it in three places and parses nothing a file says" },
 ]
 
 [licenses]

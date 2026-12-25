@@ -46,13 +46,19 @@ void main() {
   });
 
   /// A release build of a package with no vendor source to compile.
-  ResolveRequest request(String? hash) => ResolveRequest(
+  ResolveRequest request(
+    String? hash, {
+    int maxBytes = maxAssetBytes,
+    Duration attemptTime = maxAttemptTime,
+  }) => ResolveRequest(
     assetName: 'libasset',
     downloadUrl: 'http://127.0.0.1:${server.port}/libasset',
     dest: dest,
     version: '7.0.0',
     packageRoot: dir.uri,
     expectedHash: hash,
+    maxBytes: maxBytes,
+    attemptTime: attemptTime,
     compile: (_) async => fail('there is no source'),
   );
 
@@ -72,6 +78,58 @@ void main() {
     dest.writeAsStringSync('planted');
     await expectLater(resolveAsset(request(null)), throwsStateError);
   });
+
+  test('a download past the size bound stops and is not used', () async {
+    final hash = sha256.convert(utf8.encode(_served)).toString();
+    await expectLater(
+      resolveAsset(request(hash, maxBytes: 4)),
+      throwsStateError,
+    );
+    expect(dest.existsSync(), isFalse);
+    expect(File('${dest.path}.partial').existsSync(), isFalse);
+  });
+
+  test('a server that never ends a download does not hold the build', () async {
+    var sending = true;
+    addTearDown(() => sending = false);
+    final drip = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => drip.close(force: true));
+    drip.listen((request) async {
+      request.response.bufferOutput = false;
+      while (sending) {
+        request.response.add([0]);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    });
+    final slow = ResolveRequest(
+      assetName: 'libasset',
+      downloadUrl: 'http://127.0.0.1:${drip.port}/libasset',
+      dest: dest,
+      version: '7.0.0',
+      packageRoot: dir.uri,
+      expectedHash: '0' * 64,
+      attemptTime: const Duration(milliseconds: 300),
+      compile: (_) async => fail('there is no source'),
+    );
+    await expectLater(resolveAsset(slow), throwsStateError);
+    expect(dest.existsSync(), isFalse);
+  }, timeout: const Timeout(Duration(seconds: 30)));
+
+  test(
+    'a refused download is named in the error that ends the build',
+    () async {
+      await expectLater(
+        resolveAsset(request('0' * 64)),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('does not match the pinned hash'),
+          ),
+        ),
+      );
+    },
+  );
 
   test('a download that differs from its pinned hash is refused and said '
       'on stderr', () async {

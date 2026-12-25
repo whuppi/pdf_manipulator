@@ -26,6 +26,7 @@ NOTICES before LICENSE, so the first block is this package's own licence.
 import hashlib
 import html
 import json
+import datetime
 import os
 import re
 import shutil
@@ -456,13 +457,17 @@ def deny(cfg):
 
 
 def advisories(cfg):
-    """A known vulnerability, an unmaintained crate or a yanked one in the lock
-    fails, but the ones notices.toml names with their reason."""
+    """A known vulnerability, an unsound, unmaintained or yanked crate in the
+    lock fails, but the ones notices.toml names with their reason, until the
+    date it gives each."""
     versions = versions_env()
     binary = tool("cargo-deny", versions["CARGO_DENY_VERSION"])
+    today = datetime.date.today().isoformat()
     ignored = ", ".join(
         "{ id = " + toml_string(e["id"]) + ", reason = " + toml_string(e["reason"]) + " }"
         for e in cfg["advisories"]["ignored"]
+        # A row past its date is not passed on, so its advisory fails again.
+        if today < e["expiry"]
     )
     with tempfile.TemporaryDirectory() as work:
         config_path = os.path.join(work, "deny.toml")
@@ -474,6 +479,7 @@ def advisories(cfg):
                 "[advisories]\n"
                 "version = 2\n"
                 'unmaintained = "all"\n'
+                'unsound = "all"\n'
                 'yanked = "deny"\n'
                 "ignore = [" + ignored + "]\n"
             )

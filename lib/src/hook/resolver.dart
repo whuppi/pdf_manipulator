@@ -19,6 +19,7 @@
 /// stderr, since a build's log is not read.
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -43,6 +44,8 @@ class ResolveRequest {
     required this.compile,
     this.cacheFile,
     this.expectedHash,
+    this.maxBytes = maxAssetBytes,
+    this.attemptTime = maxAttemptTime,
     this.force = false,
   });
 
@@ -64,6 +67,13 @@ class ResolveRequest {
   /// Expected SHA-256 hash from asset_hashes.dart, or null if unknown.
   final String? expectedHash;
 
+  /// The most bytes one download may hold, and the longest one attempt may
+  /// take: whoever serves the file decides neither.
+  final int maxBytes;
+
+  /// See [maxBytes].
+  final Duration attemptTime;
+
   /// Package version (e.g. `1.0.3`). Used to build the download URL.
   /// `0.0.0` means dev version — skip download, go straight to compile.
   final String version;
@@ -81,6 +91,12 @@ class ResolveRequest {
   final Future<void> Function(File dest) compile;
 }
 
+/// The largest release asset is about 180 MB.
+const maxAssetBytes = 512 * 1024 * 1024;
+
+/// The longest one download attempt takes.
+const maxAttemptTime = Duration(minutes: 15);
+
 /// Resolve a single asset through the 5-step waterfall.
 /// Returns true if the asset was freshly resolved (downloaded, compiled),
 /// false if it was served from cache.
@@ -94,21 +110,26 @@ Future<bool> resolveAsset(ResolveRequest req) async {
     // Downloaded beside the target and renamed once verified, so a failed or
     // killed download leaves the file that was there.
     final partial = File('${target.path}.partial');
-    if (await _download(req.downloadUrl, partial)) {
+    final got = await _download(
+      req.downloadUrl,
+      partial,
+      maxBytes: req.maxBytes,
+      attemptTime: req.attemptTime,
+    );
+    if (got) {
       // Verify at download time, not on the next run's cache check —
       // release assets are not immutable by construction; the hash is.
       final expected = req.expectedHash;
       if (expected == null || await sha256Of(partial) != expected) {
-        stderr.writeln(
-          expected == null
-              ? 'pdf_manipulator: ${req.assetName} has no pinned hash for '
-                    'v${req.version}, so the download is not used.'
-              : 'pdf_manipulator: the downloaded ${req.assetName} does not '
-                    'match the pinned hash of v${req.version}. It is not used: '
-                    'the release file or the network in between changed it.',
-        );
+        final refusal = expected == null
+            ? 'pdf_manipulator: ${req.assetName} has no pinned hash for '
+                  'v${req.version}, so the download is not used.'
+            : 'pdf_manipulator: the downloaded ${req.assetName} does not '
+                  'match the pinned hash of v${req.version}. It is not used: '
+                  'the release file or the network in between changed it.';
+        stderr.writeln(refusal);
         partial.deleteSync();
-        return _resolveFromSource(req);
+        return _resolveFromSource(req, refusal: refusal);
       }
       partial.renameSync(target.path);
       _copyIfNeeded(target, req.dest);
@@ -169,7 +190,7 @@ Future<String> sha256Of(File file) async =>
 
 /// Steps 3 + 4 of the waterfall: vendor-source compile, then
 /// submodule init + compile, then the explanatory failure.
-Future<bool> _resolveFromSource(ResolveRequest req) async {
+Future<bool> _resolveFromSource(ResolveRequest req, {String? refusal}) async {
   // Step 3 — Compile from vendor source
   if (hasVendorSource(req.packageRoot)) {
     _log.info('compiling from vendor source');
@@ -197,6 +218,7 @@ Future<bool> _resolveFromSource(ResolveRequest req) async {
   // Step 5 — Error
   throw StateError(
     'Could not resolve ${req.assetName}.\n\n'
+    '${refusal == null ? '' : '$refusal\n\n'}'
     'Tried: cache → download → source compile → submodule init.\n\n'
     'Options:\n'
     '  1. Use a published version: pdf_manipulator: ^X.Y.Z\n'
@@ -277,7 +299,12 @@ String readVersion(Uri packageRoot) {
 /// ~30 MB) are on the wire long enough to hit a transient blip; a bare
 /// restart-from-zero retry would keep failing at the same point, so each
 /// retry continues where the last one stopped (issue #183 follow-up).
-Future<bool> _download(String url, File dest) async {
+Future<bool> _download(
+  String url,
+  File dest, {
+  required int maxBytes,
+  required Duration attemptTime,
+}) async {
   dest.parent.createSync(recursive: true);
   // Start clean: any pre-existing file here is a stale/invalid artifact (the
   // cache check already ran), and resuming a Range request onto a DIFFERENT
@@ -298,13 +325,16 @@ Future<bool> _download(String url, File dest) async {
       await Future<void>.delayed(backoff);
     }
 
-    switch (await _downloadAttempt(url, dest)) {
+    switch (await _downloadAttempt(url, dest, maxBytes, attemptTime)) {
       case _DownloadOutcome.success:
         final mb = (dest.lengthSync() / 1024 / 1024).toStringAsFixed(1);
         _log.info('downloaded ${dest.path} ($mb MB)');
         return true;
       case _DownloadOutcome.notFound:
         // Asset genuinely absent — retrying can't help; fall to compile.
+        return false;
+      case _DownloadOutcome.refused:
+        if (dest.existsSync()) dest.deleteSync();
         return false;
       case _DownloadOutcome.transient:
         continue; // retry, resuming from the bytes now on disk
@@ -314,18 +344,29 @@ Future<bool> _download(String url, File dest) async {
   return false;
 }
 
-enum _DownloadOutcome { success, notFound, transient }
+enum _DownloadOutcome { success, notFound, transient, refused }
 
 /// One download attempt. Resumes from `dest`'s current length with a Range
 /// request when possible; leaves whatever it managed to write on disk so
 /// the next attempt can continue from there.
-Future<_DownloadOutcome> _downloadAttempt(String url, File dest) async {
+Future<_DownloadOutcome> _downloadAttempt(
+  String url,
+  File dest,
+  int maxBytes,
+  Duration attemptTime,
+) async {
   final existing = dest.existsSync() ? dest.lengthSync() : 0;
   // connectionTimeout caps connection ESTABLISHMENT (a handshake hint on most
   // platforms), not the transfer — a stalled mid-download socket is caught by
   // the 60s idle timeout on `response` below. If large assets ever hang during
   // the TLS handshake specifically, this is the knob to raise.
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
+  // The idle timeout below never ends a server that sends a byte a minute.
+  var late = false;
+  final deadline = Timer(attemptTime, () {
+    late = true;
+    client.close(force: true);
+  });
   try {
     var uri = Uri.parse(url);
     HttpClientResponse response;
@@ -341,7 +382,12 @@ Future<_DownloadOutcome> _downloadAttempt(String url, File dest) async {
       response = await req.close();
       if (response.isRedirect && response.headers.value('location') != null) {
         await response.drain<void>();
-        uri = Uri.parse(response.headers.value('location')!);
+        final next = uri.resolve(response.headers.value('location')!);
+        if (uri.scheme == 'https' && next.scheme != 'https') {
+          _log.warning('download refused: a redirect left https');
+          return _DownloadOutcome.refused;
+        }
+        uri = next;
         if (++redirects >= 5) break;
       } else {
         break;
@@ -362,6 +408,20 @@ Future<_DownloadOutcome> _downloadAttempt(String url, File dest) async {
     // 206 = server honored the Range → append to the partial. 200 = a full
     // body (first attempt, or the server ignored Range) → start clean.
     final resume = code == 206 && existing > 0;
+    var held = resume ? existing : 0;
+    var over = response.contentLength > maxBytes - held;
+    if (over) {
+      _log.warning('download refused: larger than $maxBytes bytes');
+      return _DownloadOutcome.refused;
+    }
+    final bounded = response.map((chunk) {
+      held += chunk.length;
+      if (held > maxBytes) {
+        over = true;
+        throw const HttpException('the download passed the size bound');
+      }
+      return chunk;
+    });
     final sink = dest.openWrite(
       mode: resume ? FileMode.append : FileMode.write,
     );
@@ -369,16 +429,19 @@ Future<_DownloadOutcome> _downloadAttempt(String url, File dest) async {
       // Idle timeout: abort if no bytes arrive for 60s (a stalled socket),
       // so the retry loop can kick in instead of hanging. pipe() closes the
       // sink; bytes already flushed stay on disk for the next attempt.
-      await response.timeout(const Duration(seconds: 60)).pipe(sink);
-      return _DownloadOutcome.success;
+      await bounded.timeout(const Duration(seconds: 60)).pipe(sink);
+      return late ? _DownloadOutcome.refused : _DownloadOutcome.success;
     } on Exception catch (e) {
       _log.warning('download interrupted: $e');
-      return _DownloadOutcome.transient;
+      return over || late
+          ? _DownloadOutcome.refused
+          : _DownloadOutcome.transient;
     }
   } on Exception catch (e) {
     _log.warning('download error: $e');
-    return _DownloadOutcome.transient;
+    return late ? _DownloadOutcome.refused : _DownloadOutcome.transient;
   } finally {
+    deadline.cancel();
     client.close();
   }
 }
