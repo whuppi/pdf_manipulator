@@ -33,6 +33,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed `convertToPdfA` to read a document's fonts once, where it walked every page again for each font it embedded, so a document with many fonts converts faster
 - Fixed a `sign`, `convertToOffice` or `convertXfaToAcroForm` that fails or is cancelled aborting its output twice
 - Fixed `removeFormField` not holding when the same save flattened: a later `flattenForms` drew the removed field's value into the page, and a flatten of another page kept the field, so removed data came back
+- Fixed `flattenAnnotations` and `flattenForms` of one page drawing each form field twice, one copy over the other
 - Fixed a render with a large fallback font, such as a CJK face, copying and reading the whole font again for every glyph it drew
 - Fixed an unembedded ZapfDingbats, which drew only its disc and read several shapes as the wrong character, so a ticked box or radio button looked empty: every code, by number or glyph name, now draws its own shape with a thirteenth bundled face, about 23 KB, and reads as its own character
 - Fixed `pageImages` giving the old bounds of an image that `setImageBounds` moved earlier in the same session: it now lists the new ones

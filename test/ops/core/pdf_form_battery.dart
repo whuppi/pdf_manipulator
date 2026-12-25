@@ -413,6 +413,7 @@ void registerFormTests(Pdf Function() createPdf) {
       final filled = await pdf.edit(PdfInput(src(distinctPagesPdf())));
       addTearDown(filled.dispose);
       await filled.field('fieldA').setValue(PdfFormFieldValue.text('SECRET'));
+      await filled.field('fieldB').setValue(PdfFormFieldValue.text('PUBLIC'));
       final withValue = TestSink();
       await filled.save(withValue);
       await filled.dispose();
@@ -426,13 +427,45 @@ void registerFormTests(Pdf Function() createPdf) {
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
       addTearDown(doc.dispose);
+      final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(
-        await extractTextToString(doc, pages: const PdfPages.all()),
+        text,
         isNot(contains('SECRET')),
         reason: 'a removed value must not be drawn into the page',
       );
+      expect(text, contains('PUBLIC'), reason: 'a kept value is drawn');
       await doc.dispose();
     }, timeout: t(1));
+
+    test('a removed field with a parent leaves no trace in the file', () async {
+      final pdf = createPdf();
+      const page = 'topmostSubform[0].Page1[0]';
+      for (final (field, value) in [
+        ('f1_01[0]', 'F1_01'),
+        ('f1_02[0]', 'F1_02'),
+        ('Group[0].f1_03[0]', 'F1_03'),
+      ]) {
+        final editor = await pdf.edit(PdfInput(src(hierarchicalFormPdf)));
+        addTearDown(editor.dispose);
+        await editor.field('$page.$field').remove();
+        final sink = TestSink();
+        // No object streams, so that a value in the file can be read in it.
+        await editor.save(
+          sink,
+          save: const PdfSave.full(useObjectStreams: false),
+        );
+        await editor.dispose();
+        final saved = sink.takeBytes();
+        final doc = await pdf.open(PdfInput(src(saved)));
+        addTearDown(doc.dispose);
+        expect(await formFieldNamed(doc, '$page.$field'), isNull);
+        await doc.dispose();
+        final kept = value == 'F1_03' ? 'F1_01' : 'F1_03';
+        final file = latin1.decode(saved);
+        expect(file, contains(kept), reason: 'the values are readable');
+        expect(file, isNot(contains(value)), reason: '$field: its value');
+      }
+    }, timeout: t(2));
 
     test(
       'a removed field stays removed beside a flatten of another page',
