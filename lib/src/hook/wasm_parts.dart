@@ -366,6 +366,17 @@ void writeShippedFaces({required Uri packageRoot, required Directory outDir}) {
   }
 }
 
+/// The licences of the shipped faces, which their copies are served with: the
+/// OFL asks for it, and a plain web app carries no other notice.
+String shippedFaceLicences(Uri packageRoot) => [
+  for (final font in const ['Liberation', 'Dingbats'])
+    File.fromUri(
+      packageRoot.resolve(
+        'vendor/pdf_oxide/src/compliance/fonts/LICENSE-$font',
+      ),
+    ).readAsStringSync(),
+].join('\n');
+
 /// The shipped faces build.json lists that [dir] does not hold. A release
 /// folder holds them flat, under the asset name's file name; the web assets
 /// hold them under `fonts/`.

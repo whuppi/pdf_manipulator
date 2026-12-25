@@ -184,6 +184,17 @@ class _Scene {
     File(p.join(scene.app.path, '.dart_tool', 'package_config.json'))
       ..createSync(recursive: true)
       ..writeAsStringSync(jsonEncode(config));
+    for (final font in ['Liberation', 'Dingbats']) {
+      File(
+          p.join(
+            scene.package.path,
+            'vendor/pdf_oxide/src/compliance/fonts',
+            'LICENSE-$font',
+          ),
+        )
+        ..createSync(recursive: true)
+        ..writeAsStringSync('The licence of $font.\n');
+    }
     scene.publish('1.0.0');
     return scene;
   }
@@ -283,7 +294,7 @@ class _Scene {
         for (final file in web.listSync(recursive: true).whereType<File>())
           p.relative(file.path, from: web.path).replaceAll(r'\', '/'),
       },
-      {..._installed, _record},
+      {..._installed, 'fonts/OFL.txt', _record},
     );
   }
 }
@@ -405,6 +416,16 @@ void main() {
     },
     timeout: timeout,
   );
+
+  test('the licences of the faces are served beside them', () async {
+    final scene = await _Scene.create();
+    await scene.install();
+    final text = File(
+      p.join(scene.web.path, 'fonts', 'OFL.txt'),
+    ).readAsStringSync();
+    expect(text, contains('The licence of Liberation.'));
+    expect(text, contains('The licence of Dingbats.'));
+  }, timeout: timeout);
 
   test('a second run writes nothing', () async {
     final scene = await _Scene.create();

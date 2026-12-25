@@ -333,6 +333,9 @@ Future<int> resolveWeb({
         buildDir: buildDir,
       );
     }
+    set
+        .stage('$shippedFacesFolder/OFL.txt')
+        .writeAsStringSync(shippedFaceLicences(packageRoot));
     final problems = verifyWasmParts(
       destDir,
       WasmManifest.read(set.upcoming(wasmManifestFile)),
