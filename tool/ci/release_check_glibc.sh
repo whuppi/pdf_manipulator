@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # release_check_glibc.sh <release dir> — fails when a Linux library of the
-# release needs more of the system than README.md says the package runs on: a
-# newer glibc, or a newer libgcc_s or libstdc++ than that glibc's oldest
-# distributions ship. A library that needs more loads nowhere older, and the
+# release needs more of the system than the floor of tool/versions.env
+# (LINUX_GLIBC_FLOOR), which README.md states: a newer glibc, or a newer
+# libgcc_s or libstdc++ than that glibc's oldest distributions ship. A library that needs more loads nowhere older, and the
 # build that made it says nothing.
 #
 #   bash tool/ci/release_check_glibc.sh release
@@ -12,10 +12,9 @@
 set -euo pipefail
 
 release="${1:?usage: release_check_glibc.sh <release dir>}"
-readme="$(cd "$(dirname "$0")/../.." && pwd)/README.md"
-
-floor=$(sed -nE 's/^[|] Linux [|].*glibc ([0-9]+\.[0-9]+)\+.*/\1/p' "$readme")
-[ -n "$floor" ] || { echo "::error::README.md's Linux row names no glibc floor" >&2; exit 1; }
+# shellcheck source=/dev/null  # runtime path; not followed at lint time
+. "$(cd "$(dirname "$0")/.." && pwd)/versions.env"
+floor="${LINUX_GLIBC_FLOOR:?tool/versions.env has no LINUX_GLIBC_FLOOR}"
 # The newest versions libgcc_s.so.1 and libstdc++.so.6 define on the two
 # oldest glibc 2.28 systems, debian:10 and almalinux:8 (x64 and arm64 alike);
 # read with `objdump -p` from their version definitions.
@@ -76,9 +75,9 @@ for lib in "$release"/linux-*.so; do
   glibcxx=$(highest GLIBCXX "$versions")
   [ -z "$gcc" ] || summary="$summary, libgcc $gcc"
   [ -z "$glibcxx" ] || summary="$summary, libstdc++ $glibcxx"
-  echo "$name: $summary; README says glibc $floor"
+  echo "$name: $summary; the floor is glibc $floor"
   if above "$glibc" "$floor"; then
-    echo "::error::$name needs glibc $glibc, above the $floor README.md states" >&2
+    echo "::error::$name needs glibc $glibc, above the $floor floor of tool/versions.env" >&2
     bad=1
   fi
   check GCC "$gcc" "$gcc_floor"

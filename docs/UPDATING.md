@@ -704,6 +704,9 @@ What pdf's release adds on top:
 
 - **Native compile matrix** — the compile step checks out the tag and builds
   all 6 platforms in parallel.
+- **Loading on Linux** — before the upload, each Linux library loads on the
+  oldest systems of its glibc floor and a build like it survives an engine
+  panic (`make check-linux-load`), on an x64 and an arm64 runner.
 - **Submodule deregistration** — discover deregisters the vendored submodules
   so the tag ships raw vendor source.
 - **Asset hashes into the tag** — after upload, `--update-tag-hashes` writes

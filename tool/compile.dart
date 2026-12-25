@@ -91,6 +91,8 @@ Future<void> main(List<String> args) async {
       await _compileAll(_ios);
     case 'linux':
       await _doLinux();
+    case 'linux-probe':
+      await _doLinuxProbe(args.length > 1 ? args[1] : '');
     case 'android':
       await _doAndroid();
     case 'windows':
@@ -107,8 +109,8 @@ Future<void> main(List<String> args) async {
     default:
       stderr.writeln(
         'usage: dart tool/compile.dart '
-        '{macos|ios|linux|android|windows|wasm|wasm-asyncify|native|all|'
-        '--features [native|wasm]}',
+        '{macos|ios|linux|linux-probe <arm64|x64>|android|windows|wasm|'
+        'wasm-asyncify|native|all|--features [native|wasm]}',
       );
       exit(1);
   }
@@ -135,15 +137,19 @@ Future<void> _compileOne(
   _Target t, {
   Map<String, String> environment = const {},
   String? glibc,
+  // With test-support the engine also holds the op that panics it, for
+  // tool/linux_load; such a library goes to a folder of its own.
+  bool probe = false,
 }) async {
   final c = BuildConstants.load(_pkgRoot);
-  final outFile = File(p.join(_outBase(), t.key, t.lib));
+  final key = probe ? '${t.key}-probe' : t.key;
+  final outFile = File(p.join(_outBase(), key, t.lib));
   stderr.writeln('=== Native: ${t.triple} ===');
   await compileEngineForTarget(
     packageRoot: _pkgRoot,
     crateName: c.crate,
     targetTriple: t.triple,
-    features: _nativeFeatures(c),
+    features: probe ? '${_nativeFeatures(c)},test-support' : _nativeFeatures(c),
     // One shared build dir so cargo caches across the whole matrix.
     targetDir: p.fromUri(_pkgRoot.resolve(engineTargetDir)),
     libFileName: t.lib,
@@ -173,6 +179,21 @@ Future<void> _doLinux() async {
       glibc: toolchain.glibc,
     );
   }
+}
+
+Future<void> _doLinuxProbe(String arch) async {
+  final target = switch (arch) {
+    'x64' => _linuxX64,
+    'arm64' => _linuxArm64,
+    _ => throw StateError('linux-probe needs x64 or arm64, got "$arch"'),
+  };
+  final toolchain = _zigToolchain();
+  await _compileOne(
+    target,
+    environment: toolchain.environment,
+    glibc: toolchain.glibc,
+    probe: true,
+  );
 }
 
 Future<void> _doAndroid() async {
