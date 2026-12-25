@@ -8,6 +8,7 @@
 
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as img;
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
 
@@ -216,6 +217,27 @@ void registerBuilderTests(Pdf Function() createPdf) {
       expect(bottom[0], lessThan(60), reason: 'blue below: $bottom');
       await doc.dispose();
     }, timeout: t(1));
+
+    test(
+      'addImagePage sizes the page to a camera photo, wider than tall',
+      () async {
+        final photo = img.encodeJpg(img.Image(width: 4032, height: 3024));
+        final pdf = createPdf();
+        final builder = await pdf.build();
+        addTearDown(builder.dispose);
+        await builder.addImagePage(src(photo));
+        final sink = TestSink();
+        await builder.save(sink);
+        await builder.dispose();
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        final pages = await doc.pageInfo();
+        expect(pages[0].width, closeTo(4032, 2));
+        expect(pages[0].height, closeTo(3024, 2));
+        await doc.dispose();
+      },
+      timeout: t(2),
+    );
 
     test('addImagePage takes the size and the margin it is told', () async {
       final pdf = createPdf();
