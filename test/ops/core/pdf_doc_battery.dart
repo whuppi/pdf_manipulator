@@ -569,11 +569,13 @@ void registerDocTests(Pdf Function() createPdf) {
       for (final rotation in PdfRotation.values) {
         final turned = TestSink();
         final editor = await pdf.edit(PdfInput(src(bytes)));
+        addTearDown(editor.dispose);
         await editor.setRotation(rotation);
         await editor.save(turned);
         await editor.dispose();
 
         final doc = await pdf.open(PdfInput(src(turned.takeBytes())));
+        addTearDown(doc.dispose);
         final hit = (await doc.search('SECRET')).hits.single;
         final line = (await doc.search('public SECRET public')).hits.single;
         await doc.dispose();
@@ -586,11 +588,13 @@ void registerDocTests(Pdf Function() createPdf) {
 
         final redacted = TestSink();
         final again = await pdf.edit(PdfInput(src(bytes)));
+        addTearDown(again.dispose);
         await again.setRotation(rotation);
         await again.redact(hit.page, hit.rects);
         await again.save(redacted);
         await again.dispose();
         final after = await pdf.open(PdfInput(src(redacted.takeBytes())));
+        addTearDown(after.dispose);
         expect(
           (await after.search('SECRET')).hits,
           isEmpty,
