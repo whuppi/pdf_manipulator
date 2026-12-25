@@ -24,7 +24,12 @@ const throwExclusions = <String, Map<String, ThrowReason>>{
     'StateError': (count: 1, reason: _disposed),
   },
   'pdf_builder.dart': {
-    'StateError': (count: 1, reason: _disposed),
+    'StateError': (
+      count: 3,
+      reason:
+          'use after dispose, a write on a page a later one replaced, and a '
+          'page added while a call is still attaching its link or scripts',
+    ),
     'ArgumentError': (
       count: 3,
       reason:

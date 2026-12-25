@@ -24,6 +24,12 @@ class _SharedBuilderHandle extends BridgeBuilderHandle {
   /// so only that page's handle may write.
   int _pages = 0;
 
+  /// Page calls that are still sending what they attach.
+  int _attaching = 0;
+
+  @override
+  bool get attaching => _attaching > 0;
+
   /// Numbers the page [add] adds, at the call: ops issued after it reach the
   /// engine after it. A page that was never added gives its number back.
   PdfTask<T> _addingPage<T>(PdfTask<T> Function(int page) add) {
@@ -151,24 +157,15 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
   /// This page's number in the builder, from 1.
   final int _page;
 
-  /// Throws when the builder has moved past this page: the engine writes into
-  /// its last page, so a write here would land on that one.
-  void _checkCurrent() {
-    if (_page == _builder._pages) return;
-    throw StateError(
-      'page $_page has ended: the builder is on page ${_builder._pages}. '
-      'Write a page before adding the next one',
-    );
-  }
+  @override
+  bool get ended => _page != _builder._pages;
 
-  PdfTask<void> _op(PageOp op, [Map<String, Object?> extra = const {}]) {
-    _checkCurrent();
-    return _bridge._exec(EngineOp.builderPageOp, {
-      'handleId': _handleId,
-      'pageOp': op.wire,
-      ...extra,
-    }, scope: _scope);
-  }
+  PdfTask<void> _op(PageOp op, [Map<String, Object?> extra = const {}]) =>
+      _bridge._exec(EngineOp.builderPageOp, {
+        'handleId': _handleId,
+        'pageOp': op.wire,
+        ...extra,
+      }, scope: _scope);
 
   /// Runs [first], then each of [then] that is not null, one engine op
   /// after the other, in one cancellable task.
@@ -176,11 +173,16 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     PdfTask<void> Function() first,
     List<PdfTask<void> Function()?> then,
   ) {
-    _checkCurrent();
+    final steps = then.nonNulls.toList();
+    if (steps.isNotEmpty) _builder._attaching++;
     return PdfTask.group((hook) async {
-      await hook.guard(first());
-      for (final step in then) {
-        if (step != null) await hook.guard(step());
+      try {
+        await hook.guard(first());
+        for (final step in steps) {
+          await hook.guard(step());
+        }
+      } finally {
+        if (steps.isNotEmpty) _builder._attaching--;
       }
     });
   }
@@ -256,15 +258,16 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
   @override
   PdfTask<void> horizontalRule() => _op(PageOp.horizontalRule);
   @override
-  PdfTask<void> image(DataSource imageData, PdfRect bounds, {String? altText}) {
-    _checkCurrent();
-    return _builder._holdingSource(EngineOp.builderPageOp, {
-      'pageOp': (altText == null ? PageOp.imageArtifact : PageOp.image).wire,
-      'sourceLength': imageData.length,
-      ...codec.encodeRectArgs(bounds),
-      if (altText != null) 'altText': altText,
-    }, imageData);
-  }
+  PdfTask<void> image(
+    DataSource imageData,
+    PdfRect bounds, {
+    String? altText,
+  }) => _builder._holdingSource(EngineOp.builderPageOp, {
+    'pageOp': (altText == null ? PageOp.imageArtifact : PageOp.image).wire,
+    'sourceLength': imageData.length,
+    ...codec.encodeRectArgs(bounds),
+    if (altText != null) 'altText': altText,
+  }, imageData);
 
   @override
   PdfTask<void> watermark(String text) => _op(PageOp.watermark, {'text': text});

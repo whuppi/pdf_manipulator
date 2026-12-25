@@ -24,6 +24,18 @@ base class PdfBuilder {
     if (_disposed) throw StateError('This PdfBuilder has been disposed');
   }
 
+  /// A link or a field's scripts are sent after the call that writes them;
+  /// a page added between the two would take them.
+  void _checkAddable() {
+    _check();
+    if (_handle.attaching) {
+      throw StateError(
+        'a page call is still attaching its link or scripts: await it before '
+        'adding a page',
+      );
+    }
+  }
+
   // ── Metadata ──
 
   /// Sets the document metadata. A null field is left out of the document.
@@ -37,7 +49,7 @@ base class PdfBuilder {
   /// Adds a page of [size] and returns its content builder. The previous
   /// page ends: its builder throws [StateError] from then on.
   PdfTask<PdfPageBuilder> addPage([PdfPageSize size = const PdfPageSize.a4()]) {
-    _check();
+    _checkAddable();
     return _handle.addPage(size).map((handle) => PdfPageBuilder(handle));
   }
 
@@ -50,7 +62,7 @@ base class PdfBuilder {
     DataSource image, {
     PdfImagePage page = const PdfImagePage(),
   }) {
-    _check();
+    _checkAddable();
     return _handle
         .addImagePage(image, page: page)
         .map((handle) => PdfPageBuilder(handle));
@@ -107,9 +119,20 @@ final class PdfBuilderHandle extends PdfBuilder implements _Handle {
 class PdfPageBuilder {
   /// Internal constructor — [PdfBuilder.addPage] creates instances.
   @internal
-  PdfPageBuilder(this._handle);
+  PdfPageBuilder(this._page);
 
-  final BridgePageBuilderHandle _handle;
+  final BridgePageBuilderHandle _page;
+
+  /// The page to write to. The engine writes into its last page, so a page
+  /// that a later one replaced refuses.
+  BridgePageBuilderHandle get _handle {
+    if (_page.ended) {
+      throw StateError(
+        'this page has ended: write a page before adding the next one',
+      );
+    }
+    return _page;
+  }
 
   /// Sets the current font by [name] and [size] in points.
   PdfTask<void> setFont(String name, double size) =>

@@ -143,6 +143,12 @@ void registerBuilderTests(Pdf Function() createPdf) {
         throwsStateError,
       );
       await second.text('on the second page');
+      final linked = second.text(
+        'a link',
+        link: PdfLink.url('https://example.com'),
+      );
+      expect(builder.addPage, throwsStateError);
+      await linked;
       final sink = TestSink();
       await builder.save(sink);
       await builder.dispose();
