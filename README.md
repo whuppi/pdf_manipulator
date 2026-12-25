@@ -918,11 +918,24 @@ Every cell, its verdict and its command: [docs/SUPPORT.md](https://github.com/wh
 
 #### Content security policy
 
-A page with a `Content-Security-Policy` needs:
+Which policy counts depends on where the worker comes from. The default worker is a file of your own origin, and it follows the `Content-Security-Policy` header of its own response, not the page's: a policy set in a `<meta>` tag does not reach it. A `webWorkerUrl` on another origin starts from a blob URL, so that worker follows the page's policy.
+
+The page needs:
 
 - `script-src 'wasm-unsafe-eval'`, to run the engine's WebAssembly.
-- `connect-src blob:`, without the COOP and COEP headers: a running job reads a cancel from a blob URL. Where the policy refuses it, the first operation throws `PdfUnsupported`.
-- `worker-src blob:`, when `webWorkerUrl` is on another origin.
+
+The policy the worker follows (the header on `executor_worker.js`, if your server sends one there, or the page's policy for a worker on another origin) needs:
+
+- `script-src 'wasm-unsafe-eval'`, the same way.
+- `connect-src 'self' blob:`: the worker fetches its faces from your origin, and without the COOP and COEP headers a running job reads a cancel from a blob URL. Where the policy refuses the blob URL, the first operation throws `PdfUnsupported`.
+
+With `webWorkerUrl` on another origin, the page's policy also needs:
+
+- `worker-src blob:`, to start the worker.
+- `script-src <that origin>`, for the worker to load its script.
+- `connect-src <that origin>`, for the wasm parts the page fetches and the faces the worker fetches.
+
+A page with `require-trusted-types-for 'script'` is not supported: the browser refuses to start the worker from a plain URL, and the first operation throws `PdfEngineFailed` naming `TrustedScriptURL`.
 
 ### Web I/O modes
 
