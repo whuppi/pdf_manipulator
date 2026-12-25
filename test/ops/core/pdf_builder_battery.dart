@@ -186,6 +186,37 @@ void registerBuilderTests(Pdf Function() createPdf) {
       timeout: t(1),
     );
 
+    test('addImagePage shows a turned photo the way up it was taken', () async {
+      final pdf = createPdf();
+      final builder = await pdf.build();
+      addTearDown(builder.dispose);
+      await builder.addImagePage(src(sidewaysRedBlueJpeg));
+      final sink = TestSink();
+      await builder.save(sink);
+      await builder.dispose();
+      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
+      final page = (await renderToMemory(
+        doc,
+        pages: const PdfPages.all(),
+        size: const PdfRenderSize.dpi(72),
+        format: PdfRenderFormat.rgba,
+      )).single;
+      expect((page.width, page.height), (8, 16));
+      List<int> pixel(int x, int y) {
+        final at = (y * page.width + x) * 4;
+        return page.data.sublist(at, at + 3);
+      }
+
+      final top = pixel(4, 3);
+      final bottom = pixel(4, 12);
+      expect(top[0], greaterThan(200), reason: 'red on top: $top');
+      expect(top[2], lessThan(60), reason: 'red on top: $top');
+      expect(bottom[2], greaterThan(200), reason: 'blue below: $bottom');
+      expect(bottom[0], lessThan(60), reason: 'blue below: $bottom');
+      await doc.dispose();
+    }, timeout: t(1));
+
     test('addImagePage takes the size and the margin it is told', () async {
       final pdf = createPdf();
       final builder = await pdf.build();

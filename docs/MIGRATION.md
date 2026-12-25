@@ -138,6 +138,7 @@ Each section covers one release that broke something, newest first; a release th
 13. [A signature field](#a-signature-field) stays a field through both flattens.
 14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
 15. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
+16. [A photo placed from a file](#a-photo-placed-from-a-file) is shown the way up the camera took it.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -455,6 +456,19 @@ After:
 web/pdf_manipulator/pdf_manipulator_engine.js
 web/pdf_manipulator/pdf_manipulator_engine_manifest.json
 web/pdf_manipulator/pdf_manipulator_engine_bg.0.wasm
+```
+
+### A photo placed from a file
+
+**`addImagePage`, `addImageStamp`** — A JPEG or PNG whose EXIF orientation says it is turned (a photo from a phone usually is) was placed as its stored pixels, on its side. It is now shown the way up it says, and a page sized from it has the sizes swapped. A JPEG also made a page 769 points wide when no size was named, whatever its width; it now makes one as wide as the picture. An app that turned the photo itself must stop, or it is turned twice.
+
+Before:
+```dart
+await editor.addImageStamp(source, bounds: rect); // a copy your app turned
+```
+After:
+```dart
+await editor.addImageStamp(source, bounds: rect); // the photo as the camera wrote it
 ```
 
 ## From 5.0.1 to 6.0.0
