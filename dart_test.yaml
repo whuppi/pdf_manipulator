@@ -42,6 +42,12 @@ define_platforms:
     extends: chrome
     settings:
       arguments: --no-sandbox --disable-gpu --enable-features=SharedArrayBuffer
+  # For a measurement that counts what the page still holds: `gc()` on demand.
+  chrome-gc:
+    name: Chrome with gc()
+    extends: chrome
+    settings:
+      arguments: --no-sandbox --disable-gpu --js-flags=--expose-gc
   # Firefox and Safari take no such flag, so their Atomics page is served with
   # the real COOP and COEP headers (tool/coi_browser.dart, found on PATH).
   firefox-coi:
