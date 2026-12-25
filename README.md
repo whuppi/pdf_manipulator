@@ -171,6 +171,10 @@ await pdf.dispose();
 
 A `MemorySource` is the bytes; `PdfInput` says "open these bytes as a PDF" (and carries the password, when there is one).
 
+On the web, `Pdf()` downloads nothing: the engine arrives at the first operation. To have it ready before that, call `await pdf.ensureInitialized()` at start-up. On mobile and desktop the engine is in your app, and `Pdf()` starts its thread at once.
+
+`merge` opens every input and holds all of them until the merged file is written: with files, that is one open file for each, and up to 1 MiB of read buffer for each. macOS and iOS allow 256 open files by default, so merge hundreds of files in batches.
+
 On mobile or desktop, point the same program at files; only the inputs, sink, and import change:
 
 ```dart
@@ -696,7 +700,7 @@ final pdf = Pdf(
 
 List an emoji font next to it the same way. The fallbacks are tried in the order listed: the first whose character map covers the text draws it, so one file for each language and one for emoji work as well as a combined file. The fonts belong to the instance and reach every platform alike. The machine's own fonts are never read.
 
-The fonts stay in memory after the instance starts — that is what makes every later fill fast. Each background worker holds its own copy, so when one language is enough, prefer the single-language file over the combined one.
+The fonts stay in memory from the first call until `dispose()`, which keeps one background worker for the instance — that is what makes every later fill fast. Each background worker holds its own copy, so when one language is enough, prefer the single-language file over the combined one.
 
 The same fallbacks draw the text a builder or an office import writes: paragraphs, tables, headers and footers, watermarks, free text and the text of form fields. A paragraph wraps by the width of each character in the face that draws it. Greek, Cyrillic and Latin Extended need no fallback, since the bundled sans covers them. A character no face covers makes the call or the save throw `PdfFontMissing`, naming the font and the characters; a script that needs shaping (Arabic, Hebrew, the Indic scripts, Thai) throws `PdfUnsupported`, as the builder does not shape.
 

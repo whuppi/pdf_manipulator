@@ -26,8 +26,12 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** `flattenAnnotations` flattens the stamps `addStamp` and `addImageStamp` added earlier in the same session too, and draws a field value set in it, where it left the stamps as annotations and drew the old value; an annotation added after it stays one → to keep a stamp live, add it after the flatten
 - **Breaking:** `flattenForms` and `flattenAnnotations` no longer draw a signature field, which stays a field, signed or empty, where they drew its look and removed it → render the page if you need its picture
 - **Breaking:** `flattenForms` and `flattenAnnotations` throw `PdfFontMissing` for a value no font of the instance can draw, where they wrote `?` in its place → add a covering font to `PdfFonts.fallbacks`
+- **Breaking:** a page builder throws `StateError` once the next page is added, where it wrote onto that next page → finish a page before you add another
+- **Breaking:** what a source, sink or sink factory throws is the `cause` of a `PdfIoFailed` in a render, `extractImages` and `extractText` too, where they threw it as it was → catch `PdfIoFailed` and read `cause`
 - **Breaking:** the web files are `pdf_manipulator_engine.js`, `pdf_manipulator_engine_manifest.json` and `pdf_manipulator_engine_bg.<n>.wasm` (`..._asyncify_bg.<n>.wasm`), where they were named `pdf_oxide`, and the native libraries carry the same name → run `flutter pub run pdf_manipulator:setup`, which removes the old files, and rename them in a service worker or host config
 - Added `isReadOnly` to `textField`, `checkbox`, `comboBox`, `radioGroup` and `pushButton` of the page builder: the person who opens the file cannot change a read-only field or click a read-only button
+- Changed the web engine to download at `ensureInitialized()` or the first operation, where constructing a `Pdf` downloaded it
+- Changed the package download to 13 MB, from 24 MB: the vendored engines ship without their tests, docs and language bindings
 - Changed the oldest browsers the web engine supports, now computed from what it calls: Chrome 92, Firefox 114 and Safari 15.4, with OPFS mode from Chrome 102, so a page on Chrome 92 to 101 needs the COOP and COEP headers or the Asyncify engine
 - Changed the first text value set on each form field of a session to stop reading every field of the form, so filling thousands of text fields takes time in proportion to what you fill
 - Changed flattening a form of thousands of fields to take time in proportion to its fields, where it grew with their square
@@ -45,6 +49,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed a failed engine download reported only as "no prebuilt", a source build writing into the package, `keep: auto` trimming a pub workspace, fonts lost after a failed worker start, a content policy without `blob:` cancelling every job, and an unserved font file hanging the worker; the Linux libraries need glibc 2.35
 - Fixed `dispose()` of a handle throwing `PdfCancelled` when its `Pdf` goes first, `compress` aborting its output twice, a failed source or sink losing its exception (now `PdfIoFailed.cause`), and a call from inside a callback hanging instead of throwing `StateError`
 - Fixed the web engine on a plain-http page (`TypeError` from the first `Pdf()`), OPFS saves kept in page memory until the handle closed, and a failed worker leaving its operation pending for ever
+- Fixed `PdfPages.from` naming other pages when its edit ran beside one that moved or removed pages, and the fonts of `PdfConfig.fonts` being sent again at every call that holds no handle
 
 ## 6.0.17-dev.0
 

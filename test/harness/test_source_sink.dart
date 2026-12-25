@@ -20,6 +20,8 @@ import 'dart:typed_data';
 
 import 'package:pdf_manipulator/src/types/data_source.dart';
 import 'package:pdf_manipulator/src/types/data_sink.dart';
+import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:test/test.dart';
 
 /// Max bytes per readAt call: the contract of `DataSource.readAt`, the engine's
 /// largest read window.
@@ -213,3 +215,8 @@ class CountingSink extends TestSink {
 }
 
 DataSource src(Uint8List bytes) => TestSource(bytes);
+
+/// The [PdfIoFailed] an operation ends with when the caller's source or sink
+/// threw what [cause] matches.
+Matcher failedBy(Object? cause) =>
+    isA<PdfIoFailed>().having((e) => e.cause, 'cause', cause);

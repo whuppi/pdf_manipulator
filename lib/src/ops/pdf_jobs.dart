@@ -61,7 +61,7 @@ PdfTask<List<PdfSplitPart>> _split(
     final parts = <PdfSplitPart>[];
 
     Future<void> deliver(PdfSplitPart part) async {
-      final sink = await sinkFor(part);
+      final sink = await callingHost(() => sinkFor(part));
       try {
         await handle.extractPages(_pageRun(part.start, part.end), sink);
         // A cancel that lands as the part's last write does is the part's:
@@ -72,7 +72,7 @@ PdfTask<List<PdfSplitPart>> _split(
         await hook.abortSinks([sink], error);
         rethrow;
       } finally {
-        await sink.close();
+        await callingHost(sink.close);
       }
       parts.add(part);
     }
@@ -141,7 +141,9 @@ PdfTask<void> _compress(
           if (bytes.length < source.length) {
             for (var at = 0; at < bytes.length; at += _compressChunk) {
               final end = min(at + _compressChunk, bytes.length);
-              await output.write(Uint8List.sublistView(bytes, at, end));
+              await callingHost(
+                () => output.write(Uint8List.sublistView(bytes, at, end)),
+              );
             }
           } else {
             await _copyUnchanged(source, output);
@@ -176,7 +178,7 @@ Future<void> _copyUnchanged(DataSource source, DataSink output) async {
       at,
       min(_compressChunk, source.length - at),
     );
-    await output.write(chunk);
+    await callingHost(() => output.write(chunk));
     at += chunk.length;
   }
 }

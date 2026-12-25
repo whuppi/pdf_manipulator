@@ -13,7 +13,9 @@
 //   - dispose: instant — end every lane (its executor goes back to the
 //     pool), clear every map, return
 //   - the lease: a lane takes an executor from the pool at its first job
-//     and gives it back once it is idle and holds no pin and no kept source
+//     and gives it back once it is idle and holds no pin and no kept source.
+//     An instance with fonts keeps one lane leased until dispose, so the
+//     fonts are sent once and not at every call that holds no handle
 //
 // The Router runs entirely on the main isolate's event loop: its
 // state has exactly one owner thread, so there is nothing to lock
@@ -36,6 +38,7 @@ import 'package:pdf_manipulator/src/bridge/pdf_transport.dart';
 import 'package:pdf_manipulator/src/types/data_sink.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/host_failure.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
 
 /// Ops that destroy a handle — their success removes the pin.
@@ -166,6 +169,9 @@ class Router implements PdfTransport {
 
   final List<_LaneRecord> _lanes = [];
 
+  /// The lane that keeps its lease for the life of an instance with preludes.
+  _LaneRecord? _keeps;
+
   /// Dead lanes that still hold their executor until their jobs answer.
   final Set<_LaneRecord> _dying = {};
   final List<({Uint8List request, Uint8List bytes})> _preludes = [];
@@ -183,6 +189,7 @@ class Router implements PdfTransport {
   Future<PdfIoMode> ensureInitialized() async {
     if (_disposed) throw StateError('Router disposed');
     final mode = _mode ??= await _pool.resolveMode();
+    _pool.warmAtFirstUse();
     final prelude = _fontsPrelude;
     if (prelude != null) {
       // Read once; a failed read is every later call's failure too, since the
@@ -346,13 +353,7 @@ class Router implements PdfTransport {
     } on PdfCancelled {
       return;
     } on PdfError {
-      final error = failure.error;
-      Error.throwWithStackTrace(
-        error is PdfError
-            ? error
-            : PdfIoFailed('the source or sink failed: $error', cause: error),
-        failure.stack,
-      );
+      Error.throwWithStackTrace(hostFailureError(failure.error), failure.stack);
     }
   }
 
@@ -500,6 +501,7 @@ class Router implements PdfTransport {
   /// answer.
   void _retireDead(_LaneRecord slot) {
     slot.dead = true;
+    if (identical(_keeps, slot)) _keeps = null;
     _lanes.remove(slot);
     _dying.add(slot);
   }
@@ -510,6 +512,9 @@ class Router implements PdfTransport {
   void _releaseIfIdle(_LaneRecord slot) {
     if (_disposed || slot.activeJobs > 0) return;
     if (!slot.dead && (slot.pins > 0 || slot.heldResources > 0)) return;
+    if (!slot.dead && _preludes.isNotEmpty) {
+      if (identical(_keeps ??= slot, slot)) return;
+    }
     _dying.remove(slot);
     slot.lane.release();
   }

@@ -334,6 +334,19 @@ void main() {
       },
     );
 
+    test('a pool whose boot downloads the engine warms at first use', () async {
+      final lazy = FakeLaneHost(key: 'lazy-pool-test')..warmsAtCreation = false;
+      final shared = ExecutorPool.of(lazy);
+      await flush();
+      expect(lazy.executors, isEmpty);
+      shared
+        ..warmAtFirstUse()
+        ..warmAtFirstUse();
+      await flush();
+      expect(lazy.executors, hasLength(1));
+      shared.dispose();
+    });
+
     test('the shared pool of a host is created once and prewarmed', () async {
       final shared = FakeLaneHost(key: 'shared-pool-test');
       final first = ExecutorPool.of(shared);

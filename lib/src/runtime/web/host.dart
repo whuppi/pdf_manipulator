@@ -395,6 +395,10 @@ class WebExecutorBooter implements ExecutorBooter {
   /// failed.
   static final Map<String, Future<JSObject?>> _compilesInFlight = {};
 
+  /// A boot fetches the engine, so none runs before an instance is used.
+  @override
+  bool get warmsAtCreation => false;
+
   @override
   String get poolKey => '$_laneWorkerUrl#${_forceMode?.name ?? 'auto'}';
 

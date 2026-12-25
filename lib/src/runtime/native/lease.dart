@@ -42,6 +42,7 @@ import 'package:pdf_manipulator/src/runtime/wire_peek.dart';
 import 'package:pdf_manipulator/src/types/data_sink.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/host_failure.dart';
 import 'package:pdf_manipulator/src/types/pdf_config.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
 
@@ -98,8 +99,25 @@ class _PendingJob {
 }
 
 /// One Rust lane thread with its engine state. Decision-free.
-class NativeExecutor implements Executor {
-  NativeExecutor._(this.executorKey);
+///
+/// The thread belongs to the isolate that booted it: an isolate that dies
+/// (a hot restart, the end of `Isolate.run`) runs no Dart code, so a native
+/// finalizer ends the thread then. While the isolate lives the pool holds the
+/// executor, so it runs for no other reason.
+class NativeExecutor implements Executor, ffi.Finalizable {
+  NativeExecutor._(this.executorKey) {
+    _atIsolateEnd.attach(
+      this,
+      ffi.Pointer.fromAddress(executorKey),
+      detach: this,
+    );
+  }
+
+  static final _atIsolateEnd = ffi.NativeFinalizer(
+    ffi.Native.addressOf<
+      ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>
+    >(bindings.executorTerminateToken),
+  );
 
   /// The thread's key in the Rust lane table. Internal: tests replay
   /// messages against it.
@@ -129,6 +147,7 @@ class NativeExecutor implements Executor {
   void terminate() {
     if (_terminated) return;
     _terminated = true;
+    _atIsolateEnd.detach(this);
     // Rust: flag + wake + close mailbox. After this returns, no notify
     // callback will ever fire for this thread.
     bindings.executorTerminate(executorKey);

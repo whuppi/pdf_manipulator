@@ -51,6 +51,9 @@ class _ObservedHost implements ExecutorBooter {
   String get poolKey => _inner.poolKey;
 
   @override
+  bool get warmsAtCreation => _inner.warmsAtCreation;
+
+  @override
   Future<Executor> boot() async {
     final executor = _ObservedExecutor(await _inner.boot(), this);
     executors.add(executor);

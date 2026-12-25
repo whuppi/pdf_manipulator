@@ -21,6 +21,7 @@ import '../../fixtures/third_party/tp_encrypted.dart';
 import '../../fixtures/third_party/tp_encrypted_legacy.dart';
 import '../../fixtures/third_party/tp_image_kinds.dart';
 import '../../fixtures/third_party/tp_page_prune_objstm.dart';
+import '../../harness/cancel_pages.dart';
 import '../../harness/extract_images.dart';
 import '../../harness/extract_text.dart';
 import '../../harness/page_prune_expect.dart';
@@ -29,6 +30,76 @@ import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
 
 void registerEditorTests(Pdf Function() createPdf) {
+  group('a selection from a page is one edit', () {
+    /// The rotations of [editor]'s pages, in order.
+    Future<List<PdfRotation>> rotations(PdfEditor editor) async => [
+      for (final page in await editor.pageInfo()) page.rotation,
+    ];
+
+    Future<PdfEditorHandle> fourPages(Pdf pdf) async {
+      final bytes = await buildTextPages(pdf, count: 4, label: 'from');
+      final editor = await pdf.edit(PdfInput(src(bytes)));
+      addTearDown(editor.dispose);
+      return editor;
+    }
+
+    test('it turns the pages of the order the calls gave', () async {
+      final editor = await fourPages(createPdf());
+      await Future.wait([
+        editor.rotatePages(pages: const PdfPages.from(2), by: PdfRotation.r90),
+        editor.movePage(from: 0, to: 3),
+      ]);
+      expect(await rotations(editor), [
+        PdfRotation.r0,
+        PdfRotation.r90,
+        PdfRotation.r90,
+        PdfRotation.r0,
+      ]);
+    }, timeout: t(5));
+
+    test('a page removed behind it does not make it fail', () async {
+      final editor = await fourPages(createPdf());
+      await Future.wait([
+        editor.rotatePages(pages: const PdfPages.from(2), by: PdfRotation.r90),
+        editor.removePages(const PdfPages.single(0)),
+      ]);
+      expect(await rotations(editor), [
+        PdfRotation.r0,
+        PdfRotation.r90,
+        PdfRotation.r90,
+      ]);
+    }, timeout: t(5));
+
+    test(
+      'it reads the pages to append and refuses a start past them',
+      () async {
+        final pdf = createPdf();
+        final other = await buildTextPages(pdf, count: 3, label: 'other');
+        final editor = await fourPages(pdf);
+        await editor.appendPages(
+          PdfInput(src(other)),
+          pages: const PdfPages.from(1),
+        );
+        expect(await editor.pageCount(), 6);
+        await expectLater(
+          editor.appendPages(
+            PdfInput(src(other)),
+            pages: const PdfPages.from(3),
+          ),
+          throwsA(isA<PdfPageOutOfRange>()),
+        );
+        await expectLater(
+          editor.rotatePages(
+            pages: const PdfPages.from(9),
+            by: PdfRotation.r90,
+          ),
+          throwsA(isA<PdfPageOutOfRange>()),
+        );
+      },
+      timeout: t(5),
+    );
+  });
+
   group('editor', () {
     // ── Basic lifecycle ──
 

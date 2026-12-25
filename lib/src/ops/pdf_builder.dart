@@ -35,14 +35,14 @@ base class PdfBuilder {
   // ── Pages ──
 
   /// Adds a page of [size] and returns its content builder. The previous
-  /// page ends.
+  /// page ends: its builder throws [StateError] from then on.
   PdfTask<PdfPageBuilder> addPage([PdfPageSize size = const PdfPageSize.a4()]) {
     _check();
     return _handle.addPage(size).map((handle) => PdfPageBuilder(handle));
   }
 
   /// Adds a page holding [image] and returns its content builder. The
-  /// previous page ends.
+  /// previous page ends: its builder throws [StateError] from then on.
   ///
   /// The page is the image's own size, one point per pixel, unless [page]
   /// names a size; [PdfImagePage.fit] says how the image fills it.

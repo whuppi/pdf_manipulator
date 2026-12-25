@@ -102,9 +102,9 @@ void main() {
       final transport = _BuilderTransport();
       final builder = await SharedBridge(transport).createBuilder();
       final imagePage = await builder.addImagePage(src(minimalPdf));
+      await imagePage.image(src(minimalPdf), bounds);
       final page = await builder.addPage(const PdfPageSize.a4());
       await page.image(src(minimalPdf), bounds, altText: 'a picture');
-      await imagePage.image(src(minimalPdf), bounds);
 
       expect(transport.held('builderAddImagePage'), [
         {0},

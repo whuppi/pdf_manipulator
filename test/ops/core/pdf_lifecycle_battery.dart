@@ -180,7 +180,7 @@ void registerLifecycleTests(Pdf Function() createPdf) {
             await doc.pageInfo();
             return TestSink();
           }),
-          throwsStateError,
+          throwsA(failedBy(isStateError)),
         );
         expect(await doc.pageInfo(), isNotEmpty, reason: 'the doc is whole');
       }, timeout: t(2));
@@ -191,9 +191,7 @@ void registerLifecycleTests(Pdf Function() createPdf) {
         addTearDown(pdf.dispose);
         await expectLater(
           editor.save(_CallingSink(editor.pageCount)),
-          throwsA(
-            isA<PdfIoFailed>().having((e) => e.cause, 'cause', isStateError),
-          ),
+          throwsA(failedBy(isStateError)),
         );
         expect(await editor.pageCount(), 1);
       }, timeout: t(2));
@@ -207,7 +205,7 @@ void registerLifecycleTests(Pdf Function() createPdf) {
             await one.info(PdfInput(src(minimalPdf)));
             return TestSink();
           }),
-          throwsStateError,
+          throwsA(failedBy(isStateError)),
         );
         final two = Pdf(config: const PdfConfig(concurrency: 2));
         addTearDown(two.dispose);

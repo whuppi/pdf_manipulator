@@ -26,6 +26,7 @@ import 'package:pdf_manipulator/src/ops/handle_backstop.dart';
 import 'package:pdf_manipulator/src/types/data_sink.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/host_failure.dart';
 import 'package:pdf_manipulator/src/types/pdf_annotation.dart';
 import 'package:pdf_manipulator/src/types/pdf_attachment.dart';
 import 'package:pdf_manipulator/src/types/pdf_config.dart';
@@ -347,6 +348,11 @@ class Pdf {
   /// the order given: the first is the base and the others are appended
   /// whole. An empty [inputs] throws [ArgumentError]. To append only some
   /// pages of a document, use [rewrite] and `PdfEditor.appendPages`.
+  ///
+  /// Every input is open at once and stays so until [output] is written: with
+  /// files, one open file and up to 1 MiB of read buffer for each. Merge
+  /// hundreds of files in batches, or the system's limit on open files (256 by
+  /// default on macOS and iOS) ends the merge.
   PdfTask<void> merge(
     List<PdfInput> inputs,
     DataSink output, {

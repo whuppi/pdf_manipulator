@@ -59,6 +59,13 @@ external void executorReset(int executorKey, int lease, int resultPort);
 @ffi.Native<ffi.Void Function(ffi.Uint64)>(symbol: 'executor_terminate')
 external void executorTerminate(int executorKey);
 
+/// [executorTerminate] as a finalizer's callback; [token] is the executor's
+/// key.
+@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Void>)>(
+  symbol: 'executor_terminate_token',
+)
+external void executorTerminateToken(ffi.Pointer<ffi.Void> token);
+
 /// Cancels one job on an executor. Instant, idempotent. Returns 1 when the
 /// job had not started: the executor skips it, so it can complete at once.
 /// Under a lease that is not current it changes nothing and returns 0.

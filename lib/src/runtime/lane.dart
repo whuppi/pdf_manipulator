@@ -22,6 +22,7 @@ import 'dart:typed_data';
 
 import 'package:pdf_manipulator/src/types/data_sink.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
+import 'package:pdf_manipulator/src/types/host_failure.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
 
 /// The message of the typed error a handle or job gets after its executor's
@@ -100,10 +101,6 @@ class Job {
   /// Whether the op writes a document into its sink, which is never empty.
   final bool writesDocument;
 }
-
-/// The error a caller's source or sink threw while a job ran: the engine's
-/// own answer to it says only that a read or a write failed.
-typedef HostFailure = ({Object error, StackTrace stack});
 
 /// What a completed job hands back to the Router.
 class JobResult {
@@ -217,6 +214,11 @@ abstract interface class ExecutorBooter {
   /// How many lanes run at once when the caller doesn't override it, sized
   /// from the platform's CPU count.
   int get defaultConcurrency;
+
+  /// Whether the pool boots an executor as it is created, which costs nothing
+  /// where the engine is in the app. False where a boot downloads it: the pool
+  /// then boots one at the first use of an instance.
+  bool get warmsAtCreation;
 
   /// What the executors of this booter are: booters with the same key boot
   /// interchangeable executors and share one pool.

@@ -318,7 +318,7 @@ void registerRenderTests(Pdf Function() createPdf) {
             pages: const PdfPages.all(),
             size: const PdfRenderSize.fit(maxWidth: 160, maxHeight: 160),
           ),
-          throwsA(isA<_SinkBoom>()),
+          throwsA(failedBy(isA<_SinkBoom>())),
           reason: 'the caller error, not the engine echo of it',
         );
         expect(sinks, hasLength(2), reason: 'page 2 never started');
@@ -342,7 +342,7 @@ void registerRenderTests(Pdf Function() createPdf) {
           pages: const PdfPages.all(),
           size: const PdfRenderSize.fit(maxWidth: 160, maxHeight: 160),
         ),
-        throwsA(isA<_SinkBoom>()),
+        throwsA(failedBy(isA<_SinkBoom>())),
       );
       expect(calls, 1);
       await doc.dispose();

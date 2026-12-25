@@ -198,12 +198,20 @@ class ExecutorPool {
   static const _slowKept = 8;
 
   /// The pool every instance of [host]'s configuration shares, page- or
-  /// process-wide. The first use of the package creates it and boots one
-  /// executor ahead of the first job, once.
+  /// process-wide. The first instance creates it; where the booter warms at
+  /// creation, it boots one executor ahead of the first job, once.
   static ExecutorPool of(ExecutorBooter host) {
     final existing = _shared[host.poolKey];
     if (existing != null) return existing;
-    return _shared[host.poolKey] = ExecutorPool(host: host)..prewarm();
+    final pool = _shared[host.poolKey] = ExecutorPool(host: host);
+    if (host.warmsAtCreation) pool.prewarm();
+    return pool;
+  }
+
+  /// Boots the warm executor of a pool whose booter does not warm at
+  /// creation; an instance calls it at its first use.
+  void warmAtFirstUse() {
+    if (!_host.warmsAtCreation) prewarm();
   }
 
   /// Executors booted by every pool since the process started. Tests count

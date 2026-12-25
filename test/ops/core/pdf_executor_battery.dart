@@ -41,6 +41,9 @@ class _TrackingHost implements ExecutorBooter {
   String get poolKey => _inner.poolKey;
 
   @override
+  bool get warmsAtCreation => _inner.warmsAtCreation;
+
+  @override
   Future<Executor> boot() async {
     final executor = await _inner.boot();
     executors.add(executor);

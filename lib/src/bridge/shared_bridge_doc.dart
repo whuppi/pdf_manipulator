@@ -62,7 +62,7 @@ class _SharedDocHandle extends BridgeDocHandle {
     final fmt = codec.putEnum(format);
     return PdfTask.group((hook) async {
       // The first error [output] threw: the engine fails its write with an
-      // echo of it, and the caller's error is the one that ends the op.
+      // echo of it, and the caller's error is the cause of what ends the op.
       ({Object error, StackTrace stack})? failure;
       try {
         if (pages is PdfPagesAll) {
@@ -89,7 +89,10 @@ class _SharedDocHandle extends BridgeDocHandle {
             ),
           );
           if (failure case final failure?) {
-            Error.throwWithStackTrace(failure.error, failure.stack);
+            Error.throwWithStackTrace(
+              hostFailureError(failure.error),
+              failure.stack,
+            );
           }
           return;
         }
@@ -99,18 +102,16 @@ class _SharedDocHandle extends BridgeDocHandle {
               _exec(EngineOp.extract, {'format': fmt, 'page': page}),
             ),
           );
-          await output.write(utf8.encode(text));
+          await callingHost(() => output.write(utf8.encode(text)));
         }
-      } catch (error) {
+      } catch (error, stack) {
         // The engine's sink is the library's; the text went to [output]. A
         // sink that threw made the engine fail its write: the caller's error
         // is the cause, the engine's is its echo.
         final cause = failure;
-        await (scope ?? hook).abortSinks([output], cause?.error ?? error);
-        if (cause != null) {
-          Error.throwWithStackTrace(cause.error, cause.stack);
-        }
-        rethrow;
+        final ended = cause == null ? error : hostFailureError(cause.error);
+        await (scope ?? hook).abortSinks([output], ended);
+        Error.throwWithStackTrace(ended, cause?.stack ?? stack);
       }
     });
   }
@@ -208,9 +209,12 @@ class _SharedDocHandle extends BridgeDocHandle {
         );
         bin.decodeResponse(res.bytes);
         // A sink that failed made the engine fail its write: the caller's
-        // error ends the op, not the engine's echo.
+        // error is what ends the op, not the engine's echo.
         if (delivery.failure case final failure?) {
-          Error.throwWithStackTrace(failure.error, failure.stack);
+          Error.throwWithStackTrace(
+            hostFailureError(failure.error),
+            failure.stack,
+          );
         }
         if (delivery.dropped) throw const PdfCancelled();
       } catch (error) {
@@ -218,7 +222,10 @@ class _SharedDocHandle extends BridgeDocHandle {
         // A sink or factory that threw made the engine fail its write; the
         // caller's error is the cause, the engine's is its echo.
         if (delivery.failure case final failure?) {
-          Error.throwWithStackTrace(failure.error, failure.stack);
+          Error.throwWithStackTrace(
+            hostFailureError(failure.error),
+            failure.stack,
+          );
         }
         rethrow;
       }

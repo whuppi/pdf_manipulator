@@ -15,10 +15,15 @@ import 'dart:typed_data';
 abstract interface class DataSink {
   /// Write a chunk. Called sequentially, never concurrently.
   ///
-  /// What it throws ends the operation: a render or an extraction rethrows it,
-  /// and any other operation throws `PdfIoFailed` with it as the `cause`.
-  /// A call on the handle or the `Pdf` of the operation that would wait for
-  /// that same operation throws a [StateError] instead of hanging.
+  /// What it throws ends the operation with `PdfIoFailed`, which carries it as
+  /// its `cause`; so does what a sink factory throws, and what its sink's
+  /// `close` throws. A `PdfError` it throws is thrown as it is.
+  ///
+  /// A call on the same document from inside it, or from inside a factory,
+  /// throws a [StateError], awaited or not: that document's operations run one
+  /// after another, so the call would wait for the operation that is waiting
+  /// for this write. The same holds for a call on the `Pdf` that has no other
+  /// place to run.
   FutureOr<void> write(Uint8List chunk);
 
   /// Discards what was written: the operation this sink was handed to ended
