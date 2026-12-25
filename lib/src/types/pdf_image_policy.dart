@@ -80,7 +80,8 @@ final class PdfImagePolicy {
   final int jpegQuality;
 
   /// Whether a losslessly stored continuous-tone image may become a JPEG.
-  /// A JPEG that is not downsampled is never re-encoded either way.
+  /// A JPEG that is not downsampled is never re-encoded either way. When
+  /// false, a 16-bit image is left as it is, since every rewrite holds 8 bits.
   final bool allowLossy;
 
   /// Whether CMYK output becomes RGB (through the engine's Adobe-aware
