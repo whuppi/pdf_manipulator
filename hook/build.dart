@@ -147,13 +147,10 @@ void main(List<String> args) async {
 
     final codeConfig = input.config.code;
     final targetTriple = targetTripleFor(codeConfig);
-    final linkMode = linkModeFor(
+    final (:linkMode, :libFileName, :assetName) = releaseAssetFor(
       codeConfig,
+      crate: constants.crate,
       defaultEngine: !plan.isCustom && engineBuild.isDefault,
-    );
-    final libFileName = codeConfig.targetOS.libraryFileName(
-      constants.crate,
-      linkMode,
     );
     final outFile = File.fromUri(input.outputDirectory.resolve(libFileName));
 
@@ -164,8 +161,7 @@ void main(List<String> args) async {
       engineBuild: engineBuild,
       packageRoot: input.packageRoot,
       version: readVersion(input.packageRoot),
-      targetKey: targetKeyFor(codeConfig),
-      libFileName: libFileName,
+      assetName: assetName,
       dest: outFile,
       cacheFile: File.fromUri(
         input.outputDirectoryShared.resolve('$targetTriple/$libFileName'),
@@ -200,16 +196,13 @@ Future<void> _resolveNative({
   required EngineBuild engineBuild,
   required Uri packageRoot,
   required String version,
-  required String targetKey,
-  required String libFileName,
+  required String assetName,
   required File dest,
   required File cacheFile,
   required String targetTriple,
   required LinkMode linkMode,
   required BuildInput buildInput,
 }) async {
-  final assetName = releaseAssetName(targetKey, libFileName);
-
   // Prebuilt release binaries exist ONLY for the default feature set on the
   // default (speed) build. A kept subset or a non-default build (size/debug)
   // has no prebuilt and no pinned hash: version 0.0.0 routes the resolver

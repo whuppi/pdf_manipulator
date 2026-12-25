@@ -380,7 +380,7 @@ $(ASYNCIFY_OUT): $(WASM_OUT) lib/src/hook/asyncify_list.dart vendor/pdf_oxide/bi
 #
 # make compile-macos     macOS arm64 + x64.
 # make compile-ios       iOS device + simulators.
-# make compile-android   Android arm64, arm, x64, x86.
+# make compile-android   Android arm64, arm, x64.
 # make compile-linux     Linux x64 + arm64, linked by zig against the glibc floor
 #                        of tool/versions.env; needs `bash tool/zig/install.sh`
 #                        (CI installs it itself).

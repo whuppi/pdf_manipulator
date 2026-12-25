@@ -84,6 +84,22 @@ LinkMode linkModeFor(CodeConfig code, {bool defaultEngine = true}) {
   };
 }
 
+/// What the hook makes of [code]: the link mode it gives Flutter, the file it
+/// writes for that, and the release asset it asks for.
+({LinkMode linkMode, String libFileName, String assetName}) releaseAssetFor(
+  CodeConfig code, {
+  required String crate,
+  bool defaultEngine = true,
+}) {
+  final linkMode = linkModeFor(code, defaultEngine: defaultEngine);
+  final libFileName = code.targetOS.libraryFileName(crate, linkMode);
+  return (
+    linkMode: linkMode,
+    libFileName: libFileName,
+    assetName: releaseAssetName(targetKeyFor(code), libFileName),
+  );
+}
+
 /// Cargo environment for Android cross-compiles: points cargo's linker at
 /// the NDK clang driver Flutter provides. Empty for every other target.
 Map<String, String> androidLinkerEnv(CodeConfig code, String targetTriple) {

@@ -3,7 +3,7 @@
 //   dart tool/compile.dart macos        macOS arm64 + x64
 //   dart tool/compile.dart ios          iOS device + simulators
 //   dart tool/compile.dart linux        Linux x64 + arm64 (zig, glibc floor)
-//   dart tool/compile.dart android      Android arm64 + arm + x64 + x86
+//   dart tool/compile.dart android      Android arm64 + arm + x64
 //   dart tool/compile.dart windows      Windows x64 (+ arm64 on MSVC)
 //   dart tool/compile.dart wasm         WASM + bindgen_runner, cut into the parts
 //                                       and manifest of web_assets/ (with
@@ -35,8 +35,9 @@ import 'package:pdf_manipulator/src/hook/wasm_parts.dart';
 final Uri _pkgRoot = Directory.current.uri;
 
 /// One native compile target: Rust triple, output subdir key, library file.
-class _Target {
-  const _Target(this.triple, this.key, this.lib);
+class CompileTarget {
+  /// A target built to `<out>/<key>/<lib>`.
+  const CompileTarget(this.triple, this.key, this.lib);
   final String triple;
   final String key;
   final String lib;
@@ -47,21 +48,42 @@ const _so = 'libpdf_manipulator_engine.so';
 const _dll = 'pdf_manipulator_engine.dll';
 
 const _macos = [
-  _Target('aarch64-apple-darwin', 'macos-arm64', _dylib),
-  _Target('x86_64-apple-darwin', 'macos-x64', _dylib),
+  CompileTarget('aarch64-apple-darwin', 'macos-arm64', _dylib),
+  CompileTarget('x86_64-apple-darwin', 'macos-x64', _dylib),
 ];
 const _ios = [
-  _Target('aarch64-apple-ios', 'ios-arm64', _dylib),
-  _Target('aarch64-apple-ios-sim', 'ios-sim-arm64', _dylib),
-  _Target('x86_64-apple-ios', 'ios-sim-x64', _dylib),
+  CompileTarget('aarch64-apple-ios', 'ios-arm64', _dylib),
+  CompileTarget('aarch64-apple-ios-sim', 'ios-sim-arm64', _dylib),
+  CompileTarget('x86_64-apple-ios', 'ios-sim-x64', _dylib),
 ];
-const _linuxX64 = _Target('x86_64-unknown-linux-gnu', 'linux-x64', _so);
-const _linuxArm64 = _Target('aarch64-unknown-linux-gnu', 'linux-arm64', _so);
+const _linuxX64 = CompileTarget('x86_64-unknown-linux-gnu', 'linux-x64', _so);
+const _linuxArm64 = CompileTarget(
+  'aarch64-unknown-linux-gnu',
+  'linux-arm64',
+  _so,
+);
 const _android = [
-  _Target('aarch64-linux-android', 'android-arm64', _so),
-  _Target('armv7-linux-androideabi', 'android-arm', _so),
-  _Target('x86_64-linux-android', 'android-x64', _so),
-  _Target('i686-linux-android', 'android-x86', _so),
+  CompileTarget('aarch64-linux-android', 'android-arm64', _so),
+  CompileTarget('armv7-linux-androideabi', 'android-arm', _so),
+  CompileTarget('x86_64-linux-android', 'android-x64', _so),
+];
+
+const _windows = [
+  CompileTarget('x86_64-pc-windows-msvc', 'windows-x64', _dll),
+  CompileTarget('aarch64-pc-windows-msvc', 'windows-arm64', _dll),
+];
+
+/// The x64 library of a Windows cross build from another host.
+const _windowsGnu = CompileTarget('x86_64-pc-windows-gnu', 'windows-x64', _dll);
+
+/// Every native library a release holds. tool/release_assets.tsv lists them.
+const compileTargets = [
+  ..._macos,
+  ..._ios,
+  _linuxX64,
+  _linuxArm64,
+  ..._android,
+  ..._windows,
 ];
 
 Future<void> main(List<String> args) async {
@@ -132,7 +154,7 @@ String _outBase() {
 /// Compiles one native target through the shared core and drops the
 /// library under the output base as `<key>/<lib>`.
 Future<void> _compileOne(
-  _Target t, {
+  CompileTarget t, {
   Map<String, String> environment = const {},
   String? glibc,
 }) async {
@@ -156,7 +178,7 @@ Future<void> _compileOne(
   stderr.writeln('  → ${outFile.path} (${outFile.lengthSync()} bytes)');
 }
 
-Future<void> _compileAll(List<_Target> targets) async {
+Future<void> _compileAll(List<CompileTarget> targets) async {
   for (final t in targets) {
     await _compileOne(t);
   }
@@ -197,16 +219,9 @@ Future<void> _doAndroid() async {
 
 Future<void> _doWindows() async {
   if (Platform.isWindows) {
-    await _compileOne(
-      const _Target('x86_64-pc-windows-msvc', 'windows-x64', _dll),
-    );
-    await _compileOne(
-      const _Target('aarch64-pc-windows-msvc', 'windows-arm64', _dll),
-    );
+    await _compileAll(_windows);
   } else if (_has('x86_64-w64-mingw32-gcc')) {
-    await _compileOne(
-      const _Target('x86_64-pc-windows-gnu', 'windows-x64', _dll),
-    );
+    await _compileOne(_windowsGnu);
   } else {
     stderr.writeln('⚠ Windows cross-compile not available on this host');
   }
@@ -223,9 +238,7 @@ Future<void> _doNative() async {
     await _doLinux();
   }
   if (_has('x86_64-w64-mingw32-gcc')) {
-    await _compileOne(
-      const _Target('x86_64-pc-windows-gnu', 'windows-x64', _dll),
-    );
+    await _compileOne(_windowsGnu);
   } else if (Platform.isWindows) {
     await _doWindows();
   }

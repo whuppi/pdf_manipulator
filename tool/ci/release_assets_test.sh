@@ -11,7 +11,7 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 
 a="$dir/artifacts"
 put() { mkdir -p "$(dirname "$a/$1")"; echo x > "$a/$1"; }
-for t in arm arm64 x64 x86; do put "bin-android/android-$t/libpdf_manipulator_engine.so"; done
+for t in arm arm64 x64; do put "bin-android/android-$t/libpdf_manipulator_engine.so"; done
 put bin-ios/ios-arm64/libpdf_manipulator_engine.dylib
 put bin-ios/ios-sim-arm64/libpdf_manipulator_engine.dylib
 put bin-ios/ios-sim-x64/libpdf_manipulator_engine.dylib
@@ -50,7 +50,7 @@ for t in arm64 x64; do
   printf 'Name: GLIBC_2.17\nName: GLIBC_%s\n' "$floor" > "$dir/release/linux-$t-libpdf_manipulator_engine.so"
 done
 bash "$here/release_check_assets.sh" "$dir/release" > "$dir/out" 2>&1 || fail "a complete folder failed: $(cat "$dir/out")"
-grep -q "All 34 binaries present" "$dir/out" || fail "count: $(cat "$dir/out")"
+grep -q "All 33 binaries present" "$dir/out" || fail "count: $(cat "$dir/out")"
 
 printf 'Name: GLIBC_2.99\nName: GLIBC_2.9\n' > "$dir/release/linux-x64-libpdf_manipulator_engine.so"
 if bash "$here/release_check_assets.sh" "$dir/release" > "$dir/out" 2>&1; then
