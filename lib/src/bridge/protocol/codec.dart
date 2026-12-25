@@ -597,6 +597,15 @@ PdfAConversionReport decodePdfaConversionReport(Map<String, Object?> r) =>
             clauses: (fix['clauses'] as List?)?.cast<String>() ?? const [],
           ),
       ],
+      standIns: [
+        for (final standIn
+            in (r['standIns'] as List?)?.cast<Map<String, Object?>>() ??
+                const [])
+          PdfAStandInFont(
+            font: standIn['font'] as String? ?? '',
+            face: standIn['face'] as String? ?? '',
+          ),
+      ],
     );
 
 /// Decodes the handle ID from an editor-open response.

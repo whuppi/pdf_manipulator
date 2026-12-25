@@ -105,6 +105,6 @@ lightFontPdf	a3	conformant	65536
 blackFontPdf	a1	conformant	65536
 blackFontPdf	a2	conformant	65536
 blackFontPdf	a3	conformant	65536
-unknownFontPdf	a1	conformant	65536
-unknownFontPdf	a2	conformant	65536
-unknownFontPdf	a3	conformant	65536
+unknownFontPdf	a1	refused	65536
+unknownFontPdf	a2	refused	65536
+unknownFontPdf	a3	refused	65536
