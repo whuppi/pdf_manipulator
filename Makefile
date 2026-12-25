@@ -1,6 +1,6 @@
 .PHONY: support support-write support-lock check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
-       compile-macos compile-ios compile-android compile-linux check-linux-glibc compile-windows compile-wasm compile-natives \
+       compile-macos compile-ios compile-android compile-linux check-linux-glibc compile-windows compile-wasm compile-natives accept \
        test test-pkg-native test-unit test-audit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
        example-web-setup test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
        test-example test-example-matrix test-example-macos test-example-trimmed test-example-linux test-example-windows \
@@ -378,6 +378,15 @@ $(ASYNCIFY_OUT): $(WASM_OUT) lib/src/hook/asyncify_list.dart vendor/pdf_oxide/bi
 # § 4 — Compile (release pipeline — one target per CI job)
 # ═══════════════════════════════════════════════════════════════════
 #
+# make accept ROW=<row>  A user's build of one row from the pub archive of this
+#                        tree, with no Rust: every release file it asks for must
+#                        be downloaded. Rows: android, ios, ios-sim, macos,
+#                        linux, windows, dart, web. ARCHIVE=<tar.gz> takes an
+#                        archive already made, WORK=<dir> (empty or new) keeps the
+#                        build, RECEIPTS=<dir> takes the receipts,
+#                        RELEASE_DIR=<dir> serves <dir> as the release.
+#                        The header of tool/accept.dart has the rest.
+#
 # make compile-macos     macOS arm64 + x64.
 # make compile-ios       iOS device + simulators.
 # make compile-android   Android arm64, arm, x64.
@@ -395,6 +404,18 @@ $(ASYNCIFY_OUT): $(WASM_OUT) lib/src/hook/asyncify_list.dart vendor/pdf_oxide/bi
 ifdef CI
 compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm: export COMPILE_OUTPUT_DIR ?= out
 endif
+
+# --packages runs the script without the package's build hook, which would
+# compile the engine in a source checkout.
+ACCEPT = $(DART) --packages=.dart_tool/package_config.json tool/accept.dart
+
+accept:
+	@test -n "$(ROW)" || { echo "usage: make accept ROW=<row>"; exit 64; }
+	$(DART) pub get --no-example
+	$(ACCEPT) run $(ROW) \
+	  $(if $(ARCHIVE),--archive=$(ARCHIVE)) $(if $(WORK),--work=$(WORK)) \
+	  $(if $(RECEIPTS),--receipts=$(RECEIPTS)) \
+	  $(if $(RELEASE_DIR),--release-dir=$(RELEASE_DIR))
 
 compile-macos:
 	$(DART) tool/compile.dart macos
