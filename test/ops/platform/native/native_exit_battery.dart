@@ -4,6 +4,11 @@
 // thread that then calls into Dart, or hands it a buffer to free, aborts the
 // process. Run many times, since it is a race; in processes of their own,
 // since an abort cannot be caught.
+//
+// The `exit()` variant never failed, the engine before the fix included:
+// `exit()` leaves the process without shutting the VM down (`_Exit`, no
+// `Dart_Cleanup`, in the SDK's `runtime/bin/process.cc` at 3.14.0), so no
+// thread finds a VM that is gone. It stays as a guard.
 
 // io-exempt: spawns subprocesses and writes the input they read.
 import 'dart:convert';
