@@ -95,13 +95,19 @@ abstract interface class _Handle {
 /// [output] is the sink the whole job writes to, if it has one. A job that
 /// ends cancelled or failed aborts it, even when the save into it had
 /// finished: a combinator that reports [PdfCancelled] leaves no output.
+///
+/// A job that runs this inside a job of its own passes that job's hook as
+/// [job], so the handle's ops and this function abort [output] through one
+/// hook and it is aborted once.
 PdfTask<R> _own<H extends _Handle, R>(
   PdfTask<H> opening,
   Future<R> Function(H handle, CancelHook hook) body, {
   DataSink? output,
-}) => PdfTask.group((hook) async {
+  CancelHook? job,
+}) => PdfTask.group((own) async {
+  final hook = job ?? own;
   try {
-    final handle = await hook.guard(opening);
+    final handle = await own.guard(opening);
     try {
       handle._scopeTo(hook);
       final result = await body(handle, hook);
