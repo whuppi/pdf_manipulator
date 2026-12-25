@@ -901,10 +901,11 @@ test-example-web-asyncify: example-web-setup
 	$(call run_example_web,Asyncify,asyncify)
 
 # The same smoke test with the package and the example compiled by dart2wasm,
-# whose interop differs from dart2js's.
+# whose interop differs from dart2js's, in every mode such an app can reach.
+# The tool serves the build itself: `flutter drive` isolates every dart2wasm
+# page.
 test-example-web-wasm: example-web-setup
-	@echo "=== Example: Web dart2wasm ==="
-	@WEB_WASM=1 ./tool/run_web_test.sh jspi $(FLUTTER)
+	$(DART) tool/web_wasm_smoke.dart $(FLUTTER)
 
 # ═══════════════════════════════════════════════════════════════════
 # § 7 — Verify (prove release builds work, output thrown away)
