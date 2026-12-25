@@ -108,6 +108,52 @@ void registerLifecycleTests(Pdf Function() createPdf) {
       expect(sw.elapsedMilliseconds, lessThan(2000));
     }, timeout: t(1));
 
+    // ── A handle disposed with, or after, its Pdf ──
+
+    // Flutter's State.dispose() is synchronous: it calls handle.dispose() and
+    // pdf.dispose() one after the other without awaiting either.
+    for (final (name, handleFirst, awaited) in const [
+      ('the handle then the Pdf, not awaited', true, false),
+      ('the Pdf then the handle, not awaited', false, false),
+      ('the handle then the Pdf, awaited', true, true),
+      ('the Pdf then the handle, awaited', false, true),
+    ]) {
+      test('dispose $name, completes for every kind of handle', () async {
+        for (final kind in ['doc', 'editor', 'builder']) {
+          final pdf = createPdf();
+          final source = ClosableSource(minimalPdf);
+          final appended = ClosableSource(minimalPdf);
+          late Future<void> Function() dispose;
+          switch (kind) {
+            case 'doc':
+              final doc = await pdf.open(PdfInput.owning(() => source));
+              dispose = doc.dispose;
+            case 'editor':
+              final editor = await pdf.edit(PdfInput.owning(() => source));
+              await editor.appendPages(PdfInput.owning(() => appended));
+              dispose = editor.dispose;
+            case 'builder':
+              dispose = (await pdf.build()).dispose;
+          }
+          if (awaited) {
+            if (handleFirst) {
+              await dispose();
+              await pdf.dispose();
+            } else {
+              await pdf.dispose();
+              await dispose();
+            }
+          } else {
+            final first = handleFirst ? dispose() : pdf.dispose();
+            final second = handleFirst ? pdf.dispose() : dispose();
+            await Future.wait([first, second]);
+          }
+          expect(source.closes, kind == 'builder' ? 0 : 1, reason: kind);
+          expect(appended.closes, kind == 'editor' ? 1 : 0, reason: kind);
+        }
+      }, timeout: t(2));
+    }
+
     // ── Doc handle dispose ──
 
     test('doc dispose kills the doc, not the instance', () async {

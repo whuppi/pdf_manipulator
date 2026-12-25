@@ -309,6 +309,11 @@ class Router implements PdfTransport {
     // Mint a Router-global id for it (engine ids collide across lanes),
     // pin it to the lane + engine id, and hand the caller the global id.
     var bytes = result.bytes;
+    // An engine that died under a dispose, or before it ran, holds nothing to
+    // free.
+    if (result.executorDied && _disposeOps.contains(peekRequestOp(req))) {
+      bytes = Uint8List.fromList(const [1, 0, 0]);
+    }
 
     // Only a success promotes kept channels. A failed (or cancelled) job's
     // channels are released now when nothing can read them: the job ran on

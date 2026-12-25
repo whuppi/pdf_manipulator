@@ -517,7 +517,7 @@ class _SharedEditorHandle extends BridgeEditorHandle {
   @override
   Future<void> dispose() async {
     try {
-      await _bridge._exec(EngineOp.editorDispose, {'handleId': _handleId});
+      await _bridge._disposeOnEngine(EngineOp.editorDispose, _handleId);
     } finally {
       try {
         if (_resourceId != null) {

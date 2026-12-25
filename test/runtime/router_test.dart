@@ -730,6 +730,20 @@ void main() {
       host.lanes.last.pending.values.single.complete(_ok(handleId: 1));
       expect((await fresh).bytes[0], 1);
     });
+
+    test('a dispose it died under, or before running, succeeds', () async {
+      final open = router.execute(_open());
+      await Future<void>.delayed(Duration.zero);
+      final laneA = host.lanes.single;
+      laneA.pending[1]!.complete(_ok(handleId: 5));
+      final handle = peekResponseHandleId((await open).bytes)!;
+
+      final dispose = router.execute(_opOn('docDispose', handle));
+      await Future<void>.delayed(Duration.zero);
+      laneA.engineDead = true;
+      laneA.pending[2]!.complete(died());
+      expect((await dispose).bytes[0], 1);
+    });
   });
 
   group('the lease', () {

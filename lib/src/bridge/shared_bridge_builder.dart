@@ -87,7 +87,7 @@ class _SharedBuilderHandle extends BridgeBuilderHandle {
   );
   @override
   Future<void> dispose() async {
-    await _bridge._exec(EngineOp.builderDispose, {'handleId': _handleId});
+    await _bridge._disposeOnEngine(EngineOp.builderDispose, _handleId);
     final resourceId = _heldResourceId;
     if (resourceId != null) {
       await _bridge._transport.releaseSource(resourceId);

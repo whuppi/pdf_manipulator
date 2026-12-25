@@ -307,7 +307,7 @@ class _SharedDocHandle extends BridgeDocHandle {
   @override
   Future<void> dispose() async {
     try {
-      await _bridge._exec(EngineOp.docDispose, {'handleId': _handleId});
+      await _bridge._disposeOnEngine(EngineOp.docDispose, _handleId);
     } finally {
       try {
         if (_resourceId != null) {
