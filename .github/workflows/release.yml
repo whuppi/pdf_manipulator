@@ -1,8 +1,8 @@
 # Release pipeline: gate → discover → compile → upload → package → accept →
 # verdict → publish. Package makes the pub archive once; accept builds apps from
 # it with no Rust, one row per target, against the files just uploaded; verdict
-# holds the receipts of all rows to tool/release_assets.tsv; publish uploads an
-# archive of the same digest or none. When accept or verdict fails, the tag and
+# holds the receipts of all rows to tool/release_assets.tsv; publish uploads
+# that very archive, its sha256 checked, and builds none of its own. When accept or verdict fails, the tag and
 # the GitHub release exist and nothing is on pub.dev: fix forward under the next
 # version.
 #
@@ -260,7 +260,7 @@ jobs:
     permissions:
       contents: read  # checkout + changelog stamping, read-only
     outputs:
-      digest: ${{ steps.pack.outputs.digest }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -268,8 +268,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: whuppi/ci/actions/capabilities/fvm@v14.0.0
-      # The same steps, in the same order, as publish: the two archives must
-      # hold one digest.
+      # The archive is made here once: the changelog is built from what pub.dev
+      # holds at this moment, so a second build could differ.
       - name: Build filtered changelog
         uses: whuppi/ci/actions/release-tool@v14.0.0
         env:
@@ -293,9 +293,8 @@ jobs:
       - name: Pack the archive
         id: pack
         run: |
-          accept="fvm dart --packages=.dart_tool/package_config.json tool/accept.dart"
-          $accept pack "$RUNNER_TEMP/pdf_manipulator.tar.gz"
-          echo "digest=$($accept digest "$RUNNER_TEMP/pdf_manipulator.tar.gz" | tail -1)" >> "$GITHUB_OUTPUT"
+          fvm dart --packages=.dart_tool/package_config.json tool/accept.dart pack "$RUNNER_TEMP/pdf_manipulator.tar.gz"
+          echo "sha256=$(shasum -a 256 < "$RUNNER_TEMP/pdf_manipulator.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pub-archive
@@ -373,7 +372,7 @@ jobs:
     timeout-minutes: 20
     environment: ${{ inputs.branch || github.ref_name }}
     permissions:
-      contents: write  # ephemeral stamp commit + release-notes install snippet
+      contents: write  # release-notes install snippet
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -383,35 +382,15 @@ jobs:
       # Use the verified fvm capability, not an unverified pub global activate:
       # this job holds the pub.dev credentials, so don't weaken its tooling path.
       - uses: whuppi/ci/actions/capabilities/fvm@v14.0.0
-      - name: Build filtered changelog
-        uses: whuppi/ci/actions/release-tool@v14.0.0
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          mode: --stamp-changelog
-          tag: ${{ needs.discover.outputs.tag }}
-      - name: Flatten README banner for pub.dev
-        uses: whuppi/ci/actions/release-tool@v14.0.0
-        with:
-          mode: --stamp-readme
-      - name: Ephemeral commit (clean git for pub publish)
-        env:
-          TAG: ${{ needs.discover.outputs.tag }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "stamp: $TAG" --allow-empty
-      - run: fvm dart pub get --no-example
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: pub-archive, path: '${{ runner.temp }}/accepted' }
       - name: The archive is the one that was accepted
         env:
-          ACCEPTED: ${{ needs.package.outputs.digest }}
+          ACCEPTED: ${{ needs.package.outputs.sha256 }}
         run: |
-          accept="fvm dart --packages=.dart_tool/package_config.json tool/accept.dart"
-          $accept pack "$RUNNER_TEMP/pdf_manipulator.tar.gz"
-          got=$($accept digest "$RUNNER_TEMP/pdf_manipulator.tar.gz" | tail -1)
+          got=$(shasum -a 256 < "$RUNNER_TEMP/accepted/pdf_manipulator.tar.gz" | cut -d' ' -f1)
           if [ "$got" != "$ACCEPTED" ]; then
-            echo "::error::this archive's digest $got is not the accepted $ACCEPTED" >&2
+            echo "::error::this archive's sha256 $got is not the accepted $ACCEPTED" >&2
             exit 1
           fi
       - name: Materialize pub.dev credentials
@@ -420,7 +399,8 @@ jobs:
         run: |
           mkdir -p "$HOME/.config/dart"
           printf '%s' "$PUB_CREDS" > "$HOME/.config/dart/pub-credentials.json"
-      - run: fvm dart pub publish --force
+      # --from-archive uploads the file as it is; pub builds nothing here.
+      - run: fvm dart pub publish --from-archive="$RUNNER_TEMP/accepted/pdf_manipulator.tar.gz" --force
       - name: Add pub.dev install snippet
         uses: whuppi/ci/actions/release-tool@v14.0.0
         env:

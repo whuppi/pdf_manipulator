@@ -1,8 +1,7 @@
-// The acceptance run's pieces: each row asks for the files of its target, Rust
-// is found wherever it is installed and put back after a move, and one tree
-// has one archive digest.
+// The acceptance run's pieces: each row asks for the files of its target, and
+// Rust is found wherever it is installed and put back after a move.
 //
-// io-exempt: builds throwaway folders, homes and archives on disk.
+// io-exempt: builds throwaway folders and homes on disk.
 
 @TestOn('vm && !windows')
 library;
@@ -131,39 +130,5 @@ void main() {
       expect(toolchainFolders(env), hasLength(2));
       expect(foundTools(env).map(p.basename), ['cargo']);
     });
-  });
-
-  test('two archives of one tree hold one digest', () async {
-    final root = _temp();
-    final tree = Directory(p.join(root.path, 'tree'))..createSync();
-    _tool(tree, 'pubspec.yaml');
-    _tool(tree, 'lib/a.dart');
-    Future<String> digestOf(String name) async {
-      final archive = p.join(root.path, name);
-      final tar = await Process.run('tar', [
-        '-czf',
-        archive,
-        '-C',
-        tree.path,
-        '.',
-      ]);
-      expect(tar.exitCode, 0, reason: '${tar.stderr}');
-      final digest = await Process.run(Platform.resolvedExecutable, [
-        '--packages=.dart_tool/package_config.json',
-        'tool/accept.dart',
-        'digest',
-        archive,
-      ]);
-      expect(digest.exitCode, 0, reason: '${digest.stderr}');
-      return (digest.stdout as String).trim().split('\n').last;
-    }
-
-    final first = await digestOf('one.tar.gz');
-    File(
-      p.join(tree.path, 'lib', 'a.dart'),
-    ).setLastModifiedSync(DateTime(2000));
-    expect(await digestOf('two.tar.gz'), first);
-    File(p.join(tree.path, 'lib', 'a.dart')).writeAsStringSync('// changed');
-    expect(await digestOf('three.tar.gz'), isNot(first));
   });
 }

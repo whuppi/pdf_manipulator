@@ -3,9 +3,6 @@
 //
 //   dart tool/accept.dart pack <out.tar.gz>
 //       the archive `dart pub publish` would upload from this tree
-//   dart tool/accept.dart digest <tar.gz>
-//       one SHA-256 over the sorted files of an archive: two archives of one
-//       tree hold one digest, though their bytes differ
 //   dart tool/accept.dart run <row> [--archive=<tar.gz>] [--work=<dir>]
 //       [--release-dir=<dir>] [--no-receipts] [--receipts=<dir>]
 //       without --archive, packs this tree; without --work, works in a new
@@ -53,13 +50,11 @@ Future<void> main(List<String> args) async {
   switch (args.isEmpty ? '' : args.first) {
     case 'pack' when args.length == 2:
       await _pack(p.absolute(args[1]));
-    case 'digest' when args.length == 2:
-      stdout.writeln(await _digest(p.absolute(args[1])));
     case 'run' when args.length > 1:
       await _run(args[1], args.sublist(2));
     default:
       stderr.writeln(
-        'usage: dart tool/accept.dart pack <out.tar.gz> | digest <tar.gz> | '
+        'usage: dart tool/accept.dart pack <out.tar.gz> | '
         'run <row> [--archive=<tar.gz>] [--work=<dir>] [--release-dir=<dir>] '
         '[--no-receipts] [--receipts=<dir>]',
       );
@@ -103,39 +98,15 @@ Future<void> _pack(String out) async {
   if (File(out).existsSync()) File(out).deleteSync();
   await _must(_dart, ['pub', 'publish', '--to-archive=$out'], from: '.');
   if (!File(out).existsSync()) throw StateError('pub wrote no archive at $out');
-  stdout.writeln('digest ${await _digest(out)}');
+  stdout.writeln('sha256 ${await _sha256(out)}');
 }
 
-/// Quiet, so that `digest` prints the digest alone.
+Future<String> _sha256(String file) async =>
+    (await sha256.bind(File(file).openRead()).first).toString();
+
 Future<void> _extract(String archive, Directory into) async {
   into.createSync(recursive: true);
-  final tar = await Process.run('tar', [
-    '-xzf',
-    archive,
-  ], workingDirectory: into.path);
-  if (tar.exitCode != 0) {
-    throw StateError('tar could not extract $archive: ${tar.stderr}');
-  }
-}
-
-Future<String> _digest(String archive) async {
-  final temp = Directory.systemTemp.createTempSync('accept_digest_');
-  try {
-    await _extract(archive, temp);
-    final files = [
-      for (final f in temp.listSync(recursive: true, followLinks: false))
-        if (f is File) p.relative(f.path, from: temp.path),
-    ]..sort();
-    String line(String f) {
-      final hash = sha256.convert(File(p.join(temp.path, f)).readAsBytesSync());
-      return '$hash  ${f.replaceAll(r'\', '/')}';
-    }
-
-    final lines = [for (final f in files) line(f)];
-    return sha256.convert(lines.join('\n').codeUnits).toString();
-  } finally {
-    temp.deleteSync(recursive: true);
-  }
+  await _must('tar', ['-xzf', archive], from: into.path);
 }
 
 void _replace(File file, Pattern what, String by) {
@@ -297,7 +268,7 @@ Future<void> _run(String name, List<String> args) async {
   }
   final package = Directory(p.join(work.path, 'pkg'));
   await _extract(p.absolute(archive), package);
-  stdout.writeln('digest ${await _digest(p.absolute(archive))}');
+  stdout.writeln('archive sha256 ${await _sha256(p.absolute(archive))}');
 
   final releaseDir = value('release-dir');
   final server = releaseDir == null
@@ -418,19 +389,10 @@ Future<void> _smoke(
   Directory app,
   Map<String, String> env,
 ) async {
+  // A Linux row's display comes from the row's headless-display, which runs
+  // the whole `make` under xvfb-run.
   final smoke = row.smoke;
-  if (smoke != null) {
-    if (Platform.isLinux) {
-      await _must(
-        'xvfb-run',
-        ['-a', _flutter, ...smoke],
-        from: app.path,
-        env: env,
-      );
-    } else {
-      await _must(_flutter, smoke, from: app.path, env: env);
-    }
-  }
+  if (smoke != null) await _must(_flutter, smoke, from: app.path, env: env);
   if (row.webSetup) {
     await _must(
       'bash',

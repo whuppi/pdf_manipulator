@@ -715,9 +715,16 @@ What pdf's release adds on top:
   archive once; `accept` builds an app from it on each target with no Rust
   (`make accept ROW=...`, the header of `tool/accept.dart`), and every file a
   build asks for must be downloaded; `verdict` holds the receipts of all rows
-  to the table; `publish` uploads an archive of the accepted digest or none.
+  to the table; `publish` uploads that very archive, its sha256 checked,
+  and builds none of its own.
   A new or renamed file starts in the table, and `test/hook/release_assets_test.dart`
   holds the hook, `tool/compile.dart` and `build.json` to it.
+- **What the accept rows prove** — the Android, iOS, macOS, Linux x64, Windows
+  x64 and web rows run a Flutter build of the example, and the desktop and web
+  ones also launch it. The Linux x64 on Ubuntu 20.04, Linux arm64 and Windows
+  arm64 rows run only a small Dart program that writes and reads a document:
+  the released library loads and answers there. They run no Flutter build and
+  no part of the suite, so [SUPPORT.md](SUPPORT.md) gets no cell from them.
 
 ### Prerelease
 
@@ -878,7 +885,8 @@ changelog" step of the upload-assets job — right before the publish
 approval gate. Open the workflow run, expand that step, and review
 the full changelog that will be published.
 
-To preview locally, run the same mode the publish job runs. `release.sh`
+To preview locally, run the same mode the package job runs, the job whose
+archive publish uploads. `release.sh`
 lives in the shared [whuppi/ci](https://github.com/whuppi/ci) repo, not
 this one — CI reaches it through the `release-tool` action, and locally
 `tool/ci_tool.sh` runs it from the release the workflows pin. Run from this
