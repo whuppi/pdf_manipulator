@@ -488,6 +488,50 @@ void registerDocTests(Pdf Function() createPdf) {
       }, timeout: t(1));
     });
 
+    group('a literal whole word asks for an edge only at a word character', () {
+      const cases = [
+        (query: 'C++', text: 'we use C++ daily', found: true),
+        (query: 'C++', text: 'we use xC++ daily', found: false),
+        (query: r'$100', text: r'cost $100 total', found: true),
+        (query: r'$100', text: r'cost $1000 total', found: false),
+        (query: '3.5', text: 'v 3.5 out', found: true),
+        (query: '3.5', text: 'v 3x5 out', found: false),
+        (query: '3.5', text: 'v 13.5 out', found: false),
+      ];
+      late Pdf pdf;
+      late PdfDocumentHandle doc;
+
+      setUp(() async {
+        pdf = createPdf();
+        final out = TestSink();
+        await pdf.buildTo(out, (builder) async {
+          for (final c in cases) {
+            final page = await builder.addPage();
+            await page.paragraph(c.text);
+          }
+        });
+        doc = await pdf.open(PdfInput(src(out.takeBytes())));
+      });
+
+      tearDown(() => doc.dispose());
+
+      for (final (index, c) in cases.indexed) {
+        final verb = c.found ? 'is found in' : 'is not found in';
+        test('${c.query} $verb "${c.text}"', () async {
+          final results = await doc.search(
+            c.query,
+            pages: PdfPages.single(index),
+            wholeWord: true,
+          );
+          expect(
+            results.hits,
+            hasLength(c.found ? 1 : 0),
+            reason: '${c.query} in "${c.text}"',
+          );
+        }, timeout: t(1));
+      }
+    });
+
     group('search modes', () {
       late Pdf pdf;
       late PdfDocumentHandle doc;
