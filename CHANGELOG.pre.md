@@ -30,7 +30,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed the oldest browsers the web engine supports, now computed from what it calls: Chrome 92, Firefox 114 and Safari 15.4, with OPFS mode from Chrome 102, so a page on Chrome 92 to 101 needs the COOP and COEP headers or the Asyncify engine
 - Changed the first value set on each form field of a session to stop reading every field of the form, so filling a form of thousands of fields takes time in proportion to what you fill
 - Changed flattening a form of thousands of fields to take time in proportion to its fields, where it grew with their square
-- Changed `convertToPdfA` to keep the widths of a font that no bundled face matches (Helvetica-Narrow, Arial-Black), scaling the substitute's glyphs to them, where it wrote the substitute's own widths and moved the text
+- Changed `convertToPdfA` to convert an unembedded Arial, Helvetica, Times or Courier in a weight or width the bundled faces lack (Helvetica-Narrow, Arial-Black), when the file states its widths: the nearest face is scaled to them, and `PdfAConversionReport.standIns` names it; a font of any other family still throws `PdfFontMissing`
 - Changed `convertToPdfA` to read a document's fonts once, where it walked every page again for each font it embedded, so a document with many fonts converts faster
 - Fixed a `sign`, `convertToOffice` or `convertXfaToAcroForm` that fails or is cancelled aborting its output twice
 - Fixed an unembedded ZapfDingbats, which drew only its disc and read several shapes as the wrong character, so a ticked box or radio button looked empty: every code, by number or glyph name, now draws its own shape with a thirteenth bundled face, about 23 KB, and reads as its own character
@@ -44,6 +44,9 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed OPFS mode failing on Chrome 102 to 107 and Safari 15.4 to 16.3, whose file handle methods return promises
 - Fixed `addWatermark` with `layer: background` drawing non-ASCII text as other characters, turning darker as `opacity` fell and dropping the fonts of a page that inherits its resources: both layers now draw the same text at the asked opacity, and throw `PdfFontMissing` for a character no font has
 - Fixed `addStamp` with an `opacity` below 1 drawing a solid stamp, and `opacity: 0` drawing it too
+- Fixed `convertFromOffice` drawing a character the document's font lacks as a blank box, or a curly quote as a straight one: another font that has it draws it now, and when none does the import throws `PdfFontMissing`
+- Fixed a flatten of stamps or form fields on a page with a background watermark removing the watermark from that page
+- Fixed `convertToPdfA` at `a1` claiming a file whose watermark, stamp or image added in the same session is translucent, which PDF/A-1 does not allow; it throws `PdfAConversionRefused` now
 - Fixed a render drawing a transparency group solid, so a translucent overlay or veil hid the page under it, when the opacity or blend mode was set before the group was drawn
 - Fixed a render placing a soft mask at the page origin instead of where the matrix put it, so masked content vanished or appeared cut wrongly, and drawing the mask again for every shape under it
 - Fixed a render drawing a dash pattern of an odd number of lengths, such as `[3]`, as a solid line

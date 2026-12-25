@@ -88,6 +88,13 @@ abstract base class PdfEdits {
 
   /// Adds a text watermark to every page in [pages]. Refuses the same pages
   /// as [rotatePages].
+  ///
+  /// Text that no font of the instance has a glyph for throws
+  /// [PdfFontMissing] on either layer. A foreground watermark is an
+  /// annotation whose rectangle is the box of the turned text, which can be
+  /// larger than the box [position] names. An opacity below 1 is
+  /// transparency, which PDF/A-1 does not allow: adding one after
+  /// `convertToPdfA(level: PdfALevel.a1)` breaks the level the file claims.
   PdfTask<void> addWatermark(
     String text, {
     PdfPages pages = const PdfPages.all(),
