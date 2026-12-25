@@ -1,6 +1,6 @@
 .PHONY: support support-write support-lock check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
-       compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm compile-natives \
+       compile-macos compile-ios compile-android compile-linux check-linux-glibc compile-windows compile-wasm compile-natives \
        test test-pkg-native test-unit test-audit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
        example-web-setup test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
        test-example test-example-matrix test-example-macos test-example-trimmed test-example-linux test-example-windows \
@@ -379,7 +379,12 @@ $(ASYNCIFY_OUT): $(WASM_OUT) lib/src/hook/asyncify_list.dart vendor/pdf_oxide/bi
 # make compile-macos     macOS arm64 + x64.
 # make compile-ios       iOS device + simulators.
 # make compile-android   Android arm64, arm, x64, x86.
-# make compile-linux     Linux x64 + arm64 (cross-compile).
+# make compile-linux     Linux x64 + arm64, linked by zig against the glibc floor
+#                        of tool/versions.env; needs `bash tool/zig/install.sh`
+#                        (CI installs it itself).
+# make check-linux-glibc RELEASE=<dir>
+#                        Fails when a linux-*.so of <dir> needs a newer glibc than
+#                        README.md states. The release runs it before it uploads.
 # make compile-windows   Windows x64 + arm64.
 # make compile-wasm      WASM + JS glue.
 # make compile-natives   All native targets the host can build.
@@ -400,6 +405,9 @@ compile-android:
 
 compile-linux:
 	$(DART) tool/compile.dart linux
+
+check-linux-glibc:
+	bash tool/ci/release_check_glibc.sh $(or $(RELEASE),release)
 
 compile-windows:
 	$(DART) tool/compile.dart windows

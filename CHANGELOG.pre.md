@@ -29,6 +29,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** the web files are `pdf_manipulator_engine.js`, `pdf_manipulator_engine_manifest.json` and `pdf_manipulator_engine_bg.<n>.wasm` (`..._asyncify_bg.<n>.wasm`), where they were named `pdf_oxide`, and the native libraries carry the same name → run `flutter pub run pdf_manipulator:setup`, which removes the old files, and rename them in a service worker or host config
 - Added `isReadOnly` to `textField`, `checkbox`, `comboBox`, `radioGroup` and `pushButton` of the page builder: the person who opens the file cannot change a read-only field or click a read-only button
 - Changed the oldest browsers the web engine supports, now computed from what it calls: Chrome 92, Firefox 114 and Safari 15.4, with OPFS mode from Chrome 102, so a page on Chrome 92 to 101 needs the COOP and COEP headers or the Asyncify engine
+- Changed the Linux libraries, x64 and arm64, to load on glibc 2.28 and newer (RHEL 8, Debian 10, Ubuntu 20.04), where 6.x releases needed glibc 2.35
 - Changed the first text value set on each form field of a session to stop reading every field of the form, so filling thousands of text fields takes time in proportion to what you fill
 - Changed flattening a form of thousands of fields to take time in proportion to its fields, where it grew with their square
 - Changed `convertToPdfA` to read a document's fonts once, where it walked every page again for each font it embedded, so a document with many fonts converts faster
@@ -42,7 +43,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed `convertToPdfA` claiming, and `validatePdfA` passing, a file whose annotation appearances, forms or patterns draw with a font that is not embedded, such as a ticked box in ZapfDingbats or Helvetica: the conversion now embeds it, ZapfDingbats from the bundled face, or refuses, and the validator reports it
 - Fixed `cancel()` in Safari not stopping a running operation on a page without the COOP and COEP headers, where the task completed normally: `cancel()` now stops a running operation in Safari too, usually within a quarter of a second
 - Fixed OPFS mode failing on Chrome 102 to 107 and Safari 15.4 to 16.3, whose file handle methods return promises
-- Fixed a failed engine download reported only as "no prebuilt", a source build writing into the package, `keep: auto` trimming a pub workspace, fonts lost after a failed worker start, a content policy without `blob:` cancelling every job, and an unserved font file hanging the worker; the Linux libraries need glibc 2.35
+- Fixed a failed engine download reported only as "no prebuilt", a source build writing into the package, `keep: auto` trimming a pub workspace, fonts lost after a failed worker start, a content policy without `blob:` cancelling every job, and an unserved font file hanging the worker
 
 ## 6.0.17-dev.0
 

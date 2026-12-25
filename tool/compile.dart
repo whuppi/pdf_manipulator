@@ -2,7 +2,7 @@
 //
 //   dart tool/compile.dart macos        macOS arm64 + x64
 //   dart tool/compile.dart ios          iOS device + simulators
-//   dart tool/compile.dart linux        Linux x64 + arm64 (cross-compile)
+//   dart tool/compile.dart linux        Linux x64 + arm64 (zig, glibc floor)
 //   dart tool/compile.dart android      Android arm64 + arm + x64 + x86
 //   dart tool/compile.dart windows      Windows x64 (+ arm64 on MSVC)
 //   dart tool/compile.dart wasm         WASM + bindgen_runner, cut into the parts
@@ -134,6 +134,7 @@ String _outBase() {
 Future<void> _compileOne(
   _Target t, {
   Map<String, String> environment = const {},
+  String? glibc,
 }) async {
   final c = BuildConstants.load(_pkgRoot);
   final outFile = File(p.join(_outBase(), t.key, t.lib));
@@ -148,6 +149,7 @@ Future<void> _compileOne(
     libFileName: t.lib,
     outFile: outFile,
     environment: environment,
+    glibc: glibc,
   );
   // Print the produced size (the old bash driver did `du -h` per target) —
   // handy when eyeballing a release matrix for an unexpectedly large binary.
@@ -160,15 +162,17 @@ Future<void> _compileAll(List<_Target> targets) async {
   }
 }
 
+/// Both Linux libraries, linked by zig against the glibc floor, so that they
+/// load on systems older than the one that builds them.
 Future<void> _doLinux() async {
-  await _compileOne(_linuxX64);
-  _ensureCrossGcc();
-  await _compileOne(
-    _linuxArm64,
-    environment: const {
-      'CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER': 'aarch64-linux-gnu-gcc',
-    },
-  );
+  final toolchain = _zigToolchain();
+  for (final t in const [_linuxX64, _linuxArm64]) {
+    await _compileOne(
+      t,
+      environment: toolchain.environment,
+      glibc: toolchain.glibc,
+    );
+  }
 }
 
 Future<void> _doAndroid() async {
@@ -216,16 +220,7 @@ Future<void> _doNative() async {
     await _compileAll(_ios);
   }
   if (Platform.isLinux) {
-    await _compileOne(_linuxX64);
-    if (_has('aarch64-linux-gnu-gcc')) {
-      await _compileOne(
-        _linuxArm64,
-        environment: const {
-          'CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER':
-              'aarch64-linux-gnu-gcc',
-        },
-      );
-    }
+    await _doLinux();
   }
   if (_has('x86_64-w64-mingw32-gcc')) {
     await _compileOne(
@@ -329,30 +324,47 @@ bool _has(String cmd) {
   }
 }
 
-/// Ensures the aarch64 Linux cross-linker is present. Auto-installs on CI
-/// (the runner is disposable); locally the dev is told the exact command.
-void _ensureCrossGcc() {
-  if (_has('aarch64-linux-gnu-gcc')) return;
-  if (Platform.environment['CI'] != null) {
-    stderr.writeln('installing gcc-aarch64-linux-gnu');
-    Process.runSync('sudo', ['apt-get', 'update', '-qq']);
-    final r = Process.runSync('sudo', [
-      'apt-get',
-      'install',
-      '-y',
-      '-qq',
-      'gcc-aarch64-linux-gnu',
-    ]);
-    if (r.exitCode != 0) {
+/// The pinned zig and cargo-zigbuild of tool/versions.env, as the environment
+/// a build needs, with the glibc they link against. Installs them on CI (the
+/// runner is disposable); locally the dev is told the command.
+({Map<String, String> environment, String glibc}) _zigToolchain() {
+  final versions = File.fromUri(
+    _pkgRoot.resolve('tool/versions.env'),
+  ).readAsStringSync();
+  String pinned(String name) {
+    final match = RegExp(
+      '^$name="([^"]+)"',
+      multiLine: true,
+    ).firstMatch(versions);
+    if (match == null) throw StateError('tool/versions.env has no $name');
+    return match[1]!;
+  }
+
+  final tools = p.fromUri(_pkgRoot.resolve('target/tools'));
+  final zig = p.join(tools, 'zig-${pinned('ZIG_VERSION')}', 'zig');
+  final zigbuildDir = p.join(
+    tools,
+    'cargo-zigbuild-${pinned('CARGO_ZIGBUILD_VERSION')}',
+  );
+  if (!File(zig).existsSync() ||
+      !File(p.join(zigbuildDir, 'cargo-zigbuild')).existsSync()) {
+    if (Platform.environment['CI'] == null) {
       throw StateError(
-        'apt-get install gcc-aarch64-linux-gnu failed:\n'
-        '${r.stderr}',
+        'The Linux libraries are linked with zig and cargo-zigbuild.\n'
+        '  bash tool/zig/install.sh',
       );
     }
-    return;
+    final r = Process.runSync('bash', ['tool/zig/install.sh']);
+    if (r.exitCode != 0) {
+      throw StateError('tool/zig/install.sh failed:\n${r.stdout}${r.stderr}');
+    }
   }
-  throw StateError(
-    'Linux arm64 cross-compile needs gcc-aarch64-linux-gnu.\n'
-    '  sudo apt-get install gcc-aarch64-linux-gnu',
+  final path = rustEnvironment()['PATH'];
+  return (
+    environment: {
+      'PATH': path == null ? zigbuildDir : '$zigbuildDir:$path',
+      'CARGO_ZIGBUILD_ZIG_PATH': zig,
+    },
+    glibc: pinned('LINUX_GLIBC_FLOOR'),
   );
 }

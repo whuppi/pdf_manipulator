@@ -1483,7 +1483,7 @@ tool pins.
 |---|---|---|---|
 | Rust targets | `tool/compile.dart`, `hook/build.dart` | Auto-install (safe) | Auto-install (safe) |
 | wasm-bindgen + wasm-opt | `bindgen_runner` (vendor workspace crate) | Built by cargo, Cargo.lock-pinned | Same |
-| gcc-aarch64 cross | `tool/compile.dart` | Auto-install | Error with instructions |
+| zig + cargo-zigbuild (Linux libraries, against the glibc floor) | `tool/zig/install.sh`, run by `tool/compile.dart` | Auto-install | Error with instructions |
 | GTK + ninja | Makefile | Auto-install | Error with instructions |
 | build.json reads | `tool/compile.dart` (Dart), `release.sh` (jq) | build.json | Same |
 

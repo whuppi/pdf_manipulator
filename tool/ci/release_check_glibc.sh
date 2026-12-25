@@ -1,27 +1,55 @@
 #!/usr/bin/env bash
 # release_check_glibc.sh <release dir> — fails when a Linux library of the
-# release needs a newer glibc than README.md says the package runs on. A
-# library that needs more loads nowhere older, and the build that made it says
-# nothing.
+# release needs more of the system than README.md says the package runs on: a
+# newer glibc, or a newer libgcc_s or libstdc++ than that glibc's oldest
+# distributions ship. A library that needs more loads nowhere older, and the
+# build that made it says nothing.
 #
 #   bash tool/ci/release_check_glibc.sh release
 #
-# READELF names another readelf than the one on PATH.
+# Reads with readelf, else with objdump. READELF names another readelf than the
+# one on PATH.
 set -euo pipefail
 
 release="${1:?usage: release_check_glibc.sh <release dir>}"
 readme="$(cd "$(dirname "$0")/../.." && pwd)/README.md"
 
-floor=$(sed -nE 's/^\| Linux \|.*glibc ([0-9]+\.[0-9]+)\+.*/\1/p' "$readme")
+floor=$(sed -nE 's/^[|] Linux [|].*glibc ([0-9]+\.[0-9]+)\+.*/\1/p' "$readme")
 [ -n "$floor" ] || { echo "::error::README.md's Linux row names no glibc floor" >&2; exit 1; }
+# The newest versions of gcc 8, which RHEL 8 and Debian 10 ship (glibc 2.28).
+gcc_floor=7.0.0
+glibcxx_floor=3.4.25
 
-# True when version $1 (X.Y) is above $2.
+# True when version $1 (X.Y[.Z]) is above $2, part by part.
 above() {
-  local a1 a2 b1 b2
-  IFS=. read -r a1 a2 <<< "$1"
-  IFS=. read -r b1 b2 <<< "$2"
-  (( a1 != b1 )) && { (( a1 > b1 )); return; }
-  (( a2 > b2 ))
+  local -a a b
+  local i
+  IFS=. read -r -a a <<< "$1"
+  IFS=. read -r -a b <<< "$2"
+  for i in 0 1 2; do
+    (( ${a[i]:-0} != ${b[i]:-0} )) && { (( ${a[i]:-0} > ${b[i]:-0} )); return; }
+  done
+  return 1
+}
+
+# The versions of the symbols the library needs from the system.
+needed() {
+  if [ -n "${READELF:-}" ]; then
+    "$READELF" -V "$1"
+  elif command -v readelf > /dev/null; then
+    readelf -V "$1"
+  else
+    objdump -T "$1"
+  fi
+}
+
+# highest <family> <versions>: the highest <family>_X.Y in them, or nothing.
+highest() {
+  local v top=""
+  for v in $(grep -oE "(^|[^A-Z_])$1_[0-9]+([.][0-9]+)+" <<< "$2" | sed "s/.*$1_//" || true); do
+    if [ -z "$top" ] || above "$v" "$top"; then top="$v"; fi
+  done
+  printf '%s' "$top"
 }
 
 bad=0
@@ -29,18 +57,36 @@ found=0
 for lib in "$release"/linux-*.so; do
   [ -f "$lib" ] || continue
   found=1
-  # The versions of the symbols the library needs from the system.
-  versions=$("${READELF:-readelf}" -V "$lib") || { echo "::error::readelf cannot read $lib" >&2; exit 1; }
-  highest=0.0
-  for v in $(grep -oE 'GLIBC_[0-9]+\.[0-9]+' <<< "$versions" | cut -d_ -f2 | sort -u); do
-    if above "$v" "$highest"; then highest="$v"; fi
-  done
-  [ "$highest" != 0.0 ] || { echo "::error::$(basename "$lib") names no glibc version" >&2; exit 1; }
-  echo "$(basename "$lib"): needs glibc $highest, README says $floor"
-  if above "$highest" "$floor"; then
-    echo "::error::$(basename "$lib") needs glibc $highest, above the $floor README.md states" >&2
+  name=$(basename "$lib")
+  versions=$(needed "$lib") || { echo "::error::cannot read $lib" >&2; exit 1; }
+  glibc=$(highest GLIBC "$versions")
+  [ -n "$glibc" ] || { echo "::error::$name names no glibc version" >&2; exit 1; }
+  summary="needs glibc $glibc"
+  check() {
+    local family="$1" have="$2" limit="$3"
+    [ -n "$have" ] || return 0
+    if above "$have" "$limit"; then
+      echo "::error::$name needs $family $have, above the $limit the package supports" >&2
+      bad=1
+    fi
+  }
+  gcc=$(highest GCC "$versions")
+  glibcxx=$(highest GLIBCXX "$versions")
+  [ -z "$gcc" ] || summary="$summary, libgcc $gcc"
+  [ -z "$glibcxx" ] || summary="$summary, libstdc++ $glibcxx"
+  echo "$name: $summary; README says glibc $floor"
+  if above "$glibc" "$floor"; then
+    echo "::error::$name needs glibc $glibc, above the $floor README.md states" >&2
     bad=1
   fi
+  check GCC "$gcc" "$gcc_floor"
+  check GLIBCXX "$glibcxx" "$glibcxx_floor"
+  # A version with no number asks for a feature of the loader (GLIBC_ABI_DT_RELR
+  # arrived in 2.36) or a private interface of one glibc.
+  for other in $(grep -oE 'GLIBC_(ABI_[A-Z0-9_]+|PRIVATE)' <<< "$versions" | sort -u); do
+    echo "::error::$name needs $other, which no glibc $floor has" >&2
+    bad=1
+  done
 done
 [ "$found" = 1 ] || { echo "::error::no Linux library in $release" >&2; exit 1; }
 exit "$bad"

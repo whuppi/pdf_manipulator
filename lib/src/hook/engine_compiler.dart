@@ -741,6 +741,9 @@ Future<void> compileEngineForTarget({
   required String libFileName,
   required File outFile,
   Map<String, String> environment = const {},
+  // Links with zig against this glibc, the oldest the library then loads on.
+  // Needs cargo-zigbuild on `PATH` and zig named by `CARGO_ZIGBUILD_ZIG_PATH`.
+  String? glibc,
 }) async {
   final manifestPath = p.fromUri(packageRoot.resolve(engineManifest));
 
@@ -769,7 +772,7 @@ Future<void> compileEngineForTarget({
   ensureRustTarget(targetTriple);
 
   final result = await Process.run(cargo, [
-    'build',
+    glibc == null ? 'build' : 'zigbuild',
     // The lock the notices were made from, and never a new one written into the
     // package.
     '--locked',
@@ -778,7 +781,8 @@ Future<void> compileEngineForTarget({
     '--lib',
     '--release',
     '--target',
-    targetTriple,
+    // Cargo drops the suffix from the output folder.
+    glibc == null ? targetTriple : '$targetTriple.$glibc',
     '--target-dir',
     targetDir,
     // Symmetric with the WASM path: the features string is authoritative,
