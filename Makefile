@@ -176,7 +176,8 @@ format:
 #                      - fork tests: host/ unit tests for pure functions only;
 #                        none in patched upstream files or tests/; an engine
 #                        proof times on the thread's CPU clock, never the wall
-#                        clock, tool/check_fork_tests.sh
+#                        clock; a fork with no base tag to compare with
+#                        fails, tool/check_fork_tests.sh
 #                      - fork patch markers pair: no end without an open, no open
 #                        left open or nested, no typo'd marker line in upstream
 #                        code, tool/check_patch_markers.sh
@@ -246,6 +247,7 @@ test-guards: check-notices check-licenses
 	@./tool/check_internal_ids.sh
 	@DART="$(DART)" ./tool/check_test_teardown.sh
 	@./tool/check_device_fonts.sh
+	@bash tool/ci/check_fork_tests_test.sh
 	@bash tool/ci/inputs_changed_test.sh
 	@bash tool/ci/floor_tree_test.sh
 	@bash tool/ci/release_assets_test.sh

@@ -86,7 +86,7 @@ gets deleted on sight:
 | `main` | Clean mirror of upstream main. Synced in S1 step 5; never carries our commits. |
 | The patch branch | All our patches, rebased onto the base tag. The only branch the submodule points at. |
 | Replaced patch branches | The patch branch of each earlier base tag, kept as it was when S1 replaced it. Every commit of this repo's history points its submodule at a commit on one of them; deleting one leaves those commits pointing at nothing, so an old checkout or a bisect can no longer fetch the engine. Never deleted. |
-| `v*` tags | Rebase bases. `make analyze` diffs each fork against its base tag (the patch-branch name, `build.json` or `tool/fork_notices.tsv`), fetching the tag where the checkout lacks it and failing where it cannot, so the tag must exist on the fork. |
+| `v*` tags | Rebase bases. `make analyze` and the fork test check of `make test-guards` compare each fork with its base tag (the patch-branch name, `build.json` or `tool/fork_notices.tsv`), fetching the tag where the checkout lacks it and failing where they cannot, so the tag must exist on the fork. |
 
 Debris that does NOT belong on a fork: `dependabot/*` branches,
 upstream feature/release branches (fork-time copies, instantly stale),
