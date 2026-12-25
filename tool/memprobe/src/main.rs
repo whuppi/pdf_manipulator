@@ -43,6 +43,8 @@ fn page_limit(runs: usize, fonts: usize) -> usize {
 /// task lands, its limits drop to the target in the same commit.
 fn limit(op: &str, input: &str) -> usize {
     match (op, input) {
+        // The listing of a page is bounded at 100,000 placements.
+        ("pageImages", "fanned") => 32 * MIB,
         // Streaming today; the target is the ceiling.
         ("incrementalSave" | "sign", "many") => 16 * MIB,
         ("open" | "incrementalSave" | "sign", "huge") => 16 * MIB,
@@ -1378,10 +1380,75 @@ fn run() -> Result<(), String> {
 
     convert_office(&failed, &dir)?;
 
+    // pageImages of a page whose forms multiply into ten million placements:
+    // the listing is refused when it would hold more than 100,000, and holds
+    // no more than those on the way.
+    let fanned = dir.join("fanned.pdf");
+    generate_fanned(&fanned, 8, 10)?;
+    step(&failed, "pageImages", "fanned", limit("pageImages", "fanned"), |st| {
+        let resp = call(st, re("editorOpen"), vec![source(&fanned)], vec![])?;
+        let hid = resp.i32("handleId").expect("editorOpen returns handleId");
+        let listed = call(st, re("editorPageImages").put("handleId", i32v(hid)).put("page", i32v(0)), vec![], vec![]);
+        dispose(st, hid);
+        match listed {
+            Err(why) if why.contains("more than 100000 images") => Ok(()),
+            Err(why) => Err(why),
+            Ok(_) => Err("ten million placements were listed".to_string()),
+        }
+    });
+
     if failed.get() {
         return Err("one or more steps exceeded their memory limit".to_string());
     }
     Ok(())
+}
+
+/// A page that draws `levels` forms nested, each drawing the next `draws`
+/// times and the last one an image.
+fn generate_fanned(path: &Path, levels: usize, draws: usize) -> Result<(), String> {
+    let mut objects: Vec<Vec<u8>> = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /XObject << /F 6 0 R >> >> \
+          /Contents 4 0 R >>"
+            .to_vec(),
+        b"<< /Length 5 >>\nstream\n/F Do\nendstream".to_vec(),
+        b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 \
+          /Length 1 >>\nstream\n\x80\nendstream"
+            .to_vec(),
+    ];
+    for level in 0..levels {
+        let (child, content) = if level + 1 == levels {
+            (5, "/C Do".to_string())
+        } else {
+            (7 + level, "/C Do ".repeat(draws))
+        };
+        objects.push(
+            format!(
+                "<< /Type /XObject /Subtype /Form /BBox [0 0 600 800] /Resources << /XObject << /C {child} 0 R >> >> \
+                 /Length {} >>\nstream\n{content}\nendstream",
+                content.len()
+            )
+            .into_bytes(),
+        );
+    }
+    let mut out = b"%PDF-1.7\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, object) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+        out.extend_from_slice(object);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+    let xref = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+    for offset in offsets {
+        out.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).as_bytes(),
+    );
+    std::fs::write(path, out).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// convertToPdf of a stored-ZIP package that holds one 64 MiB JPEG; the docx

@@ -147,7 +147,8 @@ Each section covers one release that broke something, newest first; a release th
 22. [A search hit's rectangle](#a-search-hits-rectangle) is the match, in the page's own space, where it was the run of text around it.
 23. [The result of a search](#the-result-of-a-search) holds the hits, at most 10,000 of them, and says when it cut.
 24. [A call from inside a source or sink](#a-call-from-inside-a-source-or-sink) on the same `Pdf` is refused.
-25. [Answers that changed](#answers-that-changed) without a change to your code.
+25. [The bounds of a turned image](#the-bounds-of-a-turned-image) are the box of what is drawn.
+26. [Answers that changed](#answers-that-changed) without a change to your code.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -643,6 +644,54 @@ await doc.render((page) {
 // After: ask first
 final pages = await doc.pageInfo();
 await doc.render((page) => output);
+```
+
+### The bounds of a turned image
+
+For an image whose transform turns or flips it (a rotated or mirrored image, or a photo turned by its orientation), `PdfImagePlacement.bounds` held the corner its pixels' origin is drawn at, with the lengths of its two sides as width and height. It now holds the box of the image as drawn on the page: the lower left corner of that box, and its width and height. An upright image has the same numbers as before. Numbers you stored from 6.0.9 for a turned image do not mean what they meant: list the images again instead of applying them. If you need the old pair, `transform` still gives it: x is `transform.e`, y is `transform.f`, width is the square root of `a * a + b * b` and height that of `c * c + d * d`.
+
+**A frame drawn over an image (`pageImages`)** — An app that worked the box out from `transform`, because `bounds` was not it, can use `bounds`.
+
+Before:
+```dart
+final editor = await pdf.edit(PdfInput(source));
+for (final image in await editor.pageImages(0)) {
+  final t = image.transform;
+  final frame = PdfRect(
+    x: t.e + (t.a < 0 ? t.a : 0) + (t.c < 0 ? t.c : 0),
+    y: t.f + (t.b < 0 ? t.b : 0) + (t.d < 0 ? t.d : 0),
+    width: t.a.abs() + t.c.abs(),
+    height: t.b.abs() + t.d.abs(),
+  );
+  print(frame);
+}
+```
+After:
+```dart
+final editor = await pdf.edit(PdfInput(source));
+for (final image in await editor.pageImages(0)) {
+  print(image.bounds); // the frame
+}
+```
+
+**Bounds passed back (`setImageBounds`)** — The rectangle is the box the image is to fill as drawn. A listed image's own `bounds` leave it where it is, and a rectangle built from them moves or scales what you see. An app that swapped width and height to resize a turned image must stop.
+
+Before:
+```dart
+final editor = await pdf.edit(PdfInput(source));
+for (final image in await editor.pageImages(0)) {
+  final b = image.bounds;
+  // A quarter-turned image: its width runs up the page.
+  await editor.setImageBounds(0, image.name, PdfRect(x: b.x, y: b.y, width: b.width / 2, height: b.height / 2));
+}
+```
+After:
+```dart
+final editor = await pdf.edit(PdfInput(source));
+for (final image in await editor.pageImages(0)) {
+  final b = image.bounds;
+  await editor.setImageBounds(0, image, PdfRect(x: b.x, y: b.y, width: b.width / 2, height: b.height / 2));
+}
 ```
 
 ### Answers that changed

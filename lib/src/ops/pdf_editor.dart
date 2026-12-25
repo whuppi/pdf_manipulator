@@ -99,6 +99,9 @@ base class PdfEditor extends PdfEdits {
   /// throws [PdfPageOutOfRange]. An image that a form XObject draws is listed
   /// with the names of the forms that lead to it, and one placement is listed
   /// for each time the page draws it.
+  ///
+  /// [PdfImagePlacement.bounds] are the box of the image as drawn on the page,
+  /// however it is turned or flipped.
   PdfTask<List<PdfImagePlacement>> pageImages(int page) {
     _check();
     return _handle.pageImages(page);

@@ -290,6 +290,9 @@ abstract base class PdfEdits {
   ///
   /// A clip around the image stays where it is, so a move past its edge cuts
   /// the image off or hides it.
+  ///
+  /// [bounds] is the box the image is to fill as drawn on the page, as
+  /// [PdfEditor.pageImages] lists it. The image keeps its turn and flips.
   PdfTask<void> setImageBounds(
     int page,
     PdfImagePlacement image,

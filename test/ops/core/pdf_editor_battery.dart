@@ -2102,8 +2102,9 @@ void registerEditorTests(Pdf Function() createPdf) {
                 // row 7): only a lossy codec or a downsample could beat it.
                 // A palette image stays for the reason above, and a
                 // 16-bit one because every rewrite holds 8 bits.
-                ((row.isIndexed || name == 'gray16RawPdf') &&
-                    row.keepReason == PdfImageKeepReason.alreadyOptimal),
+                (row.isIndexed &&
+                    row.keepReason == PdfImageKeepReason.alreadyOptimal) ||
+                row.keepReason == PdfImageKeepReason.deeperThan8Bits,
             isTrue,
             reason: '$name: $row',
           );
@@ -2124,7 +2125,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       );
       final gray16Row = gray16Report.images.single;
       expect(gray16Row.action, PdfImageAction.kept);
-      expect(gray16Row.keepReason, PdfImageKeepReason.alreadyOptimal);
+      expect(gray16Row.keepReason, PdfImageKeepReason.deeperThan8Bits);
       expect(gray16Row.bytesAfter, gray16Row.bytesBefore);
       await gray16Editor.dispose();
     }, timeout: t(1));
