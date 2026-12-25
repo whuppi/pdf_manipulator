@@ -284,6 +284,7 @@ void main() {
       );
       addTearDown(pdf.dispose);
       final editor = await pdf.edit(PdfInput(TestSource(standard14TextPdf)));
+      addTearDown(editor.dispose);
       final sink = TestSink();
       for (var save = 0; save < 1000; save++) {
         await editor.save(sink);
