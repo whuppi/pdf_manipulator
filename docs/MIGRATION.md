@@ -139,6 +139,7 @@ Each section covers one release that broke something, newest first; a release th
 14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
 15. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
 16. [Checking signatures](#checking-signatures) answers a status, where it answered `true` or `false`.
+17. [A file past a limit](#a-file-past-a-limit) throws `PdfUnsupported`.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -478,6 +479,29 @@ final names = [
   for (final s in await doc.signatures())
     if (s.status == PdfSignatureStatus.valid) s.signerName,
 ];
+```
+
+### A file past a limit
+
+**`PdfUnsupported`**: a file that asks for more than the engine takes throws it, and the message names the limit: a stream, object or image that would expand past 1 GiB, a JBIG2 page past it, objects nested past 256 levels, `q` nested past 65,536, or more than 1,000,000 draws inside a page's forms. A JBIG2 page past its limit was `PdfEngineFailed`; an app that showed "damaged file" or "internal error" for these can now say the file is too large for this engine.
+
+Before:
+```dart
+try {
+  await pdf.open(PdfInput(source));
+} on PdfEngineFailed {
+  print('internal error');
+}
+```
+After:
+```dart
+try {
+  await pdf.open(PdfInput(source));
+} on PdfUnsupported catch (e) {
+  print('too large for this engine: ${e.message}');
+} on PdfEngineFailed {
+  print('internal error');
+}
 ```
 
 ## From 5.0.1 to 6.0.0
