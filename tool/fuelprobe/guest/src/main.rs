@@ -61,6 +61,7 @@ const CASES: &[(&str, &str)] = &[
     ("pageImages", "long"),
     ("render", "knockout"),
     ("render", "type3"),
+    ("render", "type3Clipped"),
     ("render", "inlineImage"),
     ("render", "knockoutPaints"),
     ("buildImage", "png"),
@@ -113,6 +114,8 @@ mod size {
     pub const CONVERT_TRIPLES: usize = 100_000;
     /// Triples of the form or glyph a render reads whole.
     pub const WHOLE_FORM_TRIPLES: usize = 300_000;
+    /// Lines of 100 Type 3 glyphs under a page clip.
+    pub const CLIPPED_GLYPH_LINES: usize = 100;
     /// Lines of text in the form `extractAll form` reads: its reading order is one partition of them all.
     pub const FORM_TEXT_LINES: usize = 20_000;
     /// Side of the one inline image of a render: several megabytes of data.
@@ -393,6 +396,7 @@ fn run(op: &str, fixture: &str) -> Result<(), Failure> {
         },
         ("render", "knockout") => render(gen::knockout_form(size::WHOLE_FORM_TRIPLES).finish(), &[0], 72, &cancel)?,
         ("render", "type3") => render(gen::type3_glyph(size::WHOLE_FORM_TRIPLES).finish(), &[0], 72, &cancel)?,
+        ("render", "type3Clipped") => render(gen::type3_clipped(size::CLIPPED_GLYPH_LINES).finish(), &[0], 72, &cancel)?,
         ("render", "inlineImage") => render(gen::inline_image(size::INLINE_IMAGE_SIDE).finish(), &[0], 72, &cancel)?,
         ("render", "knockoutPaints") => render(gen::knockout_paints(size::KNOCKOUT_PAINTS).finish(), &[0], 72, &cancel)?,
         ("buildImage", "png") => {
