@@ -19,9 +19,9 @@
 // buffer a job transfers, at 1, 4 and 16 MiB.
 //
 // -DMEASURE_SAVES=true saves a small document 1,000 times in OPFS mode, whose
-// output the page reads back from the worker, and counts the message buffers
-// still reachable after a collection. What it counts is the workers' message
-// buffers, not the page's heap. It needs `-p chrome-gc`.
+// output the page reads back from the worker, and counts the workers' message
+// buffers still reachable after a collection, not the page's heap. It needs
+// `-p chrome-gc`.
 //
 // A Blob of 250 MB or more built from one part fails to read with
 // FileReaderSync in Chrome, so a large Blob here is built from 8 MiB parts.
