@@ -216,12 +216,17 @@ abstract base class PdfEdits {
   /// a rectangle over one italic letter also takes a neighbour that leans into
   /// it.
   ///
-  /// Where the outlines cannot be read (a Type 1 font program, or a font that
-  /// is neither embedded nor one of the standard 14) a letter counts from 0.3
-  /// of the font size under its baseline to the full size above it, so a
-  /// rectangle close to the next line can take from that line too. Along the
-  /// line it counts by its width alone: draw the rectangle over the letters,
-  /// not over the tip of an italic one that hangs past them.
+  /// A page that shows text in an embedded font whose program cannot be read
+  /// throws [PdfUnsupported]: a damaged file, a program that never ends, or a
+  /// CID-keyed Type 1 program, which PDF has no place for. What another reader
+  /// draws for it is not known, so no rectangle is known to miss it.
+  ///
+  /// A font that is neither embedded nor one of the standard 14 has no outlines
+  /// to read, and a reader draws it with a face of its own choice. There a
+  /// letter counts from 0.3 of the font size under its baseline to the full
+  /// size above it, so a rectangle close to the next line can take from that
+  /// line too. Along the line it counts by its width alone: draw the rectangle
+  /// over the letters, not over the tip of an italic one that hangs past them.
   ///
   /// Bookmark titles, the document's metadata and its attached files are not
   /// on the page and stay, even where they repeat a removed word: [sanitize]
