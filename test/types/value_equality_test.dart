@@ -181,6 +181,20 @@ void main() {
       );
     });
 
+    test('PdfSearchResults', () {
+      const rect = PdfRect(x: 1, y: 2, width: 3, height: 4);
+      const hit = PdfSearchHit(text: 'a', page: 0, bounds: rect, rects: [rect]);
+      expectValue(
+        const PdfSearchResults(hits: [hit], isTruncated: true),
+        const PdfSearchResults(hits: [hit], isTruncated: true),
+        const PdfSearchResults(hits: [hit], isTruncated: false),
+      );
+      expect(
+        const PdfSearchResults(hits: [hit], isTruncated: true).toString(),
+        'PdfSearchResults(1 hits, isTruncated: true)',
+      );
+    });
+
     test('PdfPoint', () {
       expectValue(
         const PdfPoint(1, 2),

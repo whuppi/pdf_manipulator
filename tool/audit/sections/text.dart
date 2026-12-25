@@ -181,8 +181,9 @@ Future<void> _text(Ctx ctx, Uint8List bytes) async {
           regex: m.value.regex,
           caseSensitive: m.value.caseSensitive,
           wholeWord: m.value.wholeWord,
+          limit: null,
         );
-        hits['${e.key}-${m.key}'] = [for (final h in found) h.page + 1];
+        hits['${e.key}-${m.key}'] = [for (final h in found.hits) h.page + 1];
       }
     }
   });

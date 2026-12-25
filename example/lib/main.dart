@@ -1348,7 +1348,7 @@ class _DocTabState extends State<_DocTab>
                         'Search p1',
                         () =>
                             doc.search('the', pages: const PdfPages.single(0)),
-                        done: (r) => '${r.length} hits on page 1',
+                        done: (r) => '${r.hits.length} hits on page 1',
                       ),
                     ),
                     _Op(
@@ -1358,7 +1358,8 @@ class _DocTabState extends State<_DocTab>
                       onRun: () => runTask(
                         'Search all',
                         () => doc.search('the', pages: const PdfPages.all()),
-                        done: (r) => '${r.length} hits total',
+                        done: (r) =>
+                            '${r.hits.length}${r.isTruncated ? '+' : ''} hits total',
                       ),
                     ),
                     _Section('Render & Images'),

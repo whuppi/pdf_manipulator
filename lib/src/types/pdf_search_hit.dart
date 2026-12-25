@@ -9,7 +9,7 @@ import 'package:pdf_manipulator/src/types/pdf_rect.dart';
 /// that they can be passed to `redact` as they are. Redacting a match is
 ///
 /// ```dart
-/// for (final hit in await doc.search('secret')) {
+/// for (final hit in (await doc.search('secret')).hits) {
 ///   await editor.redact(hit.page, hit.rects);
 /// }
 /// ```
@@ -47,7 +47,7 @@ final class PdfSearchHit {
       other.text == text &&
       other.page == page &&
       other.bounds == bounds &&
-      _sameRects(other.rects, rects);
+      _sameList(other.rects, rects);
 
   @override
   int get hashCode => Object.hash(text, page, bounds, Object.hashAll(rects));
@@ -56,7 +56,36 @@ final class PdfSearchHit {
   String toString() => 'PdfSearchHit(page $page, "$text")';
 }
 
-bool _sameRects(List<PdfRect> a, List<PdfRect> b) {
+/// What a search found: the hits, and whether there were more.
+@immutable
+final class PdfSearchResults {
+  /// Creates the results of a search.
+  const PdfSearchResults({required this.hits, required this.isTruncated});
+
+  /// The hits in the order of their pages, at most as many as the search's
+  /// `limit`.
+  final List<PdfSearchHit> hits;
+
+  /// The document holds at least one hit more than [hits], which the search
+  /// left out: it stopped at its `limit`. Search again with a larger limit,
+  /// or with `limit: null`, to get the rest.
+  final bool isTruncated;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PdfSearchResults &&
+      other.isTruncated == isTruncated &&
+      _sameList(other.hits, hits);
+
+  @override
+  int get hashCode => Object.hash(isTruncated, Object.hashAll(hits));
+
+  @override
+  String toString() =>
+      'PdfSearchResults(${hits.length} hits, isTruncated: $isTruncated)';
+}
+
+bool _sameList<T>(List<T> a, List<T> b) {
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
     if (a[i] != b[i]) return false;

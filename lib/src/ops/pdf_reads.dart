@@ -98,6 +98,12 @@ abstract base class PdfReads {
   /// [FormatException] that carries it. An empty [query], and a match of no
   /// characters, is no hit.
   ///
+  /// The search gives at most [limit] hits, the first of them in page order:
+  /// 10,000 by default, and every one with `limit: null`.
+  /// [PdfSearchResults.isTruncated] says that there were more, and pages after
+  /// the last hit that was looked for are not read. A [limit] below 1 throws
+  /// [ArgumentError].
+  ///
   /// Each hit's [PdfSearchHit.rects] are in the page's own user space, so
   /// they can be passed to `PdfEditor.redact` as they are.
   ///
@@ -105,13 +111,17 @@ abstract base class PdfReads {
   /// `/ToUnicode` map) has text the engine makes up from the glyph numbers,
   /// in this and in [extractText]; a search of such a page finds nothing
   /// meaningful.
-  PdfTask<List<PdfSearchHit>> search(
+  PdfTask<PdfSearchResults> search(
     String query, {
     PdfPages pages = const PdfPages.all(),
     bool regex = false,
     bool caseSensitive = true,
     bool wholeWord = false,
+    int? limit = 10000,
   }) {
+    if (limit != null && limit < 1) {
+      throw ArgumentError.value(limit, 'limit', 'must be at least 1');
+    }
     KeepRecord.op('extract');
     return _run(
       (handle) => PdfTask.group((hook) async {
@@ -123,6 +133,7 @@ abstract base class PdfReads {
               regex: regex,
               caseSensitive: caseSensitive,
               wholeWord: wholeWord,
+              limit: limit,
             ),
           );
         } on PdfEngineFailed catch (e) {

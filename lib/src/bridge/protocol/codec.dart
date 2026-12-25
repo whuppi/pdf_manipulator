@@ -115,8 +115,11 @@ PdfEncryptionAlgorithm? decodeEncryptionAlgorithmFromMap(
 String decodeExtractResult(Map<String, Object?> r) =>
     r['text'] as String? ?? '';
 
-/// Decodes search hits from a response map.
-List<PdfSearchHit> decodeSearchHits(Map<String, Object?> r) {
+/// Decodes search results from a response map.
+PdfSearchResults decodeSearchResults(Map<String, Object?> r) =>
+    PdfSearchResults(hits: _searchHits(r), isTruncated: r['truncated'] as bool);
+
+List<PdfSearchHit> _searchHits(Map<String, Object?> r) {
   final hits = r['hits'] as List? ?? [];
   return hits.map((h) {
     final m = _asMap(h);

@@ -435,8 +435,9 @@ void registerDocTests(Pdf Function() createPdf) {
         'Application',
         pages: const PdfPages.all(),
       );
-      expect(results, isNotEmpty);
-      for (final r in results) {
+      expect(results.hits, isNotEmpty);
+      expect(results.isTruncated, isFalse);
+      for (final r in results.hits) {
         expect(r.text, contains('Application'));
         expect(r.page, greaterThanOrEqualTo(0));
         expect(r.bounds.width, greaterThan(0));
@@ -451,7 +452,7 @@ void registerDocTests(Pdf Function() createPdf) {
         'xyznonexistent',
         pages: const PdfPages.all(),
       );
-      expect(results, isEmpty);
+      expect(results.hits, isEmpty);
       await doc.dispose();
     }, timeout: t(1));
 
@@ -506,17 +507,17 @@ void registerDocTests(Pdf Function() createPdf) {
       tearDown(() => doc.dispose());
 
       test('a query is plain text by default', () async {
-        expect(await doc.search('3.5'), hasLength(1));
-        expect(await doc.search('U.S.'), hasLength(1));
-        expect(await doc.search('C++'), hasLength(1));
-        expect(await doc.search('\$100'), hasLength(1));
-        expect(await doc.search('(maybe)'), hasLength(1));
-        expect(await doc.search('('), hasLength(1));
+        expect((await doc.search('3.5')).hits, hasLength(1));
+        expect((await doc.search('U.S.')).hits, hasLength(1));
+        expect((await doc.search('C++')).hits, hasLength(1));
+        expect((await doc.search('\$100')).hits, hasLength(1));
+        expect((await doc.search('(maybe)')).hits, hasLength(1));
+        expect((await doc.search('(')).hits, hasLength(1));
       }, timeout: t(1));
 
       test('regex reads the query as a regular expression', () async {
-        expect(await doc.search('3.5', regex: true), hasLength(2));
-        expect(await doc.search(r'\d+x\d+', regex: true), hasLength(1));
+        expect((await doc.search('3.5', regex: true)).hits, hasLength(2));
+        expect((await doc.search(r'\d+x\d+', regex: true)).hits, hasLength(1));
       }, timeout: t(1));
 
       test('an invalid regular expression is a FormatException', () async {
@@ -531,26 +532,29 @@ void registerDocTests(Pdf Function() createPdf) {
       }, timeout: t(1));
 
       test('a match of no characters is no hit', () async {
-        expect(await doc.search('zzz*', regex: true), isEmpty);
-        expect(await doc.search('z*', regex: true), isEmpty);
+        expect((await doc.search('zzz*', regex: true)).hits, isEmpty);
+        expect((await doc.search('z*', regex: true)).hits, isEmpty);
       }, timeout: t(1));
 
       test('wholeWord applies to both ends of an alternation', () async {
         expect(
-          await doc.search('mayb|zzz', regex: true, wholeWord: true),
+          (await doc.search('mayb|zzz', regex: true, wholeWord: true)).hits,
           isEmpty,
         );
         expect(
-          await doc.search('zzz|aybe', regex: true, wholeWord: true),
+          (await doc.search('zzz|aybe', regex: true, wholeWord: true)).hits,
           isEmpty,
         );
       }, timeout: t(1));
 
       test('case and whole word options', () async {
-        expect(await doc.search('cat'), hasLength(3));
-        expect(await doc.search('cat', caseSensitive: false), hasLength(5));
-        expect(await doc.search('cat', wholeWord: true), hasLength(1));
-        expect(await doc.search('C++', wholeWord: true), hasLength(1));
+        expect((await doc.search('cat')).hits, hasLength(3));
+        expect(
+          (await doc.search('cat', caseSensitive: false)).hits,
+          hasLength(5),
+        );
+        expect((await doc.search('cat', wholeWord: true)).hits, hasLength(1));
+        expect((await doc.search('C++', wholeWord: true)).hits, hasLength(1));
       }, timeout: t(1));
     });
 
@@ -570,8 +574,8 @@ void registerDocTests(Pdf Function() createPdf) {
         await editor.dispose();
 
         final doc = await pdf.open(PdfInput(src(turned.takeBytes())));
-        final hit = (await doc.search('SECRET')).single;
-        final line = (await doc.search('public SECRET public')).single;
+        final hit = (await doc.search('SECRET')).hits.single;
+        final line = (await doc.search('public SECRET public')).hits.single;
         await doc.dispose();
         expect(hit.rects, [hit.bounds], reason: '$rotation');
         expect(
@@ -587,8 +591,16 @@ void registerDocTests(Pdf Function() createPdf) {
         await again.save(redacted);
         await again.dispose();
         final after = await pdf.open(PdfInput(src(redacted.takeBytes())));
-        expect(await after.search('SECRET'), isEmpty, reason: '$rotation');
-        expect(await after.search('public'), hasLength(2), reason: '$rotation');
+        expect(
+          (await after.search('SECRET')).hits,
+          isEmpty,
+          reason: '$rotation',
+        );
+        expect(
+          (await after.search('public')).hits,
+          hasLength(2),
+          reason: '$rotation',
+        );
         await after.dispose();
       }
     }, timeout: t(1));
@@ -596,10 +608,13 @@ void registerDocTests(Pdf Function() createPdf) {
     test('a search of some pages is one list in page order', () async {
       final doc = await createPdf().open(PdfInput(src(fThousandPage)));
       addTearDown(doc.dispose);
-      final all = await doc.search('e', pages: const PdfPages.range(0, 3));
+      final all = (await doc.search(
+        'e',
+        pages: const PdfPages.range(0, 3),
+      )).hits;
       final singles = [
         for (var i = 0; i < 3; i++)
-          ...await doc.search('e', pages: PdfPages.single(i)),
+          ...(await doc.search('e', pages: PdfPages.single(i))).hits,
       ];
       expect(all, isNotEmpty);
       expect(all, singles);
@@ -608,6 +623,29 @@ void registerDocTests(Pdf Function() createPdf) {
         throwsA(isA<PdfPageOutOfRange>()),
       );
     }, timeout: t(2));
+
+    test('a search gives at most its limit, and says when it cut', () async {
+      final doc = await createPdf().open(PdfInput(src(fThousandPage)));
+      addTearDown(doc.dispose);
+      final all = await doc.search('e', limit: null);
+      final total = all.hits.length;
+      expect(all.isTruncated, isFalse);
+      expect(total, greaterThan(10000));
+
+      final byDefault = await doc.search('e');
+      expect(byDefault.hits, all.hits.sublist(0, 10000));
+      expect(byDefault.isTruncated, isTrue);
+
+      final exact = await doc.search('e', limit: total);
+      expect(exact.hits, hasLength(total));
+      expect(exact.isTruncated, isFalse);
+      final short = await doc.search('e', limit: total - 1);
+      expect(short.hits, hasLength(total - 1));
+      expect(short.isTruncated, isTrue);
+
+      expect(() => doc.search('e', limit: 0), throwsArgumentError);
+      expect(() => doc.search('e', limit: -1), throwsArgumentError);
+    }, timeout: t(3));
 
     // This test catches the search page-filtering bug:
     // if pages param is ignored, both searches return the same count.
@@ -626,12 +664,12 @@ void registerDocTests(Pdf Function() createPdf) {
       );
 
       expect(
-        allHits,
+        allHits.hits,
         isNotEmpty,
         reason: 'ALPHA should be found in all-page search',
       );
-      expect(page0Hits, isNotEmpty, reason: 'ALPHA should be on page 0');
-      expect(page1Hits, isEmpty, reason: 'ALPHA should NOT be on page 1');
+      expect(page0Hits.hits, isNotEmpty, reason: 'ALPHA should be on page 0');
+      expect(page1Hits.hits, isEmpty, reason: 'ALPHA should NOT be on page 1');
       await doc.dispose();
     }, timeout: t(1));
 

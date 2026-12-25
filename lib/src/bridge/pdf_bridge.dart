@@ -141,12 +141,13 @@ abstract class BridgeDocHandle {
 
   /// Searches for [query] across the pages named; every page when [pages]
   /// is null.
-  PdfTask<List<PdfSearchHit>> search({
+  PdfTask<PdfSearchResults> search({
     required String query,
     required PdfPages pages,
     required bool regex,
     required bool caseSensitive,
     required bool wholeWord,
+    required int? limit,
   });
 
   /// Renders the specified [pages], writing each to the sink [sinkFor]

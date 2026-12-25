@@ -79,7 +79,7 @@ void registerDocStressTests(Pdf Function() createPdf) {
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
         addTearDown(doc.dispose);
-        final results = await doc.search('Lorem', pages: const PdfPages.all());
+        final results = (await doc.search('Lorem', limit: null)).hits;
         expect(results.length, greaterThanOrEqualTo(1000));
         for (final r in results) {
           expect(

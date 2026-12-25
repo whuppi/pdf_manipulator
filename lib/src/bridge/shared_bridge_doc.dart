@@ -116,23 +116,25 @@ class _SharedDocHandle extends BridgeDocHandle {
   }
 
   @override
-  PdfTask<List<PdfSearchHit>> search({
+  PdfTask<PdfSearchResults> search({
     required String query,
     required PdfPages pages,
     required bool regex,
     required bool caseSensitive,
     required bool wholeWord,
+    required int? limit,
   }) {
     final mode = <String, Object?>{
       'query': query,
       'regex': regex,
       'caseInsensitive': !caseSensitive,
       'wholeWord': wholeWord,
+      if (limit != null) 'limit': limit,
     };
     return _exec(EngineOp.search, {
       ...mode,
       if (pages is! PdfPagesAll) 'pageIndices': _pageList(pages),
-    }).map(codec.decodeSearchHits);
+    }).map(codec.decodeSearchResults);
   }
 
   /// The engine writes each page as a header, data frames and an end frame;

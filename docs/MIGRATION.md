@@ -125,20 +125,21 @@ Each section covers one release that broke something, newest first; a release th
 
 1. [A search query](#a-search-query) is plain text; a regular expression is an option.
 2. [A search hit's rectangle](#a-search-hits-rectangle) is the match, in the page's own space, where it was the run of text around it.
-3. [A read of a source](#a-read-of-a-source) asks for up to 1 MiB, where it asked for 64 KiB.
-4. [An image a form draws](#an-image-a-form-draws) is listed by `pageImages` and moved by `setImageBounds`, which takes its placement.
-5. [The fonts of an instance](#the-fonts-of-an-instance) are `PdfConfig.fonts`, and no font is read from the machine.
-6. [A render's sink factory](#a-renders-sink-factory) receives a `PdfRenderTarget`.
-7. [A conversion to PDF/A that cannot finish](#a-conversion-to-pdfa-that-cannot-finish) throws, where it returned an unmarked file.
-8. [A font that may not be embedded](#a-font-that-may-not-be-embedded) is refused by `flattenForms` and `convertToPdfA`.
-9. [The faces of the web engine](#the-faces-of-the-web-engine) are files beside the worker.
-10. [Text the builder and an office import draw](#text-the-builder-and-an-office-import-draw) uses your fallbacks, or throws.
-11. [Web files of another version](#web-files-of-another-version) are refused.
-12. [`flattenAnnotations`](#flattenannotations) flattens the stamps added earlier in the same session.
-13. [A switch over `PdfError`](#a-switch-over-pdferror) has three more cases.
-14. [A signature field](#a-signature-field) stays a field through both flattens.
-15. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
-16. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
+3. [The result of a search](#the-result-of-a-search) holds the hits, at most 10,000 of them, and says when it cut.
+4. [A read of a source](#a-read-of-a-source) asks for up to 1 MiB, where it asked for 64 KiB.
+5. [An image a form draws](#an-image-a-form-draws) is listed by `pageImages` and moved by `setImageBounds`, which takes its placement.
+6. [The fonts of an instance](#the-fonts-of-an-instance) are `PdfConfig.fonts`, and no font is read from the machine.
+7. [A render's sink factory](#a-renders-sink-factory) receives a `PdfRenderTarget`.
+8. [A conversion to PDF/A that cannot finish](#a-conversion-to-pdfa-that-cannot-finish) throws, where it returned an unmarked file.
+9. [A font that may not be embedded](#a-font-that-may-not-be-embedded) is refused by `flattenForms` and `convertToPdfA`.
+10. [The faces of the web engine](#the-faces-of-the-web-engine) are files beside the worker.
+11. [Text the builder and an office import draw](#text-the-builder-and-an-office-import-draw) uses your fallbacks, or throws.
+12. [Web files of another version](#web-files-of-another-version) are refused.
+13. [`flattenAnnotations`](#flattenannotations) flattens the stamps added earlier in the same session.
+14. [A switch over `PdfError`](#a-switch-over-pdferror) has three more cases.
+15. [A signature field](#a-signature-field) stays a field through both flattens.
+16. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
+17. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -171,9 +172,24 @@ for (final hit in await doc.search('secret')) {
 ```
 After:
 ```dart
-for (final hit in await doc.search('secret')) {
+for (final hit in (await doc.search('secret')).hits) {
   await editor.redact(hit.page, hit.rects);
 }
+```
+
+### The result of a search
+
+**`search`** — It returns a `PdfSearchResults`, the `hits` and `isTruncated`, where it returned the list of hits. It gives at most 10,000 hits, the first in page order, and `isTruncated` says that there were more; pass `limit:` for another number, or `limit: null` for all of them.
+
+Before:
+```dart
+final hits = await doc.search('invoice');
+print('${hits.length} hits');
+```
+After:
+```dart
+final found = await doc.search('invoice', limit: null);
+print('${found.hits.length} hits');
 ```
 
 ### A read of a source
