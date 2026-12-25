@@ -95,6 +95,7 @@ import 'package:pdf_manipulator/src/hook/log_sink.dart';
 import 'package:pdf_manipulator/src/hook/resolver.dart';
 import 'package:pdf_manipulator/src/hook/keep_plan.dart';
 import 'package:pdf_manipulator/src/hook/pdf_config.dart';
+import 'package:pdf_manipulator/src/hook/receipt.dart';
 import 'package:pdf_manipulator/src/hook/wasm_parts.dart';
 import 'package:pdf_manipulator/src/hook/web_set.dart';
 
@@ -219,6 +220,15 @@ Future<void> _resolveNative({
       expectedHash: custom ? null : assetHashes[assetName],
       version: effectiveVersion,
       packageRoot: packageRoot,
+      onRung: (rung, {required verified}) =>
+          writeReceipt(Directory.fromUri(buildInput.outputDirectory), [
+            (
+              asset: assetName,
+              target: _receiptTarget(buildInput.config.code),
+              rung: rung,
+              verified: verified,
+            ),
+          ]),
       compile: (File d, DownloadFailure? failure) {
         // A release version reaches this only when its prebuilt is not used.
         if (effectiveVersion != '0.0.0') {
@@ -244,6 +254,15 @@ Future<void> _resolveNative({
     ),
   );
 }
+
+/// The words of a receipt for what [code] asked: the ones of
+/// tool/release_assets.tsv.
+Map<String, String> _receiptTarget(CodeConfig code) => {
+  'os': code.targetOS.name,
+  'arch': code.targetArchitecture.name,
+  'sdk': code.targetOS == OS.iOS ? code.iOS.targetSdk.type : '-',
+  'link': code.linkModePreference.name,
+};
 
 // ── Web (public — called by bin/setup.dart) ──────────────────────
 // Resolves WASM + JS into destDir (typically web/pdf_manipulator/).
@@ -303,6 +322,7 @@ Future<int> resolveWeb({
   }
 
   final set = StagedWebSet(destDir);
+  final asks = <ReceiptAsk>[];
   try {
     if (custom) {
       await _stageCustomWeb(
@@ -314,6 +334,11 @@ Future<int> resolveWeb({
         asyncify: asyncify,
         targetDir: hookCargoTargetDir(buildDir.uri),
       );
+      asks.addAll([
+        for (final asset in constants.webAssets.values)
+          if (asyncify || !asset.contains(asyncifyWasmModule))
+            _webAsk(asset, ResolveRung.compile, verified: false),
+      ]);
     } else {
       await _stageDefaultWeb(
         set: set,
@@ -324,6 +349,7 @@ Future<int> resolveWeb({
         asyncify: asyncify,
         force: force,
         buildDir: buildDir,
+        asks: asks,
       );
     }
     set
@@ -342,9 +368,18 @@ Future<int> resolveWeb({
     }
     return await set.commit(record, report: say);
   } finally {
+    writeReceipt(buildDir, asks);
     set.discard();
   }
 }
+
+ReceiptAsk _webAsk(String asset, ResolveRung rung, {required bool verified}) =>
+    (
+      asset: asset,
+      target: const {'os': 'web', 'arch': 'wasm32', 'sdk': '-', 'link': '-'},
+      rung: rung,
+      verified: verified,
+    );
 
 /// Stages the release's files that are not current, the manifest last: it is
 /// only good once every part it lists is.
@@ -357,6 +392,7 @@ Future<void> _stageDefaultWeb({
   required bool asyncify,
   required bool force,
   required Directory buildDir,
+  required List<ReceiptAsk> asks,
 }) async {
   Future<Directory>? outputs;
   final entries = [
@@ -378,6 +414,8 @@ Future<void> _stageDefaultWeb({
           version: version,
           packageRoot: packageRoot,
           force: resolve,
+          onRung: (rung, {required verified}) =>
+              asks.add(_webAsk(assetName, rung, verified: verified)),
           compile: (File d, DownloadFailure? _) => _copyBuilt(
             packageRoot: packageRoot,
             localName: localName,
@@ -397,10 +435,19 @@ Future<void> _stageDefaultWeb({
       await _stageManifestWithoutAsyncify(
         set,
         requestInto(set.live(localName), resolve: force),
+        keptFromDisk: () =>
+            asks.add(_webAsk(assetName, ResolveRung.cache, verified: false)),
       );
     } else if (!force &&
         await tryCache(requestInto(set.live(localName), resolve: false))) {
       set.keep(localName);
+      asks.add(
+        _webAsk(
+          assetName,
+          ResolveRung.cache,
+          verified: assetHashes[assetName] != null,
+        ),
+      );
     } else {
       await resolveAsset(requestInto(set.stage(localName), resolve: true));
     }
@@ -413,8 +460,9 @@ Future<void> _stageDefaultWeb({
 /// it has no Asyncify entry and every part it lists is on disk as listed.
 Future<void> _stageManifestWithoutAsyncify(
   StagedWebSet set,
-  ResolveRequest request,
-) async {
+  ResolveRequest request, {
+  required void Function() keptFromDisk,
+}) async {
   if (!request.force && !set.replaces && request.dest.existsSync()) {
     try {
       final onDisk = WasmManifest.load(set.dir);
@@ -422,6 +470,7 @@ Future<void> _stageManifestWithoutAsyncify(
           onDisk.modules.containsKey(normalWasmModule) &&
           verifyWasmParts(set.dir, onDisk).isEmpty) {
         set.keep(wasmManifestFile);
+        keptFromDisk();
         return;
       }
     } on Object {
@@ -441,6 +490,7 @@ Future<void> _stageManifestWithoutAsyncify(
         version: request.version,
         packageRoot: request.packageRoot,
         force: true,
+        onRung: request.onRung,
         compile: request.compile,
       ),
     );

@@ -17,8 +17,10 @@ import 'package:hooks/hooks.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'package:pdf_manipulator/src/hook/receipt.dart';
 import 'package:pdf_manipulator/src/setup_command.dart';
 
+import '../../tool/check_receipts.dart';
 import '../harness/timeouts.dart';
 
 const _parts = [
@@ -223,6 +225,21 @@ class _Scene {
       'const Map<String, String> assetHashes = {\n'
       '${[for (final e in release.entries) "  'wasm-${p.url.basename(e.key)}': '${_hash(e.value)}',\n"].join()}'
       '};\n',
+    );
+  }
+
+  /// Adds [bytes] to the release as the library [asset] of 1.0.0, with its
+  /// pinned hash.
+  void publishNative(String asset, List<int> bytes) {
+    releases.versions['1.0.0']![asset] = bytes;
+    final hashes = File(
+      p.join(package.path, 'lib', 'src', 'hook', 'asset_hashes.dart'),
+    );
+    hashes.writeAsStringSync(
+      hashes.readAsStringSync().replaceFirst(
+        '};',
+        "  '$asset': '${_hash(bytes)}',\n};",
+      ),
     );
   }
 
@@ -607,6 +624,87 @@ void main() {
       timeout: timeout,
       testOn: '!windows',
     );
+  });
+
+  group('the receipt', () {
+    const library = 'linux-arm64-libpdf_manipulator_engine.so';
+
+    /// Every entry of every receipt under [dir].
+    List<Map<String, dynamic>> receipts(Directory dir) => [
+      for (final file in dir.listSync(recursive: true).whereType<File>())
+        if (p.basename(file.path) == receiptFileName)
+          ...((jsonDecode(file.readAsStringSync()) as Map)['asks'] as List)
+              .cast<Map<String, dynamic>>(),
+    ];
+
+    test(
+      'a build hook says which rung answered, and where to read it',
+      () async {
+        final scene = await _Scene.create();
+        scene.publishNative(library, utf8.encode('the library'));
+        final work = Directory(p.join(scene.root.path, 'hook'));
+        for (final rung in ['download', 'cache']) {
+          final result = await _runHook(scene);
+          expect(result.code, 0, reason: result.out);
+          expect(receipts(work), [
+            {
+              'asset': library,
+              'os': 'linux',
+              'arch': 'arm64',
+              'sdk': '-',
+              'link': 'dynamic',
+              'rung': rung,
+              'verified': true,
+            },
+          ]);
+          // The acceptance check takes a download alone: a file that was
+          // already there says nothing about the release.
+          expect(
+            receiptProblems(receipts(work), {library}),
+            rung == 'download'
+                ? isEmpty
+                : ['$library was answered by cache, not by a download'],
+          );
+        }
+      },
+      timeout: timeout,
+      testOn: '!windows',
+    );
+
+    test(
+      'a build that must compile says so, even when it cannot',
+      () async {
+        final scene = await _Scene.create();
+        final result = await _runHook(scene);
+        expect(result.code, isNot(0), reason: result.out);
+        final entry = receipts(
+          Directory(p.join(scene.root.path, 'hook')),
+        ).single;
+        expect((entry['asset'], entry['rung']), (library, 'compile'));
+        expect(entry['verified'], isFalse);
+      },
+      timeout: timeout,
+      testOn: '!windows',
+    );
+
+    test('the web setup lists every file and its rung', () async {
+      final scene = await _Scene.create();
+      final build = Directory(p.join(scene.app.path, '.dart_tool'));
+      final names = {
+        for (final name in _installed) 'wasm-${p.url.basename(name)}',
+      };
+      for (final rung in ['download', 'cache']) {
+        await scene.install();
+        final asks = receipts(build);
+        expect({for (final ask in asks) ask['asset']}, names);
+        expect({for (final ask in asks) ask['rung']}, {rung});
+        // The kept manifest is rewritten without Asyncify, so it stands on
+        // its parts and not on the pinned hash.
+        if (rung == 'download') {
+          expect({for (final ask in asks) ask['verified']}, {true});
+        }
+      }
+    }, timeout: timeout);
   });
 
   group('a source build', () {

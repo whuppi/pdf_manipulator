@@ -16,6 +16,7 @@ import 'package:pdf_manipulator/src/hook/engine_compiler.dart';
 import 'package:test/test.dart';
 
 import '../../tool/compile.dart' show compileTargets;
+import '../../tool/release_table.dart';
 
 /// Every target Flutter and Dart can ask a hook for, with the SDK of an iOS
 /// one. Android x86 is in no Flutter, but the hook still maps it.
@@ -43,42 +44,6 @@ const _links = {
   'prefer-dynamic': LinkModePreference.preferDynamic,
   'prefer-static': LinkModePreference.preferStatic,
 };
-
-typedef _Row = ({
-  String asset,
-  String os,
-  String arch,
-  String sdk,
-  List<String> links,
-  String asker,
-  String note,
-});
-
-List<_Row> _table() => [
-  for (final line in File('tool/release_assets.tsv').readAsLinesSync())
-    if (line.isNotEmpty && !line.startsWith('#'))
-      switch (line.split('\t')) {
-        [
-          final asset,
-          final os,
-          final arch,
-          final sdk,
-          final links,
-          final asker,
-          final note,
-        ] =>
-          (
-            asset: asset,
-            os: os,
-            arch: arch,
-            sdk: sdk,
-            links: links.split(','),
-            asker: asker,
-            note: note,
-          ),
-        _ => throw FormatException('not seven columns: $line'),
-      },
-];
 
 /// The name the build hook asks a release for, from the hook's own formula,
 /// or null for a target the hook refuses.
@@ -112,7 +77,7 @@ Future<String?> _asked(
     (os.name, arch.name, sdk?.type ?? '-');
 
 void main() {
-  final rows = _table();
+  final rows = readReleaseTable();
   final files = rows.where((r) => r.asset != '-').toList();
 
   test('each file has one row, and each row without one says why', () {

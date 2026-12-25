@@ -29,6 +29,18 @@ import 'package:path/path.dart' as p;
 
 final _log = Logger('pdf_manipulator:resolver');
 
+/// Which step of the waterfall answered an asset.
+enum ResolveRung {
+  /// The file already on disk, with a proof.
+  cache,
+
+  /// The release's copy.
+  download,
+
+  /// A build from the vendored source.
+  compile,
+}
+
 /// Everything the resolver needs to resolve one asset.
 ///
 /// Built by the Flutter build hook or by setup.dart. The resolver
@@ -45,6 +57,7 @@ class ResolveRequest {
     this.cacheFile,
     this.expectedHash,
     this.force = false,
+    this.onRung,
   });
 
   /// GitHub Release asset name (e.g. `macos-arm64-libpdf_manipulator_engine.dylib`
@@ -76,6 +89,11 @@ class ResolveRequest {
   /// compile. Used by `setup --force`.
   final bool force;
 
+  /// Told which rung answers: when the file is in place for [ResolveRung.cache]
+  /// and [ResolveRung.download], before the build for [ResolveRung.compile].
+  /// `verified` says that the file matches the pinned hash.
+  final void Function(ResolveRung rung, {required bool verified})? onRung;
+
   /// Compile callback — builds the asset from vendor source and writes
   /// to the provided [File]. The resolver calls this when download fails
   /// and vendor source exists, with the failure, or with null when there
@@ -100,7 +118,10 @@ class DownloadFailure {
 /// false if it was served from cache.
 Future<bool> resolveAsset(ResolveRequest req) async {
   // Step 1 — Cached
-  if (!req.force && await tryCache(req)) return false;
+  if (!req.force && await tryCache(req)) {
+    req.onRung?.call(ResolveRung.cache, verified: req.expectedHash != null);
+    return false;
+  }
 
   // Step 2 — Download (dev builds have no release to download from)
   DownloadFailure? failure;
@@ -138,6 +159,7 @@ Future<bool> resolveAsset(ResolveRequest req) async {
       if (failure == null) {
         partial.renameSync(target.path);
         _copyIfNeeded(target, req.dest);
+        req.onRung?.call(ResolveRung.download, verified: expected != null);
         return true;
       }
     }
@@ -209,6 +231,7 @@ Future<bool> _resolveFromSource(
   if (hasVendorSource(req.packageRoot)) {
     _log.info('compiling from vendor source');
     req.dest.parent.createSync(recursive: true);
+    req.onRung?.call(ResolveRung.compile, verified: false);
     await req.compile(req.dest, failure);
     _cacheIfNeeded(req.dest, req.cacheFile);
     return true;
@@ -223,6 +246,7 @@ Future<bool> _resolveFromSource(
     await initSubmodules(req.packageRoot);
     if (hasVendorSource(req.packageRoot)) {
       req.dest.parent.createSync(recursive: true);
+      req.onRung?.call(ResolveRung.compile, verified: false);
       await req.compile(req.dest, failure);
       _cacheIfNeeded(req.dest, req.cacheFile);
       return true;
