@@ -140,8 +140,8 @@ Each section covers one release that broke something, newest first; a release th
 15. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
 16. [The format of a render](#the-format-of-a-render) is a value you construct.
 17. [A `PdfRenderedPage` you build yourself](#a-pdfrenderedpage-you-build-yourself) names its fonts.
-18. [Answers that changed](#answers-that-changed) without a change to your code.
-19. [A flatten of a merged page](#a-flatten-of-a-merged-page) is refused, where it left the page's fields and annotations behind.
+18. [A flatten of a merged page](#a-flatten-of-a-merged-page) is refused, where it left the page's fields and annotations behind.
+19. [Answers that changed](#answers-that-changed) without a change to your code.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -489,29 +489,6 @@ After:
 const page = PdfRenderedPage(page: 0, width: 100, height: 100, substitutedFonts: []);
 ```
 
-### Answers that changed
-
-**`setup`, `signatures`, `reduceImages`, `validatePdfA`, `PdfImagePlacement.name`** — Nothing to rewrite unless your code or a script leans on the old answer.
-
-Before:
-```text
-setup: an unknown flag is skipped and the install runs; an app with no web/ folder gets one made
-a trimmed build without signatures: signatures() answers an empty list
-a trimmed build without rendering: reduceImages() answers an empty report
-convertToPdfA and validatePdfA at level a1: convert changes nothing, validate fails every file
-validatePdfA at a2 and a3: many files that break the rules pass
-PdfImagePlacement.name: the resource name decoded as text
-```
-After:
-```text
-setup: an unknown flag is refused, and so is an app with no web/ folder
-a trimmed build without signatures: signatures() throws PdfUnsupported
-a trimmed build without rendering: reduceImages() throws PdfUnsupported
-convertToPdfA and validatePdfA at level a1: convert and judge
-validatePdfA at a2 and a3: judges fonts, colour, annotations and bytes, so a file that passed may fail
-PdfImagePlacement.name: the resource name byte for byte, one character per byte
-```
-
 ### A flatten of a merged page
 
 **`flattenForms`, `flattenAnnotations`** — Both throw `PdfUnsupported` for a page merged in this session that holds something they would draw (a form field, or for `flattenAnnotations` any annotation), where they returned normally and left it on the page. Merging two filled forms and flattening the result is now two edits: save the merged file, then open it and flatten.
@@ -534,6 +511,29 @@ final flat = await pdf.edit(PdfInput(MemorySource(merged.takeBytes())));
 await flat.flattenForms(); // every page
 await flat.save(output);
 await flat.dispose();
+```
+
+### Answers that changed
+
+**`setup`, `signatures`, `reduceImages`, `validatePdfA`, `PdfImagePlacement.name`** — Nothing to rewrite unless your code or a script leans on the old answer.
+
+Before:
+```text
+setup: an unknown flag is skipped and the install runs; an app with no web/ folder gets one made
+a trimmed build without signatures: signatures() answers an empty list
+a trimmed build without rendering: reduceImages() answers an empty report
+convertToPdfA and validatePdfA at level a1: convert changes nothing, validate fails every file
+validatePdfA at a2 and a3: many files that break the rules pass
+PdfImagePlacement.name: the resource name decoded as text
+```
+After:
+```text
+setup: an unknown flag is refused, and so is an app with no web/ folder
+a trimmed build without signatures: signatures() throws PdfUnsupported
+a trimmed build without rendering: reduceImages() throws PdfUnsupported
+convertToPdfA and validatePdfA at level a1: convert and judge
+validatePdfA at a2 and a3: judges fonts, colour, annotations and bytes, so a file that passed may fail
+PdfImagePlacement.name: the resource name byte for byte, one character per byte
 ```
 
 ## From 5.0.1 to 6.0.0
