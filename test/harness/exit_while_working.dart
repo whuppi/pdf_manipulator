@@ -36,7 +36,7 @@ class _Bytes implements DataSource {
 
 class _Discard implements DataSink {
   @override
-  void write(Uint8List chunk) {}
+  FutureOr<void> write(Uint8List chunk) {}
 
   @override
   void abort(Object reason) {}
