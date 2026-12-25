@@ -103,6 +103,10 @@ enum PdfImageKeepReason implements PdfWire {
   /// Nothing the policy allows could make it smaller.
   alreadyOptimal('alreadyOptimal'),
 
+  /// More than 8 bits a sample, which a lossless rewrite does not hold, so a
+  /// lossless policy leaves it as it is.
+  deeperThan8Bits('deeperThan8Bits'),
+
   /// Re-encoding did not save the policy's `minSavingsRatio` share of the bytes.
   belowMinSavings('belowMinSavings'),
 

@@ -285,6 +285,11 @@ abstract base class PdfEdits {
   ///
   /// A clip around the image stays where it is, so a move past its edge cuts
   /// the image off or hides it.
+  ///
+  /// As [PdfEditor.pageImages] lists them, [bounds] are for the image as
+  /// stored: x and y place its stored bottom left corner, and width and
+  /// height are the lengths of its stored sides, its turn kept. A photo shown
+  /// turned a quarter therefore gets [bounds]' width as its height.
   PdfTask<void> setImageBounds(
     int page,
     PdfImagePlacement image,

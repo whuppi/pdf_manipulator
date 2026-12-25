@@ -103,7 +103,8 @@ final class PdfBuilderHandle extends PdfBuilder implements _Handle {
 /// `PdfConfig.fonts` that has a glyph for it, in every call that writes text.
 /// When no face covers a character, the call or the save throws
 /// [PdfFontMissing] naming the font and the characters; a script that needs
-/// shaping (Arabic, Hebrew, the Indic scripts, Thai) throws [PdfUnsupported].
+/// shaping (Arabic, Hebrew, the Indic scripts, Thai) throws [PdfUnsupported],
+/// and so does an emoji joined with U+200D into one picture, such as a family.
 class PdfPageBuilder {
   /// Internal constructor — [PdfBuilder.addPage] creates instances.
   @internal
