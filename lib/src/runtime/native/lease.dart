@@ -3,8 +3,8 @@
 //
 // One NativeExecutor = one Rust executor thread (booted by executor_boot); one
 // NativeLease = one lease on it. The adapter translates Lease verbs into FFI
-// calls and serves the thread's I/O on the MAIN isolate via NativeCallable
-// listeners — no helper isolate exists; the event loop is the only
+// calls and serves the thread's I/O on the MAIN isolate, on ports the thread
+// posts its requests to — no helper isolate exists; the event loop is the only
 // Dart-side thread.
 //
 // ## The post-driven cleanup protocol (memory safety)
@@ -17,11 +17,12 @@
 // always waits for each job's post (safety). The two are decoupled
 // on purpose.
 //
-// ## The abandon protocol (callback safety)
+// ## The abandon protocol (request safety)
 //
-// After executor_terminate returns, Rust guarantees no
-// notify callback will ever fire for this thread — so callables can be
-// closed immediately. Buffers still wait for their job's post (see above).
+// The thread posts a request and never calls into Dart: a message to a closed
+// port, or to an isolate that is gone, is dropped. A Dart function pointer
+// would instead abort the process when the thread called it after shutdown.
+// Buffers still wait for their job's post (see above).
 //
 // INTERNAL — constructed by NativeExecutorBooter, driven by the pool.
 
@@ -42,6 +43,7 @@ import 'package:pdf_manipulator/src/runtime/wire_peek.dart';
 import 'package:pdf_manipulator/src/types/data_sink.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/host_failure.dart';
 import 'package:pdf_manipulator/src/types/pdf_config.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
 
@@ -55,13 +57,13 @@ ExecutorBooter createBooter({PdfConfig? config}) => NativeExecutorBooter();
 /// A read channel kept alive for a handle's lifetime (the engine
 /// moved its source into the document). Opaque to the Router.
 class _HeldChannel {
-  _HeldChannel(this.buffer, this.callable);
+  _HeldChannel(this.buffer, this.requests);
 
   final ReadChannelBuffer buffer;
-  final ffi.NativeCallable<ffi.Void Function()> callable;
+  final RawReceivePort requests;
 
   void free() {
-    callable.close();
+    requests.close();
     bindings.channelDestroyRead(buffer.ptr);
     buffer.free();
   }
@@ -70,12 +72,21 @@ class _HeldChannel {
 /// Everything one in-flight job owns. Freed exactly once, when the
 /// job's result post arrives.
 class _PendingJob {
-  _PendingJob(this.completer, this.port, this.cleanup, this.buildResult);
+  _PendingJob(
+    this.completer,
+    this.port,
+    this.cleanup,
+    this.buildResult, {
+    required this.zone,
+  });
+
+  /// The zone the job's sources and sinks are called in.
+  final Zone zone;
 
   final Completer<JobResult> completer;
   final RawReceivePort port;
 
-  /// Closes the port, closes non-kept callables, destroys + frees
+  /// Closes the port, closes non-kept request ports, destroys + frees
   /// non-kept buffers, frees the FFI argument arrays.
   final void Function({required bool freeKept}) cleanup;
 
@@ -89,8 +100,25 @@ class _PendingJob {
 }
 
 /// One Rust lane thread with its engine state. Decision-free.
-class NativeExecutor implements Executor {
-  NativeExecutor._(this.executorKey);
+///
+/// The thread belongs to the isolate that booted it: an isolate that dies
+/// (a hot restart, the end of `Isolate.run`) runs no Dart code, so a native
+/// finalizer ends the thread then. While the isolate lives the pool holds the
+/// executor, so it runs for no other reason.
+class NativeExecutor implements Executor, ffi.Finalizable {
+  NativeExecutor._(this.executorKey) {
+    _atIsolateEnd.attach(
+      this,
+      ffi.Pointer.fromAddress(executorKey),
+      detach: this,
+    );
+  }
+
+  static final _atIsolateEnd = ffi.NativeFinalizer(
+    ffi.Native.addressOf<
+      ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>
+    >(bindings.executorTerminateToken),
+  );
 
   /// The thread's key in the Rust lane table. Internal: tests replay
   /// messages against it.
@@ -120,8 +148,9 @@ class NativeExecutor implements Executor {
   void terminate() {
     if (_terminated) return;
     _terminated = true;
-    // Rust: flag + wake + close mailbox. After this returns, no notify
-    // callback will ever fire for this thread.
+    _atIsolateEnd.detach(this);
+    // Rust: flag + wake + close mailbox. After this returns the thread posts
+    // no further request.
     bindings.executorTerminate(executorKey);
     _lane?._abandon();
   }
@@ -149,6 +178,10 @@ class NativeLease implements Lease {
   /// The lease this lane holds. Internal: tests replay messages under it.
   int get lease => _lease;
   final Map<int, _PendingJob> _pending = {};
+
+  /// The first error a source or sink threw since the last job posted. The
+  /// thread runs one job at a time, so it belongs to the job that posts next.
+  HostFailure? _hostFailure;
   final Set<_HeldChannel> _held = {};
 
   /// True once [drain] ran: no job is accepted, and the lane is done when
@@ -172,31 +205,27 @@ class NativeLease implements Lease {
     final sourceCount = job.sources.length;
     final sinkCount = job.sinks.length;
     final srcBufs = calloc<ffi.Pointer<ffi.Uint8>>(sourceCount);
-    final srcNotify =
-        calloc<ffi.Pointer<ffi.NativeFunction<ffi.Void Function()>>>(
-          sourceCount,
-        );
+    final srcNotify = calloc<ffi.Int64>(sourceCount);
     final srcLengths = calloc<ffi.Int64>(sourceCount);
     final srcKeeps = calloc<ffi.Uint8>(sourceCount);
     final snkBufs = calloc<ffi.Pointer<ffi.Uint8>>(sinkCount);
-    final snkNotify =
-        calloc<ffi.Pointer<ffi.NativeFunction<ffi.Void Function()>>>(sinkCount);
+    final snkNotify = calloc<ffi.Int64>(sinkCount);
 
     final readChannels = <int, ReadChannelBuffer>{};
-    final readCallables = <int, ffi.NativeCallable<ffi.Void Function()>>{};
+    final readRequests = <int, RawReceivePort>{};
     final writeChannels = <int, WriteChannelBuffer>{};
-    final writeCallables = <int, ffi.NativeCallable<ffi.Void Function()>>{};
+    final writeRequests = <int, RawReceivePort>{};
 
     for (var i = 0; i < sourceCount; i++) {
       final buffer = ReadChannelBuffer(
         bindings.channelReadWindow(job.sources[i].length, sourceCount),
       );
       bindings.channelInitRead(buffer.ptr, buffer.capacity);
-      final callable = _readListener(buffer, job.sources[i]);
+      final requests = _readRequests(buffer, job.sources[i]);
       readChannels[i] = buffer;
-      readCallables[i] = callable;
+      readRequests[i] = requests;
       srcBufs[i] = buffer.ptr;
-      srcNotify[i] = callable.nativeFunction;
+      srcNotify[i] = requests.sendPort.nativePort;
       srcLengths[i] = job.sources[i].length;
       srcKeeps[i] = job.keepSources.contains(i) ? 1 : 0;
     }
@@ -204,11 +233,11 @@ class NativeLease implements Lease {
     for (var i = 0; i < sinkCount; i++) {
       final buffer = WriteChannelBuffer();
       bindings.channelInitWrite(buffer.ptr);
-      final callable = _writeListener(buffer, job.sinks[i]);
+      final requests = _writeRequests(buffer, job.sinks[i]);
       writeChannels[i] = buffer;
-      writeCallables[i] = callable;
+      writeRequests[i] = requests;
       snkBufs[i] = buffer.ptr;
-      snkNotify[i] = callable.nativeFunction;
+      snkNotify[i] = requests.sendPort.nativePort;
     }
 
     // ── Result port + lifecycle ──
@@ -221,12 +250,12 @@ class NativeLease implements Lease {
         if (!freeKept && job.keepSources.contains(i)) {
           continue; // promoted to held
         }
-        readCallables[i]!.close();
+        readRequests[i]!.close();
         bindings.channelDestroyRead(readChannels[i]!.ptr);
         readChannels[i]!.free();
       }
       for (var i = 0; i < sinkCount; i++) {
-        writeCallables[i]!.close();
+        writeRequests[i]!.close();
         bindings.channelDestroyWrite(writeChannels[i]!.ptr);
         writeChannels[i]!.free();
       }
@@ -244,22 +273,31 @@ class NativeLease implements Lease {
       final readerGone = <int>{};
       for (final i in job.keepSources) {
         final buffer = readChannels[i];
-        final callable = readCallables[i];
-        if (buffer == null || callable == null) continue;
-        final held = _HeldChannel(buffer, callable);
+        final requests = readRequests[i];
+        if (buffer == null || requests == null) continue;
+        final held = _HeldChannel(buffer, requests);
         _held.add(held);
         holds[i] = held;
         if (buffer.readerGone) readerGone.add(i);
       }
+      final failure = _hostFailure;
+      _hostFailure = null;
       return JobResult(
         bytes,
         holds,
+        hostFailure: failure,
         readerGone: readerGone,
         executorDied: bindings.executorIsDead(_executorKey) != 0,
       );
     }
 
-    final pendingJob = _PendingJob(completer, port, cleanup, buildResult);
+    final pendingJob = _PendingJob(
+      completer,
+      port,
+      cleanup,
+      buildResult,
+      zone: job.zone,
+    );
     _pending[job.jobId] = pendingJob;
 
     port.handler = (dynamic message) {
@@ -421,15 +459,17 @@ class NativeLease implements Lease {
 
   // ── I/O serving (main isolate, async, never blocks the lane) ──
 
-  ffi.NativeCallable<ffi.Void Function()> _readListener(
-    ReadChannelBuffer buffer,
-    DataSource source,
-  ) {
-    return ffi.NativeCallable<ffi.Void Function()>.listener(() async {
+  /// The zone of the job the thread is running, the oldest one pending: a
+  /// channel a handle holds is read by a later job than the one that made it.
+  Zone get _runningZone =>
+      _pending.isEmpty ? Zone.current : _pending.values.first.zone;
+
+  RawReceivePort _readRequests(ReadChannelBuffer buffer, DataSource source) {
+    Future<void> serve() async {
       final request = buffer.requestSeq;
       // The job may have ended, or the engine may have moved on to a newer
       // request, while the source was busy: either way this answer is not
-      // wanted, and the newer request has its own listener.
+      // wanted, and the newer request has its own message.
       bool stale() => buffer.freed || buffer.requestSeq != request;
       try {
         final bytes = await readExactly(
@@ -441,18 +481,18 @@ class NativeLease implements Lease {
         buffer.responseLength = bytes.length;
         buffer.writeResponseData(bytes);
         buffer.respond(request, flagReady);
-      } catch (_) {
+      } catch (error, stack) {
         if (stale()) return;
+        _hostFailure ??= (error: error, stack: stack);
         buffer.respond(request, flagError);
       }
-    });
+    }
+
+    return RawReceivePort((Object? _) => _runningZone.run(serve));
   }
 
-  ffi.NativeCallable<ffi.Void Function()> _writeListener(
-    WriteChannelBuffer buffer,
-    DataSink sink,
-  ) {
-    return ffi.NativeCallable<ffi.Void Function()>.listener(() async {
+  RawReceivePort _writeRequests(WriteChannelBuffer buffer, DataSink sink) {
+    Future<void> serve() async {
       final request = buffer.requestSeq;
       // As for reads: a freed buffer, or a newer chunk already posted,
       // makes this acknowledgement unwanted.
@@ -469,10 +509,13 @@ class NativeLease implements Lease {
         await Future<void>.value(sink.write(chunk));
         if (stale()) return;
         buffer.respond(request, flagAck);
-      } catch (_) {
+      } catch (error, stack) {
         if (stale()) return;
+        _hostFailure ??= (error: error, stack: stack);
         buffer.respond(request, flagError);
       }
-    });
+    }
+
+    return RawReceivePort((Object? _) => _runningZone.run(serve));
   }
 }

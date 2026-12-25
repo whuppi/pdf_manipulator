@@ -63,6 +63,56 @@ void registerAbortTests(Pdf Function() createPdf) {
       expect(sink.length, greaterThan(0));
     }, timeout: t(2));
 
+    group('a compress that ends badly aborts its sink once', () {
+      Future<Uint8List> encrypted(Pdf pdf) async {
+        final sink = TestSink();
+        await pdf.resave(
+          PdfInput(src(fTwoPageMarkers)),
+          sink,
+          save: const PdfSave.full(
+            encryption: PdfEncryption.password(
+              ownerPassword: 'owner-pw',
+              userPassword: 'user-pw',
+            ),
+          ),
+        );
+        return sink.takeBytes();
+      }
+
+      test('a password it was not given', () async {
+        final pdf = createPdf();
+        final sink = CountingSink();
+        await expectLater(
+          pdf.compress(PdfInput(src(await encrypted(pdf))), sink),
+          throwsA(isA<PdfError>()),
+        );
+        await sink.close();
+        expect(sink.writes, 0);
+        _expectAbortedOnce(sink);
+      }, timeout: t(2));
+
+      test('a sink that fails', () async {
+        final pdf = createPdf();
+        final sink = CountingSink(failOnWrite: 1);
+        await expectLater(
+          pdf.compress(PdfInput(src(fTwoPageMarkers)), sink),
+          throwsA(isNot(isA<PdfCancelled>())),
+        );
+        await sink.close();
+        _expectAbortedOnce(sink);
+      }, timeout: t(2));
+
+      test('a cancel', () async {
+        final pdf = createPdf();
+        final sink = CountingSink();
+        final task = pdf.compress(PdfInput(src(fTwoPageMarkers)), sink);
+        task.cancel();
+        await expectLater(task, throwsA(isA<PdfCancelled>()));
+        await sink.close();
+        _expectAbortedOnce(sink);
+      }, timeout: t(2));
+    });
+
     test(
       'a cancelled save aborts its sink once, then the owner closes it',
       () async {

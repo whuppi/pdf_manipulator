@@ -28,6 +28,10 @@ Future<String> _text(
 
 // Optional: force a specific web I/O mode via --dart-define=PDF_IO_MODE=jspi|atomics|opfs|asyncify
 const _modeOverride = String.fromEnvironment('PDF_IO_MODE');
+
+/// Whether the runner served the page with the isolation headers, set with
+/// PDF_IO_MODE.
+const _pageIsolated = bool.fromEnvironment('PDF_PAGE_ISOLATED');
 PdfIoMode? get _forceMode => switch (_modeOverride) {
       'jspi' => PdfIoMode.jspi,
       'atomics' => PdfIoMode.atomics,
@@ -47,10 +51,10 @@ void main() {
   tearDown(() => pdf.dispose());
 
   // The page a real app has: Atomics runs only on a page its server isolated
-  // with the COOP and COEP headers, and every other mode runs on a page that
-  // is not isolated. The runner script sets the headers per mode.
+  // with the COOP and COEP headers, and every other mode runs with or without
+  // them. The runner script sets the headers and says which it did.
   testWidgets(
-    'the page is isolated exactly when the mode is Atomics',
+    'the page is isolated as the runner served it',
     (t) async {
       final mode = _forceMode!;
       final doc = await pdf.open(PdfInput(_src(minimalPdf)));
@@ -59,7 +63,8 @@ void main() {
         'mode=${pdf.ioMode?.name} crossOriginIsolated=$crossOriginIsolated',
       );
       expect(pdf.ioMode, mode);
-      expect(crossOriginIsolated, mode == PdfIoMode.atomics);
+      expect(crossOriginIsolated, _pageIsolated);
+      if (mode == PdfIoMode.atomics) expect(_pageIsolated, isTrue);
     },
     skip: _forceMode == null || crossOriginIsolated == null,
   );

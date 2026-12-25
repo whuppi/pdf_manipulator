@@ -17,10 +17,12 @@
 //
 // INTERNAL — used by the Router and the pool only.
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:pdf_manipulator/src/types/data_sink.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
+import 'package:pdf_manipulator/src/types/host_failure.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
 
 /// The message of the typed error a handle or job gets after its executor's
@@ -63,7 +65,12 @@ class Job {
     required this.keepSources,
     this.holdGroupId,
     this.writesDocument = false,
-  });
+    Zone? zone,
+  }) : zone = zone ?? Zone.current;
+
+  /// The zone the job's sources and sinks are called in, which tells the
+  /// Router that an op started there waits for this job.
+  final Zone zone;
 
   /// Router-assigned identity (single-threaded counter — the one
   /// owner of job identity on this platform).
@@ -104,7 +111,11 @@ class JobResult {
     this.holds, {
     this.executorDied = false,
     this.readerGone = const {},
+    this.hostFailure,
   });
+
+  /// The first error of the caller's source or sink during the job, if any.
+  final HostFailure? hostFailure;
 
   /// The indices of [holds] whose readers the engine has dropped: nothing
   /// reads those channels any more. A lane that cannot tell names none.
@@ -203,6 +214,11 @@ abstract interface class ExecutorBooter {
   /// How many lanes run at once when the caller doesn't override it, sized
   /// from the platform's CPU count.
   int get defaultConcurrency;
+
+  /// Whether the pool boots an executor as it is created, which costs nothing
+  /// where the engine is in the app. False where a boot downloads it: the pool
+  /// then boots one at the first use of an instance.
+  bool get warmsAtCreation;
 
   /// What the executors of this booter are: booters with the same key boot
   /// interchangeable executors and share one pool.

@@ -123,6 +123,47 @@ void registerBuilderTests(Pdf Function() createPdf) {
       expect(zippedText, contains('The quick brown fox'));
     }, timeout: t(3));
 
+    test('a page the builder has moved past refuses to write', () async {
+      final builder = await createPdf().build();
+      addTearDown(builder.dispose);
+      final first = await builder.addPage();
+      await first.text('on the first page');
+      final second = await builder.addPage();
+      expect(() => first.text('late'), throwsStateError);
+      expect(() => first.paragraph('late'), throwsStateError);
+      expect(
+        () => first.text('late', link: PdfLink.url('https://example.com')),
+        throwsStateError,
+      );
+      expect(
+        () => first.image(
+          src(minimalPng),
+          const PdfRect(x: 0, y: 0, width: 10, height: 10),
+        ),
+        throwsStateError,
+      );
+      await second.text('on the second page');
+      final linked = second.text(
+        'a link',
+        link: PdfLink.url('https://example.com'),
+      );
+      expect(builder.addPage, throwsStateError);
+      await linked;
+      final sink = TestSink();
+      await builder.save(sink);
+      await builder.dispose();
+      final doc = await createPdf().open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
+      expect(
+        await extractTextToString(doc, pages: const PdfPages.single(0)),
+        allOf(contains('first page'), isNot(contains('late'))),
+      );
+      expect(
+        await extractTextToString(doc, pages: const PdfPages.single(1)),
+        contains('second page'),
+      );
+    }, timeout: t(3));
+
     test('double dispose is safe', () async {
       final builder = await createPdf().build();
       addTearDown(builder.dispose);

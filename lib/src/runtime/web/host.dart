@@ -17,6 +17,9 @@ part of 'lease.dart';
 // typed `EventStreamProviders` statics.
 const _messageEvents = web.EventStreamProvider<web.MessageEvent>('message');
 const _errorEvents = web.EventStreamProvider<web.Event>('error');
+const _messageErrorEvents = web.EventStreamProvider<web.MessageEvent>(
+  'messageerror',
+);
 
 // ── Host ────────────────────────────────────────────────────────────
 
@@ -101,15 +104,26 @@ class WebExecutorBooter implements ExecutorBooter {
 
   static bool _sessionStarted = false;
 
+  /// The page's lock manager, or null where it has none: `navigator.locks`
+  /// exists only in a secure context, which a page served over plain http from
+  /// another host than localhost is not. Without it no death of a page or a
+  /// worker is ever proven, so nothing is reclaimed.
+  static web.LockManager? get _locks {
+    final locks = (web.window.navigator as JSObject)['locks'];
+    return locks == null ? null : locks as web.LockManager;
+  }
+
   static void _startSessionOnce() {
     if (_sessionStarted) return;
     _sessionStarted = true;
+    final locks = _locks;
+    if (locks == null) return;
     // Hold this session's lock until the page dies — the browser
     // releases it on tab close/crash, which is exactly the liveness
     // signal the reclaimer keys on.
     final never = Completer<JSAny?>();
     unawaited(
-      web.window.navigator.locks
+      locks
           .request(
             _sessionLockName(opfsSessionId),
             ((web.Lock? lock) => never.future.toJS).toJS,
@@ -152,6 +166,8 @@ class WebExecutorBooter implements ExecutorBooter {
     String rootDir, {
     bool removeRoot = false,
   }) async {
+    final locks = _locks;
+    if (locks == null) return; // no directory is ever proven dead
     final web.FileSystemDirectoryHandle top;
     final web.FileSystemDirectoryHandle ours;
     try {
@@ -173,7 +189,7 @@ class WebExecutorBooter implements ExecutorBooter {
 
     for (final session in sessions) {
       if (session == opfsSessionId) continue;
-      await web.window.navigator.locks
+      await locks
           .request(
             _sessionLockName(session, rootDir),
             web.LockOptions(ifAvailable: true),
@@ -210,12 +226,12 @@ class WebExecutorBooter implements ExecutorBooter {
   ///
   /// The worker's liveness lock is the proof of death (the same signal
   /// OPFS session reclaim keys on); a used OPFS worker's directory is
-  /// deleted under the same grant. Where Web Locks are unavailable
-  /// (non-secure context) no death signal exists, and the next session
-  /// sweep remains the OPFS backstop.
+  /// deleted under the same grant.
   static Future<void> _reapDeadWorker(WebExecutor worker) async {
+    final locks = _locks;
+    if (locks == null) return;
     try {
-      await web.window.navigator.locks
+      await locks
           .request(
             worker.lockName,
             ((web.Lock? lock) {
@@ -228,7 +244,7 @@ class WebExecutorBooter implements ExecutorBooter {
           )
           .toDart;
     } catch (_) {
-      // No death signal available — the session sweep reclaims it.
+      // The browser refused the lock: the session sweep reclaims it.
     }
   }
 
@@ -342,9 +358,18 @@ class WebExecutorBooter implements ExecutorBooter {
       'system with sync access handles in a worker, which this browser does '
       'not have, and asyncify needs the '
       'Asyncify wasm, which the app did not ship (set asyncify: true under '
-      'hooks: user_defines: pdf_manipulator: and run $_setupCommand).',
+      'hooks: user_defines: pdf_manipulator: and run $_setupCommand).'
+      '$_insecureNote',
     );
   }
+
+  /// What a page that is not a secure context lacks, appended to a refusal it
+  /// can cause; empty on a secure page.
+  static String get _insecureNote => web.window.isSecureContext
+      ? ''
+      : ' This page is not a secure context (plain http on a host other than '
+            'localhost), so it has no origin private file system and no '
+            'SharedArrayBuffer: serve it over https.';
 
   static const _setupCommand = setupCommand;
 
@@ -369,6 +394,10 @@ class WebExecutorBooter implements ExecutorBooter {
   /// Per location and module: the compile that location got, null when it
   /// failed.
   static final Map<String, Future<JSObject?>> _compilesInFlight = {};
+
+  /// A boot fetches the engine, so none runs before an instance is used.
+  @override
+  bool get warmsAtCreation => false;
 
   @override
   String get poolKey => '$_laneWorkerUrl#${_forceMode?.name ?? 'auto'}';
@@ -634,7 +663,9 @@ class WebExecutorBooter implements ExecutorBooter {
                   'its workers have no sync access handle',
     };
     if (lacks != null) {
-      throw PdfUnsupported('webIoMode ${mode.name} cannot run here: $lacks.');
+      throw PdfUnsupported(
+        'webIoMode ${mode.name} cannot run here: $lacks.$_insecureNote',
+      );
     }
   }
 
@@ -937,6 +968,8 @@ class WebExecutor implements Executor {
   final String _assetsAt;
   WebLease? _lane;
   StreamSubscription<web.MessageEvent>? _sub;
+  StreamSubscription<web.Event>? _errors;
+  StreamSubscription<web.MessageEvent>? _messageErrors;
   int _lastLease = 0;
   int _heapBytes = 0;
   int _memBytes = 0;
@@ -985,11 +1018,25 @@ class WebExecutor implements Executor {
   /// `resetDone`. A diagnostic: no decision reads it.
   int get heldBytes => _heldBytes;
 
-  /// Routes the worker's messages to the lane that holds the lease now.
+  /// Routes the worker's messages to the lane that holds the lease now, and
+  /// its failures for as long as it lives.
   void attach() {
     _sub = _messageEvents.forTarget(js).listen((event) {
       _lane?.deliver(event.data as JSObject?);
     });
+    _errors = _errorEvents.forTarget(js).listen((event) {
+      event.preventDefault();
+      _failed();
+    });
+    _messageErrors = _messageErrorEvents.forTarget(js).listen((_) => _failed());
+  }
+
+  /// The worker threw outside a job's own handling, or sent a message that
+  /// cannot be read: it cannot be trusted to answer, so it ends as a trapped
+  /// engine does.
+  void _failed() {
+    _dead = true;
+    _lane?.workerFailed();
   }
 
   /// Starts a new lease and returns its lane. One counter per worker: ids
@@ -1008,7 +1055,11 @@ class WebExecutor implements Executor {
     // Browser terminate: frees the worker, its WASM heap, and every open
     // SyncAccessHandle in one stroke. Nothing can call back after.
     unawaited(_sub?.cancel());
+    unawaited(_errors?.cancel());
+    unawaited(_messageErrors?.cancel());
     _sub = null;
+    _errors = null;
+    _messageErrors = null;
     js.terminate();
     _lane?._abandon();
     unawaited(WebExecutorBooter._reapDeadWorker(this));

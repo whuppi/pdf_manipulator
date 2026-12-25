@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 import 'package:pdf_manipulator/src/types/data_sink.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/host_failure.dart';
 import 'package:pdf_manipulator/src/types/pdf_annotation.dart';
 import 'package:pdf_manipulator/src/types/pdf_attachment.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
@@ -135,6 +136,17 @@ class SharedBridge extends PdfBridge {
       }
     }();
     return PdfTask.internal(future, hook);
+  }
+
+  /// Frees the engine handle [handleId] with its dispose [op]. A cancelled
+  /// answer means the instance was disposed, which ended the lane that held
+  /// the handle: there is nothing left to free.
+  Future<void> _disposeOnEngine(EngineOp op, int handleId) async {
+    try {
+      await _exec(op, {'handleId': handleId});
+    } on PdfCancelled {
+      // The handle went with its lane.
+    }
   }
 
   /// Opens a handle on [input], which the call owns: the engine holds its

@@ -20,6 +20,32 @@ class _SharedBuilderHandle extends BridgeBuilderHandle {
   /// until the first image is added.
   int? _heldResourceId;
 
+  /// How many pages have been asked for. The engine writes into the last one,
+  /// so only that page's handle may write.
+  int _pages = 0;
+
+  /// Page calls that are still sending what they attach.
+  int _attaching = 0;
+
+  @override
+  bool get attaching => _attaching > 0;
+
+  /// Numbers the page [add] adds, at the call: ops issued after it reach the
+  /// engine after it. A page that was never added gives its number back.
+  PdfTask<T> _addingPage<T>(PdfTask<T> Function(int page) add) {
+    final page = ++_pages;
+    final task = add(page);
+    task
+        .then<void>(
+          (_) {},
+          onError: (Object _) {
+            if (_pages == page) _pages--;
+          },
+        )
+        .ignore();
+    return task;
+  }
+
   /// Runs [op] with [source] held until the builder is disposed: the engine
   /// reads an image from it when the builder is saved, not when it is added.
   PdfTask<Map<String, Object?>> _holdingSource(
@@ -55,28 +81,31 @@ class _SharedBuilderHandle extends BridgeBuilderHandle {
       });
 
   @override
-  PdfTask<BridgePageBuilderHandle> addPage(PdfPageSize size) => _exec(
-    EngineOp.builderAddPage,
-    _pageSizeArgs(size),
-  ).map((_) => _SharedPageBuilderHandle(this, _bridge, _handleId, scope));
+  PdfTask<BridgePageBuilderHandle> addPage(PdfPageSize size) => _addingPage(
+    (page) => _exec(EngineOp.builderAddPage, _pageSizeArgs(size)).map(
+      (_) => _SharedPageBuilderHandle(this, _bridge, _handleId, scope, page),
+    ),
+  );
 
   @override
   PdfTask<BridgePageBuilderHandle> addImagePage(
     DataSource imageData, {
     PdfImagePage page = const PdfImagePage(),
-  }) => _holdingSource(
-    EngineOp.builderAddImagePage,
-    {
-      'sourceLength': imageData.length,
-      if (page.size case PdfImagePageSizeFixed(:final size)) ...{
-        'width': size.width,
-        'height': size.height,
-      },
-      'fit': page.fit.wire,
-      'margin': page.margin,
-    },
-    imageData,
-  ).map((_) => _SharedPageBuilderHandle(this, _bridge, _handleId, scope));
+  }) => _addingPage(
+    (number) =>
+        _holdingSource(EngineOp.builderAddImagePage, {
+          'sourceLength': imageData.length,
+          if (page.size case PdfImagePageSizeFixed(:final size)) ...{
+            'width': size.width,
+            'height': size.height,
+          },
+          'fit': page.fit.wire,
+          'margin': page.margin,
+        }, imageData).map(
+          (_) =>
+              _SharedPageBuilderHandle(this, _bridge, _handleId, scope, number),
+        ),
+  );
 
   @override
   PdfTask<void> save(DataSink output, {bool deflate = true}) => _bridge._exec(
@@ -87,7 +116,7 @@ class _SharedBuilderHandle extends BridgeBuilderHandle {
   );
   @override
   Future<void> dispose() async {
-    await _bridge._exec(EngineOp.builderDispose, {'handleId': _handleId});
+    await _bridge._disposeOnEngine(EngineOp.builderDispose, _handleId);
     final resourceId = _heldResourceId;
     if (resourceId != null) {
       await _bridge._transport.releaseSource(resourceId);
@@ -118,11 +147,18 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     this._bridge,
     this._handleId,
     this._scope,
+    this._page,
   );
   final _SharedBuilderHandle _builder;
   final SharedBridge _bridge;
   final int _handleId;
   final CancelHook? _scope;
+
+  /// This page's number in the builder, from 1.
+  final int _page;
+
+  @override
+  bool get ended => _page != _builder._pages;
 
   PdfTask<void> _op(PageOp op, [Map<String, Object?> extra = const {}]) =>
       _bridge._exec(EngineOp.builderPageOp, {
@@ -136,12 +172,20 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
   PdfTask<void> _sequence(
     PdfTask<void> Function() first,
     List<PdfTask<void> Function()?> then,
-  ) => PdfTask.group((hook) async {
-    await hook.guard(first());
-    for (final step in then) {
-      if (step != null) await hook.guard(step());
-    }
-  });
+  ) {
+    final steps = then.nonNulls.toList();
+    if (steps.isNotEmpty) _builder._attaching++;
+    return PdfTask.group((hook) async {
+      try {
+        await hook.guard(first());
+        for (final step in steps) {
+          await hook.guard(step());
+        }
+      } finally {
+        if (steps.isNotEmpty) _builder._attaching--;
+      }
+    });
+  }
 
   /// The ops that anchor [link] and [markup] on the text just written.
   List<PdfTask<void> Function()?> _anchors(PdfLink? link, PdfMarkup? markup) =>
@@ -224,6 +268,7 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     ...codec.encodeRectArgs(bounds),
     if (altText != null) 'altText': altText,
   }, imageData);
+
   @override
   PdfTask<void> watermark(String text) => _op(PageOp.watermark, {'text': text});
   @override

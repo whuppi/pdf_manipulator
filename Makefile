@@ -5,7 +5,7 @@
        example-web-setup test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
        test-example test-example-matrix test-example-macos test-example-trimmed test-example-linux test-example-windows \
        test-example-android test-example-ios test-example-device \
-       test-example-web test-example-web-jspi test-example-web-atomics test-example-web-opfs test-example-web-asyncify \
+       test-example-web test-example-web-jspi test-example-web-atomics test-example-web-opfs test-example-web-asyncify test-example-web-wasm \
        verify verify-android verify-ios verify-macos \
        verify-linux verify-windows verify-web \
        clean hooks
@@ -648,6 +648,7 @@ test-ops-asyncify: $(ASYNCIFY_OUT)
 	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(ASYNCIFY_TIMEOUT) test/ops/runners/web_asyncify_runner_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-asyncify.json)
 	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode.json)
 	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_content_policy_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-content-policy.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_insecure_page_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-insecure-page.json)
 	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(COI_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p $(BROWSER)-coi --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode-coi.json)
 
 # Keep guarantee verifier: core-only build must drop the heavy modules
@@ -789,11 +790,12 @@ test-rust-run:
 # make test-example-android      Android (needs booted emulator).
 # make test-example-ios          iOS (needs booted simulator).
 # make test-example-device       Custom device (DEVICE=emulator-5554).
-# make test-example-web          Chrome: all 4 web modes.
+# make test-example-web          Chrome: all 4 web modes, and dart2wasm.
 # make test-example-web-jspi     Chrome: JSPI mode.
 # make test-example-web-atomics  Chrome: Atomics mode.
 # make test-example-web-opfs     Chrome: OPFS mode.
 # make test-example-web-asyncify Chrome: Asyncify mode.
+# make test-example-web-wasm     Chrome: the app compiled by dart2wasm.
 
 # GTK check — CI auto-installs, dev gets error with instructions.
 define ensure_gtk
@@ -889,7 +891,7 @@ test-example-device:
 # One definition per mode; the aggregate is their union, and the setup runs
 # once per make invocation however many modes it serves. The example's pubspec
 # sets asyncify: true, so its setup needs both modules.
-test-example-web: test-example-web-jspi test-example-web-atomics test-example-web-opfs test-example-web-asyncify
+test-example-web: test-example-web-jspi test-example-web-atomics test-example-web-opfs test-example-web-asyncify test-example-web-wasm
 
 example-web-setup: $(WASM_OUT) $(ASYNCIFY_OUT)
 	$(call setup_example_web)
@@ -905,6 +907,13 @@ test-example-web-opfs: example-web-setup
 
 test-example-web-asyncify: example-web-setup
 	$(call run_example_web,Asyncify,asyncify)
+
+# The same smoke test with the package and the example compiled by dart2wasm,
+# whose interop differs from dart2js's, in every mode such an app can reach.
+# The tool serves the build itself: `flutter drive` isolates every dart2wasm
+# page.
+test-example-web-wasm: example-web-setup
+	$(DART) tool/web_wasm_smoke.dart $(FLUTTER)
 
 # ═══════════════════════════════════════════════════════════════════
 # § 7 — Verify (prove release builds work, output thrown away)

@@ -1,6 +1,7 @@
 // Lifecycle — dispose, double dispose, error recovery, garbage input.
 // Cross-cutting behavior that applies to all handle types.
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart';
@@ -11,6 +12,19 @@ import '../../harness/cancel_pages.dart';
 import '../../harness/extract_text.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
+
+/// A sink that awaits [call] before it takes a chunk.
+class _CallingSink extends TestSink {
+  _CallingSink(this.call);
+
+  final Future<Object?> Function() call;
+
+  @override
+  Future<void> write(Uint8List chunk) async {
+    await call();
+    await super.write(chunk);
+  }
+}
 
 void registerLifecycleTests(Pdf Function() createPdf) {
   group('lifecycle', () {
@@ -107,6 +121,119 @@ void registerLifecycleTests(Pdf Function() createPdf) {
       sw.stop();
       expect(sw.elapsedMilliseconds, lessThan(2000));
     }, timeout: t(1));
+
+    // ── A handle disposed with, or after, its Pdf ──
+
+    // Flutter's State.dispose() is synchronous: it calls handle.dispose() and
+    // pdf.dispose() one after the other without awaiting either.
+    for (final (name, handleFirst, awaited) in const [
+      ('the handle then the Pdf, not awaited', true, false),
+      ('the Pdf then the handle, not awaited', false, false),
+      ('the handle then the Pdf, awaited', true, true),
+      ('the Pdf then the handle, awaited', false, true),
+    ]) {
+      test('dispose $name, completes for every kind of handle', () async {
+        for (final kind in ['doc', 'editor', 'builder']) {
+          final pdf = createPdf();
+          final source = ClosableSource(minimalPdf);
+          final appended = ClosableSource(minimalPdf);
+          late Future<void> Function() dispose;
+          switch (kind) {
+            case 'doc':
+              final doc = await pdf.open(PdfInput.owning(() => source));
+              dispose = doc.dispose;
+            case 'editor':
+              final editor = await pdf.edit(PdfInput.owning(() => source));
+              await editor.appendPages(PdfInput.owning(() => appended));
+              dispose = editor.dispose;
+            case 'builder':
+              dispose = (await pdf.build()).dispose;
+          }
+          if (awaited) {
+            if (handleFirst) {
+              await dispose();
+              await pdf.dispose();
+            } else {
+              await pdf.dispose();
+              await dispose();
+            }
+          } else {
+            final first = handleFirst ? dispose() : pdf.dispose();
+            final second = handleFirst ? pdf.dispose() : dispose();
+            await Future.wait([first, second]);
+          }
+          expect(source.closes, kind == 'builder' ? 0 : 1, reason: kind);
+          expect(appended.closes, kind == 'editor' ? 1 : 0, reason: kind);
+        }
+      }, timeout: t(2));
+    }
+
+    // ── A callback that calls back into its own lane ──
+
+    group('an op that would wait behind the callback awaiting it', () {
+      test('throws from a render sink factory', () async {
+        final pdf = createPdf();
+        final doc = await pdf.open(PdfInput(src(minimalPdf)));
+        addTearDown(pdf.dispose);
+        await expectLater(
+          doc.render((target) async {
+            await doc.pageInfo();
+            return TestSink();
+          }),
+          throwsA(failedBy(isStateError)),
+        );
+        expect(await doc.pageInfo(), isNotEmpty, reason: 'the doc is whole');
+      }, timeout: t(2));
+
+      test('fails a save whose sink awaits its editor', () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+        addTearDown(pdf.dispose);
+        await expectLater(
+          editor.save(_CallingSink(editor.pageCount)),
+          throwsA(failedBy(isStateError)),
+        );
+        expect(await editor.pageCount(), 1);
+      }, timeout: t(2));
+
+      test('runs on another lane, or throws where there is none', () async {
+        final one = Pdf(config: const PdfConfig(concurrency: 1));
+        addTearDown(one.dispose);
+        final blocked = await one.open(PdfInput(src(minimalPdf)));
+        await expectLater(
+          blocked.render((target) async {
+            await one.info(PdfInput(src(minimalPdf)));
+            return TestSink();
+          }),
+          throwsA(failedBy(isStateError)),
+        );
+        final two = Pdf(config: const PdfConfig(concurrency: 2));
+        addTearDown(two.dispose);
+        final doc = await two.open(PdfInput(src(minimalPdf)));
+        final pages = await doc.render((target) async {
+          final info = await two.info(PdfInput(src(minimalPdf)));
+          expect(info.pageCount, 1);
+          return TestSink();
+        });
+        expect(pages, hasLength(1));
+      }, timeout: t(3));
+
+      test('runs once the callback and its job are over', () async {
+        final pdf = createPdf();
+        addTearDown(pdf.dispose);
+        final doc = await pdf.open(PdfInput(src(minimalPdf)));
+        final later = Completer<int>();
+        await doc.render((target) async {
+          unawaited(
+            Future<void>.delayed(const Duration(milliseconds: 300), () async {
+              later.complete((await doc.pageInfo()).length);
+            }),
+          );
+          return TestSink();
+        });
+        expect(await later.future, 1);
+      }, timeout: t(3));
+    });
 
     // ── Doc handle dispose ──
 

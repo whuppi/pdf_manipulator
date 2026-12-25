@@ -71,6 +71,29 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
       return pdf;
     }
 
+    test('constructing a Pdf fetches nothing; ensureInitialized starts the '
+        'engine', () async {
+      await server.begin(const []);
+      final pdf = pdfOn();
+      await Future<void>.delayed(const Duration(seconds: 2));
+      await server.settle();
+      expect(server.requests, isEmpty, reason: 'Pdf() alone asks for nothing');
+      await pdf.ensureInitialized();
+      for (
+        var i = 0;
+        i < 200 && server.asked(_partPath(module, 0)).isEmpty;
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await server.settle();
+      }
+      expect(
+        server.asked(_partPath(module, 0)),
+        isNotEmpty,
+        reason: 'the warm worker boots without an operation',
+      );
+    }, timeout: t(20));
+
     test('the manifest is fetched once, the parts of one module once each, and '
         'no whole wasm', () async {
       await server.begin(const []);

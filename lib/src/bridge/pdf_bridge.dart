@@ -469,6 +469,11 @@ abstract class BridgeBuilderHandle {
   /// [BridgeDocHandle.scope]); the page builders it returns inherit it.
   CancelHook? scope;
 
+  /// Whether a page call is still sending what it attaches (a link, a markup,
+  /// a field's scripts): the engine writes those into its last page, so no
+  /// page may be added yet.
+  bool get attaching;
+
   /// Sets the document metadata.
   PdfTask<void> setMetadata(PdfMetadata metadata);
 
@@ -491,6 +496,9 @@ abstract class BridgeBuilderHandle {
 
 /// Handle to a single page being built.
 abstract class BridgePageBuilderHandle {
+  /// Whether a later page was added, which is where the engine writes now.
+  bool get ended;
+
   /// Sets the current font by [name] and [size].
   PdfTask<void> setFont(String name, double size);
 

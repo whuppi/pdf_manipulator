@@ -560,12 +560,7 @@ Map<String, Object?> encodePages(PdfPages pages) => switch (pages) {
   PdfPagesRange(:final start, :final end) => {
     'pages': [for (var i = start; i < end; i++) i],
   },
-  // The page count is the document's as it is when the edit runs, which
-  // only the editor handle can ask for: it resolves a `from` selection into
-  // a range before it encodes.
-  PdfPagesFrom() => throw const PdfEngineFailed(
-    'a page selection from a page is resolved before it is encoded',
-  ),
+  PdfPagesFrom(:final start) => {'pagesFrom': start},
 };
 
 /// Decodes a redaction report from an `applyRedactions` response map.

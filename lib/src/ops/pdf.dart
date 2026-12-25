@@ -26,6 +26,7 @@ import 'package:pdf_manipulator/src/ops/handle_backstop.dart';
 import 'package:pdf_manipulator/src/types/data_sink.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/host_failure.dart';
 import 'package:pdf_manipulator/src/types/pdf_annotation.dart';
 import 'package:pdf_manipulator/src/types/pdf_attachment.dart';
 import 'package:pdf_manipulator/src/types/pdf_config.dart';
@@ -95,13 +96,19 @@ abstract interface class _Handle {
 /// [output] is the sink the whole job writes to, if it has one. A job that
 /// ends cancelled or failed aborts it, even when the save into it had
 /// finished: a combinator that reports [PdfCancelled] leaves no output.
+///
+/// A job that runs this inside a job of its own passes that job's hook as
+/// [job], so the handle's ops and this function abort [output] through one
+/// hook and it is aborted once.
 PdfTask<R> _own<H extends _Handle, R>(
   PdfTask<H> opening,
   Future<R> Function(H handle, CancelHook hook) body, {
   DataSink? output,
-}) => PdfTask.group((hook) async {
+  CancelHook? job,
+}) => PdfTask.group((own) async {
+  final hook = job ?? own;
   try {
-    final handle = await hook.guard(opening);
+    final handle = await own.guard(opening);
     try {
       handle._scopeTo(hook);
       final result = await body(handle, hook);
@@ -341,6 +348,11 @@ class Pdf {
   /// the order given: the first is the base and the others are appended
   /// whole. An empty [inputs] throws [ArgumentError]. To append only some
   /// pages of a document, use [rewrite] and `PdfEditor.appendPages`.
+  ///
+  /// Every input is open at once and stays so until [output] is written: with
+  /// files, one open file and up to 1 MiB of read buffer for each. Merge
+  /// hundreds of files in batches, or the system's limit on open files (256 by
+  /// default on macOS and iOS) ends the merge.
   PdfTask<void> merge(
     List<PdfInput> inputs,
     DataSink output, {

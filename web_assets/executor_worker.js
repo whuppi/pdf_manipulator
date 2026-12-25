@@ -338,6 +338,23 @@ const heldFaces = new Map();
 // A face not served within this is an I/O failure.
 const FACE_TIMEOUT_MS = 30000;
 
+// A face that outran that wait is fetched on, outside it: the wait bounds how
+// long the worker is held, and a slow link still delivers the file, to the
+// browser's cache and to this worker, so the next call that needs it has it.
+const fetchingFaces = new Set();
+
+function fetchFaceOn(file) {
+  if (fetchingFaces.has(file)) return;
+  fetchingFaces.add(file);
+  fetch(wasmBaseUrl + 'fonts/' + file)
+    .then(async (response) => {
+      if (!response.ok) return;
+      heldFaces.set(file, new Uint8Array(await response.arrayBuffer()));
+    })
+    .catch(() => {}) // The next call asks again.
+    .finally(() => fetchingFaces.delete(file));
+}
+
 function hostFaceSize(file) {
   try {
     let bytes = heldFaces.get(file);
@@ -353,7 +370,8 @@ function hostFaceSize(file) {
       heldFaces.set(file, bytes);
     }
     return bytes.length;
-  } catch (_) {
+  } catch (error) {
+    if (error && error.name === 'TimeoutError') fetchFaceOn(file);
     return P.hostIoError;
   }
 }

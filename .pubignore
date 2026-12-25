@@ -12,3 +12,75 @@ tool/bench/
 # published download — nothing references them on pub.dev.
 assets/banner_dark.png
 assets/banner_light.png
+
+# What a build of the web engine leaves in a checkout. A release is published
+# from a clean one; a dry run on a desk must list what that release holds. This
+# file replaces .gitignore for the archive, so they are named again.
+web_assets/*.wasm
+web_assets/*.d.ts
+web_assets/fonts/
+web_assets/pdf_manipulator_engine_manifest.json
+example/web/pdf_manipulator/
+
+# The vendored forks' own tests, docs, language bindings and tooling: no build
+# of the engine reads them. Their benches, and their examples where Cargo.toml
+# declares them, stay: cargo refuses a manifest that names a missing target.
+# tool/verify_tarball.dart holds this list and the archive's size.
+vendor/pdf_oxide/tests/
+vendor/pdf_oxide/docs/
+vendor/pdf_oxide/js/
+vendor/pdf_oxide/csharp/
+vendor/pdf_oxide/go/
+vendor/pdf_oxide/php/
+vendor/pdf_oxide/java/
+vendor/pdf_oxide/r/
+vendor/pdf_oxide/elixir/
+vendor/pdf_oxide/dart/
+vendor/pdf_oxide/ruby/
+vendor/pdf_oxide/objc/
+vendor/pdf_oxide/julia/
+vendor/pdf_oxide/cpp/
+vendor/pdf_oxide/zig/
+vendor/pdf_oxide/swift/
+vendor/pdf_oxide/python/
+vendor/pdf_oxide/scala/
+vendor/pdf_oxide/kotlin/
+vendor/pdf_oxide/clojure/
+vendor/pdf_oxide/wasm-pkg/
+vendor/pdf_oxide/hooks/
+vendor/pdf_oxide/fuzz/
+vendor/pdf_oxide/scripts/
+vendor/pdf_oxide/tools/
+vendor/pdf_oxide/training/
+vendor/pdf_oxide/models/
+vendor/pdf_oxide/include/
+vendor/pdf_oxide/uv.lock
+vendor/pdf_oxide/pyproject.toml
+vendor/pdf_oxide/composer.json
+vendor/pdf_oxide/install.sh
+vendor/pdf_oxide/install.ps1
+vendor/office_oxide/tests/
+vendor/office_oxide/docs/
+vendor/office_oxide/js/
+vendor/office_oxide/csharp/
+vendor/office_oxide/go/
+vendor/office_oxide/python/
+vendor/office_oxide/bench_rust/
+vendor/office_oxide/fuzz/
+vendor/office_oxide/scripts/
+vendor/office_oxide/wasm-pkg/
+vendor/office_oxide/include/
+vendor/office_oxide/uv.lock
+vendor/office_oxide/bench_native.py
+vendor/office_oxide/bench_python.py
+vendor/office_oxide/pyproject.toml
+vendor/tiny_skia/tests/
+vendor/tiny_skia/testing-tools/
+vendor/tiny_skia/examples/
+vendor/tiny_skia/benches/
+vendor/ttf_parser/benches/
+vendor/ttf_parser/tests/
+vendor/ttf_parser/testing-tools/
+vendor/ttf_parser/c-api/
+vendor/ttf_parser/examples/
+vendor/ttf_parser/meson.build

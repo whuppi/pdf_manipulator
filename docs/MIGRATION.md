@@ -141,7 +141,9 @@ Each section covers one release that broke something, newest first; a release th
 16. [The format of a render](#the-format-of-a-render) is a value you construct.
 17. [A `PdfRenderedPage` you build yourself](#a-pdfrenderedpage-you-build-yourself) names its fonts.
 18. [A flatten of a merged page](#a-flatten-of-a-merged-page) is refused, where it left the page's fields and annotations behind.
-19. [Answers that changed](#answers-that-changed) without a change to your code.
+19. [A source or sink that fails](#a-source-or-sink-that-fails) ends every operation with `PdfIoFailed`, a render and an extraction too.
+20. [A page builder you keep](#a-page-builder-you-keep) writes its own page only.
+21. [Answers that changed](#answers-that-changed) without a change to your code.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -510,6 +512,42 @@ final flat = await pdf.edit(PdfInput(MemorySource(merged.takeBytes())));
 await flat.flattenForms(); // every page
 await flat.save(output);
 await flat.dispose();
+```
+
+### A source or sink that fails
+
+What your source, sink or sink factory throws is the `cause` of a `PdfIoFailed`, in every operation. A render, `extractImages` and `extractText` threw it as it was, and other operations lost it, with `host write failed` as the whole message. A `PdfError` your code throws is still thrown as it is.
+
+```dart
+// Before
+try {
+  await doc.render(sinkFor);
+} on FileSystemException catch (e) {
+  report(e);
+}
+
+// After
+try {
+  await doc.render(sinkFor);
+} on PdfIoFailed catch (e) {
+  report(e.cause);
+}
+```
+
+### A page builder you keep
+
+A page builder writes its own page. Once the next page is added, a call on an earlier one throws `StateError`, where it wrote onto the page that was added last.
+
+```dart
+// Before: 'x' landed on the second page
+final first = await builder.addPage();
+final second = await builder.addPage();
+await first.text('x');
+
+// After: write a page, then add the next
+final first = await builder.addPage();
+await first.text('x');
+final second = await builder.addPage();
 ```
 
 ### Answers that changed

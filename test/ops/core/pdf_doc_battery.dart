@@ -751,7 +751,7 @@ void registerDocTests(Pdf Function() createPdf) {
           if (image.page == 1) throw StateError('no sink for this image');
           return open(image);
         }, pages: const PdfPages.all()),
-        throwsA(isA<StateError>()),
+        throwsA(failedBy(isStateError)),
       );
       expect(sinks, hasLength(1));
       expect(sinks.single.closes, 1);
@@ -760,7 +760,7 @@ void registerDocTests(Pdf Function() createPdf) {
       final failing = _FailingOnWrite();
       await expectLater(
         doc.extractImages((image) => failing, pages: const PdfPages.all()),
-        throwsA(isA<StateError>()),
+        throwsA(failedBy(isStateError)),
       );
       expect(failing.closes, greaterThanOrEqualTo(1));
       await doc.dispose();

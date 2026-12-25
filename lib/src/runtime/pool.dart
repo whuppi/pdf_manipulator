@@ -198,12 +198,20 @@ class ExecutorPool {
   static const _slowKept = 8;
 
   /// The pool every instance of [host]'s configuration shares, page- or
-  /// process-wide. The first use of the package creates it and boots one
-  /// executor ahead of the first job, once.
+  /// process-wide. The first instance creates it; where the booter warms at
+  /// creation, it boots one executor ahead of the first job, once.
   static ExecutorPool of(ExecutorBooter host) {
     final existing = _shared[host.poolKey];
     if (existing != null) return existing;
-    return _shared[host.poolKey] = ExecutorPool(host: host)..prewarm();
+    final pool = _shared[host.poolKey] = ExecutorPool(host: host);
+    if (host.warmsAtCreation) pool.prewarm();
+    return pool;
+  }
+
+  /// Boots the warm executor of a pool whose booter does not warm at
+  /// creation; an instance calls it at its first use.
+  void warmAtFirstUse() {
+    if (!_host.warmsAtCreation) prewarm();
   }
 
   /// Executors booted by every pool since the process started. Tests count
@@ -637,31 +645,55 @@ class Lane {
     _priming = true;
     _touched = true;
     unawaited(
-      Future.wait([
-        for (final job in prelude) lease.lane.submit(job),
-      ]).then((results) => _primed(lease, results)),
+      Future.wait([for (final job in prelude) lease.lane.submit(job)]).then(
+        (results) => _primed(lease, results),
+        onError: (Object error) => _primingFailed(
+          lease,
+          JobResult(buildErrorResponse(error.toString()), const {}),
+        ),
+      ),
     );
   }
 
   /// Takes the answers of [lease]'s prelude: on a failure the waiting jobs fail
   /// with it and the executor goes back, reset.
   void _primed(PoolLease lease, List<JobResult> results) {
-    // Released or ended meanwhile: what waits leases again or was cancelled.
-    if (!identical(_lease, lease)) return;
-    _priming = false;
     for (final result in results) {
       try {
         decodeResponse(result.bytes);
       } on PdfError {
-        for (final waiting in _waiting) {
-          waiting.completer.complete(JobResult(result.bytes, const {}));
-        }
-        _waiting.clear();
-        release();
+        _primingFailed(
+          lease,
+          JobResult(result.bytes, const {}, executorDied: result.executorDied),
+        );
+        return;
+      } catch (error) {
+        // An answer that does not decode.
+        _primingFailed(
+          lease,
+          JobResult(
+            buildErrorResponse(error.toString()),
+            const {},
+            executorDied: result.executorDied,
+          ),
+        );
         return;
       }
     }
+    // Released or ended meanwhile: what waits leases again or was cancelled.
+    if (!identical(_lease, lease)) return;
+    _priming = false;
     _runQueued(lease.lane);
+  }
+
+  void _primingFailed(PoolLease lease, JobResult failed) {
+    if (!identical(_lease, lease)) return;
+    _priming = false;
+    for (final waiting in _waiting) {
+      waiting.completer.complete(failed);
+    }
+    _waiting.clear();
+    release();
   }
 
   void _runQueued(Lease inner) {
