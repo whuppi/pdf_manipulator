@@ -33,15 +33,15 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       'watermark 1000 pages',
       web: const TransportCounts(
         reads: 2,
-        bytesRead: 1152471,
+        bytesRead: 1152443,
         writes: 3,
-        bytesWritten: 540506,
+        bytesWritten: 540478,
       ),
       native: const TransportCounts(
         reads: 2,
-        bytesRead: 1152471,
+        bytesRead: 1152443,
         writes: 3,
-        bytesWritten: 540506,
+        bytesWritten: 540478,
       ),
       () async {
         final pdf = createPdf();
@@ -114,15 +114,15 @@ void registerEditorStressTests(Pdf Function() createPdf) {
       'editor watermark first 10 pages',
       web: const TransportCounts(
         reads: 2,
-        bytesRead: 1060952,
+        bytesRead: 1056533,
         writes: 2,
-        bytesWritten: 448987,
+        bytesWritten: 444568,
       ),
       native: const TransportCounts(
         reads: 2,
-        bytesRead: 1060952,
+        bytesRead: 1056533,
         writes: 2,
-        bytesWritten: 448987,
+        bytesWritten: 444568,
       ),
       () async {
         final pdf = createPdf();
