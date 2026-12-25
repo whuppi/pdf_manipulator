@@ -60,8 +60,8 @@ void main() {
   /// A job that asks whether it was cancelled: each chunk it writes does.
   Future<void> textOf(Pdf instance) async {
     final doc = await instance.open(PdfInput(src(standard14TextPdf)));
+    addTearDown(doc.dispose);
     expect(await extractTextToString(doc), isNotEmpty);
-    await doc.dispose();
   }
 
   test('asset server', () async {

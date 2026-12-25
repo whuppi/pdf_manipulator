@@ -10,7 +10,6 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup` (native updates itself)
 - **Breaking:** `PdfRenderFormat` is a sealed class, where it was an enum, so a later release can add formats with options; every public enum and sealed type that may grow now says so → write `const PdfRenderFormat.png()` or `.rgba()`, and end a `switch` over these types with a default
-- Fixed a failed engine download reported only as "no prebuilt", a source build writing into the package, `keep: auto` trimming a pub workspace, fonts lost after a failed worker start, a content policy without `blob:` cancelling every job, and an unserved font file hanging the worker; the Linux libraries need glibc 2.35
 - **Breaking:** `search` reads its query as plain text, where it read a regular expression, and an invalid expression throws a `FormatException` that carries it, where it threw `PdfEngineFailed` → pass `regex: true` to keep the old reading; `caseSensitive: false` and `wholeWord: true` are new
 - **Breaking:** `DataSource.readAt` is asked for up to 1 MiB a call, where it was asked for 64 KiB at most; a source of 64 KiB or less, or one of many in a job, is still asked for 64 KiB → do not size a buffer or an assertion at 64 KiB: allocate the `count` you are given
 - **Breaking:** `pageImages` lists the images a form draws too, each with a `formPath`, and `setImageBounds` takes the `PdfImagePlacement` where it took its name, moving a form's image on copies of those forms for that page alone → pass the placement you listed
@@ -43,6 +42,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed `convertToPdfA` claiming, and `validatePdfA` passing, a file whose annotation appearances, forms or patterns draw with a font that is not embedded, such as a ticked box in ZapfDingbats or Helvetica: the conversion now embeds it, ZapfDingbats from the bundled face, or refuses, and the validator reports it
 - Fixed `cancel()` in Safari not stopping a running operation on a page without the COOP and COEP headers, where the task completed normally: `cancel()` now stops a running operation in Safari too, usually within a quarter of a second
 - Fixed OPFS mode failing on Chrome 102 to 107 and Safari 15.4 to 16.3, whose file handle methods return promises
+- Fixed a failed engine download reported only as "no prebuilt", a source build writing into the package, `keep: auto` trimming a pub workspace, fonts lost after a failed worker start, a content policy without `blob:` cancelling every job, and an unserved font file hanging the worker; the Linux libraries need glibc 2.35
 
 ## 6.0.17-dev.0
 
