@@ -1694,20 +1694,10 @@ final List<String> _spreadObjects = () {
   ];
 }();
 
-/// Assemble [objects] (each a full object body, numbered 1..N in order) into a
-/// PDF with a correct xref table — byte offsets are computed, not hand-typed,
-/// so hand-authored multi-object fixtures can't drift. ASCII-only: a
-/// StringBuffer char position equals the byte offset.
-///
-/// [trailerSize] omits the trailer's /Size (which readers must then take
-/// from the xref table itself). [freeIds] marks an in-use object number
-/// as a free xref entry — its body still sits in the file unaddressed.
-/// [info] points the trailer's /Info at that object number. [trailerExtra]
-/// is written into the trailer dictionary after the other entries.
-/// A form as a public tax form lays one out: `topmostSubform[0]` holds
-/// `Page1[0]`, which holds the text field `f1_01[0]` (its own widget), the
-/// text field `f1_02[0]` with two widgets, and the group `Group[0]` of the one
-/// field `f1_03[0]`. Each value is the field's short name in capitals,
+/// A form as a public tax form lays one out, each name ending in an index:
+/// `topmostSubform` holds `Page1`, which holds the text field `f1_01` (its own
+/// widget), the text field `f1_02` with two widgets, and the group `Group` of
+/// the one field `f1_03`. Each value is the field's short name in capitals,
 /// `F1_01` and so on.
 final Uint8List hierarchicalFormPdf = _offsetPdf([
   '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/Helv 10 Tf 0 g) >> >>',
@@ -1723,6 +1713,16 @@ final Uint8List hierarchicalFormPdf = _offsetPdf([
   '<< /Type /Annot /Subtype /Widget /FT /Tx /T (f1_03[0]) /V (F1_03) /Parent 10 0 R /P 3 0 R /F 4 /Rect [10 580 110 600] >>',
 ]);
 
+/// Assemble [objects] (each a full object body, numbered 1..N in order) into a
+/// PDF with a correct xref table — byte offsets are computed, not hand-typed,
+/// so hand-authored multi-object fixtures can't drift. ASCII-only: a
+/// StringBuffer char position equals the byte offset.
+///
+/// [trailerSize] omits the trailer's /Size (which readers must then take
+/// from the xref table itself). [freeIds] marks an in-use object number
+/// as a free xref entry — its body still sits in the file unaddressed.
+/// [info] points the trailer's /Info at that object number. [trailerExtra]
+/// is written into the trailer dictionary after the other entries.
 Uint8List _offsetPdf(
   List<String> objects, {
   int root = 1,
