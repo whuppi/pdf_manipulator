@@ -151,20 +151,12 @@ class NativeExecutor implements Executor, ffi.Finalizable {
   void terminate() {
     if (_terminated) return;
     _terminated = true;
+    _atIsolateEnd.detach(this);
     // Rust: flag + wake + close mailbox. After this returns the thread posts
     // no further request.
     bindings.executorTerminate(executorKey);
-    final lane = _lane;
-    if (lane == null) {
-      _detachFinalizer();
-    } else {
-      lane._abandon();
-    }
+    _lane?._abandon();
   }
-
-  /// The finalizer stays until the thread has posted its last answer: an
-  /// isolate that ends before then tells the thread to post nothing.
-  void _detachFinalizer() => _atIsolateEnd.detach(this);
 }
 
 /// One lease on a [NativeExecutor]. Decision-free.
@@ -463,7 +455,6 @@ class NativeLease implements Lease {
       held.free();
     }
     _held.clear();
-    _executor._detachFinalizer();
   }
 
   // ── I/O serving (main isolate, async, never blocks the lane) ──
