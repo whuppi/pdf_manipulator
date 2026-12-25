@@ -119,6 +119,10 @@ base class PdfEditor extends PdfEdits {
   /// box by default; `PdfRedactionOverlay.none()` draws nothing, so the mark
   /// erases. The engine draws no text over a redaction. An empty [regions]
   /// throws [ArgumentError].
+  ///
+  /// A mark covers what the page holds there, not a bookmark title, the
+  /// document's metadata or an attached file that repeats it:
+  /// [PdfEdits.redact] says what goes and what stays.
   PdfTask<void> markRedaction(
     int page,
     List<PdfRect> regions, {
@@ -155,6 +159,11 @@ base class PdfEditor extends PdfEdits {
 
   /// Permanently applies all pending redaction marks, removing content,
   /// and reports what was removed.
+  ///
+  /// Bookmark titles, the document's metadata, its attached files and the
+  /// letter outlines of an embedded font stay: [PdfEdits.redact] says what goes
+  /// and what stays, and [PdfEdits.sanitize] strips metadata and attached
+  /// files.
   PdfTask<PdfRedactionReport> applyRedactions() {
     KeepRecord.op('render');
     _check();

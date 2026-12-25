@@ -38,6 +38,8 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed `flattenAnnotations` removing a `/Redact` annotation the document had, which redacted nothing; it stays pending, so call `applyRedactions` before flattening to remove what it covers
 - Fixed flattens drawing annotations and fields that are flagged Hidden or NoView, which showed what the author hid; they stay, still hidden
 - Fixed `addImageStamp` with an `opacity` below 1 drawing an opaque image
+- Fixed `redact` and `applyRedactions` leaving words under the box in the file: text placed by a restored state, a Type 3 font matrix or a graphics-state font, and copies in glyph names, alternate text, thumbnails, XFA and annotations written into the page → redact affected files again from their originals
+- Fixed `redact` and `applyRedactions` moving the lines after a removed word, and failing the save when pages share a content stream
 - Fixed `convertToPdfA` claiming, and `validatePdfA` passing, a file whose annotation appearances, forms or patterns draw with a font that is not embedded, such as a ticked box in ZapfDingbats or Helvetica: the conversion now embeds it, ZapfDingbats from the bundled face, or refuses, and the validator reports it
 - Fixed `cancel()` in Safari not stopping a running operation on a page without the COOP and COEP headers, where the task completed normally: `cancel()` now stops a running operation in Safari too, usually within a quarter of a second
 - Fixed OPFS mode failing on Chrome 102 to 107 and Safari 15.4 to 16.3, whose file handle methods return promises

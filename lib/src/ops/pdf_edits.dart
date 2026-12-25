@@ -202,6 +202,17 @@ abstract base class PdfEdits {
   /// `PdfEditor.markRedaction` stay queued and are not applied. A failure
   /// leaves the page as it was and no mark queued. An empty [regions] throws
   /// [ArgumentError].
+  ///
+  /// What goes is what the page holds there: text, images, drawings,
+  /// annotations and form fields with their values, and the alternate text of
+  /// each. The page also loses its thumbnail and private application data, and
+  /// the document its XFA form. A page the engine cannot read well enough to
+  /// tell what is under a rectangle throws [PdfUnsupported].
+  ///
+  /// Bookmark titles, the document's metadata and its attached files are not
+  /// on the page and stay, even where they repeat a removed word: [sanitize]
+  /// strips metadata and attached files. An embedded font program stays as it
+  /// is, so it still holds the outlines of the removed letters.
   PdfTask<PdfRedactionReport> redact(
     int page,
     List<PdfRect> regions, {

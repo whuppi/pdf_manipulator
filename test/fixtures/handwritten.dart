@@ -11520,6 +11520,34 @@ final Uint8List redactionCountsPdf = _offsetPdf([
   ),
 ]);
 
+/// Two pages whose word `SECRET` stands at x 103 to 152, y 150, after ten `A`s,
+/// only for a reader that keeps the text state as the format says: on the
+/// first a `Q` ends a font of 40 pt, on the second an ExtGState sets the font
+/// a `Tf` of 40 pt set before it. `PUBLIC` is drawn at y 60 on both.
+final Uint8List textStatePdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree holding the resources both pages inherit
+  ('<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /Resources << '
+      '/Font << /F1 5 0 R >> /ExtGState << /GS1 << /Font [5 0 R 12] >> >> >> >>'),
+  // 3, 4: the pages
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 6 0 R >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 7 0 R >>',
+  // 5: font
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  // 6, 7: the contents
+  _streamBody(
+    '',
+    '/F1 12 Tf q /F1 40 Tf Q BT 1 0 0 1 20 150 Tm (AAAAAAAAAA SECRET) Tj '
+        '1 0 0 1 20 60 Tm (PUBLIC) Tj ET\n',
+  ),
+  _streamBody(
+    '',
+    '/F1 40 Tf /GS1 gs BT 1 0 0 1 20 150 Tm (AAAAAAAAAA SECRET) Tj '
+        '1 0 0 1 20 60 Tm (PUBLIC) Tj ET\n',
+  ),
+]);
+
 /// Five pages, MediaBox [0 0 300 300], one Helvetica font in each page's own
 /// /Resources, and per page its own uncompressed content stream
 /// `BT /F1 12 Tf 30 150 Td (PAGE-MARK-n) Tj ET` (n = 1..5) and its own 1x1

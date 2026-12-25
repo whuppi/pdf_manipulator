@@ -4719,6 +4719,34 @@ void registerEditorTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
+    test('redact removes a word placed by a restored state or a '
+        'graphics-state font', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(textStatePdf)));
+      addTearDown(editor.dispose);
+      for (final page in [0, 1]) {
+        final report = await editor.redact(page, [
+          const PdfRect(x: 104, y: 145, width: 49, height: 20),
+        ]);
+        expect(report.glyphsRemoved, 6, reason: 'SECRET, on page $page');
+      }
+      final sink = TestSink();
+      await editor.save(sink);
+      await editor.dispose();
+      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
+      for (final page in [0, 1]) {
+        final text = await extractTextToString(
+          doc,
+          pages: PdfPages.single(page),
+        );
+        expect(text, isNot(contains('SECRET')));
+        expect(text, contains('AAAAAAAAAA'), reason: 'the words beside it');
+        expect(text, contains('PUBLIC'));
+      }
+      await doc.dispose();
+    }, timeout: t(1));
+
     test('redact removes the text and reports it', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(croppedPagePdf)));
