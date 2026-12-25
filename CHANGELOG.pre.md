@@ -50,6 +50,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed `dispose()` of a handle throwing `PdfCancelled` when its `Pdf` goes first, `compress` aborting its output twice, a failed source or sink losing its exception (now `PdfIoFailed.cause`), and a call from inside a callback hanging instead of throwing `StateError`
 - Fixed the web engine on a plain-http page (`TypeError` from the first `Pdf()`), OPFS saves kept in page memory until the handle closed, and a failed worker leaving its operation pending for ever
 - Fixed `PdfPages.from` naming other pages when its edit ran beside one that moved or removed pages, and the fonts of `PdfConfig.fonts` being sent again at every call that holds no handle
+- Fixed a native app aborting as it exited while the engine was still working, when the engine answered or asked for bytes after the Dart VM had shut down; 6.0.9 had the same fault
 
 ## 6.0.17-dev.0
 
