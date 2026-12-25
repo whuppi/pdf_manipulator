@@ -90,10 +90,10 @@ Nothing to do. On iOS, Android, macOS, Windows, and Linux, the build hook downlo
 Web can't auto-download native assets, so run setup once. It fetches the prebuilt WASM engine. Run it again after any `pub upgrade`, because the asset is tied to the package version:
 
 ```sh
-flutter pub run pdf_manipulator:setup
+dart run pdf_manipulator:setup
 ```
 
-Run it from any folder of your app: the files land in `web/pdf_manipulator/`, replaced together, so a run that fails or is stopped leaves the working set as it was. A plain Dart web app, with no Flutter, runs `dart run pdf_manipulator:setup`. In CI, `--check` fails when the installed files are not what this version and your pubspec would install, without writing anything.
+Run it from any folder of your app: the files land in `web/pdf_manipulator/`, replaced together, so a run that fails or is stopped leaves the working set as it was. It needs no Rust: `dart run` first fetches the engine of your own machine, then setup fetches the web files. In CI, `--check` fails when the installed files are not what this version and your pubspec would install, without writing anything.
 
 Pin the version, too, so a `pub upgrade` can't bump it behind your back and leave that fetched asset stale:
 
@@ -105,10 +105,10 @@ pdf_manipulator: X.Y.Z  # exact version
 <summary><b>🧰 all the setup commands</b></summary>
 
 ```sh
-flutter pub run pdf_manipulator:setup                  # web (default)
-flutter pub run pdf_manipulator:setup <target>         # web|android|ios|macos|linux|windows
-flutter pub run pdf_manipulator:setup --force <target> # re-resolve (debugging)
-flutter pub run pdf_manipulator:setup --check          # web files current? writes nothing
+dart run pdf_manipulator:setup                         # web (default)
+dart run pdf_manipulator:setup --force web             # re-resolve (debugging)
+dart run pdf_manipulator:setup --check                 # web files current? writes nothing
+flutter pub run pdf_manipulator:setup <target>         # android|ios|macos|linux|windows: runs a flutter build
 ```
 
 An unknown flag is refused and nothing is written.
@@ -823,7 +823,7 @@ On web, just re-run the setup after configuring pubspec — it reads the same
 `keep:` block:
 
 ```bash
-flutter pub run pdf_manipulator:setup
+dart run pdf_manipulator:setup
 ```
 
 <details>

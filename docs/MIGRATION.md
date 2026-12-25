@@ -305,7 +305,7 @@ try {
 
 ### The faces of the web engine
 
-**`fonts/`** — The web engine no longer carries the twelve Liberation faces that draw a non-embedded Helvetica, Times or Courier and that `convertToPdfA` embeds for one; a thirteenth face draws ZapfDingbats. They are files in `fonts/` beside `executor_worker.js`, which the worker fetches the first time a face is needed and checks against the engine's own hash. Run `flutter pub run pdf_manipulator:setup` again and it installs them. If you copy the worker by hand or serve it from elsewhere, serve `fonts/` beside it, or an operation that needs one of those faces fails with `PdfIoFailed` naming the file. The wasm is 1.9 MB smaller. Native builds change in nothing.
+**`fonts/`** — The web engine no longer carries the twelve Liberation faces that draw a non-embedded Helvetica, Times or Courier and that `convertToPdfA` embeds for one; a thirteenth face draws ZapfDingbats. They are files in `fonts/` beside `executor_worker.js`, which the worker fetches the first time a face is needed and checks against the engine's own hash. Run `dart run pdf_manipulator:setup` again and it installs them. If you copy the worker by hand or serve it from elsewhere, serve `fonts/` beside it, or an operation that needs one of those faces fails with `PdfIoFailed` naming the file. The wasm is 1.9 MB smaller. Native builds change in nothing.
 
 Before:
 ```text
@@ -346,7 +346,7 @@ try {
 
 ### Web files of another version
 
-**`web/pdf_manipulator/`** — 7.0.0 does not run on web files of another version of the package, or on files with no setup record: the first operation throws `PdfUnsupported`, which names the command to run, where 6.0.x wrote a warning to the console and ran on. Run `flutter pub run pdf_manipulator:setup` after each upgrade, and deploy `pdf_manipulator_setup.json` with the other files. If you copy the files by hand, copy that file too.
+**`web/pdf_manipulator/`** — 7.0.0 does not run on web files of another version of the package, or on files with no setup record: the first operation throws `PdfUnsupported`, which names the command to run, where 6.0.x wrote a warning to the console and ran on. Run `dart run pdf_manipulator:setup` after each upgrade, and deploy `pdf_manipulator_setup.json` with the other files. If you copy the files by hand, copy that file too.
 
 Before:
 ```text
@@ -355,7 +355,7 @@ flutter pub upgrade pdf_manipulator
 After:
 ```text
 flutter pub upgrade pdf_manipulator
-flutter pub run pdf_manipulator:setup
+dart run pdf_manipulator:setup
 ```
 
 ### `flattenAnnotations`
