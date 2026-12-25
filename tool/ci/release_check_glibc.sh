@@ -16,7 +16,9 @@ readme="$(cd "$(dirname "$0")/../.." && pwd)/README.md"
 
 floor=$(sed -nE 's/^[|] Linux [|].*glibc ([0-9]+\.[0-9]+)\+.*/\1/p' "$readme")
 [ -n "$floor" ] || { echo "::error::README.md's Linux row names no glibc floor" >&2; exit 1; }
-# The newest versions of gcc 8, which RHEL 8 and Debian 10 ship (glibc 2.28).
+# The newest versions libgcc_s.so.1 and libstdc++.so.6 define on the two
+# oldest glibc 2.28 systems, debian:10 and almalinux:8 (x64 and arm64 alike);
+# read with `objdump -p` from their version definitions.
 gcc_floor=7.0.0
 glibcxx_floor=3.4.25
 

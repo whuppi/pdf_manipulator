@@ -866,7 +866,7 @@ Every platform Flutter runs on, one API. Native platforms run a Rust core; web r
 | Android | arm64, arm, x64, x86 | API 21 (Android 5.0) | Native (Rust) |
 | iOS | arm64 device, arm64 + x64 simulator | 13.0 | Native (Rust) |
 | macOS | arm64, x64 | 10.15 (Catalina) | Native (Rust) |
-| Linux | x64, arm64 | glibc 2.28+ (RHEL 8+, Debian 10+, Ubuntu 20.04+) for the engine library, your Dart or Flutter SDK may need newer; no musl (Alpine) | Native (Rust) |
+| Linux | x64, arm64 | The engine library needs glibc 2.28+ (RHEL 8, Debian 10, Ubuntu 20.04 and newer). On arm64 the Dart SDK itself needs glibc 2.34 (Dart 3.14.0, the highest version its binaries ask for), so the floor there is 2.34. No musl (Alpine) | Native (Rust) |
 | Windows | x64, arm64 | Windows 10 | Native (Rust) |
 | Web | All modern browsers | See [browser support](#browser-support) | WASM |
 
