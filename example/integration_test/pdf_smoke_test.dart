@@ -109,7 +109,7 @@ void main() {
     final doc = await pdf.open(PdfInput(_src(minimalPdf)));
     final r = await doc.search('the', pages: const PdfPages.all());
     expect(
-      r,
+      r.hits,
       isEmpty,
       reason: 'a blank page cannot contain matches — any hit here '
           'is an engine hallucination',

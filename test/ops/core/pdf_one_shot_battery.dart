@@ -58,7 +58,7 @@ void registerOneShotTests(Pdf Function() createPdf) {
         fTwoPageMarkersTruth.page0Marker,
         pages: const PdfPages.single(0),
       );
-      expect(hits, isNotEmpty, reason: 'the page content survives the save');
+      expect(hits.hits, isNotEmpty, reason: 'the page content survives the save');
       await doc.dispose();
     }, timeout: t(1));
 
