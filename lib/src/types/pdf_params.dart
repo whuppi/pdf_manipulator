@@ -127,6 +127,9 @@ final class PdfPermissions {
 }
 
 /// Encryption intent on save — sealed, compiler-enforced.
+///
+/// A later release may add a subtype and is not a breaking release for it:
+/// give a `switch` over this a default.
 sealed class PdfEncryption {
   const PdfEncryption();
 
@@ -209,6 +212,9 @@ final class PdfEncryptionPassword extends PdfEncryption {
 
 /// How a document is written back, sealed so an invalid combination cannot
 /// be built.
+///
+/// A later release may add a subtype and is not a breaking release for it:
+/// give a `switch` over this a default.
 sealed class PdfSave {
   const PdfSave();
 
@@ -447,6 +453,9 @@ final class PdfWatermarkStyle {
 /// coordinates using each page's media box at render time — the caller
 /// never computes pixel values. Pages in the same PDF can be mixed
 /// sizes (A4, Letter, A3); the engine handles each independently.
+///
+/// A later release may add a subtype and is not a breaking release for it:
+/// give a `switch` over this a default.
 sealed class PdfWatermarkPosition {
   const PdfWatermarkPosition();
 
@@ -578,6 +587,9 @@ enum PdfWatermarkLayer implements PdfWire {
 }
 
 /// Signing credentials — PKCS#12 bundle or separate PEM cert + key.
+///
+/// A later release may add a subtype and is not a breaking release for it:
+/// give a `switch` over this a default.
 sealed class PdfSigningCredentials {
   const PdfSigningCredentials();
 

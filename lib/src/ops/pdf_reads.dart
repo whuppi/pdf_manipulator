@@ -154,7 +154,7 @@ abstract base class PdfReads {
     FutureOr<DataSink> Function(PdfRenderTarget target) sinkFor, {
     PdfPages pages = const PdfPages.all(),
     PdfRenderSize size = const PdfRenderSize.dpi(150),
-    PdfRenderFormat format = PdfRenderFormat.png,
+    PdfRenderFormat format = const PdfRenderFormat.png(),
   }) {
     KeepRecord.op('render');
     return _run(
@@ -169,7 +169,7 @@ abstract base class PdfReads {
   PdfTask<PdfBitmap> bitmap(
     int page, {
     PdfRenderSize size = const PdfRenderSize.dpi(150),
-    PdfRenderFormat format = PdfRenderFormat.png,
+    PdfRenderFormat format = const PdfRenderFormat.png(),
   }) {
     KeepRecord.op('render');
     return _run(
@@ -280,7 +280,9 @@ abstract base class PdfReads {
     return _run((handle) => handle.validatePdfA(level: level));
   }
 
-  /// Validates PDF/UA (accessibility) conformance at the given [level].
+  /// Checks some rules of PDF/UA (accessibility) at the given [level]: tagging,
+  /// language, title, structure tree, figures, tables, form fields and
+  /// annotations. It has no font rule, so a pass is not a claim of conformance.
   PdfTask<PdfValidationReport> validatePdfUa({
     PdfUaLevel level = PdfUaLevel.ua1,
   }) {

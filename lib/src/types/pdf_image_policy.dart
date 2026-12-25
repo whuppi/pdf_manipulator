@@ -153,6 +153,9 @@ final class PdfImagePolicy {
 /// [auto] follows quality: 4:2:0 below 90, 4:4:4 from 90. The `print`
 /// preset pins [full], because printed text and hard colour edges show
 /// chroma smearing that a screen hides.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfChromaSubsampling implements PdfWire {
   /// 4:4:4 when `jpegQuality` is 90 or more, 4:2:0 below.
   auto('auto'),

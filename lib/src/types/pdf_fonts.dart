@@ -40,6 +40,9 @@ final class PdfFontFamily {
 
 /// Where the faces of the standard fonts come from: Helvetica, Times and
 /// Courier, and every name of their class (Arial, Times New Roman, Consolas).
+///
+/// A later release may add a subtype and is not a breaking release for it:
+/// give a `switch` over this a default.
 sealed class PdfStandardFonts {
   const PdfStandardFonts();
 

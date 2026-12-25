@@ -78,8 +78,21 @@ class ResolveRequest {
 
   /// Compile callback — builds the asset from vendor source and writes
   /// to the provided [File]. The resolver calls this when download fails
-  /// and vendor source exists.
-  final Future<void> Function(File dest) compile;
+  /// and vendor source exists, with the failure, or with null when there
+  /// was no download to make.
+  final Future<void> Function(File dest, DownloadFailure? failure) compile;
+}
+
+/// Why the release's copy of an asset is not used.
+class DownloadFailure {
+  /// Creates a failure with the [reason] a user reads.
+  const DownloadFailure(this.reason, {this.missing = false});
+
+  /// An HTTP status, the exception, or how the bytes differ.
+  final String reason;
+
+  /// The release holds no such asset (HTTP 404 or 410).
+  final bool missing;
 }
 
 /// Resolve a single asset through the 5-step waterfall.
@@ -90,12 +103,14 @@ Future<bool> resolveAsset(ResolveRequest req) async {
   if (!req.force && await tryCache(req)) return false;
 
   // Step 2 — Download (dev builds have no release to download from)
+  DownloadFailure? failure;
   if (req.version != '0.0.0') {
     final target = req.cacheFile ?? req.dest;
     // Downloaded beside the target and renamed once verified, so a failed or
     // killed download leaves the file that was there.
     final partial = File('${target.path}.partial');
-    if (await _download(req.downloadUrl, partial)) {
+    failure = await _download(req.downloadUrl, partial);
+    if (failure == null) {
       // Verify at download time, not on the next run's cache check —
       // release assets are not immutable by construction; the hash is.
       // The null-hash case mirrors the cache path exactly so the two can't
@@ -104,33 +119,33 @@ Future<bool> resolveAsset(ResolveRequest req) async {
       // use the download but say so loudly. A missing hash is a gap in
       // asset_hashes.dart, never a silent license to trust the bytes.
       final expected = req.expectedHash;
+      final got = expected == null ? null : await sha256Of(partial);
       if (expected == null) {
         if (hasVendorSource(req.packageRoot)) {
-          partial.deleteSync();
-          return _resolveFromSource(req);
+          failure = const DownloadFailure(
+            'no hash is pinned for it, so it is not trusted',
+          );
+        } else {
+          _log.warning(
+            '${req.assetName}: no pinned hash for v${req.version}. Using the '
+            'download WITHOUT verification (no source to rebuild from). '
+            'This usually means asset_hashes.dart is missing an entry.',
+          );
         }
-        _log.warning(
-          '${req.assetName}: no pinned hash for v${req.version}. Using the '
-          'download WITHOUT verification (no source to rebuild from). '
-          'This usually means asset_hashes.dart is missing an entry.',
-        );
-      } else if (await sha256Of(partial) != expected) {
-        _log.warning(
-          '${req.assetName}: downloaded file does not match the '
-          'pinned hash — discarding and falling back to source.',
-        );
-        partial.deleteSync();
-        return _resolveFromSource(req);
+      } else if (got != expected) {
+        failure = DownloadFailure('the hash differs: got $got, want $expected');
       }
-      partial.renameSync(target.path);
-      _copyIfNeeded(target, req.dest);
-      return true;
+      if (failure == null) {
+        partial.renameSync(target.path);
+        _copyIfNeeded(target, req.dest);
+        return true;
+      }
     }
     if (partial.existsSync()) partial.deleteSync();
-    _log.info('download unavailable, trying source compile');
+    _log.warning('could not download ${req.downloadUrl}: ${failure.reason}');
   }
 
-  return _resolveFromSource(req);
+  return _resolveFromSource(req, failure);
 }
 
 /// Step 1 of the waterfall: serve an existing file ONLY with a proof.
@@ -186,12 +201,15 @@ Future<String> sha256Of(File file) async =>
 
 /// Steps 3 + 4 of the waterfall: vendor-source compile, then
 /// submodule init + compile, then the explanatory failure.
-Future<bool> _resolveFromSource(ResolveRequest req) async {
+Future<bool> _resolveFromSource(
+  ResolveRequest req,
+  DownloadFailure? failure,
+) async {
   // Step 3 — Compile from vendor source
   if (hasVendorSource(req.packageRoot)) {
     _log.info('compiling from vendor source');
     req.dest.parent.createSync(recursive: true);
-    await req.compile(req.dest);
+    await req.compile(req.dest, failure);
     _cacheIfNeeded(req.dest, req.cacheFile);
     return true;
   }
@@ -205,7 +223,7 @@ Future<bool> _resolveFromSource(ResolveRequest req) async {
     await initSubmodules(req.packageRoot);
     if (hasVendorSource(req.packageRoot)) {
       req.dest.parent.createSync(recursive: true);
-      await req.compile(req.dest);
+      await req.compile(req.dest, failure);
       _cacheIfNeeded(req.dest, req.cacheFile);
       return true;
     }
@@ -214,6 +232,7 @@ Future<bool> _resolveFromSource(ResolveRequest req) async {
   // Step 5 — Error
   throw StateError(
     'Could not resolve ${req.assetName}.\n\n'
+    '${failure == null ? '' : 'Download: ${failure.reason}\n\n'}'
     'Tried: cache → download → source compile → submodule init.\n\n'
     'Options:\n'
     '  1. Use a published version: pdf_manipulator: ^X.Y.Z\n'
@@ -285,16 +304,17 @@ String readVersion(Uri packageRoot) {
   throw StateError('No version in pubspec.yaml');
 }
 
-/// Download a file with redirect following. Returns true on success.
-/// Downloads [url] to [dest], retrying transient failures and RESUMING from
-/// the bytes already on disk via an HTTP Range request. This only makes the
-/// download try harder before giving up — the caller's waterfall is
-/// unchanged: a genuine, persistent failure still returns false and falls
-/// through to the source compile. Large assets (an engine library is
-/// ~30 MB) are on the wire long enough to hit a transient blip; a bare
-/// restart-from-zero retry would keep failing at the same point, so each
+/// Downloads [url] to [dest], following redirects, retrying transient
+/// failures and RESUMING from the bytes already on disk via an HTTP Range
+/// request. Returns null on success, else why it gave up: a persistent
+/// failure falls through to the source compile. Large assets (an engine
+/// library is ~30 MB) are on the wire long enough to hit a transient blip; a
+/// bare restart-from-zero retry would keep failing at the same point, so each
 /// retry continues where the last one stopped (issue #183 follow-up).
-Future<bool> _download(String url, File dest) async {
+///
+/// Proxies named by `http_proxy`, `https_proxy` and `no_proxy` are used:
+/// `HttpClient` reads them by default.
+Future<DownloadFailure?> _download(String url, File dest) async {
   dest.parent.createSync(recursive: true);
   // Start clean: any pre-existing file here is a stale/invalid artifact (the
   // cache check already ran), and resuming a Range request onto a DIFFERENT
@@ -303,6 +323,7 @@ Future<bool> _download(String url, File dest) async {
 
   _log.info('downloading $url');
   const maxAttempts = 4;
+  var last = const DownloadFailure('it never started');
   for (var attempt = 1; attempt <= maxAttempts; attempt++) {
     if (attempt > 1) {
       // Exponential backoff with jitter: ~1s, 2s, 4s (+ up to 1s).
@@ -315,28 +336,24 @@ Future<bool> _download(String url, File dest) async {
       await Future<void>.delayed(backoff);
     }
 
-    switch (await _downloadAttempt(url, dest)) {
-      case _DownloadOutcome.success:
-        final mb = (dest.lengthSync() / 1024 / 1024).toStringAsFixed(1);
-        _log.info('downloaded ${dest.path} ($mb MB)');
-        return true;
-      case _DownloadOutcome.notFound:
-        // Asset genuinely absent — retrying can't help; fall to compile.
-        return false;
-      case _DownloadOutcome.transient:
-        continue; // retry, resuming from the bytes now on disk
+    final failure = await _downloadAttempt(url, dest);
+    if (failure == null) {
+      final mb = (dest.lengthSync() / 1024 / 1024).toStringAsFixed(1);
+      _log.info('downloaded ${dest.path} ($mb MB)');
+      return null;
     }
+    // Asset genuinely absent — retrying can't help; fall to compile.
+    if (failure.missing) return failure;
+    // Retried, resuming from the bytes now on disk.
+    last = failure;
   }
-  _log.warning('download failed after $maxAttempts attempts: $url');
-  return false;
+  return DownloadFailure('${last.reason} (after $maxAttempts attempts)');
 }
 
-enum _DownloadOutcome { success, notFound, transient }
-
-/// One download attempt. Resumes from `dest`'s current length with a Range
-/// request when possible; leaves whatever it managed to write on disk so
-/// the next attempt can continue from there.
-Future<_DownloadOutcome> _downloadAttempt(String url, File dest) async {
+/// One download attempt: null on success. Resumes from `dest`'s current
+/// length with a Range request when possible; leaves whatever it managed to
+/// write on disk so the next attempt can continue from there.
+Future<DownloadFailure?> _downloadAttempt(String url, File dest) async {
   final existing = dest.existsSync() ? dest.lengthSync() : 0;
   // connectionTimeout caps connection ESTABLISHMENT (a handshake hint on most
   // platforms), not the transfer — a stalled mid-download socket is caught by
@@ -368,12 +385,8 @@ Future<_DownloadOutcome> _downloadAttempt(String url, File dest) async {
     final code = response.statusCode;
     if (code != 200 && code != 206) {
       await response.drain<void>();
-      if (code == 404 || code == 410) {
-        _log.info('download unavailable (HTTP $code)');
-        return _DownloadOutcome.notFound;
-      }
       _log.info('download attempt failed (HTTP $code)');
-      return _DownloadOutcome.transient;
+      return DownloadFailure('HTTP $code', missing: code == 404 || code == 410);
     }
 
     // 206 = server honored the Range → append to the partial. 200 = a full
@@ -387,14 +400,14 @@ Future<_DownloadOutcome> _downloadAttempt(String url, File dest) async {
       // so the retry loop can kick in instead of hanging. pipe() closes the
       // sink; bytes already flushed stay on disk for the next attempt.
       await response.timeout(const Duration(seconds: 60)).pipe(sink);
-      return _DownloadOutcome.success;
+      return null;
     } on Exception catch (e) {
-      _log.warning('download interrupted: $e');
-      return _DownloadOutcome.transient;
+      _log.info('download interrupted: $e');
+      return DownloadFailure('the download was interrupted: $e');
     }
   } on Exception catch (e) {
-    _log.warning('download error: $e');
-    return _DownloadOutcome.transient;
+    _log.info('download error: $e');
+    return DownloadFailure('$e');
   } finally {
     client.close();
   }

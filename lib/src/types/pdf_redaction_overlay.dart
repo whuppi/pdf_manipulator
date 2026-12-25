@@ -4,6 +4,9 @@ import 'package:pdf_manipulator/src/types/pdf_params.dart';
 
 /// What a redaction draws over the region it removed: a box of one colour, or
 /// nothing at all.
+///
+/// A later release may add a subtype and is not a breaking release for it:
+/// give a `switch` over this a default.
 sealed class PdfRedactionOverlay {
   const PdfRedactionOverlay();
 

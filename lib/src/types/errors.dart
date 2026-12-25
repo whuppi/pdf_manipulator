@@ -3,11 +3,13 @@ import 'package:pdf_manipulator/src/types/pdf_validation_issue.dart';
 /// Typed error hierarchy for PDF operations.
 ///
 /// A [PdfError] is a runtime failure: it reaches the caller through the
-/// task, and a `switch` over it is exhaustive. A programmer mistake is an
-/// [ArgumentError] or a [StateError], thrown before any I/O and outside this
-/// hierarchy. A string that does not parse (the regular expression of a
-/// search) is a [FormatException], as in `dart:core`; it reaches the caller
-/// through the task.
+/// task. A programmer mistake is an [ArgumentError] or a [StateError], thrown
+/// before any I/O and outside this hierarchy. A string that does not parse (the
+/// regular expression of a search) is a [FormatException], as in `dart:core`;
+/// it reaches the caller through the task.
+///
+/// A later release may add a subtype and is not a breaking release for it: end
+/// a `switch` over this with a default.
 ///
 /// ```dart
 /// try {

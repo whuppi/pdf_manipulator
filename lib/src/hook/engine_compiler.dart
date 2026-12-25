@@ -73,13 +73,13 @@ String targetKeyFor(CodeConfig code) {
 String releaseAssetName(String targetKey, String libFileName) =>
     '$targetKey-$libFileName';
 
-/// The [LinkMode] Flutter asked for.
-LinkMode linkModeFor(CodeConfig code) {
+/// The [LinkMode] to give Flutter. A release holds dynamic libraries only, so
+/// a mere preference for a static one is met with the dynamic library when the
+/// [defaultEngine] is asked for: a static one would be built from source.
+LinkMode linkModeFor(CodeConfig code, {bool defaultEngine = true}) {
   return switch (code.linkModePreference) {
-    LinkModePreference.dynamic ||
-    LinkModePreference.preferDynamic => DynamicLoadingBundled(),
-    LinkModePreference.static ||
-    LinkModePreference.preferStatic => StaticLinking(),
+    LinkModePreference.static => StaticLinking(),
+    LinkModePreference.preferStatic when !defaultEngine => StaticLinking(),
     _ => DynamicLoadingBundled(),
   };
 }
@@ -171,10 +171,17 @@ String _rustNeeded(Uri packageRoot) {
 }
 
 /// What the hook says before it compiles a release, which happens only when
-/// the prebuilt [assetName] of [version] is missing.
-String sourceBuildNotice(Uri packageRoot, String assetName, String version) =>
-    'pdf_manipulator: no prebuilt $assetName for v$version, so it is compiled '
-    'from source now, which takes several minutes and needs '
+/// the prebuilt [assetName] of [version] is not used. [missing] says the
+/// release holds none; otherwise the download failed, and the line before this
+/// one says why.
+String sourceBuildNotice(
+  Uri packageRoot,
+  String assetName,
+  String version, {
+  required bool missing,
+}) =>
+    '${missing ? 'pdf_manipulator: no prebuilt $assetName for v$version, so it is' : 'pdf_manipulator: without the prebuilt $assetName of v$version, the engine is'} '
+    'compiled from source now, which takes several minutes and needs '
     '${_rustNeeded(packageRoot)} (https://rustup.rs).';
 
 /// What the build says when it must compile and no cargo is found.
@@ -425,6 +432,7 @@ Future<void> buildWasmParts({
   required Directory outDir,
   EngineBuild build = EngineBuild.speed,
   bool asyncify = false,
+  String? targetDir,
 }) async {
   final whole = Directory.systemTemp.createTempSync('pdf_manipulator_wasm_');
   try {
@@ -434,6 +442,7 @@ Future<void> buildWasmParts({
       outDir: whole,
       build: build,
       asyncify: asyncify,
+      targetDir: targetDir,
     );
     outDir.createSync(recursive: true);
     File(
@@ -464,6 +473,7 @@ Future<WasmModule> buildAsyncifyParts({
   required Uri packageRoot,
   required Directory dir,
   EngineBuild build = EngineBuild.speed,
+  String? targetDir,
 }) async {
   final normal = WasmManifest.load(dir).modules[normalWasmModule];
   if (normal == null) {
@@ -479,6 +489,7 @@ Future<WasmModule> buildAsyncifyParts({
       wasm: input,
       out: out,
       build: build,
+      targetDir: targetDir,
     );
     return writeWasmParts(
       wasm: out,
@@ -494,8 +505,9 @@ Future<WasmModule> buildAsyncifyParts({
 /// the vendored fork by path.
 const engineManifest = 'engine/Cargo.toml';
 
-/// The cargo target folder of a build from source outside the hook: the
+/// The cargo target folder of a build of a checkout outside the hook: the
 /// fork's, so its tests, tools and CI caches share one tree with the engine.
+/// `setup` builds under the app instead, since the package is the pub cache.
 const engineTargetDir = 'vendor/pdf_oxide/target';
 
 /// Cargo arguments that keep the folders of the machine that builds the engine
@@ -538,6 +550,7 @@ Future<void> compileWasmEngine({
   required Directory outDir,
   EngineBuild build = EngineBuild.speed,
   bool asyncify = false,
+  String? targetDir,
 }) async {
   ensureCargoVersion(packageRoot);
   final manifest = p.fromUri(packageRoot.resolve(engineManifest));
@@ -558,9 +571,10 @@ Future<void> compileWasmEngine({
   outDir.createSync(recursive: true);
 
   _log.info('compiling WASM from source (features: $features)');
-  final targetDir = p.fromUri(packageRoot.resolve(engineTargetDir));
+  final target = targetDir ?? p.fromUri(packageRoot.resolve(engineTargetDir));
   final compile = await Process.run(cargo, [
     'build',
+    '--locked',
     '--manifest-path',
     manifest,
     '--lib',
@@ -568,13 +582,13 @@ Future<void> compileWasmEngine({
     '--target',
     'wasm32-unknown-unknown',
     '--target-dir',
-    targetDir,
+    target,
     '--no-default-features',
     '--features',
     features,
     ...remapPathArgs(
       packageRoot: packageRoot,
-      targetDir: targetDir,
+      targetDir: target,
       environment: env,
     ),
   ], environment: env);
@@ -588,15 +602,18 @@ Future<void> compileWasmEngine({
   // First run also compiles the runner itself (binaryen builds from
   // source — a few minutes once; cargo caches it after).
   final rawWasm = p.join(
-    targetDir,
+    target,
     'wasm32-unknown-unknown',
     'release',
     'pdf_manipulator_engine.wasm',
   );
   final bindgen = await Process.run(cargo, [
     'run',
+    '--locked',
     '--manifest-path',
     forkManifest,
+    '--target-dir',
+    target,
     '--release',
     '-p',
     'bindgen_runner',
@@ -619,6 +636,7 @@ Future<void> compileWasmEngine({
       wasm: File(p.join(outDir.path, 'pdf_manipulator_engine_bg.wasm')),
       out: File(p.join(outDir.path, 'pdf_manipulator_engine_asyncify_bg.wasm')),
       build: build,
+      targetDir: target,
     );
   }
 }
@@ -636,6 +654,7 @@ Future<void> buildAsyncifyWasm({
   required File wasm,
   required File out,
   EngineBuild build = EngineBuild.speed,
+  String? targetDir,
 }) async {
   final bytes = wasm.readAsBytesSync();
   final listFile = File('${out.path}.list')
@@ -647,8 +666,11 @@ Future<void> buildAsyncifyWasm({
     _log.info('instrumenting the pausing call stack (binaryen asyncify)');
     final run = await Process.run(rustTool('cargo', env), [
       'run',
+      '--locked',
       '--manifest-path',
       p.fromUri(packageRoot.resolve('vendor/pdf_oxide/Cargo.toml')),
+      '--target-dir',
+      targetDir ?? p.fromUri(packageRoot.resolve(engineTargetDir)),
       '--release',
       '-p',
       'bindgen_runner',
@@ -748,6 +770,9 @@ Future<void> compileEngineForTarget({
 
   final result = await Process.run(cargo, [
     'build',
+    // The lock the notices were made from, and never a new one written into the
+    // package.
+    '--locked',
     '--manifest-path',
     manifestPath,
     '--lib',

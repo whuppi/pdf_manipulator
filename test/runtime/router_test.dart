@@ -907,6 +907,35 @@ void main() {
       expect(pool.idleCount, 1, reason: 'the executor that arrived is idle');
     });
 
+    test('an instance with fonts heals after a failed boot', () async {
+      var reads = 0;
+      final fonts = Router(
+        pool: pool,
+        maxLanes: 1,
+        fontsPrelude: () async {
+          reads++;
+          return (
+            request: bin.encodeRequest('configureFonts', {
+              'standard': 'bundled',
+            }),
+            bytes: Uint8List.fromList(const [1, 2, 3]),
+          );
+        },
+      );
+      host
+        ..bootFailures = 1
+        ..onBoot = (executor) => executor.lane.autoResult = _ok();
+
+      await expectLater(fonts.execute(_open()), throwsA(anything));
+      await fonts.execute(_open());
+
+      expect(
+        [for (final j in host.lanes.single.submitted) peekRequestOp(j.request)],
+        ['configureFonts', 'open'],
+      );
+      expect(reads, 1, reason: 'the bytes are read once');
+    });
+
     test('the prelude replays under every lease and runs first', () async {
       final op = router.execute(_open());
       await settle();
@@ -923,6 +952,8 @@ void main() {
       final next = router.execute(_open());
       await settle();
       final lane = host.lanes.single;
+      lane.pending[lane.submitted.last.jobId]!.complete(_ok());
+      await settle();
       expect(
         [for (final j in lane.submitted) peekRequestOp(j.request)],
         ['open', 'configureFonts', 'open'],

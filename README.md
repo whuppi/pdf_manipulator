@@ -90,10 +90,10 @@ Nothing to do. On iOS, Android, macOS, Windows, and Linux, the build hook downlo
 Web can't auto-download native assets, so run setup once. It fetches the prebuilt WASM engine. Run it again after any `pub upgrade`, because the asset is tied to the package version:
 
 ```sh
-flutter pub run pdf_manipulator:setup
+dart run pdf_manipulator:setup
 ```
 
-Run it from any folder of your app: the files land in `web/pdf_manipulator/`, replaced together, so a run that fails or is stopped leaves the working set as it was. A plain Dart web app, with no Flutter, runs `dart run pdf_manipulator:setup`. In CI, `--check` fails when the installed files are not what this version and your pubspec would install, without writing anything.
+Run it from any folder of your app: the files land in `web/pdf_manipulator/`, replaced together, so a run that fails or is stopped leaves the working set as it was. It needs no Rust: `dart run` first fetches the engine of your own machine, then setup fetches the web files. In CI, `--check` fails when the installed files are not what this version and your pubspec would install, without writing anything.
 
 Pin the version, too, so a `pub upgrade` can't bump it behind your back and leave that fetched asset stale:
 
@@ -105,10 +105,10 @@ pdf_manipulator: X.Y.Z  # exact version
 <summary><b>🧰 all the setup commands</b></summary>
 
 ```sh
-flutter pub run pdf_manipulator:setup                  # web (default)
-flutter pub run pdf_manipulator:setup <target>         # web|android|ios|macos|linux|windows
-flutter pub run pdf_manipulator:setup --force <target> # re-resolve (debugging)
-flutter pub run pdf_manipulator:setup --check          # web files current? writes nothing
+dart run pdf_manipulator:setup                         # web (default)
+dart run pdf_manipulator:setup --force web             # re-resolve (debugging)
+dart run pdf_manipulator:setup --check                 # web files current? writes nothing
+flutter pub run pdf_manipulator:setup <target>         # android|ios|macos|linux|windows: runs a flutter build
 ```
 
 An unknown flag is refused and nothing is written.
@@ -116,7 +116,7 @@ An unknown flag is refused and nothing is written.
 The command never carries config flags. `keep` and `build` live in your
 pubspec (see The engine binary) — web reads the same block native does.
 
-Setup writes into `web/pdf_manipulator/`: `executor_worker.js`, `pdf_manipulator_engine.js`, `pdf_manipulator_engine_manifest.json` and the wasm in parts of 16 MiB (`pdf_manipulator_engine_bg.0.wasm`, `pdf_manipulator_engine_bg.1.wasm`, and with `asyncify: true` the `pdf_manipulator_engine_asyncify_bg.<n>.wasm` ones), the twelve standard faces in `fonts/`, and `pdf_manipulator_setup.json`, the record of the version, the pubspec settings and each file's hash that `--check` and the page read. Keep it with the other files: when it names another version than your app runs, or is missing, the page refuses to run the engine, and the first operation throws `PdfUnsupported` naming the command. An app with no `web/` folder is refused (`flutter create --platforms web .` makes one).
+Setup writes into `web/pdf_manipulator/`: `executor_worker.js`, `pdf_manipulator_engine.js`, `pdf_manipulator_engine_manifest.json` and the wasm in parts of 16 MiB (`pdf_manipulator_engine_bg.0.wasm`, `pdf_manipulator_engine_bg.1.wasm`, and with `asyncify: true` the `pdf_manipulator_engine_asyncify_bg.<n>.wasm` ones), thirteen faces in `fonts/` (twelve for the standard fonts, one for ZapfDingbats) with their licences in `fonts/OFL.txt`, and `pdf_manipulator_setup.json`, the record of the version, the pubspec settings and each file's hash that `--check` and the page read. Keep it with the other files: when it names another version than your app runs, or is missing, the page refuses to run the engine, and the first operation throws `PdfUnsupported` naming the command. An app with no `web/` folder is refused (`flutter create --platforms web .` makes one).
 
 Files that an earlier setup wrote and this version no longer uses are removed from that folder. A file of your own there is left alone and named in the output, and a file of setup's that you edited is replaced, with a line that says so.
 
@@ -469,7 +469,7 @@ await editor.field('tags').setValue(const PdfFormFieldValue.choices(['a', 'c']))
 await editor.field('name').setValue(const PdfFormFieldValue.none()); // clear it
 ```
 
-A field also has `setReadOnly` / `setRequired` / `setFlags`, `setTooltip`, `setBounds`, `setMaxLength`, `setAlignment`, `setBackgroundColor` / `setBorderColor` / `setBorderWidth` / `setAppearance`, and `remove`. A choice that is not an option of the field throws `PdfEngineFailed` and changes nothing.
+A field also has `setReadOnly` / `setRequired` / `setFlags`, `setTooltip`, `setBounds`, `setMaxLength`, `setAlignment`, `setBackgroundColor` / `setBorderColor` / `setBorderWidth` / `setAppearance`, and `remove`. A choice that is not an option of the field throws `PdfEngineFailed` and changes nothing. `flattenForms` draws a push button that holds no appearance in the file as an empty box, without its caption.
 
 #### Save options
 
@@ -656,15 +656,17 @@ Every call, one line each, grouped like the sections above. In the table:
 
 ### PDF/A
 
-`convertToPdfA` embeds a substitute for Helvetica, Times and Courier when the PDF names them without embedding them, adds the metadata, the output intent and the file identifier, and removes what PDF/A forbids. It returns a `PdfAConversionReport`: the level the file now claims and each fix, with the clauses of ISO 19005 it cleared. It either claims its file or changes nothing and throws `PdfAConversionRefused`, which lists what it could not fix. It fixes only what keeps the content as it is. These make it throw: a font it cannot embed (Symbol and ZapfDingbats always; any other font the PDF names without embedding, unless a face for it is in `PdfConfig.fonts`, which throws `PdfFontMissing` naming it; a face whose licence forbids embedding throws `PdfFontNotEmbeddable`); text drawn with a character code the font's encoding does not name, or a glyph the embedded font lacks; CMYK colour with no CMYK output intent; a hidden annotation, a forbidden annotation type or an XFA form; a value past PDF/A's limits; an annotation or form field whose appearance it cannot draw.Save with `PdfSave.full()`, the default.
+`convertToPdfA` embeds a substitute for Helvetica, Times and Courier when the PDF names them without embedding them, adds the metadata, the output intent and the file identifier, and removes what PDF/A forbids. It returns a `PdfAConversionReport`: the level the file now claims and each fix, with the clauses of ISO 19005 it cleared. It either claims its file or changes nothing and throws `PdfAConversionRefused`, which lists what it could not fix. It fixes only what keeps the content as it is. These make it throw: a font it cannot embed (Symbol always; any other font the PDF names without embedding, unless a face for it is in `PdfConfig.fonts`, which throws `PdfFontMissing` naming it; a face whose licence forbids embedding throws `PdfFontNotEmbeddable`); text drawn with a character code the font's encoding does not name, or a glyph the embedded font lacks; CMYK colour with no CMYK output intent; a hidden annotation, a forbidden annotation type or an XFA form; a value past PDF/A's limits; an annotation or form field whose appearance it cannot draw.Save with `PdfSave.full()`, the default.
 
 Levels `a1`, `a2` and `a3` are covered. A file converted at `a1` is saved as PDF 1.4 with a classic cross-reference table and no object streams, and its metadata stream has no filter. A file whose content PDF/A-1 does not allow and the conversion cannot change without changing what it shows, such as transparency or a JPEG 2000 image, is refused: the call throws `PdfAConversionRefused` and changes nothing.
 
-`validatePdfA` checks the rules of PDF/A-2 and PDF/A-3 at level b: the file's structure and bytes, the XMP metadata, fonts and glyphs, colour and graphics, annotations, actions, forms, and embedded files.
+`validatePdfA` checks the rules of PDF/A-1, PDF/A-2 and PDF/A-3 at level b: the file's structure and bytes, the XMP metadata, fonts and glyphs, colour and graphics, annotations, actions, forms, and embedded files.
+
+`validatePdfUa` checks tagging, the language, the title, the structure tree, figures, tables, form fields and annotations. It has no font rule, so a pass is not a claim of PDF/UA conformance.
 
 ### CJK & emoji in form fields
 
-Filling a form with text the field's own font cannot draw (Japanese, Korean, Chinese, emoji) needs a fallback font. The binary doesn't bundle one (that's multiple MB most apps never use) — you register your own once, and every later fill uses it.
+Filling a form with text the field's own font cannot draw (Japanese, Korean, Chinese, emoji) needs a fallback font. The binary doesn't bundle one (that's multiple MB most apps never use) — you give one in `PdfConfig.fonts`, and every fill of that `Pdf` uses it.
 
 **1. Download a font.** Any complete `.ttf` or `.otf` file works:
 
@@ -700,7 +702,7 @@ The same fallbacks draw the text a builder or an office import writes: paragraph
 
 A form field a user can edit embeds the whole fallback once, so a character typed later has a glyph. With a CJK fallback that adds about 4.5 MB to the file, however many fields use it.
 
-Without a fallback that covers the text the fill still succeeds — the value is stored correctly and readers with their own fonts display it; only the baked-in (flattened) appearance falls back to the field's font.
+Without a fallback that covers the text, `setValue` still succeeds: the value is stored correctly and readers with their own fonts display it. A flatten has to draw it, so `flattenForms` and `flattenAnnotations` throw `PdfFontMissing`.
 
 ---
 
@@ -821,7 +823,7 @@ On web, just re-run the setup after configuring pubspec — it reads the same
 `keep:` block:
 
 ```bash
-flutter pub run pdf_manipulator:setup
+dart run pdf_manipulator:setup
 ```
 
 <details>
@@ -864,7 +866,7 @@ Every platform Flutter runs on, one API. Native platforms run a Rust core; web r
 | Android | arm64, arm, x64, x86 | API 21 (Android 5.0) | Native (Rust) |
 | iOS | arm64 device, arm64 + x64 simulator | 13.0 | Native (Rust) |
 | macOS | arm64, x64 | 10.15 (Catalina) | Native (Rust) |
-| Linux | x64, arm64 | glibc 2.31+ (Ubuntu 20.04+) | Native (Rust) |
+| Linux | x64, arm64 | glibc 2.35+ (Ubuntu 22.04+, Debian 12+); no musl (Alpine) | Native (Rust) |
 | Windows | x64, arm64 | Windows 10 | Native (Rust) |
 | Web | All modern browsers | See [browser support](#browser-support) | WASM |
 
@@ -908,7 +910,15 @@ The engine compiles to WASM and runs in Web Workers, so PDF work never runs on y
 Every cell, its verdict and its command: [docs/SUPPORT.md](https://github.com/whuppi/pdf_manipulator/blob/v0.0.0/docs/SUPPORT.md)
 <!-- support:end readme -->
 
-`cancel()` on a page without the COOP and COEP headers reaches the worker through a blob URL the page revokes, and the worker asks for it with a new `#fragment` each time, since Safari answers a repeated URL after the revoke. Measured on Safari 27.3; the 15.4 floor has not been run, and relies on the File API rule that a blob URL is looked up without its fragment.
+`cancel()` on a page without the COOP and COEP headers reaches the worker through a blob URL the page revokes, and the worker asks for it with a new `#fragment` each time, since Safari answers a repeated URL after the revoke. Measured on Safari 27.3; the 15.4 floor has not been run, and relies on the File API rule that a blob URL is looked up without its fragment. Safari keeps about 240 bytes for each such URL, so below Safari 27 and without the headers, a worker that runs jobs without a break grows by about 9 MB an hour.
+
+#### Content security policy
+
+A page with a `Content-Security-Policy` needs:
+
+- `script-src 'wasm-unsafe-eval'`, to run the engine's WebAssembly.
+- `connect-src blob:`, without the COOP and COEP headers: a running job reads a cancel from a blob URL. Where the policy refuses it, the first operation throws `PdfUnsupported`.
+- `worker-src blob:`, when `webWorkerUrl` is on another origin.
 
 ### Web I/O modes
 

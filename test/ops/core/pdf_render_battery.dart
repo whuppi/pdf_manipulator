@@ -170,7 +170,7 @@ void registerRenderTests(Pdf Function() createPdf) {
           doc,
           pages: const PdfPages.single(0),
           size: size,
-          format: PdfRenderFormat.rgba,
+          format: const PdfRenderFormat.rgba(),
         );
         final bitmap = _decode(png.single.data);
         expect(
@@ -197,7 +197,7 @@ void registerRenderTests(Pdf Function() createPdf) {
         doc,
         pages: const PdfPages.single(0),
         size: const PdfRenderSize.dpi(36),
-        format: PdfRenderFormat.rgba,
+        format: const PdfRenderFormat.rgba(),
       );
       expect(rgba.single.data.every((b) => b == 255), isTrue);
       await doc.dispose();
@@ -285,7 +285,7 @@ void registerRenderTests(Pdf Function() createPdf) {
           return sink;
         },
         pages: const PdfPages.single(0),
-        format: PdfRenderFormat.rgba,
+        format: const PdfRenderFormat.rgba(),
       );
       final sink = sinks.single;
       expect(sink.bytes.length, pages.single.width * pages.single.height * 4);

@@ -93,6 +93,18 @@ Future<KeepPlan> resolveKeepPlan({
         );
         break;
       }
+      // A workspace root's own code says nothing about what its member apps
+      // call, and the hook cannot tell which member is being built. scan-dirs
+      // is the app's own word on where its code is.
+      if (scanDirs.isEmpty && _isWorkspaceRoot(appRootCandidate)) {
+        stderr.writeln(
+          'pdf_manipulator keep: the app is in a pub workspace, whose members '
+          'the scan cannot tell apart — keeping the FULL binary (fail closed). '
+          'Name the app code in scan-dirs, relative to the workspace pubspec, '
+          'to trim, or use keep: [...].',
+        );
+        break;
+      }
       // scan-dirs are app-relative by contract (PdfManipulatorConfig rejects
       // absolute ones), so they resolve against the app root the same way
       // `lib/` does — the hook and the web setup script then agree.
@@ -133,6 +145,17 @@ Future<KeepPlan> resolveKeepPlan({
     deferToLink: deferToLink,
     appDependencies: appDependencies,
   );
+}
+
+bool _isWorkspaceRoot(String root) {
+  try {
+    return RegExp(
+      r'^workspace:',
+      multiLine: true,
+    ).hasMatch(File('$root/pubspec.yaml').readAsStringSync());
+  } on IOException {
+    return false;
+  }
 }
 
 /// The capabilities the compiler recorded as reachable, extracted from

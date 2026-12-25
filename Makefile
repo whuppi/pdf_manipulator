@@ -639,6 +639,7 @@ test-ops-asyncify: $(ASYNCIFY_OUT)
 	@mkdir -p $(TEST_RESULTS_DIR)
 	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(ASYNCIFY_TIMEOUT) test/ops/runners/web_asyncify_runner_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-asyncify.json)
 	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_content_policy_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-content-policy.json)
 	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(COI_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p $(BROWSER)-coi --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode-coi.json)
 
 # Keep guarantee verifier: core-only build must drop the heavy modules

@@ -149,6 +149,7 @@ class Router implements PdfTransport {
   final int _maxLanes;
   final Future<({Uint8List request, Uint8List bytes})> Function()?
   _fontsPrelude;
+  Future<({Uint8List request, Uint8List bytes})>? _fontsRead;
   Future<void>? _fontsInstalled;
   PdfIoMode? _mode;
 
@@ -174,9 +175,11 @@ class Router implements PdfTransport {
     final prelude = _fontsPrelude;
     if (prelude != null) {
       // Read once; a failed read is every later call's failure too, since the
-      // instance cannot run without the fonts it was configured with.
-      await (_fontsInstalled ??= () async {
-        final fonts = await prelude();
+      // instance cannot run without the fonts it was configured with. An
+      // install that fails, such as a worker that could not boot, is tried
+      // again by the next call.
+      final installing = _fontsInstalled ??= () async {
+        final fonts = await (_fontsRead ??= prelude());
         // The first lane installs them before any other lane replays them: a
         // font the engine cannot read is then the failure of every call,
         // never a lane that quietly draws without it.
@@ -187,7 +190,13 @@ class Router implements PdfTransport {
         );
         bin.decodeResponse(installed);
         _preludes.add((request: fonts.request, bytes: fonts.bytes));
-      }());
+      }();
+      try {
+        await installing;
+      } catch (_) {
+        if (identical(_fontsInstalled, installing)) _fontsInstalled = null;
+        rethrow;
+      }
     }
     return mode;
   }
@@ -536,8 +545,8 @@ class Router implements PdfTransport {
   /// any lane can host the engine's "not found" error.)
   _LaneRecord _placeFor(Uint8List request) {
     if (_lanes.isEmpty || (_lanes.length < _maxLanes && _allBusy())) {
-      // Fire-and-forget replay at every lease: a failed one degrades that
-      // lease to the engine's no-fallback warning path, never fails jobs.
+      // Replayed at every lease, before any job of it: a lease whose replay
+      // fails is given back, and the jobs waiting on it fail with its error.
       final slot = _LaneRecord(
         Lane(
           _pool,

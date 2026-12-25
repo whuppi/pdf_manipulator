@@ -138,6 +138,9 @@ Each section covers one release that broke something, newest first; a release th
 13. [A signature field](#a-signature-field) stays a field through both flattens.
 14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
 15. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
+16. [The format of a render](#the-format-of-a-render) is a value you construct.
+17. [A `PdfRenderedPage` you build yourself](#a-pdfrenderedpage-you-build-yourself) names its fonts.
+18. [Answers that changed](#answers-that-changed) without a change to your code.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -302,7 +305,7 @@ try {
 
 ### The faces of the web engine
 
-**`fonts/`** — The web engine no longer carries the twelve Liberation faces that draw a non-embedded Helvetica, Times or Courier and that `convertToPdfA` embeds for one. They are files in `fonts/` beside `executor_worker.js`, which the worker fetches the first time a face is needed and checks against the engine's own hash. Run `flutter pub run pdf_manipulator:setup` again and it installs them. If you copy the worker by hand or serve it from elsewhere, serve `fonts/` beside it, or an operation that needs one of those faces fails with `PdfIoFailed` naming the file. The wasm is 1.9 MB smaller. Native builds change in nothing.
+**`fonts/`** — The web engine no longer carries the twelve Liberation faces that draw a non-embedded Helvetica, Times or Courier and that `convertToPdfA` embeds for one; a thirteenth face draws ZapfDingbats. They are files in `fonts/` beside `executor_worker.js`, which the worker fetches the first time a face is needed and checks against the engine's own hash. Run `dart run pdf_manipulator:setup` again and it installs them. If you copy the worker by hand or serve it from elsewhere, serve `fonts/` beside it, or an operation that needs one of those faces fails with `PdfIoFailed` naming the file. The wasm is 1.9 MB smaller. Native builds change in nothing.
 
 Before:
 ```text
@@ -312,8 +315,8 @@ web/pdf_manipulator/pdf_oxide_bg.0.wasm
 After:
 ```text
 web/pdf_manipulator/executor_worker.js
-web/pdf_manipulator/pdf_oxide_bg.0.wasm
-web/pdf_manipulator/fonts/LiberationSans-Regular.face   (twelve files)
+web/pdf_manipulator/pdf_manipulator_engine_bg.0.wasm
+web/pdf_manipulator/fonts/LiberationSans-Regular.face   (thirteen files)
 ```
 
 ### Text the builder and an office import draw
@@ -343,7 +346,7 @@ try {
 
 ### Web files of another version
 
-**`web/pdf_manipulator/`** — 7.0.0 does not run on web files of another version of the package, or on files with no setup record: the first operation throws `PdfUnsupported`, which names the command to run, where 6.0.x wrote a warning to the console and ran on. Run `flutter pub run pdf_manipulator:setup` after each upgrade, and deploy `pdf_manipulator_setup.json` with the other files. If you copy the files by hand, copy that file too.
+**`web/pdf_manipulator/`** — 7.0.0 does not run on web files of another version of the package, or on files with no setup record: the first operation throws `PdfUnsupported`, which names the command to run, where 6.0.x wrote a warning to the console and ran on. Run `dart run pdf_manipulator:setup` after each upgrade, and deploy `pdf_manipulator_setup.json` with the other files. If you copy the files by hand, copy that file too.
 
 Before:
 ```text
@@ -352,7 +355,7 @@ flutter pub upgrade pdf_manipulator
 After:
 ```text
 flutter pub upgrade pdf_manipulator
-flutter pub run pdf_manipulator:setup
+dart run pdf_manipulator:setup
 ```
 
 ### `flattenAnnotations`
@@ -372,7 +375,7 @@ await editor.addStamp(PdfStamp.draft, bounds: rect); // stays an annotation
 
 ### A switch over `PdfError`
 
-**`PdfError`** — Three subtypes are new: `PdfFontMissing`, `PdfFontNotEmbeddable` and `PdfAConversionRefused`. A `switch` over `PdfError` without a default no longer compiles until it names them.
+**`PdfError`** — Three subtypes are new: `PdfFontMissing`, `PdfFontNotEmbeddable` and `PdfAConversionRefused`. A `switch` over `PdfError` without a default no longer compiles until it names them. A later release may add more, so end the switch with a default.
 
 Before:
 ```dart
@@ -407,6 +410,8 @@ String label(PdfError error) => switch (error) {
   PdfFontMissing() => 'font missing',
   PdfFontNotEmbeddable() => 'font not embeddable',
   PdfAConversionRefused() => 'PDF/A refused',
+  // ignore: unreachable_switch_case
+  _ => 'other',
 };
 ```
 
@@ -455,6 +460,55 @@ After:
 web/pdf_manipulator/pdf_manipulator_engine.js
 web/pdf_manipulator/pdf_manipulator_engine_manifest.json
 web/pdf_manipulator/pdf_manipulator_engine_bg.0.wasm
+```
+
+### The format of a render
+
+**`PdfRenderFormat`** — It is a sealed class, where it was an enum, so that a later release can add a format that carries options. Write the format you want as a `const` value; `values`, `name` and `index` are gone.
+
+Before:
+```dart
+final pages = await doc.render((PdfRenderedPage page) => output, format: PdfRenderFormat.rgba);
+```
+After:
+```dart
+final pages = await doc.render((PdfRenderTarget target) => output, format: const PdfRenderFormat.rgba());
+```
+
+### A `PdfRenderedPage` you build yourself
+
+**`PdfRenderedPage`** — Its constructor requires `substitutedFonts`, the fonts the page was drawn with. Only code that builds one itself, a test fake, changes.
+
+Before:
+```dart
+const page = PdfRenderedPage(page: 0, width: 100, height: 100);
+```
+After:
+```dart
+const page = PdfRenderedPage(page: 0, width: 100, height: 100, substitutedFonts: []);
+```
+
+### Answers that changed
+
+**`setup`, `signatures`, `reduceImages`, `validatePdfA`, `PdfImagePlacement.name`** — Nothing to rewrite unless your code or a script leans on the old answer.
+
+Before:
+```text
+setup: an unknown flag is skipped and the install runs; an app with no web/ folder gets one made
+a trimmed build without signatures: signatures() answers an empty list
+a trimmed build without rendering: reduceImages() answers an empty report
+convertToPdfA and validatePdfA at level a1: convert changes nothing, validate fails every file
+validatePdfA at a2 and a3: many files that break the rules pass
+PdfImagePlacement.name: the resource name decoded as text
+```
+After:
+```text
+setup: an unknown flag is refused, and so is an app with no web/ folder
+a trimmed build without signatures: signatures() throws PdfUnsupported
+a trimmed build without rendering: reduceImages() throws PdfUnsupported
+convertToPdfA and validatePdfA at level a1: convert and judge
+validatePdfA at a2 and a3: judges fonts, colour, annotations and bytes, so a file that passed may fail
+PdfImagePlacement.name: the resource name byte for byte, one character per byte
 ```
 
 ## From 5.0.1 to 6.0.0

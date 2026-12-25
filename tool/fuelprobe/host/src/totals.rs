@@ -4,8 +4,9 @@
 //! A case's total depends on the guest wasm, and the wasm on the host triple
 //! that compiled it: cargo hashes `rustc -vV`, which names the host, into every
 //! symbol, and a different hash moves code generation. On one triple, with the
-//! guest's random source fixed, a total is exact from run to run and an edit
-//! elsewhere in the engine leaves it unchanged. So the file is written on one
+//! guest's random source fixed, a total is exact from run to run, though an
+//! edit elsewhere in the engine can still move it by a percent or two. So the
+//! file is written on one
 //! triple only, [CANONICAL_HOST], CI's; a run there must match exactly, and any
 //! difference is a change in the engine's work. A run on another triple is
 //! judged within [TOLERANCE]. On every triple a total may not rise past its

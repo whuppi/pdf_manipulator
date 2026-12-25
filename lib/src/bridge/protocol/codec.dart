@@ -459,7 +459,7 @@ ChunkFrame<PdfRenderTarget> decodeRenderFrame(Map<String, Object?> data) =>
       // The format is the caller's own choice; the engine echoes it, and an
       // unknown one is a wire fault.
       _enumByWireName(
-        PdfRenderFormat.values,
+        const [PdfRenderFormat.png(), PdfRenderFormat.rgba()],
         header['format'],
         'render format',
       );

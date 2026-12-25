@@ -334,7 +334,7 @@ def font_blocks(cfg):
             digest = decompressed_sha256(binary, os.path.join(directory, name.removesuffix(".ttf") + ".face"))
             if digest != group["sha256"][name]:
                 fail(f"{name} changed (sha256 {digest}); read its licence, then update notices.toml")
-        lead = f"{group['name']}, compiled into the engine ({len(names)} file{'s' if len(names) != 1 else ''}):\n" + "\n".join(
+        lead = f"{group['name']}, compiled into the engine, and on the web served from fonts/ beside the worker ({len(names)} file{'s' if len(names) != 1 else ''}):\n" + "\n".join(
             f"    {name}" for name in names
         )
         blocks.append(([group["name"]], lead + "\n\n" + normalise(read(group["licence"]))))

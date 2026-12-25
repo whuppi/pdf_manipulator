@@ -52,6 +52,7 @@ const _calls = <String, String?>{
   'Set': null,
   'TextDecoder': 'api.TextDecoder',
   'TransformStream': 'api.TransformStream',
+  'Blob': null,
   'URL': null,
   'Uint32Array': null,
   'Uint8Array': null,
