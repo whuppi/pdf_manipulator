@@ -634,6 +634,58 @@ void main() {
       await second;
     });
 
+    test('a prelude whose engine died says so to the waiting jobs', () async {
+      final p = pool();
+      final lane = laneOver(p, prelude: () => [job(100)]);
+      final waiting = lane.submit(job(1));
+      await flush();
+      host.lanes.single.pending[100]!.complete(
+        JobResult(
+          buildErrorResponse(engineDeadMessage),
+          const {},
+          executorDied: true,
+        ),
+      );
+      expect((await waiting).executorDied, isTrue);
+      expect(lane.leased, isFalse);
+    });
+
+    for (final (name, answer) in [
+      (
+        'whose submit fails',
+        (Completer<JobResult> pending) =>
+            pending.completeError(StateError('the submit failed')),
+      ),
+      (
+        'whose answer does not decode',
+        (Completer<JobResult> pending) => pending.complete(
+          JobResult(Uint8List.fromList([1, 2, 3]), const {}),
+        ),
+      ),
+    ]) {
+      test(
+        'a prelude $name fails the waiting job and ends the lease',
+        () async {
+          final p = pool();
+          final lane = laneOver(p, prelude: () => [job(100)]);
+          final waiting = lane.submit(job(1));
+          final answered = waiting.then<Object>(
+            (result) => result,
+            onError: (Object error) => error,
+          );
+          await flush();
+          answer(host.lanes.single.pending[100]!);
+          final outcome = await answered.timeout(
+            const Duration(seconds: 1),
+            onTimeout: () => 'the waiting job never ended',
+          );
+          expect(outcome, isA<JobResult>());
+          expect((outcome as JobResult).bytes.first, isNot(1));
+          expect(lane.leased, isFalse);
+        },
+      );
+    }
+
     test('a prelude cut off by the lane ending fails nothing twice', () async {
       final p = pool();
       final lane = laneOver(p, prelude: () => [job(100)]);
