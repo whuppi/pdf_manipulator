@@ -346,7 +346,7 @@ class WebExecutorBooter implements ExecutorBooter {
     );
   }
 
-  static const _setupCommand = 'flutter pub run pdf_manipulator:setup';
+  static const _setupCommand = setupCommand;
 
   @override
   int get defaultConcurrency =>

@@ -46,7 +46,7 @@
 //     Native: automatic via build hook. Downloads prebuilt binary.
 //             If binary missing: compiles from vendor source (ships
 //             in tarball).
-//     Web:    manual `flutter pub run pdf_manipulator:setup`.
+//     Web:    manual `dart run pdf_manipulator:setup`.
 //             Same waterfall. Downloads or compiles.
 //
 //   Git tag consumer (ref: vX.Y.Z):

@@ -17,6 +17,8 @@ import 'package:hooks/hooks.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'package:pdf_manipulator/src/setup_command.dart';
+
 import '../harness/timeouts.dart';
 
 const _parts = [
@@ -916,7 +918,7 @@ void main() {
     for (final help in const ['-h', '--help']) {
       final result = await scene.run([help]);
       expect(result.code, 0, reason: result.out);
-      expect(result.out, contains('Usage: flutter pub run'));
+      expect(result.out, contains('Usage: $setupCommand'));
       expect(scene.web.existsSync(), isFalse);
     }
     for (final args in const [

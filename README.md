@@ -95,6 +95,8 @@ dart run pdf_manipulator:setup
 
 Run it from any folder of your app: the files land in `web/pdf_manipulator/`, replaced together, so a run that fails or is stopped leaves the working set as it was. It needs no Rust: `dart run` first fetches the engine of your own machine, then setup fetches the web files. In CI, `--check` fails when the installed files are not what this version and your pubspec would install, without writing anything.
 
+If that first fetch fails (a proxy or a filter in the way), run `flutter pub run pdf_manipulator:setup` instead: it runs no build hook and fetches the web files alone.
+
 Pin the version, too, so a `pub upgrade` can't bump it behind your back and leave that fetched asset stale:
 
 ```yaml

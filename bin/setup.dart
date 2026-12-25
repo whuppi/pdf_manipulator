@@ -1,9 +1,10 @@
 // Setup script for pdf_manipulator.
 //
-//   flutter pub run pdf_manipulator:setup                  # web (default)
-//   flutter pub run pdf_manipulator:setup <target>        # web|android|ios|macos|linux|windows
-//   flutter pub run pdf_manipulator:setup --force <target> # re-resolve (debugging)
-//   flutter pub run pdf_manipulator:setup --check          # web set current?
+//   dart run pdf_manipulator:setup                         # web (default)
+//   dart run pdf_manipulator:setup web                     # the same
+//   flutter pub run pdf_manipulator:setup <target>         # android|ios|macos|linux|windows
+//   dart run pdf_manipulator:setup --force web             # re-resolve (debugging)
+//   dart run pdf_manipulator:setup --check                 # web set current?
 //
 // Web: resolves WASM + JS into <app>/web/pdf_manipulator/, from any folder of
 //   the app. Hash-verified — stale files from a previous version are replaced,
@@ -38,9 +39,11 @@ import 'package:pdf_manipulator/src/hook/resolver.dart';
 import 'package:pdf_manipulator/src/hook/user_defines.dart';
 import 'package:pdf_manipulator/src/hook/web_set.dart';
 import 'package:pdf_manipulator/src/keep/capabilities.dart' show PdfConfigError;
+import 'package:pdf_manipulator/src/setup_command.dart';
 
-const _help = '''
-Usage: flutter pub run pdf_manipulator:setup [--force | --check] [target]
+const _help =
+    '''
+Usage: $setupCommand [--force | --check] [target]
 
 Targets:
   (default)        web
@@ -50,6 +53,8 @@ Targets:
   macos            Build + cache native binary for macOS
   linux            Build + cache native binary for Linux
   windows          Build + cache native binary for Windows
+
+A native target runs a flutter build: $setupFallbackCommand <target>
 
 Options:
   --force          Re-resolve target (ignore cache / clean rebuild)
@@ -145,7 +150,7 @@ Future<void> _setupWeb({required bool force, required bool check}) async {
   if (packageConfigUri == null || resolutionRoot == null) {
     stderr.writeln(
       'Error: could not locate your app from this command. Run it from '
-      'inside your project (flutter pub run pdf_manipulator:setup).',
+      'inside your project ($setupCommand).',
     );
     exit(1);
   }
@@ -223,7 +228,7 @@ Future<void> _setupWeb({required bool force, required bool check}) async {
     for (final problem in problems) {
       stderr.writeln(problem);
     }
-    stderr.writeln('Run: flutter pub run pdf_manipulator:setup');
+    stderr.writeln('Run: $setupCommand');
     exit(1);
   }
 

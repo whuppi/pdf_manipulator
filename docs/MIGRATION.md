@@ -841,7 +841,7 @@ await editor.embedFile('notes.txt', source, mimeType: 'text/plain');
 
 ### The engine configuration
 
-**`keep`** — Three flat keys under `hooks: user_defines: pdf_manipulator:` replace the `trim` block: `keep` says which capabilities go in, `detector` how `keep: auto` finds them, and `build` what the engine is optimized for. An invalid configuration now fails the build with a message. After the change, run `flutter pub run pdf_manipulator:setup` again for the web, without `--trim`.
+**`keep`** — Three flat keys under `hooks: user_defines: pdf_manipulator:` replace the `trim` block: `keep` says which capabilities go in, `detector` how `keep: auto` finds them, and `build` what the engine is optimized for. An invalid configuration now fails the build with a message. After the change, run `dart run pdf_manipulator:setup` again for the web, without `--trim`.
 
 Before:
 ```yaml
@@ -932,7 +932,7 @@ final custom = Pdf(
 );
 ```
 
-**`lane_worker.js`** — Setup writes `lane_worker.js` where it wrote `coordinator.js` and `worker.js`. Run `flutter pub run pdf_manipulator:setup` again, delete the two old files from `web/pdf_manipulator/`, and change any precache list or hosting rule that names them.
+**`lane_worker.js`** — Setup writes `lane_worker.js` where it wrote `coordinator.js` and `worker.js`. Run `dart run pdf_manipulator:setup` again, delete the two old files from `web/pdf_manipulator/`, and change any precache list or hosting rule that names them.
 
 Before:
 ```text
