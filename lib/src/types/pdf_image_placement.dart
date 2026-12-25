@@ -30,10 +30,10 @@ final class PdfImagePlacement {
   /// that the form the page names `Fm1` draws.
   final List<String> formPath;
 
-  /// Placement rectangle in page units (points): the lower-left corner
-  /// and the drawn size, with the forms' transforms applied. For a rotated or
-  /// skewed placement this is the transform's translation and scale, not the
-  /// visual envelope — read [transform] for the exact geometry.
+  /// The box of the image as drawn on the page, in points: its lower left
+  /// corner, width and height, with the forms' transforms applied and however
+  /// the image is turned, flipped or skewed. Read [transform] for the exact
+  /// geometry.
   final PdfRect bounds;
 
   /// The full transform the image is drawn with, in page space.
