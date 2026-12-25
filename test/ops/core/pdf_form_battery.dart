@@ -482,10 +482,62 @@ void registerFormTests(Pdf Function() createPdf) {
         addTearDown(doc.dispose);
         expect(await formFieldNamed(doc, 'fieldC'), isNull);
         expect(await formFieldNamed(doc, 'fieldB'), isNotNull);
+        expect(
+          [for (final a in await doc.annotations(2)) a.subtype],
+          isNot(contains(PdfAnnotationSubtype.widget)),
+          reason: 'the removed field left its widget on its page',
+        );
         await doc.dispose();
       },
       timeout: t(1),
     );
+
+    test('a stamp staged on the page stays beside a removed field', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(distinctPagesPdf())));
+      addTearDown(editor.dispose);
+      await editor.addImageStamp(
+        src(img.encodePng(img.Image(width: 4, height: 4))),
+        bounds: const PdfRect(x: 100, y: 100, width: 40, height: 40),
+        pages: const PdfPages.single(0),
+      );
+      await editor.field('fieldA').remove();
+      final sink = TestSink();
+      await editor.save(sink);
+      await editor.dispose();
+      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
+      final subtypes = [for (final a in await doc.annotations(0)) a.subtype];
+      expect(subtypes, isNot(contains(PdfAnnotationSubtype.widget)));
+      expect(
+        subtypes.where((s) => s == PdfAnnotationSubtype.stamp),
+        hasLength(1),
+        reason: 'the stamp is gone',
+      );
+      await doc.dispose();
+    }, timeout: t(1));
+
+    test('a form that loses every field is gone from the file', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(hierarchicalFormPdf)));
+      addTearDown(editor.dispose);
+      for (final field in ['f1_01[0]', 'f1_02[0]', 'Group[0].f1_03[0]']) {
+        await editor.field('topmostSubform[0].Page1[0].$field').remove();
+      }
+      final sink = TestSink();
+      // No object streams, so that a name in the file can be read in it.
+      await editor.save(
+        sink,
+        save: const PdfSave.full(useObjectStreams: false),
+      );
+      await editor.dispose();
+      final saved = sink.takeBytes();
+      final doc = await pdf.open(PdfInput(src(saved)));
+      addTearDown(doc.dispose);
+      expect(await doc.formFields(), isEmpty);
+      await doc.dispose();
+      expect(latin1.decode(saved), isNot(contains('topmostSubform')));
+    }, timeout: t(1));
 
     test(
       'a flatten of every page refuses a merged page with a field',
