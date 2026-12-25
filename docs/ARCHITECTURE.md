@@ -1343,7 +1343,7 @@ user-facing text (README, pubspec).
    call the SAME core — `compileEngineForTarget` / `compileWasmEngine` in
    `lib/src/hook/engine_compiler.dart` — so the two can't drift. Deps are
    auto-handled there: Rust targets install via `ensureRustTarget`
-   (rustc-probe first, rustup fallback); the aarch64 Linux cross-linker
+   (rustc-probe first, rustup fallback); the Linux linker (zig)
    and the Android NDK auto-install / resolve on CI, error with
    instructions on dev. wasm-bindgen + wasm-opt need no install at all —
    they run as library calls inside the `bindgen_runner` crate,
@@ -1483,7 +1483,7 @@ tool pins.
 |---|---|---|---|
 | Rust targets | `tool/compile.dart`, `hook/build.dart` | Auto-install (safe) | Auto-install (safe) |
 | wasm-bindgen + wasm-opt | `bindgen_runner` (vendor workspace crate) | Built by cargo, Cargo.lock-pinned | Same |
-| gcc-aarch64 cross | `tool/compile.dart` | Auto-install | Error with instructions |
+| zig + cargo-zigbuild (Linux x64 and arm64 libraries against glibc 2.28; the Dart SDK itself needs 2.34 on arm64, measured on Dart 3.14.0) | `tool/zig/install.sh`, run by `tool/compile.dart` | Auto-install | Error with instructions |
 | GTK + ninja | Makefile | Auto-install | Error with instructions |
 | build.json reads | `tool/compile.dart` (Dart), `release.sh` (jq) | build.json | Same |
 

@@ -45,7 +45,7 @@ echo notices > "$dir/release/NOTICES.txt"
 printf '#!/usr/bin/env bash\ncat "$2"\n' > "$dir/readelf"
 chmod +x "$dir/readelf"
 export READELF="$dir/readelf"
-floor=$(sed -nE 's/^\| Linux \|.*glibc ([0-9]+\.[0-9]+)\+.*/\1/p' "$here/../../README.md")
+floor=$(sed -nE 's/^[|] Linux [|].*glibc ([0-9]+\.[0-9]+)\+.*/\1/p' "$here/../../README.md")
 for t in arm64 x64; do
   printf 'Name: GLIBC_2.17\nName: GLIBC_%s\n' "$floor" > "$dir/release/linux-$t-libpdf_manipulator_engine.so"
 done
@@ -57,6 +57,18 @@ if bash "$here/release_check_assets.sh" "$dir/release" > "$dir/out" 2>&1; then
   fail "it passed a library that needs a newer glibc than the README states"
 fi
 grep -q "needs glibc 2.99, above the $floor" "$dir/out" || fail "it does not say why: $(cat "$dir/out")"
+refuses() {
+  printf 'Name: GLIBC_%s\nName: %s\n' "$floor" "$1" > "$dir/release/linux-x64-libpdf_manipulator_engine.so"
+  if bash "$here/release_check_assets.sh" "$dir/release" > "$dir/out" 2>&1; then
+    fail "it passed a library that needs $1"
+  fi
+  grep -q "needs $2" "$dir/out" || fail "it does not say why: $(cat "$dir/out")"
+}
+refuses GCC_12.0.0 "GCC 12.0.0"
+refuses GLIBCXX_3.4.30 "GLIBCXX 3.4.30"
+refuses GLIBC_ABI_DT_RELR GLIBC_ABI_DT_RELR
+printf 'Name: GLIBC_%s\nName: GCC_4.2.0\nName: GLIBCXX_3.4.25\n' "$floor" > "$dir/release/linux-x64-libpdf_manipulator_engine.so"
+bash "$here/release_check_assets.sh" "$dir/release" > "$dir/out" 2>&1 || fail "it refused versions every $floor system has: $(cat "$dir/out")"
 printf 'Name: GLIBC_%s\n' "$floor" > "$dir/release/linux-x64-libpdf_manipulator_engine.so"
 
 echo stray > "$dir/release/linux-x64-libpdf_manipulator_engine.a"
