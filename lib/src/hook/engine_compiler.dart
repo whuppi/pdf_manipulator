@@ -200,12 +200,43 @@ String sourceBuildNotice(
     'compiled from source now, which takes several minutes and needs '
     '${_rustNeeded(packageRoot)} (https://rustup.rs).';
 
-/// What the build says when it must compile and no cargo is found.
-String missingRustMessage(Uri packageRoot) {
+/// What [code] asked for, in words: `ios arm64 iphoneos, link mode dynamic`.
+String askWords(CodeConfig code) =>
+    '${code.targetOS.name} ${code.targetArchitecture.name}'
+    '${code.targetOS == OS.iOS ? ' ${code.iOS.targetSdk.type}' : ''}, '
+    'link mode ${code.linkModePreference.name}';
+
+/// Why the build of [code] compiles: the release holds no file for it
+/// ([missing]), the download of [assetName] failed for [failure], the app asks
+/// for a library of its own ([custom]), or [version] is a source checkout.
+String sourceBuildReason(
+  CodeConfig code, {
+  required String assetName,
+  required String version,
+  required bool custom,
+  bool missing = false,
+  String? failure,
+}) {
+  final why = custom
+      ? 'This app sets `keep` or `build` in its pubspec, which asks for a '
+            'library of its own: no release holds one.'
+      : version == '0.0.0'
+      ? 'This is a source checkout (version 0.0.0), which has no release to '
+            'download from.'
+      : missing
+      ? 'The release v$version holds no $assetName.'
+      : 'The download of $assetName from release v$version failed: $failure.';
+  return 'Asked for ${askWords(code)}. $why';
+}
+
+/// What the build says when it must compile and no cargo is found, after
+/// [because], which says why it must compile.
+String missingRustMessage(Uri packageRoot, {String? because}) {
   final install = Platform.isWindows
       ? 'winget install Rustlang.Rustup'
       : "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh";
-  return "pdf_manipulator's PDF engine must be compiled from source, which "
+  return '${because == null ? '' : '$because\n\nSo '}'
+      "pdf_manipulator's PDF engine must be compiled from source, which "
       'needs ${_rustNeeded(packageRoot)}, but no cargo '
       'was found, neither on PATH nor in the rustup folder.\n'
       '\n'
@@ -760,6 +791,8 @@ Future<void> compileEngineForTarget({
   // Links with zig against this glibc, the oldest the library then loads on.
   // Needs cargo-zigbuild on `PATH` and zig named by `CARGO_ZIGBUILD_ZIG_PATH`.
   String? glibc,
+  // Said when no cargo is found: why this build compiles.
+  String? because,
 }) async {
   final manifestPath = p.fromUri(packageRoot.resolve(engineManifest));
 
@@ -778,7 +811,7 @@ Future<void> compileEngineForTarget({
   try {
     Process.runSync(cargo, ['--version'], environment: env);
   } on ProcessException {
-    throw StateError(missingRustMessage(packageRoot));
+    throw StateError(missingRustMessage(packageRoot, because: because));
   }
 
   // A too-old cargo can't parse the engine's manifests — fail with an

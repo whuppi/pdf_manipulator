@@ -137,6 +137,10 @@ Future<CodeAsset> _trimFromRecordings(
       ...androidLinkerEnv(codeConfig, targetTriple),
       ...build.cargoEnv,
     },
+    because:
+        'Asked for ${askWords(codeConfig)}. This app sets `keep: auto` with '
+        '`detector: record-use`, which rebuilds the engine with the recorded '
+        'capabilities.',
   );
 
   // CodeAsset.id is 'package:<package>/<name>' — rebuild both parts so the

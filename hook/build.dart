@@ -249,6 +249,14 @@ Future<void> _resolveNative({
           constants,
           plan,
           engineBuild,
+          because: sourceBuildReason(
+            buildInput.config.code,
+            assetName: assetName,
+            version: version,
+            custom: custom,
+            missing: failure?.missing ?? false,
+            failure: failure?.reason,
+          ),
         );
       },
     ),
@@ -640,8 +648,9 @@ Future<void> _compileNativeFromHook(
   File outFile,
   BuildConstants constants,
   KeepPlan plan,
-  EngineBuild engineBuild,
-) async {
+  EngineBuild engineBuild, {
+  required String because,
+}) async {
   final codeConfig = input.config.code;
   await compileEngineForTarget(
     packageRoot: input.packageRoot,
@@ -655,6 +664,7 @@ Future<void> _compileNativeFromHook(
       ...androidLinkerEnv(codeConfig, targetTriple),
       ...engineBuild.cargoEnv,
     },
+    because: because,
   );
 }
 
