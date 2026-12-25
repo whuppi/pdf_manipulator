@@ -57,6 +57,10 @@ const throwExclusions = <String, Map<String, ThrowReason>>{
     'PdfCancelled': (count: 2, reason: _cancel),
   },
   'pdf_reads.dart': {
+    'ArgumentError': (
+      count: 1,
+      reason: 'a search limit below 1: int is not a value type of ours',
+    ),
     'FormatException': (
       count: 1,
       reason:

@@ -12,7 +12,7 @@
 /// final doc = await pdf.open(PdfInput(source));
 /// print('${doc.pageCount} pages');
 /// final text = await doc.text();
-/// final hits = await doc.search('hello');
+/// final found = await doc.search('hello');
 /// await doc.dispose();
 ///
 /// // One-call operations

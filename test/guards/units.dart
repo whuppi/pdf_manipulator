@@ -66,6 +66,7 @@ const units = <String, String>{
   'left': 'points',
   'length': 'dart',
   'level': 'level',
+  'limit': 'tally',
   'margin': 'points',
   'marginX': 'points',
   'marginY': 'points',

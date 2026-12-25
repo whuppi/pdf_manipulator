@@ -58,7 +58,7 @@ void registerOneShotTests(Pdf Function() createPdf) {
         fTwoPageMarkersTruth.page0Marker,
         pages: const PdfPages.single(0),
       );
-      expect(hits, isNotEmpty, reason: 'the page content survives the save');
+      expect(hits.hits, isNotEmpty, reason: 'the page content survives the save');
       await doc.dispose();
     }, timeout: t(1));
 
@@ -127,8 +127,8 @@ void registerOneShotTests(Pdf Function() createPdf) {
             fTwoPageMarkersTruth.page1Marker,
             pages: const PdfPages.all(),
           );
-      expect(hits, isNotEmpty);
-      expect(hits.every((h) => h.page == 1), isTrue);
+      expect(hits.hits, isNotEmpty);
+      expect(hits.hits.every((h) => h.page == 1), isTrue);
     }, timeout: t(1));
 
     test('a second read on one object throws before any I/O', () async {

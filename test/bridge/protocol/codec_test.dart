@@ -263,9 +263,10 @@ void main() {
     });
   });
 
-  group('decodeSearchHits', () {
+  group('decodeSearchResults', () {
     test('parses hits', () {
-      final results = decodeSearchHits({
+      final results = decodeSearchResults({
+        'truncated': true,
         'hits': [
           {
             'page': 0,
@@ -274,16 +275,21 @@ void main() {
             'y': 700.0,
             'width': 50.0,
             'height': 12.0,
+            'rects': [
+              {'x': 72.0, 'y': 700.0, 'width': 50.0, 'height': 12.0},
+            ],
           },
         ],
       });
-      expect(results, hasLength(1));
-      expect(results[0].text, 'hello');
-      expect(results[0].bounds.x, 72.0);
+      expect(results.isTruncated, isTrue);
+      expect(results.hits, hasLength(1));
+      expect(results.hits[0].text, 'hello');
+      expect(results.hits[0].bounds.x, 72.0);
+      expect(results.hits[0].rects, [results.hits[0].bounds]);
     });
 
     test('handles empty', () {
-      expect(decodeSearchHits({}), isEmpty);
+      expect(decodeSearchResults({'truncated': false}).hits, isEmpty);
     });
   });
 

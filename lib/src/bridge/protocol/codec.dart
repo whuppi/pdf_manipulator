@@ -115,23 +115,29 @@ PdfEncryptionAlgorithm? decodeEncryptionAlgorithmFromMap(
 String decodeExtractResult(Map<String, Object?> r) =>
     r['text'] as String? ?? '';
 
-/// Decodes search hits from a response map.
-List<PdfSearchHit> decodeSearchHits(Map<String, Object?> r) {
+/// Decodes search results from a response map.
+PdfSearchResults decodeSearchResults(Map<String, Object?> r) =>
+    PdfSearchResults(hits: _searchHits(r), isTruncated: r['truncated'] as bool);
+
+List<PdfSearchHit> _searchHits(Map<String, Object?> r) {
   final hits = r['hits'] as List? ?? [];
   return hits.map((h) {
     final m = _asMap(h);
     return PdfSearchHit(
       page: m['page'] as int,
       text: m['text'] as String? ?? '',
-      bounds: PdfRect(
-        x: (m['x'] as num).toDouble(),
-        y: (m['y'] as num).toDouble(),
-        width: (m['width'] as num).toDouble(),
-        height: (m['height'] as num).toDouble(),
-      ),
+      bounds: _rect(m),
+      rects: [for (final r in m['rects'] as List) _rect(_asMap(r))],
     );
   }).toList();
 }
+
+PdfRect _rect(Map<String, Object?> m) => PdfRect(
+  x: (m['x'] as num).toDouble(),
+  y: (m['y'] as num).toDouble(),
+  width: (m['width'] as num).toDouble(),
+  height: (m['height'] as num).toDouble(),
+);
 
 /// Decodes the image placements of a page from a response map.
 List<PdfImagePlacement> decodePageImages(Map<String, Object?> r) {

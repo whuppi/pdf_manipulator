@@ -563,7 +563,10 @@ void registerStandaloneTests(Pdf Function() createPdf) {
         final lefts = <double>[];
         var lastWidth = 0.0;
         for (final marker in docxWideTableMarkers) {
-          final hits = await doc.search(marker, pages: const PdfPages.all());
+          final hits = (await doc.search(
+            marker,
+            pages: const PdfPages.all(),
+          )).hits;
           expect(hits, hasLength(1), reason: '$marker: one hit expected');
           final hit = hits.single;
           // The buggy layout ran the row out to ~3074 pt on this page.

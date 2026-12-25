@@ -144,7 +144,9 @@ Each section covers one release that broke something, newest first; a release th
 19. [A source or sink that fails](#a-source-or-sink-that-fails) ends every operation with `PdfIoFailed`, a render and an extraction too.
 20. [A page builder you keep](#a-page-builder-you-keep) writes its own page only.
 21. [A photo placed from a file](#a-photo-placed-from-a-file) is shown the way up the camera took it.
-22. [Answers that changed](#answers-that-changed) without a change to your code.
+22. [A search hit's rectangle](#a-search-hits-rectangle) is the match, in the page's own space, where it was the run of text around it.
+23. [The result of a search](#the-result-of-a-search) holds the hits, at most 10,000 of them, and says when it cut.
+24. [Answers that changed](#answers-that-changed) without a change to your code.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -562,6 +564,38 @@ await editor.addImageStamp(source, bounds: rect); // a copy your app turned
 After:
 ```dart
 await editor.addImageStamp(source, bounds: rect); // the photo as the camera wrote it
+```
+
+### A search hit's rectangle
+
+**`PdfSearchHit.bounds`** — It is the rectangle of the characters that matched, in the page's own user space on every `/Rotate`, the frame `redact` takes; it was the box of the whole run of text the match touched, and on a rotated page partly in the displayed frame. The new `rects` has one rectangle for each line the match touches, and `bounds` holds them all. Code that redacted or highlighted `bounds` now covers the match alone: pass `rects` so that a match across two lines does not cover the text between them.
+
+Before:
+```dart
+for (final hit in await doc.search('secret')) {
+  await editor.redact(hit.page, [hit.bounds]);
+}
+```
+After:
+```dart
+for (final hit in (await doc.search('secret')).hits) {
+  await editor.redact(hit.page, hit.rects);
+}
+```
+
+### The result of a search
+
+**`search`** — It returns a `PdfSearchResults`, the `hits` and `isTruncated`, where it returned the list of hits. It gives at most 10,000 hits, the first in page order, and `isTruncated` says that there were more; pass `limit:` for another number, or `limit: null` for all of them.
+
+Before:
+```dart
+final hits = await doc.search('invoice');
+print('${hits.length} hits');
+```
+After:
+```dart
+final found = await doc.search('invoice', limit: null);
+print('${found.hits.length} hits');
 ```
 
 ### Answers that changed

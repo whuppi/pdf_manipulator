@@ -244,7 +244,7 @@ void registerCombinatorCancelTests(
         final bytes = await pages200(pdf);
         final opened = await _readsAtOpen(pdf, bytes);
         var reads = 0;
-        late final PdfTask<List<PdfSearchHit>> task;
+        late final PdfTask<PdfSearchResults> task;
         task = pdf
             .readOnce(
               PdfInput(

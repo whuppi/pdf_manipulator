@@ -170,6 +170,7 @@ const _pdfManipulator = <String>[
   'PdfSubstitutedFont',
   // src/types/pdf_search_hit.dart
   'PdfSearchHit',
+  'PdfSearchResults',
   // src/types/pdf_signature.dart
   'PdfCertificateInfo',
   'PdfSignatureInfo',
