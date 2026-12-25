@@ -7,9 +7,6 @@ import 'package:pdf_manipulator/src/types/pdf_wire.dart';
 /// ```dart
 /// const PdfRenderFormat.png();
 /// ```
-///
-/// A later release may add a format and is not a breaking release for it: give
-/// a `switch` over this a default.
 sealed class PdfRenderFormat implements PdfWire {
   const PdfRenderFormat._();
 
@@ -19,6 +16,12 @@ sealed class PdfRenderFormat implements PdfWire {
   /// Raw rows: straight-alpha RGBA, four bytes a pixel, top to bottom, with
   /// no header. The page's size is in its [PdfRenderedPage].
   const factory PdfRenderFormat.rgba() = PdfRenderRgba;
+
+  /// Every format, each once.
+  static const List<PdfRenderFormat> all = [
+    PdfRenderFormat.png(),
+    PdfRenderFormat.rgba(),
+  ];
 }
 
 /// [PdfRenderFormat.png].
@@ -28,6 +31,15 @@ final class PdfRenderPng extends PdfRenderFormat {
 
   @override
   String get wire => 'png';
+
+  @override
+  bool operator ==(Object other) => other is PdfRenderPng;
+
+  @override
+  int get hashCode => (PdfRenderPng).hashCode;
+
+  @override
+  String toString() => 'PdfRenderFormat.png()';
 }
 
 /// [PdfRenderFormat.rgba].
@@ -37,6 +49,15 @@ final class PdfRenderRgba extends PdfRenderFormat {
 
   @override
   String get wire => 'rgba';
+
+  @override
+  bool operator ==(Object other) => other is PdfRenderRgba;
+
+  @override
+  int get hashCode => (PdfRenderRgba).hashCode;
+
+  @override
+  String toString() => 'PdfRenderFormat.rgba()';
 }
 
 /// How large a rendered page is. Pixels appear only here, in
@@ -46,9 +67,6 @@ final class PdfRenderRgba extends PdfRenderFormat {
 /// const PdfRenderSize.dpi(150);                       // the default
 /// const PdfRenderSize.fit(maxWidth: 800, maxHeight: 600);
 /// ```
-///
-/// A later release may add a subtype and is not a breaking release for it:
-/// give a `switch` over this a default.
 sealed class PdfRenderSize {
   const PdfRenderSize();
 

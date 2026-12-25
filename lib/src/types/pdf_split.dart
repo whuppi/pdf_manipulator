@@ -7,9 +7,6 @@ import 'package:meta/meta.dart';
 /// const PdfSplitRule.maxBytes(5000000); // as many pages as fit in 5 MB
 /// const PdfSplitRule.bookmarks();      // one part per top-level bookmark
 /// ```
-///
-/// A later release may add a subtype and is not a breaking release for it:
-/// give a `switch` over this a default.
 sealed class PdfSplitRule {
   const PdfSplitRule();
 

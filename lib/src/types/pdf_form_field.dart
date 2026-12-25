@@ -50,8 +50,8 @@ enum PdfFormFieldKind implements PdfWire {
 /// name), [PdfMultiChoiceValue] for a multi-select list box, [PdfNoValue]
 /// when the field has no value (a radio group with nothing selected).
 ///
-/// A later release may add a subtype and is not a breaking release for it:
-/// give a `switch` over this a default.
+/// These are the value types the PDF's own field kinds hold, so a new subtype
+/// comes only with a major version: a `switch` over this may list every case.
 sealed class PdfFormFieldValue {
   const PdfFormFieldValue();
 

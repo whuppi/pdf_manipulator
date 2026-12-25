@@ -39,9 +39,6 @@ final class PdfImagePage {
 }
 
 /// The size of an image page.
-///
-/// A later release may add a subtype and is not a breaking release for it:
-/// give a `switch` over this a default.
 sealed class PdfImagePageSize {
   const PdfImagePageSize();
 

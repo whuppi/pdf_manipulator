@@ -1,6 +1,6 @@
 // Two kinds of failure, two kinds of type. A runtime failure is a PdfError,
-// delivered through the task, and a `switch` over the sealed class is
-// exhaustive. A programmer mistake is an ArgumentError or a StateError,
+// delivered through the task, and a `switch` over it needs a default, since a
+// later release may add a subtype. A programmer mistake is an ArgumentError or a StateError,
 // thrown synchronously before any I/O, and never a PdfError.
 //
 // 1. Under lib/src/ops a `throw` of a core type names only ArgumentError or
