@@ -13,8 +13,6 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** `search` reads its query as plain text, where it read a regular expression, and an invalid expression throws a `FormatException` that carries it, where it threw `PdfEngineFailed` → pass `regex: true` to keep the old reading; `caseSensitive: false` and `wholeWord: true` are new
 - **Breaking:** a search hit's `bounds` is the characters that matched, in the page's own space on every `/Rotate`, where it was the box of the text run around them, partly in the displayed frame on rotated pages → pass the new `rects`, one rectangle for each line of the match, to `redact`
 - **Breaking:** `search` returns a `PdfSearchResults`, where it returned a list, and gives at most 10,000 hits unless `limit` says another number or `null` → read `hits`, and `isTruncated` for whether there were more
-- Fixed a justified line, and a name with an accent drawn over its letter, being read out of order: their letters were placed points short of where they are drawn, or a whole word to the right
-- Fixed a search of some pages reading the whole document once for each page asked, a word drawn in two fonts that a search did not find, a whole-word search that missed `m²` or matched inside a Hindi word, and searches slow on pages of very many lines
 - **Breaking:** `DataSource.readAt` is asked for up to 1 MiB a call, where it was asked for 64 KiB at most; a source of 64 KiB or less, or one of many in a job, is still asked for 64 KiB → do not size a buffer or an assertion at 64 KiB: allocate the `count` you are given
 - **Breaking:** `pageImages` lists the images a form draws too, each with a `formPath`, and `setImageBounds` takes the `PdfImagePlacement` where it took its name, moving a form's image on copies of those forms for that page alone → pass the placement you listed
 - **Breaking:** `registerFallbackFont` and `PdfFallbackFontKind` are gone, and fonts are `PdfConfig.fonts` → pass `PdfConfig(fonts: PdfFonts(fallbacks: [PdfFont(source)]))` to `Pdf`; the engine picks the fallback by the glyphs it covers, so no kind is named
@@ -74,6 +72,8 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed the web engine on a plain-http page (`TypeError` from the first `Pdf()`), OPFS saves kept in page memory until the handle closed, and a failed worker leaving its operation pending for ever
 - Fixed `PdfPages.from` naming other pages when its edit ran beside one that moved or removed pages, and the fonts of `PdfConfig.fonts` being sent again at every call that holds no handle
 - Fixed a native app aborting as it exited while the engine was still working, when the engine answered or asked for bytes after the Dart VM had shut down; 6.0.9 had the same fault
+- Fixed a justified line, and a name with an accent drawn over its letter, being read out of order: their letters were placed points short of where they are drawn, or a whole word to the right
+- Fixed a search of some pages reading the whole document once for each page asked, a word drawn in two fonts that a search did not find, a whole-word search that missed `m²` or matched inside a Hindi word, and searches slow on pages of very many lines
 
 ## 6.0.17-dev.0
 
