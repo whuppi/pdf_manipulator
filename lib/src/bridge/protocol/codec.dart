@@ -597,13 +597,14 @@ PdfAConversionReport decodePdfaConversionReport(Map<String, Object?> r) =>
             clauses: (fix['clauses'] as List?)?.cast<String>() ?? const [],
           ),
       ],
-      standIns: [
-        for (final standIn
-            in (r['standIns'] as List?)?.cast<Map<String, Object?>>() ??
+      fontSubstitutions: [
+        for (final substitution
+            in (r['fontSubstitutions'] as List?)
+                    ?.cast<Map<String, Object?>>() ??
                 const [])
-          PdfAStandInFont(
-            font: standIn['font'] as String? ?? '',
-            face: standIn['face'] as String? ?? '',
+          PdfAFontSubstitution(
+            font: substitution['font'] as String? ?? '',
+            face: substitution['face'] as String? ?? '',
           ),
       ],
     );

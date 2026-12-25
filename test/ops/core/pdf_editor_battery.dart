@@ -2996,7 +2996,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     );
 
     test(
-      'convertToPdfA names each stand-in, and refuses a font of no bundled family',
+      'convertToPdfA names each substituted font, and refuses a font of no bundled family',
       () async {
         final pdf = createPdf();
         for (final (bytes, name) in [
@@ -3007,8 +3007,8 @@ void registerEditorTests(Pdf Function() createPdf) {
           final editor = await pdf.edit(PdfInput(src(bytes)));
           addTearDown(editor.dispose);
           final report = await editor.convertToPdfA();
-          expect(report.standIns.single.font, name);
-          expect(report.standIns.single.face, contains('Liberation'));
+          expect(report.fontSubstitutions.single.font, name);
+          expect(report.fontSubstitutions.single.face, contains('Liberation'));
           await editor.dispose();
         }
         final editor = await pdf.edit(PdfInput(src(unknownFontPdf)));
