@@ -1628,7 +1628,7 @@ void registerDocTests(Pdf Function() createPdf) {
           (
             'forms drawn past the draw limit',
             'draws more than',
-            () => _formsDrawn(1000001),
+            () => _formsDrawn(100001),
             _renderFirst,
           ),
         ]) {

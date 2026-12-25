@@ -113,7 +113,7 @@ void main() {
     );
     await expectLater(resolveAsset(slow), throwsStateError);
     expect(dest.existsSync(), isFalse);
-  }, timeout: const Timeout(Duration(seconds: 30)));
+  });
 
   test(
     'a refused download is named in the error that ends the build',
