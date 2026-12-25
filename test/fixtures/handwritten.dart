@@ -1984,6 +1984,31 @@ final Uint8List appearanceHelveticaPdf = _appearancePage(
   ],
 );
 
+/// A page in an unembedded text font that no bundled face has the metrics of,
+/// with widths of its own for every code.
+Uint8List _noTwinFontPdf(String baseFont) {
+  final widths = [for (var code = 32; code < 256; code++) 300 + code % 7 * 40];
+  const page =
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] '
+      '/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>';
+  final font =
+      '<< /Type /Font /Subtype /Type1 /BaseFont /$baseFont '
+      '/Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 255 '
+      '/Widths [${widths.join(' ')}] >>';
+  return _offsetPdf([
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    page,
+    _streamBody('', 'BT /F1 18 Tf 10 40 Td (Narrow \\351 gq) Tj ET'),
+    font,
+  ]);
+}
+
+final Uint8List narrowFontPdf = _noTwinFontPdf('Helvetica-Narrow');
+final Uint8List lightFontPdf = _noTwinFontPdf('Helvetica-Light');
+final Uint8List blackFontPdf = _noTwinFontPdf('Arial-Black');
+final Uint8List unknownFontPdf = _noTwinFontPdf('Garamond');
+
 /// A stamp whose appearance draws a red, green, blue and yellow image, and
 /// nothing that PDF/A may not hold.
 final Uint8List
