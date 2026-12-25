@@ -410,9 +410,7 @@ void registerFormTests(Pdf Function() createPdf) {
 
     test('a removed field is not drawn by a later flatten', () async {
       final pdf = createPdf();
-      final filled = await pdf.edit(
-        PdfInput(src(distinctPagesPdf())),
-      );
+      final filled = await pdf.edit(PdfInput(src(distinctPagesPdf())));
       addTearDown(filled.dispose);
       await filled.field('fieldA').setValue(PdfFormFieldValue.text('SECRET'));
       final withValue = TestSink();
@@ -436,21 +434,25 @@ void registerFormTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
-    test('a removed field stays removed beside a flatten of another page', () async {
-      final pdf = createPdf();
-      final editor = await pdf.edit(PdfInput(src(distinctPagesPdf())));
-      addTearDown(editor.dispose);
-      await editor.field('fieldC').remove();
-      await editor.flattenForms(pages: const PdfPages.single(0));
-      final sink = TestSink();
-      await editor.save(sink);
-      await editor.dispose();
-      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
-      addTearDown(doc.dispose);
-      expect(await formFieldNamed(doc, 'fieldC'), isNull);
-      expect(await formFieldNamed(doc, 'fieldB'), isNotNull);
-      await doc.dispose();
-    }, timeout: t(1));
+    test(
+      'a removed field stays removed beside a flatten of another page',
+      () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(distinctPagesPdf())));
+        addTearDown(editor.dispose);
+        await editor.field('fieldC').remove();
+        await editor.flattenForms(pages: const PdfPages.single(0));
+        final sink = TestSink();
+        await editor.save(sink);
+        await editor.dispose();
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        expect(await formFieldNamed(doc, 'fieldC'), isNull);
+        expect(await formFieldNamed(doc, 'fieldB'), isNotNull);
+        await doc.dispose();
+      },
+      timeout: t(1),
+    );
 
     test('background, border and appearance still fill and flatten, and change '
         'the rendered page', () async {
