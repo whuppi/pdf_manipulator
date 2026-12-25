@@ -21,13 +21,12 @@
 // ═══════════════════════════════════════════════════════════════════
 //
 //   1. CACHED    — existing file, only with a PROOF: hash match, or
-//                  no-hash-AND-no-sources (nothing better exists).
+//                  a dev build (no release) with no sources.
 //                  When vendor sources are present and there is no
 //                  hash, this step always falls through — freshness
 //                  is cargo's question, never file-existence.
-//   2. DOWNLOAD  — fetch from GitHub Releases; verified against the
-//                  pinned hash at download time (or used with a loud
-//                  warning when neither hash nor source exists) → cache
+//   2. DOWNLOAD  — fetch from GitHub Releases; used only when it
+//                  matches the pinned hash → cache
 //   3. COMPILE   — vendor/pdf_oxide/ exists → cargo (native and
 //                  wasm; wasm adds the bindgen_runner crate) → use it
 //   4. SUBMODULE — .gitmodules exists → git init recursive → compile

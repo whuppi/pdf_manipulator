@@ -5,8 +5,7 @@
 /// runs the same 5-step waterfall for every asset:
 ///
 ///   1. Cached — existing file, ONLY with a proof (see below)
-///   2. Download — fetch from GitHub Releases; used with a hash proof,
-///      or a loud warning when neither hash nor source exists
+///   2. Download — fetch from GitHub Releases; used only with a hash proof
 ///   3. Compile — vendor source on disk → build → use it
 ///   4. Submodule — .gitmodules exists → init recursive + compile → use it
 ///   5. Error — nothing worked, clear message with options
@@ -15,9 +14,9 @@
 /// a matching content hash, or cargo's own freshness receipts (by
 /// falling through to the compile step). "The file exists" is never a
 /// proof: a stale binary looks exactly like a current one until it
-/// crashes on a missing symbol. The one unprovable case — a release asset
-/// with no pinned hash and no source to rebuild from — is used only with a
-/// loud warning, never silently.
+/// crashes on a missing symbol. A release asset with no pinned hash is
+/// refused, and one that differs from its pinned hash is refused and said on
+/// stderr, since a build's log is not read.
 library;
 
 import 'dart:io';
@@ -98,26 +97,15 @@ Future<bool> resolveAsset(ResolveRequest req) async {
     if (await _download(req.downloadUrl, partial)) {
       // Verify at download time, not on the next run's cache check —
       // release assets are not immutable by construction; the hash is.
-      // The null-hash case mirrors the cache path exactly so the two can't
-      // disagree: if vendor source exists, cargo can prove freshness —
-      // discard and rebuild; otherwise there is nothing to rebuild from, so
-      // use the download but say so loudly. A missing hash is a gap in
-      // asset_hashes.dart, never a silent license to trust the bytes.
       final expected = req.expectedHash;
-      if (expected == null) {
-        if (hasVendorSource(req.packageRoot)) {
-          partial.deleteSync();
-          return _resolveFromSource(req);
-        }
-        _log.warning(
-          '${req.assetName}: no pinned hash for v${req.version}. Using the '
-          'download WITHOUT verification (no source to rebuild from). '
-          'This usually means asset_hashes.dart is missing an entry.',
-        );
-      } else if (await sha256Of(partial) != expected) {
-        _log.warning(
-          '${req.assetName}: downloaded file does not match the '
-          'pinned hash — discarding and falling back to source.',
+      if (expected == null || await sha256Of(partial) != expected) {
+        stderr.writeln(
+          expected == null
+              ? 'pdf_manipulator: ${req.assetName} has no pinned hash for '
+                    'v${req.version}, so the download is not used.'
+              : 'pdf_manipulator: the downloaded ${req.assetName} does not '
+                    'match the pinned hash of v${req.version}. It is not used: '
+                    'the release file or the network in between changed it.',
         );
         partial.deleteSync();
         return _resolveFromSource(req);
@@ -137,9 +125,8 @@ Future<bool> resolveAsset(ResolveRequest req) async {
 ///
 /// Exactly two reuses are legitimate:
 ///   - the file's content matches the pinned hash, or
-///   - there is no hash AND no source to rebuild from — reusing the
-///     file is the only move that exists (loud when that's a release
-///     version, because it means asset_hashes.dart has a gap).
+///   - a dev version (no release, so no hash) with no source to rebuild
+///     from.
 ///
 /// Everything else falls through: when vendor sources are present,
 /// freshness is cargo's question — its fingerprint check is ~1s when
@@ -167,15 +154,11 @@ Future<bool> tryCache(ResolveRequest req) async {
     return false;
   }
 
-  if (req.version == '0.0.0') {
-    _log.info('using cached ${cached.path} (dev, no sources to rebuild)');
-  } else {
-    _log.warning(
-      '${req.assetName}: no hash available for v${req.version}. '
-      'Using cached file WITHOUT verification. '
-      'This may indicate a missing entry in asset_hashes.dart.',
-    );
+  if (req.version != '0.0.0') {
+    _log.info('${cached.path} has no pinned hash — resolving fresh');
+    return false;
   }
+  _log.info('using cached ${cached.path} (dev, no sources to rebuild)');
   _copyIfNeeded(cached, req.dest);
   return true;
 }
