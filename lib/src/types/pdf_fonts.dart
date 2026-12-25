@@ -6,6 +6,10 @@ import 'package:pdf_manipulator/src/types/data_source.dart';
 /// first operation until it is disposed; keep it readable until then. The
 /// library never closes [source]; whoever opened it closes it, after the
 /// instance is disposed.
+///
+/// The file has to name its face: by a PostScript name, a full name or a
+/// family name. One that gives none fails the instance's first operation with
+/// `PdfIoFailed`, which says which font it is.
 final class PdfFont {
   /// A font read from [source].
   const PdfFont(this.source);
