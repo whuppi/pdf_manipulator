@@ -532,17 +532,25 @@ void main() {
       expect(scene.contents(), isEmpty);
     }, timeout: timeout);
 
-    test('a proxy named by the environment carries the download', () async {
-      final scene = await _Scene.create(releaseBase: 'http://release.invalid');
-      final result = await scene.run(
-        const [],
-        env: {'http_proxy': 'http://127.0.0.1:${scene.releases.server.port}'},
-      );
-      expect(result.code, 0, reason: result.out);
-      scene.expectVersion('1.0.0');
-    }, timeout: timeout);
+    // These two pin what Dart's HTTP client already does with the environment;
+    // the download leaves it on.
+    test(
+      'pins: a proxy named by the environment carries the download',
+      () async {
+        final scene = await _Scene.create(
+          releaseBase: 'http://release.invalid',
+        );
+        final result = await scene.run(
+          const [],
+          env: {'http_proxy': 'http://127.0.0.1:${scene.releases.server.port}'},
+        );
+        expect(result.code, 0, reason: result.out);
+        scene.expectVersion('1.0.0');
+      },
+      timeout: timeout,
+    );
 
-    test('NO_PROXY goes around the proxy', () async {
+    test('pins: NO_PROXY goes around the proxy', () async {
       final scene = await _Scene.create();
       final dead = await _closedPort();
       final result = await scene.run(

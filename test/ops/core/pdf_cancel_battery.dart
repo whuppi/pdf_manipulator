@@ -121,7 +121,8 @@ void registerCancelTests(
     );
 
     test(
-      'extract cancelled as it writes its output ends PdfCancelled',
+      'a cancel made while the output is written ends the task PdfCancelled '
+      'and aborts the sink once',
       () async {
         final pdf = createPdf();
         final bytes = await pages200(pdf);
