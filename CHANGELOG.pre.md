@@ -44,6 +44,12 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed OPFS mode failing on Chrome 102 to 107 and Safari 15.4 to 16.3, whose file handle methods return promises
 - Fixed `addWatermark` with `layer: background` drawing non-ASCII text as other characters, turning darker as `opacity` fell and dropping the fonts of a page that inherits its resources: both layers now draw the same text at the asked opacity, and throw `PdfFontMissing` for a character no font has
 - Fixed `addStamp` with an `opacity` below 1 drawing a solid stamp, and `opacity: 0` drawing it too
+- Fixed a render drawing a transparency group solid, so a translucent overlay or veil hid the page under it, when the opacity or blend mode was set before the group was drawn
+- Fixed a render placing a soft mask at the page origin instead of where the matrix put it, so masked content vanished or appeared cut wrongly, and drawing the mask again for every shape under it
+- Fixed a render drawing a dash pattern of an odd number of lengths, such as `[3]`, as a solid line
+- Fixed a render ignoring `Tz` in the letter shapes and in `TJ` spacing, so condensed or stretched text overlapped or drifted
+- Fixed a render spacing Type 3 text by the wrong widths when the font sets its own matrix, and drawing its glyphs black, solid and past the clip
+- Fixed a save with `pruneResources` emptying accented letters of a TrueType font that names its glyphs by the Mac encoding, which left them blank in every viewer
 
 ## 6.0.17-dev.0
 
