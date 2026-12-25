@@ -267,6 +267,23 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 '''
 
 [[block]]
+names = ["Adobe Core 14 AFM metrics (the advances of the standard fonts)"]
+text = '''
+The glyph advances of the standard PDF fonts in src/fonts/font_dict.rs of the
+engine are taken from Adobe's Core 14 AFM files, Core14_AFMs.zip of
+https://download.macromedia.com/pub/developer/opentype/tech-notes/Core14_AFMs.zip
+(SPDX APAFML).
+
+Copyright (c) 1985, 1987, 1988, 1989, 1997 Adobe Systems Incorporated. All Rights Reserved.
+Copyright (c) 1985, 1987, 1989, 1990, 1993, 1997 Adobe Systems Incorporated.  All Rights Reserved.
+Copyright (c) 1985, 1987, 1989, 1990, 1997 Adobe Systems Incorporated.  All Rights Reserved.
+Copyright (c) 1989, 1990, 1991, 1992, 1993, 1997 Adobe Systems Incorporated.  All Rights Reserved.
+Copyright (c) 1989, 1990, 1991, 1993, 1997 Adobe Systems Incorporated.  All Rights Reserved.
+
+This file and the 14 PostScript(R) AFM files it accompanies may be used, copied, and distributed for any purpose and without charge, with or without modification, provided that all copyright notices are retained; that the AFM files are not distributed without this file; that all modifications to this file or any of the AFM files are prominently noted in the modified file(s); and that this paragraph is not modified. Adobe Systems has no responsibility or obligation to support the use of the AFM files.
+'''
+
+[[block]]
 names = ["Adobe CMap resources (the CID to Unicode tables of the engine)"]
 text = '''
 The CID to Unicode tables under src/fonts/cid_mappings of the engine are
