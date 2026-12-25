@@ -33,7 +33,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed `convertToPdfA` to read a document's fonts once, where it walked every page again for each font it embedded, so a document with many fonts converts faster
 - Fixed a `sign`, `convertToOffice` or `convertXfaToAcroForm` that fails or is cancelled aborting its output twice
 - Fixed `removeFormField` not holding when the same save flattened: a later `flattenForms` drew the removed field's value into the page, and a flatten of another page kept the field, so removed data came back
-- Fixed `convertToPdfA` not embedding a font written inline in a page's resources: it refused such a file, saying the font was not found
+- Fixed `convertToPdfA` skipping a font written inline in a page's resources: it refused the file as if the font were missing, or, beside an indirect font of the same name, returned a file marked PDF/A with the inline one not embedded
 - Fixed `flattenAnnotations` and `flattenForms` of one page drawing each form field that has an appearance twice, one copy over the other, as released versions did
 - Changed `flattenForms` and `flattenAnnotations` to throw `PdfUnsupported` for a merged page that holds something to draw, where they returned and left it; [migration](https://github.com/whuppi/pdf_manipulator/blob/dev/docs/MIGRATION.md#a-flatten-of-a-merged-page)
 - Fixed a render with a large fallback font, such as a CJK face, copying and reading the whole font again for every glyph it drew
