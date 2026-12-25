@@ -375,7 +375,7 @@ await editor.addStamp(PdfStamp.draft, bounds: rect); // stays an annotation
 
 ### A switch over `PdfError`
 
-**`PdfError`** — It is no longer `sealed`, so a later release can add a subtype without breaking your build: a `switch` over it needs a default, and the compiler asks for one. Three subtypes are new: `PdfFontMissing`, `PdfFontNotEmbeddable` and `PdfAConversionRefused`. Every subtype is `final`, so you can no longer extend or implement one; a test that needs an error makes a real one.
+**`PdfError`** — It is no longer `sealed`, so a later release can add a subtype without breaking your build. A `switch` expression over it stops compiling until it has a default. A `switch` statement keeps compiling and skips a subtype it does not name, so give it a `default` that rethrows or reports. Three subtypes are new: `PdfFontMissing`, `PdfFontNotEmbeddable` and `PdfAConversionRefused`. Every subtype is `final`, so you can no longer extend or implement one; a test that needs an error makes a real one.
 
 Before:
 ```dart
@@ -392,6 +392,19 @@ String label(PdfError error) => switch (error) {
   PdfIncrementalRefused() => 'incremental refused',
   PdfCancelled() => 'cancelled',
 };
+
+void report(PdfError error) {
+  switch (error) {
+    case PdfPasswordRequired() || PdfWrongPassword():
+      print('ask for the password');
+    case PdfCancelled():
+      break;
+    case PdfIoFailed() || PdfCorrupted() || PdfEngineFailed() ||
+          PdfPageOutOfRange() || PdfNotFound() || PdfUnsupported() ||
+          PdfCryptoFailed() || PdfIncrementalRefused():
+      print(error.message);
+  }
+}
 ```
 After:
 ```dart
@@ -412,6 +425,23 @@ String label(PdfError error) => switch (error) {
   PdfAConversionRefused() => 'PDF/A refused',
   _ => 'other',
 };
+
+void report(PdfError error) {
+  switch (error) {
+    case PdfPasswordRequired() || PdfWrongPassword():
+      print('ask for the password');
+    case PdfCancelled():
+      break;
+    case PdfIoFailed() || PdfCorrupted() || PdfEngineFailed() ||
+          PdfPageOutOfRange() || PdfNotFound() || PdfUnsupported() ||
+          PdfCryptoFailed() || PdfIncrementalRefused() || PdfFontMissing() ||
+          PdfFontNotEmbeddable() || PdfAConversionRefused():
+      print(error.message);
+    default:
+      // A subtype a later release adds: do not drop it.
+      throw error;
+  }
+}
 ```
 
 ### A signature field

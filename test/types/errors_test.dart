@@ -114,6 +114,14 @@ void main() {
       ];
       expect(all.map(describe).toSet(), hasLength(14));
     });
+
+    test('a switch statement rethrows what its cases do not name', () {
+      expect(() => handle(const PdfCancelled()), returnsNormally);
+      expect(
+        () => handle(const PdfCorrupted('x')),
+        throwsA(isA<PdfCorrupted>()),
+      );
+    });
   });
 }
 
@@ -135,3 +143,13 @@ String describe(PdfError e) => switch (e) {
   // PdfError may grow, so a switch over it needs this.
   _ => 'a later subtype',
 };
+
+/// The statement form: it compiles whatever it names, so its default rethrows.
+void handle(PdfError e) {
+  switch (e) {
+    case PdfCancelled():
+      break;
+    default:
+      throw e;
+  }
+}

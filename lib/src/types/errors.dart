@@ -8,8 +8,10 @@ import 'package:pdf_manipulator/src/types/pdf_validation_issue.dart';
 /// regular expression of a search) is a [FormatException], as in `dart:core`;
 /// it reaches the caller through the task.
 ///
-/// A later release may add a subtype and is not a breaking release for it: a
-/// `switch` over this needs a default, and the compiler asks for one.
+/// A later release may add a subtype and is not a breaking release for it. A
+/// `switch` expression over this stops compiling until it has a default. A
+/// `switch` statement keeps compiling and skips a subtype it does not name, so
+/// give it a `default` that rethrows or reports.
 ///
 /// ```dart
 /// try {

@@ -729,7 +729,7 @@ try {
 }
 ```
 
-You can also `catch (e)` once and `switch` over the `PdfError`. A later release may add a subtype, so the compiler asks the `switch` for a default. `PdfCancelled` is part of the same hierarchy (the one [Cancellation](#cancellation) throws).
+You can also `catch (e)` once and `switch` over the `PdfError`. A later release may add a subtype. A `switch` expression stops compiling until it has a default; a `switch` statement keeps compiling and skips a subtype it does not name, so give it a `default` that rethrows or reports. `PdfCancelled` is part of the same hierarchy (the one [Cancellation](#cancellation) throws).
 
 A mistake in your own code is not a `PdfError`: an empty page list, an empty `merge` list or a second call on a one-shot throws an `ArgumentError` or a `StateError` right at the call, before any work starts. Fix the code; don't catch it.
 
