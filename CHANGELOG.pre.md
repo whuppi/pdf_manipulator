@@ -42,6 +42,9 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed `addImagePage` making a wrongly sized page from a JPEG when no page size was named, as released versions did: 769 points wide, and as tall as the picture is wide
 - Changed a page that draws more than 100,000 images to be refused by `pageImages`, `setImageBounds`, `reduceImages` and `extractImages`, where a file of a few kilobytes could take all memory
 - Fixed builder text failing with `PdfFontMissing` on a character that draws nothing, and decomposed text (as macOS gives it) drawn with loose marks
+- Changed `pageImages` and `setImageBounds` to give and take the box of what is drawn on the page, where a turned or rotated image gave the corner of its pixels and the lengths of its sides
+- Fixed `reduceImages` mismeasuring the drawn size of an image inside a form whose `/Matrix` scales or turns it, so that it could downsample too much or too little
+- Fixed a JPEG painted much wider than it is tall, or the reverse, being decoded too small and stretched on its long side
 - Changed builder text with an emoji joined by U+200D, such as a family, to throw `PdfUnsupported`, since it needs shaping, where each part was drawn as a picture of its own
 - Fixed damaged JPEG files crashing, hanging or drawing noise, RGB JPEGs drawn green and magenta, Adobe CMYK JPEGs placed as their negative, `setImageBounds` moving what is drawn after an image or losing a watermark under it, and a lossless `reduceImages` cutting 16-bit images to 8
 - Fixed `convertToPdfA` claiming, and `validatePdfA` passing, a file whose annotation appearances, forms or patterns draw with a font that is not embedded, such as a ticked box in ZapfDingbats or Helvetica: the conversion now embeds it, ZapfDingbats from the bundled face, or refuses, and the validator reports it

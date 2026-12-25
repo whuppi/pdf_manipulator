@@ -100,12 +100,8 @@ base class PdfEditor extends PdfEdits {
   /// with the names of the forms that lead to it, and one placement is listed
   /// for each time the page draws it.
   ///
-  /// [PdfImagePlacement.bounds] describe the image as stored, not as shown: x
-  /// and y are where its stored bottom left corner is drawn, and width and
-  /// height the lengths of its stored sides. For an image drawn upright that is
-  /// its box. For one that is turned or flipped, such as a camera photo placed
-  /// by `addImagePage` whose file says it is shown turned, it is not: read
-  /// [PdfImagePlacement.transform] for where it covers the page.
+  /// [PdfImagePlacement.bounds] are the box of the image as drawn on the page,
+  /// however it is turned or flipped.
   PdfTask<List<PdfImagePlacement>> pageImages(int page) {
     _check();
     return _handle.pageImages(page);
