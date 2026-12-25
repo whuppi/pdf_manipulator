@@ -4,6 +4,7 @@
 // however the engine could have gone on without it; and a file that is
 // corrupt, with a source that reads fine, still ends in PdfCorrupted.
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart';
@@ -70,6 +71,31 @@ class _BrokenSource extends TestSource {
 
   @override
   Uint8List readAt(int offset, int count) => throw const _DiskFull();
+}
+
+/// A source whose next read, once [park] is set, waits until [fail].
+class _LateSource implements DataSource {
+  _LateSource(Uint8List data) : _data = TestSource(data);
+
+  final TestSource _data;
+  bool park = false;
+  final parked = Completer<void>();
+  final _answer = Completer<Uint8List>();
+
+  void fail() => _answer.completeError(const _DiskFull());
+
+  @override
+  int get length => _data.length;
+
+  @override
+  FutureOr<Uint8List> readAt(int offset, int count) {
+    if (!park || parked.isCompleted) return _data.readAt(offset, count);
+    parked.complete();
+    return _answer.future;
+  }
+
+  @override
+  void close() {}
 }
 
 /// A [PdfIoFailed] that carries [cause] and names it in its message.
@@ -230,6 +256,32 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
         );
       }, timeout: t(2));
     });
+
+    test(
+      "a read that fails after its job was cancelled fails no other job",
+      () async {
+        final pdf = createPdf();
+        final source = _LateSource(await _bulky(pdf));
+        final doc = await pdf.open(PdfInput(source));
+        addTearDown(doc.dispose);
+        source.park = true;
+        final render = doc.render(
+          (_) => TestSink(),
+          pages: const PdfPages.single(_midPage),
+        );
+        await source.parked.future;
+        render.cancel();
+        await expectLater(render, throwsA(isA<PdfCancelled>()));
+        source.fail();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await expectLater(
+          doc.extractText(TestSink(), pages: const PdfPages.single(999)),
+          throwsA(isA<PdfPageOutOfRange>()),
+        );
+      },
+      timeout: t(10),
+      skip: skipMidOp,
+    );
 
     test(
       'a corrupt file read by a sound source is still PdfCorrupted',

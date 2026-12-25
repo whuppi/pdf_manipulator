@@ -43,6 +43,7 @@ import '../stress/pdf_sugar_stress_battery.dart';
 import '../stress/pdf_standalone_stress_battery.dart';
 import '../stress/pdf_builder_stress_battery.dart';
 import '../stress/pdf_instance_stress_battery.dart';
+import '../platform/native/native_exit_battery.dart';
 import '../platform/native/native_finalizer_battery.dart';
 import '../platform/native/native_lane_protocol_battery.dart';
 import '../platform/native/native_pdfa_contract_battery.dart';
@@ -114,6 +115,7 @@ void main() {
   registerInstanceStressTests(() => Pdf());
 
   // Native-only platform tests
+  registerNativeExitTests();
   registerNativeFinalizerTests();
   registerNativeStaleAnswerTests();
   registerNativePdfaContractTests(() => pdf);

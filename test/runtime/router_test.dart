@@ -777,6 +777,50 @@ void main() {
     });
   });
 
+  group('a dispose while an instance with fonts starts', () {
+    late FakeLaneHost fontsHost;
+    late Completer<({Uint8List request, Uint8List bytes})> read;
+    late Router router;
+
+    setUp(() {
+      fontsHost = FakeLaneHost(key: 'fonts-dispose-test');
+      read = Completer();
+      router = Router(
+        pool: ExecutorPool(host: fontsHost),
+        maxLanes: 1,
+        fontsPrelude: () => read.future,
+      );
+    });
+
+    final fonts = (
+      request: bin.encodeRequest('configureFonts', const {}),
+      bytes: Uint8List.fromList([1]),
+    );
+
+    Future<void> flush() => Future<void>.delayed(Duration.zero);
+
+    test('leases no executor when it lands while the fonts are read', () async {
+      final open = router.execute(_open());
+      await flush();
+      await router.dispose();
+      read.complete(fonts);
+      await flush();
+      expect((await open).bytes, buildCancelledResponse());
+      expect(fontsHost.bootAttempts, 0);
+    });
+
+    test('ends the lane that was installing them', () async {
+      final open = router.execute(_open());
+      read.complete(fonts);
+      await flush();
+      expect(fontsHost.lanes.single.submitted, hasLength(1));
+      await router.dispose();
+      expect((await open).bytes, buildCancelledResponse());
+      await flush();
+      expect(fontsHost.lanes.single.drains, 1);
+    });
+  });
+
   group('the lease', () {
     /// Lets the pool and the lane settle: a release and a lease are a few
     /// microtasks.

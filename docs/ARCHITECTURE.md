@@ -773,8 +773,10 @@ PDF serialization needs byte offsets for the xref table but never seeks backward
 
 Each source gets its own `CallbackReader` and channel. Each sink gets its own
 `CallbackWriter` and channel. The executor thread reads and writes through shared memory
-with condvar synchronization, and checks `CancelFlags` at every wait. Dart serves the bytes
-on the main isolate through `NativeCallable.listener`. No helper isolate exists.
+with condvar synchronization, and checks `CancelFlags` at every wait. A thread asks for
+bytes by posting to a `RawReceivePort`, and Dart serves them on the main isolate. It posts
+rather than calls, since a call into a VM that has shut down aborts the process. No helper
+isolate exists.
 
 Dart answers a request with one call, `channel_answer_read` or `channel_answer_write`,
 which locks the channel's mutex, stores the response word and signals the condvar. The

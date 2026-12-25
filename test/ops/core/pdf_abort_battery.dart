@@ -96,7 +96,7 @@ void registerAbortTests(Pdf Function() createPdf) {
         final sink = CountingSink(failOnWrite: 1);
         await expectLater(
           pdf.compress(PdfInput(src(fTwoPageMarkers)), sink),
-          throwsA(isNot(isA<PdfCancelled>())),
+          throwsA(failedBy(isStateError)),
         );
         await sink.close();
         _expectAbortedOnce(sink);

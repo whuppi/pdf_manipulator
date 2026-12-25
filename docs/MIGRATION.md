@@ -146,7 +146,8 @@ Each section covers one release that broke something, newest first; a release th
 21. [A photo placed from a file](#a-photo-placed-from-a-file) is shown the way up the camera took it.
 22. [A search hit's rectangle](#a-search-hits-rectangle) is the match, in the page's own space, where it was the run of text around it.
 23. [The result of a search](#the-result-of-a-search) holds the hits, at most 10,000 of them, and says when it cut.
-24. [Answers that changed](#answers-that-changed) without a change to your code.
+24. [A call from inside a source or sink](#a-call-from-inside-a-source-or-sink) on the same `Pdf` is refused.
+25. [Answers that changed](#answers-that-changed) without a change to your code.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -626,6 +627,22 @@ After:
 ```dart
 final found = await doc.search('invoice', limit: null);
 print('${found.hits.length} hits');
+```
+
+### A call from inside a source or sink
+
+A source, sink or factory runs while its operation waits for it. A call on a document of the same `Pdf` from there can wait for that same operation, so neither ends. The library throws `StateError` for the ones it sees. A call you did not await, such as a progress listener, used to run after the operation; now it throws too.
+
+```dart
+// Before: asked while the render runs
+await doc.render((page) {
+  doc.pageInfo();
+  return output;
+});
+
+// After: ask first
+final pages = await doc.pageInfo();
+await doc.render((page) => output);
 ```
 
 ### Answers that changed

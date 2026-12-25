@@ -18,6 +18,11 @@
 // -DMEASURE_COPY=true times the main-thread copy of a MemorySource into the
 // buffer a job transfers, at 1, 4 and 16 MiB.
 //
+// -DMEASURE_SAVES=true saves a small document 1,000 times in OPFS mode, whose
+// output the page reads back from the worker, and counts the workers' message
+// buffers still reachable after a collection, not the page's heap. It needs
+// `-p chrome-gc`.
+//
 // A Blob of 250 MB or more built from one part fails to read with
 // FileReaderSync in Chrome, so a large Blob here is built from 8 MiB parts.
 //
@@ -38,6 +43,7 @@ import 'package:pdf_manipulator/web.dart';
 import 'package:test/test.dart';
 import 'package:web/web.dart' as web;
 
+import '../../fixtures/handwritten.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
 
@@ -50,6 +56,7 @@ const _sourceKind = String.fromEnvironment(
   'MEASURE_SOURCE',
   defaultValue: 'memory',
 );
+const _measureSaves = bool.fromEnvironment('MEASURE_SAVES');
 const _measureCopy = bool.fromEnvironment('MEASURE_COPY');
 const _extractPages = 50;
 
@@ -151,6 +158,30 @@ class _CountingSink implements DataSink {
   FutureOr<void> abort(Object reason) {}
 }
 
+@JS('gc')
+external void _collectGarbage();
+
+@JS('eval')
+external JSAny? _evaluate(String script);
+
+/// Wraps the page's `Worker` so every buffer a worker's message carries is
+/// held weakly: the page copies what it is sent, so only the message's own
+/// buffer shows whether something still holds the message.
+const _watchWorkerBuffers = """
+  self.watchedBuffers = [];
+  self.Worker = class extends self.Worker {
+    constructor(...args) {
+      super(...args);
+      this.addEventListener('message', (event) => {
+        const data = event.data && event.data.data;
+        if (!data) return;
+        const buffer = ArrayBuffer.isView(data) ? data.buffer : data;
+        self.watchedBuffers.push(new WeakRef(buffer));
+      });
+    }
+  };
+""";
+
 void main() {
   late Uint8List big;
   late web.Blob blob;
@@ -235,6 +266,54 @@ void main() {
       skip: _megabytes == 0 ? 'pass --dart2js-args=-DMEASURE_MB=<size>' : false,
     );
   }
+
+  test(
+    'opfs: 1,000 saves leave no output in page memory',
+    () async {
+      final channel = spawnHybridUri(
+        '/test/harness/asset_server.dart',
+        stayAlive: true,
+      );
+      final port = (await channel.stream.first as double).toInt();
+      _evaluate(_watchWorkerBuffers);
+      final pdf = Pdf(
+        config: PdfConfig(
+          webWorkerUrl: 'http://localhost:$port/web_assets/executor_worker.js',
+          webIoMode: PdfIoMode.opfs,
+        ),
+      );
+      addTearDown(pdf.dispose);
+      final editor = await pdf.edit(PdfInput(TestSource(standard14TextPdf)));
+      addTearDown(editor.dispose);
+      final sink = TestSink();
+      for (var save = 0; save < 1000; save++) {
+        await editor.save(sink);
+      }
+      // A weak reference is cleared between turns of the event loop.
+      for (var turn = 0; turn < 3; turn++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        _collectGarbage();
+      }
+      final seen = (_evaluate('self.watchedBuffers.length')! as JSNumber);
+      final kept =
+          (_evaluate('self.watchedBuffers.filter((b) => b.deref()).length')!
+              as JSNumber);
+      final keptBytes =
+          (_evaluate(
+                'self.watchedBuffers.reduce('
+                '(sum, b) => sum + (b.deref()?.byteLength ?? 0), 0)',
+              )!
+              as JSNumber);
+      print(
+        'MEASURE saves=1000 buffers=${seen.toDartInt} kept=${kept.toDartInt} '
+        'keptBytes=${keptBytes.toDartInt}',
+      );
+      expect(seen.toDartInt, greaterThanOrEqualTo(1000));
+      expect(kept.toDartInt, lessThan(20));
+    },
+    timeout: t(600),
+    skip: _measureSaves ? false : 'pass --dart2js-args=-DMEASURE_SAVES=true',
+  );
 
   // The lane's whole read of a MemorySource (_readWhole): 64 KB bites into
   // one fresh buffer. The transfer that follows moves no bytes.

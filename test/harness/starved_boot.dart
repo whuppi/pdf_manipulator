@@ -1,5 +1,7 @@
 // Holds every executor thread of the process, then opens a document, and
 // prints what the open came to. Run by isolate_executors_test.dart.
+//
+// io-exempt: a subprocess payload; it prints what it saw and ends the process.
 
 import 'dart:io';
 

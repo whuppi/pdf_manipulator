@@ -537,6 +537,13 @@ class Lane {
   /// True while an executor is leased.
   bool get leased => _lease != null;
 
+  /// Whether the leased executor's engine peaked past the keep line: the pool
+  /// ends such an executor when it comes back.
+  bool get pastKeepLine {
+    final executor = _lease?._entry.executor;
+    return executor != null && executor.heapBytes >= _pool.keepBytes;
+  }
+
   /// Where the leased executor is, or null while none is leased. Tests only.
   ExecutorState? get executorState => _lease?.state;
 

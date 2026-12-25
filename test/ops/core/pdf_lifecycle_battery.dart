@@ -140,9 +140,11 @@ void registerLifecycleTests(Pdf Function() createPdf) {
           late Future<void> Function() dispose;
           switch (kind) {
             case 'doc':
+              // teardown-exempt: the test disposes it, in the order under test.
               final doc = await pdf.open(PdfInput.owning(() => source));
               dispose = doc.dispose;
             case 'editor':
+              // teardown-exempt: the test disposes it, in the order under test.
               final editor = await pdf.edit(PdfInput.owning(() => source));
               await editor.appendPages(PdfInput.owning(() => appended));
               dispose = editor.dispose;
@@ -174,6 +176,7 @@ void registerLifecycleTests(Pdf Function() createPdf) {
       test('throws from a render sink factory', () async {
         final pdf = createPdf();
         final doc = await pdf.open(PdfInput(src(minimalPdf)));
+        addTearDown(doc.dispose);
         addTearDown(pdf.dispose);
         await expectLater(
           doc.render((target) async {
@@ -188,6 +191,7 @@ void registerLifecycleTests(Pdf Function() createPdf) {
       test('fails a save whose sink awaits its editor', () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+        addTearDown(editor.dispose);
         addTearDown(pdf.dispose);
         await expectLater(
           editor.save(_CallingSink(editor.pageCount)),
@@ -200,6 +204,7 @@ void registerLifecycleTests(Pdf Function() createPdf) {
         final one = Pdf(config: const PdfConfig(concurrency: 1));
         addTearDown(one.dispose);
         final blocked = await one.open(PdfInput(src(minimalPdf)));
+        addTearDown(blocked.dispose);
         await expectLater(
           blocked.render((target) async {
             await one.info(PdfInput(src(minimalPdf)));
@@ -210,6 +215,7 @@ void registerLifecycleTests(Pdf Function() createPdf) {
         final two = Pdf(config: const PdfConfig(concurrency: 2));
         addTearDown(two.dispose);
         final doc = await two.open(PdfInput(src(minimalPdf)));
+        addTearDown(doc.dispose);
         final pages = await doc.render((target) async {
           final info = await two.info(PdfInput(src(minimalPdf)));
           expect(info.pageCount, 1);
@@ -218,10 +224,31 @@ void registerLifecycleTests(Pdf Function() createPdf) {
         expect(pages, hasLength(1));
       }, timeout: t(3));
 
+      test('throws one level down too, through another document', () async {
+        final pdf = Pdf(config: const PdfConfig(concurrency: 2));
+        addTearDown(pdf.dispose);
+        // Both opens are in flight at once, so each gets a lane of its own.
+        final [first, second] = await Future.wait([
+          pdf.open(PdfInput(src(minimalPdf))),
+          pdf.open(PdfInput(src(minimalPdf))),
+        ]);
+        await expectLater(
+          first.render((_) async {
+            await second.render((_) async {
+              await first.pageInfo();
+              return TestSink();
+            });
+            return TestSink();
+          }),
+          throwsA(failedBy(isStateError)),
+        );
+      }, timeout: t(5));
+
       test('runs once the callback and its job are over', () async {
         final pdf = createPdf();
         addTearDown(pdf.dispose);
         final doc = await pdf.open(PdfInput(src(minimalPdf)));
+        addTearDown(doc.dispose);
         final later = Completer<int>();
         await doc.render((target) async {
           unawaited(

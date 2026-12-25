@@ -24,11 +24,46 @@ class _SharedBuilderHandle extends BridgeBuilderHandle {
   /// so only that page's handle may write.
   int _pages = 0;
 
-  /// Page calls that are still sending what they attach.
-  int _attaching = 0;
+  /// The calls that wait their turn or send more than one engine op, and the
+  /// end of the last of them.
+  int _queued = 0;
+  Future<void> _tail = Future<void>.value();
 
-  @override
-  bool get attaching => _attaching > 0;
+  /// Makes [call] now, or after the queued calls: the engine gets the
+  /// builder's ops in the order they were asked for.
+  PdfTask<T> _inOrder<T>(PdfTask<T> Function() call) =>
+      _queued == 0 ? call() : _queue((hook) => hook.guard(call()));
+
+  /// Runs [body] after every call made before it, and holds back every call
+  /// made while it runs. A cancel ends a wait at once.
+  PdfTask<T> _queue<T>(Future<T> Function(CancelHook hook) body) {
+    final before = _tail;
+    final over = Completer<void>();
+    _tail = over.future;
+    _queued++;
+    return PdfTask.group((hook) async {
+      try {
+        final turn = Completer<void>();
+        void go() {
+          if (!turn.isCompleted) turn.complete();
+        }
+
+        final unregister = hook.register(go);
+        unawaited(before.whenComplete(go));
+        await turn.future;
+        unregister();
+        if (hook.isCancelled) throw const PdfCancelled();
+        return await body(hook);
+      } finally {
+        unawaited(
+          before.whenComplete(() {
+            _queued--;
+            over.complete();
+          }),
+        );
+      }
+    });
+  }
 
   /// Numbers the page [add] adds, at the call: ops issued after it reach the
   /// engine after it. A page that was never added gives its number back.
@@ -52,20 +87,24 @@ class _SharedBuilderHandle extends BridgeBuilderHandle {
     EngineOp op,
     Map<String, Object?> args,
     DataSource source,
-  ) => _bridge
-      ._execKeepSource(
-        op,
-        {'handleId': _handleId, ...args},
-        source: source,
-        scope: scope,
-      )
-      .map((res) {
-        _heldResourceId ??= res.resourceId;
-        return res.map;
-      });
+  ) => _inOrder(
+    () => _bridge
+        ._execKeepSource(
+          op,
+          {'handleId': _handleId, ...args},
+          source: source,
+          scope: scope,
+        )
+        .map((res) {
+          _heldResourceId ??= res.resourceId;
+          return res.map;
+        }),
+  );
 
   PdfTask<Map<String, Object?>> _exec(EngineOp op, Map<String, Object?> args) =>
-      _bridge._exec(op, {'handleId': _handleId, ...args}, scope: scope);
+      _inOrder(
+        () => _bridge._exec(op, {'handleId': _handleId, ...args}, scope: scope),
+      );
 
   @override
   PdfTask<void> setMetadata(PdfMetadata metadata) =>
@@ -108,14 +147,17 @@ class _SharedBuilderHandle extends BridgeBuilderHandle {
   );
 
   @override
-  PdfTask<void> save(DataSink output, {bool deflate = true}) => _bridge._exec(
-    EngineOp.builderSave,
-    {'handleId': _handleId, 'deflate': deflate},
-    sinks: [output],
-    scope: scope,
+  PdfTask<void> save(DataSink output, {bool deflate = true}) => _inOrder(
+    () => _bridge._exec(
+      EngineOp.builderSave,
+      {'handleId': _handleId, 'deflate': deflate},
+      sinks: [output],
+      scope: scope,
+    ),
   );
   @override
   Future<void> dispose() async {
+    await _tail;
     await _bridge._disposeOnEngine(EngineOp.builderDispose, _handleId);
     final resourceId = _heldResourceId;
     if (resourceId != null) {
@@ -160,29 +202,30 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
   @override
   bool get ended => _page != _builder._pages;
 
-  PdfTask<void> _op(PageOp op, [Map<String, Object?> extra = const {}]) =>
+  /// Sends one page op, without waiting for its turn.
+  PdfTask<void> _send(PageOp op, [Map<String, Object?> extra = const {}]) =>
       _bridge._exec(EngineOp.builderPageOp, {
         'handleId': _handleId,
         'pageOp': op.wire,
         ...extra,
       }, scope: _scope);
 
+  PdfTask<void> _op(PageOp op, [Map<String, Object?> extra = const {}]) =>
+      _builder._inOrder(() => _send(op, extra));
+
   /// Runs [first], then each of [then] that is not null, one engine op
-  /// after the other, in one cancellable task.
+  /// after the other, in one cancellable task that no other call of the
+  /// builder gets between.
   PdfTask<void> _sequence(
     PdfTask<void> Function() first,
     List<PdfTask<void> Function()?> then,
   ) {
     final steps = then.nonNulls.toList();
-    if (steps.isNotEmpty) _builder._attaching++;
-    return PdfTask.group((hook) async {
-      try {
-        await hook.guard(first());
-        for (final step in steps) {
-          await hook.guard(step());
-        }
-      } finally {
-        if (steps.isNotEmpty) _builder._attaching--;
+    if (steps.isEmpty) return _builder._inOrder(first);
+    return _builder._queue((hook) async {
+      await hook.guard(first());
+      for (final step in steps) {
+        await hook.guard(step());
       }
     });
   }
@@ -195,12 +238,12 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
       ];
 
   PdfTask<void> _link(PdfLink link) => switch (link) {
-    PdfLinkUrl(:final url) => _op(PageOp.linkUrl, {'url': url}),
-    PdfLinkPage(:final page) => _op(PageOp.linkPage, {'targetPage': page}),
-    PdfLinkNamed(:final destination) => _op(PageOp.linkNamed, {
+    PdfLinkUrl(:final url) => _send(PageOp.linkUrl, {'url': url}),
+    PdfLinkPage(:final page) => _send(PageOp.linkPage, {'targetPage': page}),
+    PdfLinkNamed(:final destination) => _send(PageOp.linkNamed, {
       'destination': destination,
     }),
-    PdfLinkJavaScript(:final script) => _op(PageOp.linkJavaScript, {
+    PdfLinkJavaScript(:final script) => _send(PageOp.linkJavaScript, {
       'script': script,
     }),
   };
@@ -217,19 +260,19 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
         (markup.kind == PdfMarkupKind.highlight
             ? PdfColor.yellow
             : PdfColor.black);
-    return _op(op, codec.encodeColorArgs(ink));
+    return _send(op, codec.encodeColorArgs(ink));
   }
 
   /// The ops that attach the scripts a field carries, after the field.
   List<PdfTask<void> Function()?> _scripts(PdfFieldScripts scripts) => [
     if (scripts.keystroke case final script?)
-      () => _op(PageOp.fieldKeystroke, {'script': script}),
+      () => _send(PageOp.fieldKeystroke, {'script': script}),
     if (scripts.format case final script?)
-      () => _op(PageOp.fieldFormat, {'script': script}),
+      () => _send(PageOp.fieldFormat, {'script': script}),
     if (scripts.validate case final script?)
-      () => _op(PageOp.fieldValidate, {'script': script}),
+      () => _send(PageOp.fieldValidate, {'script': script}),
     if (scripts.calculate case final script?)
-      () => _op(PageOp.fieldCalculate, {'script': script}),
+      () => _send(PageOp.fieldCalculate, {'script': script}),
   ];
 
   @override
@@ -245,7 +288,7 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     PdfLink? link,
     PdfMarkup? markup,
   }) => _sequence(
-    () => _op(PageOp.text, {'text': text, ..._styleArgs(style)}),
+    () => _send(PageOp.text, {'text': text, ..._styleArgs(style)}),
     _anchors(link, markup),
   );
   @override
@@ -279,7 +322,7 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     required bool isReadOnly,
     required PdfFieldScripts scripts,
   }) => _sequence(
-    () => _op(PageOp.textField, {
+    () => _send(PageOp.textField, {
       'name': name,
       ...codec.encodeRectArgs(bounds),
       'defaultValue': value,
@@ -295,7 +338,7 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     required bool isReadOnly,
     required PdfFieldScripts scripts,
   }) => _sequence(
-    () => _op(PageOp.checkbox, {
+    () => _send(PageOp.checkbox, {
       'name': name,
       ...codec.encodeRectArgs(bounds),
       'checked': isChecked,
@@ -312,7 +355,7 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     required bool isReadOnly,
     required PdfFieldScripts scripts,
   }) => _sequence(
-    () => _op(PageOp.comboBox, {
+    () => _send(PageOp.comboBox, {
       'name': name,
       ...codec.encodeRectArgs(bounds),
       'options': options,
@@ -346,7 +389,7 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     required bool isReadOnly,
     required PdfFieldScripts scripts,
   }) => _sequence(
-    () => _op(PageOp.radioGroup, {
+    () => _send(PageOp.radioGroup, {
       'readOnly': isReadOnly,
       'name': name,
       'options': options
@@ -371,7 +414,7 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     PdfLink? link,
     PdfMarkup? markup,
   }) => _sequence(
-    () => _op(PageOp.inline, {'text': text, ..._styleArgs(style)}),
+    () => _send(PageOp.inline, {'text': text, ..._styleArgs(style)}),
     _anchors(link, markup),
   );
   @override
@@ -386,24 +429,20 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
   });
   @override
   PdfTask<void> rect(PdfRect rect, {PdfColor? fill, PdfStroke? stroke}) {
-    return PdfTask.group((hook) async {
-      if (fill != null) {
-        await hook.guard(
-          _op(PageOp.filledRect, {
-            ...codec.encodeRectArgs(rect),
-            ...codec.encodeColorArgs(fill),
-          }),
-        );
-      }
-      if (stroke != null) {
-        await hook.guard(
-          _op(PageOp.strokeRect, {
-            ...codec.encodeRectArgs(rect),
-            ..._strokeArgs(stroke),
-          }),
-        );
-      }
-    });
+    final steps = [
+      if (fill != null)
+        () => _send(PageOp.filledRect, {
+          ...codec.encodeRectArgs(rect),
+          ...codec.encodeColorArgs(fill),
+        }),
+      if (stroke != null)
+        () => _send(PageOp.strokeRect, {
+          ...codec.encodeRectArgs(rect),
+          ..._strokeArgs(stroke),
+        }),
+    ];
+    if (steps.isEmpty) return PdfTask.group((_) async {});
+    return _sequence(steps.first, steps.sublist(1));
   }
 
   @override
