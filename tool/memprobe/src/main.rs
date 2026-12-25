@@ -11,6 +11,7 @@
 //! `memprobe-<pid>` whose process is gone.
 
 mod alloc;
+mod bombs;
 mod wire;
 
 use std::fs::File;
@@ -1352,6 +1353,7 @@ fn run() -> Result<(), String> {
     let _ = std::fs::remove_file(&converted);
 
     convert_office(&failed, &dir)?;
+    bombs::run(&failed, &dir)?;
 
     if failed.get() {
         return Err("one or more steps exceeded their memory limit".to_string());
