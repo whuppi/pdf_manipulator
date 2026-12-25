@@ -138,6 +138,18 @@ releases and Adobe's ZapfDingbats metrics by the fork's
 `tools/dingbats_face.py`, which names the releases and the commands; its licence
 is `src/compliance/fonts/LICENSE-Dingbats`.
 
+### Advisories and pre-releases
+
+`make check-advisories`, in `make test-guards`, reads the RustSec database
+against `engine/Cargo.lock`, the lock the release is built from: a
+vulnerability, an unmaintained crate or a yanked one fails. A row under
+`[advisories]` of `tool/notices/notices.toml` lets one through, with its
+reason.
+
+Two crates of the signature code are pre-releases, `cms` 0.3 and `pkcs12`
+0.2: `p12-keystore`, which reads PKCS#12 certificates, pins them, and neither
+has a release of that line. Move to the releases when `p12-keystore` does.
+
 ### Adding a fork
 
 1. Make the fork repository and its patch branch, disable Actions on it (below),
