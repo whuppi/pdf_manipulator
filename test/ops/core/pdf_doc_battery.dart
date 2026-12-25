@@ -1647,6 +1647,16 @@ void registerDocTests(Pdf Function() createPdf) {
       }, timeout: t(10));
     }
 
+    test('a page tagged 300 elements deep extracts and validates', () async {
+      final doc = await createPdf().open(PdfInput(src(_taggedDeep(300))));
+      addTearDown(doc.dispose);
+      final text = await extractTextToString(doc, pages: PdfPages.single(0));
+      expect(text.trim(), 'the paragraph');
+      final report = await doc.validatePdfA();
+      expect(report.errorCount, greaterThan(0));
+      await doc.dispose();
+    }, timeout: t(3));
+
     // ── Signatures ────────────────────────────────────────────────
 
     test('signatures empty for unsigned PDF', () async {
@@ -2222,6 +2232,27 @@ Uint8List _chainOfPages(int levels) {
     'startxref\n$table\n%%EOF\n',
   );
   return latin1.encode(out.toString());
+}
+
+/// A page whose one paragraph sits [levels] `/Div` elements deep in the
+/// structure tree.
+Uint8List _taggedDeep(int levels) {
+  const content =
+      '/P << /MCID 0 >> BDC BT /F1 12 Tf 10 50 Td (the paragraph) Tj ET EMC';
+  final elements = [
+    for (var i = 0; i < levels; i++)
+      '<< /Type /StructElem /S /Div /P ${i == 0 ? 6 : 6 + i} 0 R /K ${8 + i} 0 R >>',
+  ];
+  return _fileOf([
+    '<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> /StructTreeRoot 6 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+    _stream('', content),
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Type /StructTreeRoot /K 7 0 R >>',
+    ...elements,
+    '<< /Type /StructElem /S /P /P ${6 + levels} 0 R /Pg 3 0 R /K 0 >>',
+  ]);
 }
 
 Future<void> _openOnly(Pdf pdf, DataSource source) async {
