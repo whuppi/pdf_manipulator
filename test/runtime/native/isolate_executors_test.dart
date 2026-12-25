@@ -2,12 +2,17 @@
 // dies runs no Dart code, so the thread is ended by a native finalizer; and a
 // boot that finds no thread free is refused, never left waiting.
 //
+// That the finalizer runs when the isolate ends, and not only when its group
+// does, is what the VM does today, not what its API promises. A thread does not
+// depend on it: a request to a gone isolate is refused and ends its read.
+//
 // io-exempt: isolates and the native thread count exist outside a browser only.
 
 @TestOn('!browser')
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -90,11 +95,23 @@ void main() {
   test('a boot that finds no thread free fails typed and says why', () async {
     // In a process of its own: it holds every thread of the budget, which
     // another suite of this run would share.
-    final run = await Process.run(Platform.resolvedExecutable, [
-      'run',
+    // Not `dart run`, which starts the program in a child of its own that a
+    // kill would miss, leaving 128 threads held for ever.
+    final child = await Process.start(Platform.resolvedExecutable, [
       'test/harness/starved_boot.dart',
     ]);
-    expect(run.stdout, contains('PdfEngineFailed'), reason: '${run.stderr}');
-    expect(run.stdout, contains('no executor thread is free: 128 are in use'));
+    final stdout = child.stdout.transform(utf8.decoder).join();
+    final stderr = child.stderr.transform(utf8.decoder).join();
+    final exit = await child.exitCode.timeout(
+      const Duration(seconds: 90),
+      onTimeout: () {
+        child.kill(ProcessSignal.sigkill);
+        return -1;
+      },
+    );
+    expect(exit, isNot(-1), reason: 'the child never ended');
+    final out = await stdout;
+    expect(out, contains('PdfEngineFailed'), reason: await stderr);
+    expect(out, contains('no executor thread is free: 128 are in use'));
   }, timeout: t(120));
 }
