@@ -8,6 +8,7 @@
 
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as img;
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
 
@@ -225,6 +226,58 @@ void registerBuilderTests(Pdf Function() createPdf) {
         await doc.dispose();
       },
       timeout: t(1),
+    );
+
+    test('addImagePage shows a turned photo the way up it was taken', () async {
+      final pdf = createPdf();
+      final builder = await pdf.build();
+      addTearDown(builder.dispose);
+      await builder.addImagePage(src(sidewaysRedBlueJpeg));
+      final sink = TestSink();
+      await builder.save(sink);
+      await builder.dispose();
+      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
+      final page = (await renderToMemory(
+        doc,
+        pages: const PdfPages.all(),
+        size: const PdfRenderSize.dpi(72),
+        format: const PdfRenderFormat.rgba(),
+      )).single;
+      expect((page.width, page.height), (8, 16));
+      List<int> pixel(int x, int y) {
+        final at = (y * page.width + x) * 4;
+        return page.data.sublist(at, at + 3);
+      }
+
+      final top = pixel(4, 3);
+      final bottom = pixel(4, 12);
+      expect(top[0], greaterThan(200), reason: 'red on top: $top');
+      expect(top[2], lessThan(60), reason: 'red on top: $top');
+      expect(bottom[2], greaterThan(200), reason: 'blue below: $bottom');
+      expect(bottom[0], lessThan(60), reason: 'blue below: $bottom');
+      await doc.dispose();
+    }, timeout: t(1));
+
+    test(
+      'addImagePage sizes the page to a camera photo, wider than tall',
+      () async {
+        final photo = img.encodeJpg(img.Image(width: 4032, height: 3024));
+        final pdf = createPdf();
+        final builder = await pdf.build();
+        addTearDown(builder.dispose);
+        await builder.addImagePage(src(photo));
+        final sink = TestSink();
+        await builder.save(sink);
+        await builder.dispose();
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        final pages = await doc.pageInfo();
+        expect(pages[0].width, closeTo(4032, 2));
+        expect(pages[0].height, closeTo(3024, 2));
+        await doc.dispose();
+      },
+      timeout: t(2),
     );
 
     test('addImagePage takes the size and the margin it is told', () async {

@@ -2100,7 +2100,9 @@ void registerEditorTests(Pdf Function() createPdf) {
                 row.keepReason == PdfImageKeepReason.belowMinSavings ||
                 // A palette image stays as stored under lossless (design
                 // row 7): only a lossy codec or a downsample could beat it.
-                (row.isIndexed &&
+                // A palette image stays for the reason above, and a
+                // 16-bit one because every rewrite holds 8 bits.
+                ((row.isIndexed || name == 'gray16RawPdf') &&
                     row.keepReason == PdfImageKeepReason.alreadyOptimal),
             isTrue,
             reason: '$name: $row',
@@ -2121,18 +2123,10 @@ void registerEditorTests(Pdf Function() createPdf) {
         PdfImagePolicy.lossless,
       );
       final gray16Row = gray16Report.images.single;
-      expect(gray16Row.action, PdfImageAction.recompressed);
-      final gray16Sink = TestSink();
-      await gray16Editor.save(gray16Sink);
+      expect(gray16Row.action, PdfImageAction.kept);
+      expect(gray16Row.keepReason, PdfImageKeepReason.alreadyOptimal);
+      expect(gray16Row.bytesAfter, gray16Row.bytesBefore);
       await gray16Editor.dispose();
-      final doc = await pdf.open(PdfInput(src(gray16Sink.takeBytes())));
-      addTearDown(doc.dispose);
-      final images = await extractedImages(
-        doc,
-        pages: const PdfPages.single(0),
-      );
-      expect(images.single.bitsPerComponent, 8);
-      await doc.dispose();
     }, timeout: t(1));
 
     test('reduceImages keeps unsupported kinds with a reason', () async {

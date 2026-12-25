@@ -287,6 +287,9 @@ abstract base class PdfEdits {
   /// draw, and [bounds] is where the first placement listed for it lands.
   /// A placement the page no longer has fails with [PdfNotFound]; list the
   /// images again after an edit that changes them.
+  ///
+  /// A clip around the image stays where it is, so a move past its edge cuts
+  /// the image off or hides it.
   PdfTask<void> setImageBounds(
     int page,
     PdfImagePlacement image,

@@ -143,7 +143,8 @@ Each section covers one release that broke something, newest first; a release th
 18. [A flatten of a merged page](#a-flatten-of-a-merged-page) is refused, where it left the page's fields and annotations behind.
 19. [A source or sink that fails](#a-source-or-sink-that-fails) ends every operation with `PdfIoFailed`, a render and an extraction too.
 20. [A page builder you keep](#a-page-builder-you-keep) writes its own page only.
-21. [Answers that changed](#answers-that-changed) without a change to your code.
+21. [A photo placed from a file](#a-photo-placed-from-a-file) is shown the way up the camera took it.
+22. [Answers that changed](#answers-that-changed) without a change to your code.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -548,6 +549,19 @@ await first.text('x');
 final first = await builder.addPage();
 await first.text('x');
 final second = await builder.addPage();
+```
+
+### A photo placed from a file
+
+**`addImagePage`, `addImageStamp`** — A JPEG or PNG whose EXIF orientation says it is turned (a photo from a phone usually is) was placed as its stored pixels, on its side. It is now shown the way up it says, and a page sized from it has the sizes swapped. A JPEG also made a page 769 points wide when no size was named, whatever its width; it now makes one as wide as the picture. An app that turned the photo itself must stop, or it is turned twice.
+
+Before:
+```dart
+await editor.addImageStamp(source, bounds: rect); // a copy your app turned
+```
+After:
+```dart
+await editor.addImageStamp(source, bounds: rect); // the photo as the camera wrote it
 ```
 
 ### Answers that changed

@@ -55,6 +55,11 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed `flattenAnnotations` removing a `/Redact` annotation the document had, which redacted nothing; it stays pending, so call `applyRedactions` before flattening to remove what it covers
 - Fixed flattens drawing annotations and fields that are flagged Hidden or NoView, which showed what the author hid; they stay, still hidden
 - Fixed `addImageStamp` with an `opacity` below 1 drawing an opaque image
+- Changed `addImagePage` and `addImageStamp` to show a photo the way up its EXIF orientation says, so remove any turn your app made itself
+- Fixed `addImagePage` making a wrongly sized page from a JPEG when no page size was named, as released versions did: 769 points wide, and as tall as the picture is wide
+- Changed a page that draws more than a million times inside its forms to be refused by `pageImages`, `setImageBounds` and `reduceImages`, where a file of a few kilobytes could take all memory
+- Fixed builder text failing with `PdfFontMissing` on a character that draws nothing, and decomposed text (as macOS gives it) drawn with loose marks
+- Fixed damaged JPEG files crashing, hanging or drawing noise, RGB JPEGs drawn green and magenta, Adobe CMYK JPEGs placed as their negative, `setImageBounds` moving what is drawn after an image or losing a watermark under it, and a lossless `reduceImages` cutting 16-bit images to 8
 - Fixed `convertToPdfA` claiming, and `validatePdfA` passing, a file whose annotation appearances, forms or patterns draw with a font that is not embedded, such as a ticked box in ZapfDingbats or Helvetica: the conversion now embeds it, ZapfDingbats from the bundled face, or refuses, and the validator reports it
 - Fixed `cancel()` in Safari not stopping a running operation on a page without the COOP and COEP headers, where the task completed normally: `cancel()` now stops a running operation in Safari too, usually within a quarter of a second
 - Fixed OPFS mode failing on Chrome 102 to 107 and Safari 15.4 to 16.3, whose file handle methods return promises
