@@ -1,6 +1,6 @@
 // One glibc floor, stated the same wherever it is stated: the newest changelog
 // entry, the Linux row of the README's platform table, and LINUX_GLIBC_FLOOR
-// of tool/versions.env where the file has it.
+// of tool/versions.env, which the release is built and checked against.
 //
 // io-exempt: the wall reads the tree from disk.
 
@@ -47,7 +47,9 @@ List<String> floorProblems({
     for (final other in inEntry)
       if (other != floor)
         'the newest changelog entry says $other, the README $floor',
-    if (constant != null && constant != floor)
+    if (constant == null)
+      'tool/versions.env has no LINUX_GLIBC_FLOOR, so the build states no floor'
+    else if (constant != floor)
       'LINUX_GLIBC_FLOOR is $constant, the README says $floor',
   ];
 }
@@ -73,9 +75,14 @@ void main() {
       String row = readme,
     }) => floorProblems(readme: row, entry: log, versions: versions);
 
-    test('three that agree, and a build with no constant', () {
+    test('three that agree', () {
       expect(problems(), isEmpty);
-      expect(problems(versions: 'RUST_VERSION="1.93"\n'), isEmpty);
+    });
+
+    test('a build with no constant', () {
+      expect(problems(versions: 'RUST_VERSION="1.93"\n'), [
+        contains('no LINUX_GLIBC_FLOOR'),
+      ]);
     });
 
     test('each place that differs or says nothing', () {

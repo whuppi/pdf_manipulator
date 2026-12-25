@@ -37,7 +37,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed the web engine to download at `ensureInitialized()` or the first operation, where constructing a `Pdf` downloaded it
 - Changed the package download to 13 MB, from 24 MB: the vendored engines ship without their tests, docs and language bindings
 - Changed the oldest browsers the web engine supports, now computed from what it calls: Chrome 92, Firefox 114 and Safari 15.4, with OPFS mode from Chrome 102, so a page on Chrome 92 to 101 needs the COOP and COEP headers or the Asyncify engine
-- Changed the Linux libraries, x64 and arm64, to need glibc 2.28 (RHEL 8, Debian 10, Ubuntu 20.04 and newer), where 6.x releases needed 2.35; on arm64 the Dart SDK itself needs 2.34, as measured on Dart 3.14.0
+- Changed the Linux libraries, x64 and arm64, to need glibc 2.28, where 6.x releases needed 2.35; the systems are those Dart supports, and on arm64 the Dart SDK itself needs 2.34, as measured on Dart 3.14.0
 - Changed `keep: auto` in a pub workspace to keep the full engine unless `scan-dirs` names your code, so an app trimmed until now grows: name every member that calls the package in `scan-dirs`, relative to the workspace `pubspec.yaml`
 - Changed a native build that asks for `LinkModePreference.preferStatic` to use the prebuilt dynamic library, where it compiled the engine from source
 - Changed a source build of the engine (a `keep` subset or `build:`) to run `cargo --locked`, so it builds the crate versions the package ships
