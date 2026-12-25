@@ -115,12 +115,13 @@ fn page_with_lying_length(path: &Path) -> Result<(), String> {
     out.finish()
 }
 
-/// Opens `path`, extracts its text to `sink_path` and disposes; an error from
-/// either is the refusal the row allows.
+/// Opens `path`, extracts its text to `sink_path` and disposes. A refusal of
+/// either is allowed, and is what `must_refuse` asks for.
 fn read_text(
     state: &mut pdf_oxide::host::engine_state::EngineState,
     path: &Path,
     sink_path: &Path,
+    must_refuse: bool,
 ) -> Result<(), String> {
     // A refusal names the limit; any other error is a broken probe.
     let refused = |e: String| match e.contains("expands past") {
@@ -136,8 +137,10 @@ fn read_text(
     };
     let hid = resp.i32("handleId").expect("open returns handleId");
     let text = re("extract").put("handleId", i32v(hid)).put("format", strv("plainText"));
-    if let Err(e) = call(state, text, vec![], vec![sink(sink_path)]) {
-        refused(e)?;
+    match call(state, text, vec![], vec![sink(sink_path)]) {
+        Err(e) => refused(e)?,
+        Ok(_) if must_refuse => return Err("read on past an object it cannot hold".to_string()),
+        Ok(_) => {}
     }
     call(state, re("docDispose").put("handleId", i32v(hid)), vec![], vec![])?;
     Ok(())
@@ -150,13 +153,15 @@ pub(super) fn run(failed: &std::cell::Cell<bool>, dir: &Path) -> Result<(), Stri
     page_with_packed_array(&packed)?;
     let lying = dir.join("bomb_length.pdf");
     page_with_lying_length(&lying)?;
-    for (name, path, ceiling) in [
-        ("bomb-cmap", &cmap, CEILING),
-        ("bomb-objstm", &packed, CEILING),
-        ("bomb-length", &lying, 16 * MIB),
+    // What is refused is part of the file's meaning, so its refusal is the
+    // op's: an oversized font map changes the text as much as a packed object.
+    for (name, path, ceiling, must_refuse) in [
+        ("bomb-cmap", &cmap, CEILING, true),
+        ("bomb-objstm", &packed, CEILING, true),
+        ("bomb-length", &lying, 16 * MIB, false),
     ] {
         let text = dir.join(format!("{name}_extractAll.txt"));
-        step(failed, "extractAll", name, ceiling, |st| read_text(st, path, &text));
+        step(failed, "extractAll", name, ceiling, |st| read_text(st, path, &text, must_refuse));
         let _ = std::fs::remove_file(&text);
         let _ = std::fs::remove_file(path);
     }
