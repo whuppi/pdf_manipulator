@@ -73,6 +73,62 @@ const requiredFiles = [
   'web_assets/executor_worker.js',
 ];
 
+/// Folders of the vendored forks no build reads: `.pubignore` leaves them out,
+/// and one that comes back makes every consumer download it again.
+const absentFolders = [
+  'vendor/pdf_oxide/tests',
+  'vendor/pdf_oxide/docs',
+  'vendor/pdf_oxide/js',
+  'vendor/pdf_oxide/csharp',
+  'vendor/pdf_oxide/go',
+  'vendor/pdf_oxide/php',
+  'vendor/pdf_oxide/java',
+  'vendor/pdf_oxide/r',
+  'vendor/pdf_oxide/elixir',
+  'vendor/pdf_oxide/dart',
+  'vendor/pdf_oxide/ruby',
+  'vendor/pdf_oxide/objc',
+  'vendor/pdf_oxide/julia',
+  'vendor/pdf_oxide/cpp',
+  'vendor/pdf_oxide/zig',
+  'vendor/pdf_oxide/swift',
+  'vendor/pdf_oxide/python',
+  'vendor/pdf_oxide/scala',
+  'vendor/pdf_oxide/kotlin',
+  'vendor/pdf_oxide/clojure',
+  'vendor/pdf_oxide/wasm-pkg',
+  'vendor/pdf_oxide/hooks',
+  'vendor/pdf_oxide/fuzz',
+  'vendor/pdf_oxide/scripts',
+  'vendor/pdf_oxide/tools',
+  'vendor/pdf_oxide/training',
+  'vendor/pdf_oxide/models',
+  'vendor/pdf_oxide/include',
+  'vendor/office_oxide/tests',
+  'vendor/office_oxide/docs',
+  'vendor/office_oxide/js',
+  'vendor/office_oxide/csharp',
+  'vendor/office_oxide/go',
+  'vendor/office_oxide/python',
+  'vendor/office_oxide/bench_rust',
+  'vendor/office_oxide/fuzz',
+  'vendor/office_oxide/scripts',
+  'vendor/office_oxide/wasm-pkg',
+  'vendor/office_oxide/include',
+  'vendor/tiny_skia/tests',
+  'vendor/tiny_skia/testing-tools',
+  'vendor/tiny_skia/examples',
+  'vendor/tiny_skia/benches',
+  'vendor/ttf_parser/benches',
+  'vendor/ttf_parser/tests',
+  'vendor/ttf_parser/testing-tools',
+  'vendor/ttf_parser/c-api',
+  'vendor/ttf_parser/examples',
+];
+
+/// The most the compressed archive may weigh, in MB.
+const maxArchiveMegabytes = 15;
+
 void main() {
   final result = Process.runSync('dart', ['pub', 'publish', '--dry-run']);
   final output = '${result.stdout}\n${result.stderr}';
@@ -93,6 +149,34 @@ void main() {
       'archive:\n  ${missing.join('\n  ')}\n'
       'Check the vendored repos\' .gitignore files: pub honors them even '
       'for git-tracked paths.',
+    );
+    exit(1);
+  }
+  final present = [
+    for (final folder in absentFolders)
+      if (files.any((f) => f == folder || f.startsWith('$folder/'))) folder,
+  ];
+  final size = RegExp(
+    r'Total compressed archive size: (<?\d+(?:\.\d+)?) (B|KB|MB|GB)',
+  ).firstMatch(output);
+  if (size == null) {
+    stderr.writeln('verify_tarball: the dry run told no size.\n$output');
+    exit(1);
+  }
+  final megabytes =
+      double.parse(size[1]!.replaceFirst('<', '')) *
+      switch (size[2]) {
+        'GB' => 1024,
+        'MB' => 1,
+        'KB' => 1 / 1024,
+        _ => 0,
+      };
+  if (present.isNotEmpty || megabytes > maxArchiveMegabytes) {
+    stderr.writeln(
+      'TARBALL GATE FAIL — the pub archive is ${size[1]} ${size[2]} '
+      '(at most $maxArchiveMegabytes MB)'
+      '${present.isEmpty ? '' : ' and holds folders no build reads:\n  '
+                '${present.join('\n  ')}'}',
     );
     exit(1);
   }
