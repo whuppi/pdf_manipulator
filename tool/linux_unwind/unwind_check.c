@@ -1,8 +1,8 @@
-/* Loads a released Linux engine with the system's own loader and drives it
- * through the C ABI, as the Dart host does. Built by tool/linux_load/check.sh.
+/* Loads a Linux engine built with test-support and drives it through the C ABI,
+ * as the Dart host does, into a panic: it must be caught. Built by
+ * tool/linux_unwind/check.sh.
  *
- *   load_check load  <lib>
- *   load_check panic <lib built with test-support> <pdf> <open.bin> <panic.bin>
+ *   unwind_check <lib> <pdf> <open.bin> <panic.bin>
  *
  * The offsets are those of the engine's read channel
  * (src/host/native/shared_buffer.rs, mod read_channel). */
@@ -152,21 +152,14 @@ static uint64_t open_document(uint64_t key, const uint8_t *request,
   } while (0)
 
 int main(int argc, char **argv) {
-  if (argc < 3) die("usage: load_check load|panic <lib> ...");
+  if (argc != 5) die("usage: unwind_check <lib> <pdf> <open.bin> <panic.bin>");
   setvbuf(stdout, NULL, _IONBF, 0);
   printf("glibc %s\n", gnu_get_libc_version());
   /* RTLD_NOW resolves every symbol the library needs at load. */
-  void *lib = dlopen(argv[2], RTLD_NOW);
+  void *lib = dlopen(argv[1], RTLD_NOW);
   if (!lib) die(dlerror());
   LOAD(boot, "executor_boot");
   LOAD(terminate, "executor_terminate");
-  if (strcmp(argv[1], "load") == 0) {
-    uint64_t key = boot();
-    terminate(key);
-    printf("PASS: loaded, and an executor starts and ends\n");
-    return 0;
-  }
-  if (argc != 6) die("usage: load_check panic <lib> <pdf> <open.bin> <panic.bin>");
   LOAD(lease_begin, "executor_lease_begin");
   LOAD(submit, "executor_submit");
   LOAD(is_dead, "executor_is_dead");
@@ -176,9 +169,9 @@ int main(int argc, char **argv) {
   LOAD(answer_read, "channel_answer_read");
 
   size_t open_len, panic_len;
-  pdf = read_file(argv[3], &pdf_len);
-  uint8_t *open_request = read_file(argv[4], &open_len);
-  uint8_t *panic_request = read_file(argv[5], &panic_len);
+  pdf = read_file(argv[2], &pdf_len);
+  uint8_t *open_request = read_file(argv[3], &open_len);
+  uint8_t *panic_request = read_file(argv[4], &panic_len);
   sem_init(&asked, 0, 0);
   sem_init(&posted, 0, 0);
   pthread_t server;

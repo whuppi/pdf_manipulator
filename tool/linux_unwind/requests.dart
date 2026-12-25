@@ -1,8 +1,8 @@
-// Writes what tool/linux_load/load_check.c sends an engine: a PDF, the request
-// that opens it and the one that panics the engine, in the package's own wire
-// format.
+// Writes what tool/linux_unwind/unwind_check.c sends an engine: a PDF, the
+// request that opens it and the one that panics the engine, in the package's own
+// wire format.
 //
-//   dart run tool/linux_load/requests.dart <out dir>
+//   dart run tool/linux_unwind/requests.dart <out dir>
 
 import 'dart:io';
 

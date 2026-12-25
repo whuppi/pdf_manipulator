@@ -1,7 +1,9 @@
-// The README's Linux row states the floor the release is built and checked
-// against: LINUX_GLIBC_FLOOR of tool/versions.env, written as `glibc X.Y+`.
+// The floor the release is built and checked against, LINUX_GLIBC_FLOOR of
+// tool/versions.env, is the one the README's Linux row states, written as
+// `glibc X.Y+`, and the one the newest changelog bullet about what the Linux
+// libraries need names.
 //
-// io-exempt: reads README.md and tool/versions.env from disk.
+// io-exempt: reads README.md, CHANGELOG.pre.md and tool/versions.env from disk.
 
 @TestOn('vm')
 library;
@@ -30,13 +32,32 @@ List<String> _stated(String readme) {
   ];
 }
 
+/// The floor the newest bullet of [changelog] that says what the Linux
+/// libraries need names, or null when no bullet says so.
+String? _inChangelog(String changelog) => RegExp(
+  r'^- .*Linux libraries.*?need glibc ([0-9]+\.[0-9]+)',
+  multiLine: true,
+).firstMatch(changelog)?[1];
+
 void main() {
   test('the README states the floor the release is checked against', () {
     expect(_stated(File('README.md').readAsStringSync()), [_floor()]);
   });
 
-  test('the wall sees a floor that differs, and a row without one', () {
+  test('the changelog names the same floor', () {
+    expect(
+      _inChangelog(File('CHANGELOG.pre.md').readAsStringSync()),
+      _floor(),
+    );
+  });
+
+  test('the wall sees a floor that differs, and a text without one', () {
     expect(_stated('| Linux | x64 | glibc 2.99+ | Native |'), ['2.99']);
     expect(_stated('| Linux | x64 | any | Native |'), isEmpty);
+    expect(
+      _inChangelog('- Changed the Linux libraries to need glibc 2.99'),
+      '2.99',
+    );
+    expect(_inChangelog('- Changed the Linux libraries'), isNull);
   });
 }

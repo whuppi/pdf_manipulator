@@ -138,7 +138,7 @@ Future<void> _compileOne(
   Map<String, String> environment = const {},
   String? glibc,
   // With test-support the engine also holds the op that panics it, for
-  // tool/linux_load; such a library goes to a folder of its own.
+  // tool/linux_unwind; such a library goes to a folder of its own.
   bool probe = false,
 }) async {
   final c = BuildConstants.load(_pkgRoot);

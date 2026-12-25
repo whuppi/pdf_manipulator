@@ -12,5 +12,3 @@ self-hosted-runner:
     # macOS 15 on Intel x86_64 — GitHub's last Intel image, being phased out.
     # actions/runner-images issue 13045.
     - macos-15-intel
-    # Ubuntu 24.04 on arm64, which the release loads the arm64 library on.
-    - ubuntu-24.04-arm

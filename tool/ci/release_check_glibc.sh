@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Moves to whuppi/ci's shared symbol check when the package takes the pin that
+# has it.
+#
 # release_check_glibc.sh <release dir> — fails when a Linux library of the
 # release needs more of the system than the floor of tool/versions.env
 # (LINUX_GLIBC_FLOOR), which README.md states: a newer glibc, or a newer

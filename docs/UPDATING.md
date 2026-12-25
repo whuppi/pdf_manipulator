@@ -198,6 +198,7 @@ S1; the files stay byte-identical to upstream and just never fire.
 | Add a test fixture | [S9 — Add a test fixture](#s9--add-a-test-fixture) |
 | Before a release, and with every S1 | [S10 — Take fixes from other forks](#s10--take-fixes-from-other-forks) |
 | The fuel wall reports a changed total | [S11 — The engine's work changed](#s11--the-engines-work-changed) |
+| A change of zig, cargo-zigbuild or the Rust pin | [Linux toolchain](#linux-toolchain) |
 
 ---
 
@@ -265,6 +266,21 @@ Then run `flutter analyze` in both apps and `flutter build <platform>
 --config-only` for Android, iOS and macOS. Read every row of the pull
 request's `Checks` run. Merge the upgrade whole, or keep it open: never half
 of it.
+
+---
+
+## Linux toolchain
+
+The released Linux libraries are linked by zig, through cargo-zigbuild, against
+the glibc floor `LINUX_GLIBC_FLOOR`, so that they load on systems older than the
+one that builds them. The pins are in `tool/versions.env`, the install is
+`tool/zig/install.sh`, and `make compile-linux` builds both architectures.
+
+zig links its own unwinder, and the engine needs unwinding to keep a panic a
+failed operation. A change of zig, cargo-zigbuild or `RUST_VERSION` therefore
+runs `make check-linux-unwind` on a Linux host, x64 or arm64, before it merges.
+`make check-linux-glibc RELEASE=<dir>` reads what the built libraries ask of
+the system; the release runs that one itself.
 
 ---
 
@@ -704,9 +720,6 @@ What pdf's release adds on top:
 
 - **Native compile matrix** — the compile step checks out the tag and builds
   all 6 platforms in parallel.
-- **Loading on Linux** — before the upload, each Linux library loads on the
-  oldest systems of its glibc floor and a build like it survives an engine
-  panic (`make check-linux-load`), on an x64 and an arm64 runner.
 - **Submodule deregistration** — discover deregisters the vendored submodules
   so the tag ships raw vendor source.
 - **Asset hashes into the tag** — after upload, `--update-tag-hashes` writes
