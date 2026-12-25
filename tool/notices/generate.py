@@ -5,6 +5,9 @@ binaries are built from, and runs the licence allowlist over the same crates.
     generate.py write    regenerate NOTICES            (make notices)
     generate.py check    fail when NOTICES is stale    (make check-notices)
     generate.py deny     cargo-deny over the allowlist (make check-licenses)
+    generate.py advisories
+                         cargo-deny over the advisory database, for the lock the
+                         release is built from (make check-advisories)
 
 The input is tool/notices/notices.toml (the allowlist, the targets, the crates
 that ship no licence file, the fonts and the notices no lockfile lists),
@@ -35,6 +38,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 TOOLS = os.path.join(ROOT, "target", "tools")
 SEPARATOR = "\n" + "-" * 80 + "\n"
 MANIFEST = "vendor/pdf_oxide/Cargo.toml"
+# The crate the shipped libraries are built from: its lock is what ships.
+SHIPPED = "engine/Cargo.toml"
 # A line that names a copyright holder, as opposed to the licence's own words
 # "the above copyright notice" and "copyright holders be liable".
 HOLDER = re.compile(r"^\W*(?:Copyright|COPYRIGHT|\(c\)|©)(?!\s+(?:HOLDER|OWNER|notice))", re.M)
@@ -446,10 +451,44 @@ def deny(cfg):
     sys.exit(result.returncode)
 
 
+def advisories(cfg):
+    """A known vulnerability, an unmaintained crate or a yanked one in the lock
+    fails, but the ones notices.toml names with their reason."""
+    versions = versions_env()
+    binary = tool("cargo-deny", versions["CARGO_DENY_VERSION"])
+    ignored = ", ".join(
+        "{ id = " + toml_string(e["id"]) + ", reason = " + toml_string(e["reason"]) + " }"
+        for e in cfg["advisories"]["ignored"]
+    )
+    with tempfile.TemporaryDirectory() as work:
+        config_path = os.path.join(work, "deny.toml")
+        with open(config_path, "w", encoding="utf-8") as f:
+            f.write(
+                "[graph]\n"
+                "targets = [" + ", ".join(toml_string(t) for t in cfg["build"]["targets"]) + "]\n"
+                "exclude-dev = true\n\n"
+                "[advisories]\n"
+                "version = 2\n"
+                'unmaintained = "all"\n'
+                'yanked = "deny"\n'
+                "ignore = [" + ignored + "]\n"
+            )
+        result = subprocess.run(
+            [
+                binary, "--manifest-path", path(SHIPPED), "--features", ",".join(features()),
+                "--config", config_path, "--locked", "check", "advisories",
+            ],
+            cwd=ROOT,
+        )
+    sys.exit(result.returncode)
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     if mode == "deny":
         deny(config())
+    elif mode == "advisories":
+        advisories(config())
     elif mode in ("write", "check"):
         notices = generate()
         if mode == "write":
