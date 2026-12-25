@@ -18,6 +18,7 @@ import 'package:test/test.dart';
 import '../../fixtures/generated/fixtures.dart';
 import '../../fixtures/handwritten.dart';
 import '../../fixtures/handwritten_docx.dart';
+import '../../fixtures/latin_subset_font.dart';
 import '../../fixtures/subset_fallback_font.dart';
 import '../../harness/extract_text.dart';
 import '../../harness/render_pages.dart';
@@ -26,26 +27,37 @@ import '../../harness/timeouts.dart';
 
 const _fieldName = 'Prüfstraße und Hausnr';
 
+/// Where the table [tag] of the sfnt [font] starts.
+int _tableOffset(Uint8List font, String tag) {
+  final data = ByteData.sublistView(font);
+  for (var i = 0; i < data.getUint16(4); i++) {
+    final record = 12 + 16 * i;
+    if ([0, 1, 2, 3].every((k) => font[record + k] == tag.codeUnitAt(k))) {
+      return data.getUint32(record + 8);
+    }
+  }
+  throw StateError('the font has no $tag table');
+}
+
 /// [font] with the `fsType` licence flags of its OS/2 table set to [flags]:
 /// 0x0002 forbids embedding the font, 0x0100 forbids embedding a subset.
 Uint8List withFsType(Uint8List font, int flags) {
   final out = Uint8List.fromList(font);
+  ByteData.sublistView(out).setUint16(_tableOffset(out, 'OS/2') + 8, flags);
+  return out;
+}
+
+/// [font] with its `name` records of the ids [ids] read as records of no
+/// known kind.
+Uint8List withoutNames(Uint8List font, Set<int> ids) {
+  final out = Uint8List.fromList(font);
   final data = ByteData.sublistView(out);
-  final tables = data.getUint16(4);
-  for (var i = 0; i < tables; i++) {
-    final record = 12 + 16 * i;
-    // The table tag 'OS/2', as its four bytes.
-    final isOs2 =
-        out[record] == 0x4F &&
-        out[record + 1] == 0x53 &&
-        out[record + 2] == 0x2F &&
-        out[record + 3] == 0x32;
-    if (isOs2) {
-      data.setUint16(data.getUint32(record + 8) + 8, flags);
-      return out;
-    }
+  final table = _tableOffset(out, 'name');
+  for (var n = 0; n < data.getUint16(table + 2); n++) {
+    final id = table + 6 + 12 * n + 6;
+    if (ids.contains(data.getUint16(id))) data.setUint16(id, 999);
   }
-  throw StateError('the font has no OS/2 table');
+  return out;
 }
 
 const _twelve = [
@@ -344,6 +356,55 @@ void registerFontsTests(
       expect((await doc.validatePdfA()).isCompliant, isTrue);
       expect(latin1.decode(bytes), contains('FontFile2'));
     }, timeout: t(10));
+
+    test(
+      'a family whose face has no PostScript name still draws its name',
+      () async {
+        final pdf = createPdfWithFonts(
+          PdfFonts(
+            families: {
+              'Helvetica': PdfFontFamily(
+                regular: PdfFont(src(withoutNames(latinSubsetFont, {6}))),
+              ),
+            },
+          ),
+        );
+        addTearDown(pdf.dispose);
+        final fonts = {
+          for (final f in (await renderAll(pdf)).single.substitutedFonts)
+            f.requested: f,
+        };
+        expect(fonts['Helvetica']!.isMissing, isFalse);
+        expect(fonts['Helvetica']!.drawnWith, 'DejaVu Sans');
+      },
+      timeout: t(10),
+    );
+
+    test('a face with no name at all is refused when it is added', () async {
+      final pdf = createPdfWithFonts(
+        PdfFonts(
+          families: {
+            'Brand Sans': PdfFontFamily(
+              regular: PdfFont(src(withoutNames(latinSubsetFont, {1, 4, 6}))),
+            ),
+          },
+        ),
+      );
+      addTearDown(pdf.dispose);
+      await expectLater(
+        pdf.open(PdfInput(src(minimalPdf))),
+        throwsA(
+          isA<PdfIoFailed>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('the regular face of the family "Brand Sans"'),
+              contains('has no name'),
+            ),
+          ),
+        ),
+      );
+    }, timeout: t(2));
 
     test('a font whose bytes are no font file fails every operation with '
         'PdfIoFailed, never as a missing font', () async {
