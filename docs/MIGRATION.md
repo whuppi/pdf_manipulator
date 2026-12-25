@@ -124,20 +124,21 @@ Each section covers one release that broke something, newest first; a release th
 7.0.0 changes what a few calls mean, so the code still compiles in some places and answers differently. It touches every app that calls `search`.
 
 1. [A search query](#a-search-query) is plain text; a regular expression is an option.
-2. [A read of a source](#a-read-of-a-source) asks for up to 1 MiB, where it asked for 64 KiB.
-3. [An image a form draws](#an-image-a-form-draws) is listed by `pageImages` and moved by `setImageBounds`, which takes its placement.
-4. [The fonts of an instance](#the-fonts-of-an-instance) are `PdfConfig.fonts`, and no font is read from the machine.
-5. [A render's sink factory](#a-renders-sink-factory) receives a `PdfRenderTarget`.
-6. [A conversion to PDF/A that cannot finish](#a-conversion-to-pdfa-that-cannot-finish) throws, where it returned an unmarked file.
-7. [A font that may not be embedded](#a-font-that-may-not-be-embedded) is refused by `flattenForms` and `convertToPdfA`.
-8. [The faces of the web engine](#the-faces-of-the-web-engine) are files beside the worker.
-9. [Text the builder and an office import draw](#text-the-builder-and-an-office-import-draw) uses your fallbacks, or throws.
-10. [Web files of another version](#web-files-of-another-version) are refused.
-11. [`flattenAnnotations`](#flattenannotations) flattens the stamps added earlier in the same session.
-12. [A switch over `PdfError`](#a-switch-over-pdferror) has three more cases.
-13. [A signature field](#a-signature-field) stays a field through both flattens.
-14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
-15. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
+2. [A search hit's rectangle](#a-search-hits-rectangle) is the match, in the page's own space, where it was the run of text around it.
+3. [A read of a source](#a-read-of-a-source) asks for up to 1 MiB, where it asked for 64 KiB.
+4. [An image a form draws](#an-image-a-form-draws) is listed by `pageImages` and moved by `setImageBounds`, which takes its placement.
+5. [The fonts of an instance](#the-fonts-of-an-instance) are `PdfConfig.fonts`, and no font is read from the machine.
+6. [A render's sink factory](#a-renders-sink-factory) receives a `PdfRenderTarget`.
+7. [A conversion to PDF/A that cannot finish](#a-conversion-to-pdfa-that-cannot-finish) throws, where it returned an unmarked file.
+8. [A font that may not be embedded](#a-font-that-may-not-be-embedded) is refused by `flattenForms` and `convertToPdfA`.
+9. [The faces of the web engine](#the-faces-of-the-web-engine) are files beside the worker.
+10. [Text the builder and an office import draw](#text-the-builder-and-an-office-import-draw) uses your fallbacks, or throws.
+11. [Web files of another version](#web-files-of-another-version) are refused.
+12. [`flattenAnnotations`](#flattenannotations) flattens the stamps added earlier in the same session.
+13. [A switch over `PdfError`](#a-switch-over-pdferror) has three more cases.
+14. [A signature field](#a-signature-field) stays a field through both flattens.
+15. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
+16. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -156,6 +157,23 @@ After:
 final hits = await doc.search('3.5');
 final same = await doc.search(r'3\.5', regex: true);
 final loose = await doc.search('invoice', caseSensitive: false, wholeWord: true);
+```
+
+### A search hit's rectangle
+
+**`PdfSearchHit.bounds`** — It is the rectangle of the characters that matched, in the page's own user space on every `/Rotate`, the frame `redact` takes; it was the box of the whole run of text the match touched, and on a rotated page partly in the displayed frame. The new `rects` has one rectangle for each line the match touches, and `bounds` holds them all. Code that redacted or highlighted `bounds` now covers the match alone: pass `rects` so that a match across two lines does not cover the text between them.
+
+Before:
+```dart
+for (final hit in await doc.search('secret')) {
+  await editor.redact(hit.page, [hit.bounds]);
+}
+```
+After:
+```dart
+for (final hit in await doc.search('secret')) {
+  await editor.redact(hit.page, hit.rects);
+}
 ```
 
 ### A read of a source

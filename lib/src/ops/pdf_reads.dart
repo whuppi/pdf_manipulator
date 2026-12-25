@@ -84,17 +84,27 @@ abstract base class PdfReads {
   ///
   /// [query] is the text to find, as written: `3.5`, `U.S.`, `C++`, `$100`
   /// and `(` match themselves. Case is matched unless [caseSensitive] is
-  /// false. With [wholeWord], a match must not run into a letter, digit or
-  /// underscore on a side where the query itself starts or ends with one:
-  /// `cat` skips `category`, and `C++` matches `C++` and `C++x` alike, since
-  /// the query ends on a symbol and so asks for no word edge there.
+  /// false. With [wholeWord], a match must not run into a word character (a
+  /// letter, an accent mark, a digit or `_`) on a side where the query itself
+  /// starts or ends with one, or with a number such as `²`: `cat` skips
+  /// `category`, `m²` skips `m²x`, and `C++` matches `C++` and `C++x` alike,
+  /// since the query ends on a symbol and so asks for no word edge there.
   ///
   /// With [regex], [query] is a regular expression in the syntax of Rust's
   /// `regex` crate, which is not the syntax of Dart's `RegExp`: it has no
   /// look-around and no back-reference. [caseSensitive] applies to it as to
-  /// plain text, and [wholeWord] puts the same test on each end of a match.
-  /// An expression that does not parse throws a [FormatException] that
-  /// carries it. An empty [query], and a match of no characters, is no hit.
+  /// plain text, and [wholeWord] asks on each end of a match that no word
+  /// character be next to it. An expression that does not parse throws a
+  /// [FormatException] that carries it. An empty [query], and a match of no
+  /// characters, is no hit.
+  ///
+  /// Each hit's [PdfSearchHit.rects] are in the page's own user space, so
+  /// they can be passed to `PdfEditor.redact` as they are.
+  ///
+  /// A page whose font names no characters (a composite font without a usable
+  /// `/ToUnicode` map) has text the engine makes up from the glyph numbers,
+  /// in this and in [extractText]; a search of such a page finds nothing
+  /// meaningful.
   PdfTask<List<PdfSearchHit>> search(
     String query, {
     PdfPages pages = const PdfPages.all(),

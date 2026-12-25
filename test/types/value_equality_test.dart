@@ -175,9 +175,9 @@ void main() {
     test('PdfSearchHit', () {
       const rect = PdfRect(x: 1, y: 2, width: 3, height: 4);
       expectValue(
-        const PdfSearchHit(text: 'a', page: 0, bounds: rect),
-        const PdfSearchHit(text: 'a', page: 0, bounds: rect),
-        const PdfSearchHit(text: 'a', page: 1, bounds: rect),
+        const PdfSearchHit(text: 'a', page: 0, bounds: rect, rects: [rect]),
+        const PdfSearchHit(text: 'a', page: 0, bounds: rect, rects: [rect]),
+        const PdfSearchHit(text: 'a', page: 0, bounds: rect, rects: []),
       );
     });
 

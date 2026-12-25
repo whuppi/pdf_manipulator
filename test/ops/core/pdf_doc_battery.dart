@@ -554,6 +554,61 @@ void registerDocTests(Pdf Function() createPdf) {
       }, timeout: t(1));
     });
 
+    test('a search hit is the match, in the frame redact takes', () async {
+      final pdf = createPdf();
+      final built = TestSink();
+      await pdf.buildTo(built, (builder) async {
+        final page = await builder.addPage();
+        await page.paragraph('public SECRET public');
+      });
+      final bytes = built.takeBytes();
+      for (final rotation in PdfRotation.values) {
+        final turned = TestSink();
+        final editor = await pdf.edit(PdfInput(src(bytes)));
+        await editor.setRotation(rotation);
+        await editor.save(turned);
+        await editor.dispose();
+
+        final doc = await pdf.open(PdfInput(src(turned.takeBytes())));
+        final hit = (await doc.search('SECRET')).single;
+        final line = (await doc.search('public SECRET public')).single;
+        await doc.dispose();
+        expect(hit.rects, [hit.bounds], reason: '$rotation');
+        expect(
+          hit.bounds.width,
+          lessThan(line.bounds.width / 2),
+          reason: '$rotation',
+        );
+
+        final redacted = TestSink();
+        final again = await pdf.edit(PdfInput(src(bytes)));
+        await again.setRotation(rotation);
+        await again.redact(hit.page, hit.rects);
+        await again.save(redacted);
+        await again.dispose();
+        final after = await pdf.open(PdfInput(src(redacted.takeBytes())));
+        expect(await after.search('SECRET'), isEmpty, reason: '$rotation');
+        expect(await after.search('public'), hasLength(2), reason: '$rotation');
+        await after.dispose();
+      }
+    }, timeout: t(1));
+
+    test('a search of some pages is one list in page order', () async {
+      final doc = await createPdf().open(PdfInput(src(fThousandPage)));
+      addTearDown(doc.dispose);
+      final all = await doc.search('e', pages: const PdfPages.range(0, 3));
+      final singles = [
+        for (var i = 0; i < 3; i++)
+          ...await doc.search('e', pages: PdfPages.single(i)),
+      ];
+      expect(all, isNotEmpty);
+      expect(all, singles);
+      await expectLater(
+        doc.search('e', pages: const PdfPages.single(5000)),
+        throwsA(isA<PdfPageOutOfRange>()),
+      );
+    }, timeout: t(2));
+
     // This test catches the search page-filtering bug:
     // if pages param is ignored, both searches return the same count.
     test('search respects page scope', () async {

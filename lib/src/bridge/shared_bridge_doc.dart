@@ -129,22 +129,10 @@ class _SharedDocHandle extends BridgeDocHandle {
       'caseInsensitive': !caseSensitive,
       'wholeWord': wholeWord,
     };
-    return PdfTask.group((hook) async {
-      if (pages is PdfPagesAll) {
-        return codec.decodeSearchHits(
-          await hook.guard(_exec(EngineOp.search, mode)),
-        );
-      }
-      final all = <PdfSearchHit>[];
-      for (final page in _pageList(pages)) {
-        all.addAll(
-          codec.decodeSearchHits(
-            await hook.guard(_exec(EngineOp.search, {...mode, 'page': page})),
-          ),
-        );
-      }
-      return all;
-    });
+    return _exec(EngineOp.search, {
+      ...mode,
+      if (pages is! PdfPagesAll) 'pageIndices': _pageList(pages),
+    }).map(codec.decodeSearchHits);
   }
 
   /// The engine writes each page as a header, data frames and an end frame;
