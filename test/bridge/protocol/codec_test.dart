@@ -555,7 +555,7 @@ void main() {
   });
 
   group('decodeRedactionReport', () {
-    test('parses every count', () {
+    test('parses every count and every place that holds text', () {
       final r = decodeRedactionReport({
         'regions': 1,
         'glyphsRemoved': 2,
@@ -563,6 +563,10 @@ void main() {
         'imagesRemoved': 4,
         'pathsPruned': 5,
         'xobjectsSpecialized': 6,
+        'hasBookmarks': true,
+        'hasMetadata': false,
+        'hasAttachments': true,
+        'hasFormValues': false,
       });
       expect(r.regionCount, 1);
       expect(r.glyphsRemoved, 2);
@@ -570,6 +574,10 @@ void main() {
       expect(r.imagesRemoved, 4);
       expect(r.pathsPruned, 5);
       expect(r.xobjectsSpecialized, 6);
+      expect(r.hasBookmarks, isTrue);
+      expect(r.hasMetadata, isFalse);
+      expect(r.hasAttachments, isTrue);
+      expect(r.hasFormValues, isFalse);
     });
   });
 

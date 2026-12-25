@@ -209,10 +209,19 @@ abstract base class PdfEdits {
   /// the document its XFA form. A page the engine cannot read well enough to
   /// tell what is under a rectangle throws [PdfUnsupported].
   ///
+  /// Text is under a rectangle where its letters are, by the outlines of the
+  /// font: a rectangle over the white space between two lines takes nothing,
+  /// and one that meets the letters of two lines, set tight, takes from both.
+  /// Where the outlines cannot be read (a Type 1 font program, or a font that
+  /// is neither embedded nor one of the standard 14) a letter counts from 0.3
+  /// of the font size under its baseline to the full size above it, so a
+  /// rectangle close to the next line can take from that line too.
+  ///
   /// Bookmark titles, the document's metadata and its attached files are not
   /// on the page and stay, even where they repeat a removed word: [sanitize]
   /// strips metadata and attached files. An embedded font program stays as it
-  /// is, so it still holds the outlines of the removed letters.
+  /// is, so it still holds the outlines of the removed letters. The report
+  /// says which of these places the document has.
   PdfTask<PdfRedactionReport> redact(
     int page,
     List<PdfRect> regions, {

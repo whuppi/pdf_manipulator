@@ -11548,6 +11548,49 @@ final Uint8List textStatePdf = _offsetPdf([
   ),
 ]);
 
+/// One page that draws `SECRET` at y 150, with a text field `under` over it and
+/// a field `left` at y 20, and the places outside the page a redaction leaves:
+/// each is there only when its argument asks for it. [info] is the body of the
+/// `/Info` dictionary, and [leftValue] the value of `left`.
+Uint8List textElsewherePdf({
+  bool bookmarks = false,
+  String? info,
+  bool xmp = false,
+  bool attachments = false,
+  String leftValue = '',
+}) => _offsetPdf(info: info == null ? null : 12, [
+  // 1: catalog
+  ('<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R 7 0 R] >> '
+      '${bookmarks ? '/Outlines 8 0 R ' : ''}'
+      '${xmp ? '/Metadata 13 0 R ' : ''}'
+      '${attachments ? '/Names << /EmbeddedFiles << /Names [(a.txt) 10 0 R] >> >> ' : ''}>>'),
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R '
+      '/Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R 7 0 R] >>'),
+  // 4: content
+  _streamBody('', 'BT /F1 12 Tf 1 0 0 1 20 150 Tm (SECRET) Tj ET\n'),
+  // 5: font
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  // 6: the field under the box
+  ('<< /Type /Annot /Subtype /Widget /FT /Tx /T (under) /V (SECRET) '
+      '/Rect [15 145 80 165] /P 3 0 R >>'),
+  // 7: the field outside it
+  ('<< /Type /Annot /Subtype /Widget /FT /Tx /T (left) /V ($leftValue) '
+      '/Rect [15 15 80 35] /P 3 0 R >>'),
+  // 8, 9: the outline
+  '<< /Type /Outlines /First 9 0 R /Last 9 0 R /Count 1 >>',
+  '<< /Title (SECRET) /Parent 8 0 R /Dest [3 0 R /Fit] >>',
+  // 10, 11: the attached file
+  '<< /Type /Filespec /F (a.txt) /EF << /F 11 0 R >> >>',
+  _streamBody('/Type /EmbeddedFile', 'SECRET'),
+  // 12: the document information
+  '<< ${info ?? ''} >>',
+  // 13: the XMP packet
+  _streamBody('/Type /Metadata /Subtype /XML', '<x:xmpmeta/>'),
+]);
+
 /// Five pages, MediaBox [0 0 300 300], one Helvetica font in each page's own
 /// /Resources, and per page its own uncompressed content stream
 /// `BT /F1 12 Tf 30 150 Td (PAGE-MARK-n) Tj ET` (n = 1..5) and its own 1x1
