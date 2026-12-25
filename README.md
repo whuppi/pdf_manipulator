@@ -866,9 +866,17 @@ Every platform Flutter runs on, one API. Native platforms run a Rust core; web r
 | Android | arm64, arm, x64, x86 | API 21 (Android 5.0) | Native (Rust) |
 | iOS | arm64 device, arm64 + x64 simulator | 13.0 | Native (Rust) |
 | macOS | arm64, x64 | 10.15 (Catalina) | Native (Rust) |
-| Linux | x64, arm64 | Debian stable and Ubuntu LTS under standard support, the Linux systems [Dart supports](https://dart.dev/get-dart#system-requirements). The engine library itself needs only glibc 2.28+. On arm64 the Dart SDK needs glibc 2.34 (Dart 3.14.0, the highest version its binaries ask for). No musl (Alpine) | Native (Rust) |
+| Linux | x64, arm64 | glibc 2.28+; see the note below | Native (Rust) |
 | Windows | x64, arm64 | Windows 10 | Native (Rust) |
 | Web | All modern browsers | See [browser support](#browser-support) | WASM |
+
+**Linux.** Three statements apply, each by its owner:
+
+- **This package:** the engine library needs glibc 2.28+ on x64 and arm64. No musl (Alpine).
+- **Dart** [lists](https://dart.dev/get-dart#system-requirements): "Debian stable, Ubuntu LTS under standard support".
+- **Flutter** [lists](https://docs.flutter.dev/reference/supported-platforms), for Flutter 3.50 on x64 and Arm64: Debian "10 to 13" and Ubuntu "20.04 LTS to 24.04 LTS".
+
+The Dart SDK binaries for arm64 need glibc 2.34 (Dart 3.14.0). We did not run a Flutter app on arm64 below that.
 
 Minimum Flutter and Dart: **Flutter 3.38, Dart 3.10**. The package's build hooks need Dart 3.10, so no older release can build it. CI analyzes and tests the package on that release, with every dependency at the lowest version `pubspec.yaml` allows.
 
