@@ -95,8 +95,11 @@ class _PendingJob {
   bool skipped = false;
 
   /// Builds the success-path result (collecting held tokens) from
-  /// the posted bytes.
-  final JobResult Function(Uint8List bytes) buildResult;
+  /// the posted bytes and the job's [failure].
+  final JobResult Function(Uint8List bytes, HostFailure? failure) buildResult;
+
+  /// The first error a source or sink threw while this job ran.
+  HostFailure? failure;
 }
 
 /// One Rust lane thread with its engine state. Decision-free.
@@ -148,12 +151,20 @@ class NativeExecutor implements Executor, ffi.Finalizable {
   void terminate() {
     if (_terminated) return;
     _terminated = true;
-    _atIsolateEnd.detach(this);
     // Rust: flag + wake + close mailbox. After this returns the thread posts
     // no further request.
     bindings.executorTerminate(executorKey);
-    _lane?._abandon();
+    final lane = _lane;
+    if (lane == null) {
+      _detachFinalizer();
+    } else {
+      lane._abandon();
+    }
   }
+
+  /// The finalizer stays until the thread has posted its last answer: an
+  /// isolate that ends before then tells the thread to post nothing.
+  void _detachFinalizer() => _atIsolateEnd.detach(this);
 }
 
 /// One lease on a [NativeExecutor]. Decision-free.
@@ -179,9 +190,6 @@ class NativeLease implements Lease {
   int get lease => _lease;
   final Map<int, _PendingJob> _pending = {};
 
-  /// The first error a source or sink threw since the last job posted. The
-  /// thread runs one job at a time, so it belongs to the job that posts next.
-  HostFailure? _hostFailure;
   final Set<_HeldChannel> _held = {};
 
   /// True once [drain] ran: no job is accepted, and the lane is done when
@@ -268,7 +276,7 @@ class NativeLease implements Lease {
       calloc.free(snkNotify);
     }
 
-    JobResult buildResult(Uint8List bytes) {
+    JobResult buildResult(Uint8List bytes, HostFailure? failure) {
       final holds = <int, Object>{};
       final readerGone = <int>{};
       for (final i in job.keepSources) {
@@ -280,8 +288,6 @@ class NativeLease implements Lease {
         holds[i] = held;
         if (buffer.readerGone) readerGone.add(i);
       }
-      final failure = _hostFailure;
-      _hostFailure = null;
       return JobResult(
         bytes,
         holds,
@@ -310,7 +316,9 @@ class NativeLease implements Lease {
       // may have moved its kept sources into the engine, so they become the
       // lane's held channels even when the caller was told "cancelled"
       // already. A reset or the executor's end frees them.
-      final result = posted.skipped ? null : posted.buildResult(bytes);
+      final result = posted.skipped
+          ? null
+          : posted.buildResult(bytes, posted.failure);
       if (result != null && !posted.completer.isCompleted) {
         posted.completer.complete(result);
       }
@@ -455,18 +463,24 @@ class NativeLease implements Lease {
       held.free();
     }
     _held.clear();
+    _executor._detachFinalizer();
   }
 
   // ── I/O serving (main isolate, async, never blocks the lane) ──
 
   /// The zone of the job the thread is running, the oldest one pending: a
   /// channel a handle holds is read by a later job than the one that made it.
-  Zone get _runningZone =>
-      _pending.isEmpty ? Zone.current : _pending.values.first.zone;
+  Zone get _runningZone => _runningJob?.zone ?? Zone.current;
+
+  _PendingJob? get _runningJob =>
+      _pending.isEmpty ? null : _pending.values.first;
 
   RawReceivePort _readRequests(ReadChannelBuffer buffer, DataSource source) {
     Future<void> serve() async {
       final request = buffer.requestSeq;
+      // A source may fail long after the job that asked: the failure is that
+      // job's, and nobody's once it has posted.
+      final job = _runningJob;
       // The job may have ended, or the engine may have moved on to a newer
       // request, while the source was busy: either way this answer is not
       // wanted, and the newer request has its own message.
@@ -483,7 +497,7 @@ class NativeLease implements Lease {
         buffer.respond(request, flagReady);
       } catch (error, stack) {
         if (stale()) return;
-        _hostFailure ??= (error: error, stack: stack);
+        job?.failure ??= (error: error, stack: stack);
         buffer.respond(request, flagError);
       }
     }
@@ -494,6 +508,7 @@ class NativeLease implements Lease {
   RawReceivePort _writeRequests(WriteChannelBuffer buffer, DataSink sink) {
     Future<void> serve() async {
       final request = buffer.requestSeq;
+      final job = _runningJob;
       // As for reads: a freed buffer, or a newer chunk already posted,
       // makes this acknowledgement unwanted.
       bool stale() {
@@ -511,7 +526,7 @@ class NativeLease implements Lease {
         buffer.respond(request, flagAck);
       } catch (error, stack) {
         if (stale()) return;
-        _hostFailure ??= (error: error, stack: stack);
+        job?.failure ??= (error: error, stack: stack);
         buffer.respond(request, flagError);
       }
     }
