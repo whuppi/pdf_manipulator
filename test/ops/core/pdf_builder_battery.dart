@@ -147,7 +147,6 @@ void registerBuilderTests(Pdf Function() createPdf) {
         'a link',
         link: PdfLink.url('https://example.com'),
       );
-      expect(builder.addPage, throwsStateError);
       await linked;
       final sink = TestSink();
       await builder.save(sink);
@@ -163,6 +162,34 @@ void registerBuilderTests(Pdf Function() createPdf) {
         contains('second page'),
       );
     }, timeout: t(3));
+
+    test('calls that are not awaited land where awaited ones do', () async {
+      final pdf = createPdf();
+      Future<List<PdfRect>> linkRects({required bool awaited}) async {
+        final builder = await pdf.build();
+        addTearDown(builder.dispose);
+        final page = await builder.addPage();
+        final linked = page.text(
+          'the linked words',
+          link: const PdfLink.url('https://example.com'),
+        );
+        if (awaited) await linked;
+        final plain = page.text('a second line of other words');
+        if (awaited) await plain;
+        final next = builder.addPage();
+        await Future.wait([linked, plain]);
+        await next;
+        final sink = TestSink();
+        await builder.save(sink);
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        return [for (final link in await doc.annotations(0)) link.bounds!];
+      }
+
+      final expected = await linkRects(awaited: true);
+      expect(expected, hasLength(1));
+      expect(await linkRects(awaited: false), expected);
+    }, timeout: t(5));
 
     test('double dispose is safe', () async {
       final builder = await createPdf().build();

@@ -24,18 +24,6 @@ base class PdfBuilder {
     if (_disposed) throw StateError('This PdfBuilder has been disposed');
   }
 
-  /// A link or a field's scripts are sent after the call that writes them;
-  /// a page added between the two would take them.
-  void _checkAddable() {
-    _check();
-    if (_handle.attaching) {
-      throw StateError(
-        'a page call is still attaching its link or scripts: await it before '
-        'adding a page',
-      );
-    }
-  }
-
   // ── Metadata ──
 
   /// Sets the document metadata. A null field is left out of the document.
@@ -49,7 +37,7 @@ base class PdfBuilder {
   /// Adds a page of [size] and returns its content builder. The previous
   /// page ends: its builder throws [StateError] from then on.
   PdfTask<PdfPageBuilder> addPage([PdfPageSize size = const PdfPageSize.a4()]) {
-    _checkAddable();
+    _check();
     return _handle.addPage(size).map((handle) => PdfPageBuilder(handle));
   }
 
@@ -62,7 +50,7 @@ base class PdfBuilder {
     DataSource image, {
     PdfImagePage page = const PdfImagePage(),
   }) {
-    _checkAddable();
+    _check();
     return _handle
         .addImagePage(image, page: page)
         .map((handle) => PdfPageBuilder(handle));
