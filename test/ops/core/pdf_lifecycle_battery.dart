@@ -218,6 +218,26 @@ void registerLifecycleTests(Pdf Function() createPdf) {
         expect(pages, hasLength(1));
       }, timeout: t(3));
 
+      test('throws one level down too, through another document', () async {
+        final pdf = Pdf(config: const PdfConfig(concurrency: 2));
+        addTearDown(pdf.dispose);
+        // Both opens are in flight at once, so each gets a lane of its own.
+        final [first, second] = await Future.wait([
+          pdf.open(PdfInput(src(minimalPdf))),
+          pdf.open(PdfInput(src(minimalPdf))),
+        ]);
+        await expectLater(
+          first.render((_) async {
+            await second.render((_) async {
+              await first.pageInfo();
+              return TestSink();
+            });
+            return TestSink();
+          }),
+          throwsA(failedBy(isStateError)),
+        );
+      }, timeout: t(5));
+
       test('runs once the callback and its job are over', () async {
         final pdf = createPdf();
         addTearDown(pdf.dispose);

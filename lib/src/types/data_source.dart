@@ -40,10 +40,10 @@ abstract interface class DataSource {
   ///   bytes is a fine answer.
   /// - What it throws fails the operation with [PdfIoFailed], which carries
   ///   it as its `cause`.
-  /// - A call on the same document from inside it throws a [StateError],
-  ///   awaited or not: that document's operations run one after another, so
-  ///   the call would wait for the operation that is waiting for this read.
-  ///   The same holds for a call on the `Pdf` that has no other place to run.
+  /// - From inside it, call no document of the same `Pdf`; use another
+  ///   `Pdf`. Such a call can wait for the operation that is waiting for this
+  ///   read, so that neither ends. One the library sees would wait throws a
+  ///   [StateError], awaited or not, but it cannot see every one.
   FutureOr<Uint8List> readAt(int offset, int count);
 
   /// Releases whatever the source holds (a file handle, a connection).

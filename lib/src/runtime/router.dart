@@ -15,7 +15,8 @@
 //   - the lease: a lane takes an executor from the pool at its first job
 //     and gives it back once it is idle and holds no pin and no kept source.
 //     An instance with fonts keeps one lane leased until dispose, so the
-//     fonts are sent once and not at every call that holds no handle
+//     fonts are sent once and not at every call that holds no handle, unless
+//     its executor peaked past the pool's keep line
 //
 // The Router runs entirely on the main isolate's event loop: its
 // state has exactly one owner thread, so there is nothing to lock
@@ -78,11 +79,13 @@ const _builderOps = {
   'builderSave',
 };
 
-/// The zone value of a job's callbacks: the lane it runs on, until it is over.
+/// The zone value of a job's callbacks: the lane it runs on, until it is over,
+/// and the scope of the callback that made the job.
 class _CallbackScope {
-  _CallbackScope(this.slot);
+  _CallbackScope(this.slot, this.parent);
 
   final _LaneRecord slot;
+  final _CallbackScope? parent;
   bool over = false;
 }
 
@@ -189,6 +192,7 @@ class Router implements PdfTransport {
   Future<PdfIoMode> ensureInitialized() async {
     if (_disposed) throw StateError('Router disposed');
     final mode = _mode ??= await _pool.resolveMode();
+    _checkStillOpen();
     _pool.warmAtFirstUse();
     final prelude = _fontsPrelude;
     if (prelude != null) {
@@ -198,6 +202,7 @@ class Router implements PdfTransport {
       // again by the next call.
       final installing = _fontsInstalled ??= () async {
         final fonts = await (_fontsRead ??= prelude());
+        _checkStillOpen();
         // The first lane installs them before any other lane replays them: a
         // font the engine cannot read is then the failure of every call,
         // never a lane that quietly draws without it.
@@ -206,6 +211,8 @@ class Router implements PdfTransport {
           fonts.request,
           fonts.bytes,
         );
+        // A dispose while it ran ended its lane with the others.
+        _checkStillOpen();
         bin.decodeResponse(installed);
         _preludes.add((request: fonts.request, bytes: fonts.bytes));
       }();
@@ -217,6 +224,12 @@ class Router implements PdfTransport {
       }
     }
     return mode;
+  }
+
+  /// Ends the start of an instance that was disposed while it waited: a lane
+  /// made now is one nothing would end.
+  void _checkStillOpen() {
+    if (_disposed) throw const PdfCancelled();
   }
 
   @override
@@ -232,7 +245,11 @@ class Router implements PdfTransport {
       // cancelled error — same outcome as a job cancelled mid-flight.
       return (bytes: buildCancelledResponse(), resourceIds: const <int, int>{});
     }
-    await ensureInitialized();
+    try {
+      await ensureInitialized();
+    } on PdfCancelled {
+      return (bytes: buildCancelledResponse(), resourceIds: const <int, int>{});
+    }
 
     // Same-tick cancels AND disposes land during the await above —
     // before the job exists anywhere. Without the disposed re-check,
@@ -274,16 +291,16 @@ class Router implements PdfTransport {
       }
       req = rewriteRequestHandleId(req, pin.engineHandleId);
     }
-    final waiting = _waitingLane();
+    final waiting = _waitingLanes();
     final _LaneRecord slot;
     if (pin == null) {
       slot = _placeFor(req, avoid: waiting);
     } else {
-      if (identical(pin.slot, waiting)) throw _reentrant();
+      if (waiting.contains(pin.slot)) throw _reentrant();
       slot = pin.slot;
     }
     final op = peekRequestOp(req);
-    final scope = _CallbackScope(slot);
+    final scope = _CallbackScope(slot, _currentScope());
     final job = Job(
       jobId: _nextJobId++,
       request: req,
@@ -332,12 +349,18 @@ class Router implements PdfTransport {
     }
   }
 
-  /// The lane whose running job waits for the code calling now, because the
-  /// code is one of that job's sources or sinks. Null everywhere else.
-  _LaneRecord? _waitingLane() {
+  static _CallbackScope? _currentScope() {
     final scope = Zone.current[_callbackScope];
-    return scope is _CallbackScope && !scope.over ? scope.slot : null;
+    return scope is _CallbackScope ? scope : null;
   }
+
+  /// The lanes whose running jobs wait for the code calling now, because the
+  /// code is a source or sink of one of them, or of a job that one made. Empty
+  /// everywhere else.
+  Set<_LaneRecord> _waitingLanes() => {
+    for (var scope = _currentScope(); scope != null; scope = scope.parent)
+      if (!scope.over) scope.slot,
+  };
 
   static StateError _reentrant() => StateError(
     'this call would wait for the operation whose source or sink is making '
@@ -513,7 +536,13 @@ class Router implements PdfTransport {
     if (_disposed || slot.activeJobs > 0) return;
     if (!slot.dead && (slot.pins > 0 || slot.heldResources > 0)) return;
     if (!slot.dead && _preludes.isNotEmpty) {
-      if (identical(_keeps ??= slot, slot)) return;
+      // A lane whose engine grew large goes back all the same: the pool ends
+      // the executor, and the next call pays one replay on another.
+      if (slot.lane.pastKeepLine) {
+        if (identical(_keeps, slot)) _keeps = null;
+      } else if (identical(_keeps ??= slot, slot)) {
+        return;
+      }
     }
     _dying.remove(slot);
     slot.lane.release();
@@ -577,7 +606,11 @@ class Router implements PdfTransport {
     required Uint8List sourceBytes,
   }) async {
     if (_disposed) return const [];
-    await ensureInitialized();
+    try {
+      await ensureInitialized();
+    } on PdfCancelled {
+      return const [];
+    }
     _preludes.add((request: request, bytes: sourceBytes));
     // A lane without an executor replays every prelude when it leases one.
     final results = <Uint8List>[];
@@ -616,10 +649,13 @@ class Router implements PdfTransport {
   /// Least-loaded lane, starting a new one under the cap. (Pinned routing is
   /// resolved by the caller; an unknown handle falls through here —
   /// any lane can host the engine's "not found" error.)
-  _LaneRecord _placeFor(Uint8List request, {_LaneRecord? avoid}) {
+  _LaneRecord _placeFor(
+    Uint8List request, {
+    Set<_LaneRecord> avoid = const {},
+  }) {
     final open = [
       for (final slot in _lanes)
-        if (!identical(slot, avoid)) slot,
+        if (!avoid.contains(slot)) slot,
     ];
     if (_lanes.length < _maxLanes && open.every((s) => s.activeJobs > 0)) {
       // Replayed at every lease, before any job of it: a lease whose replay

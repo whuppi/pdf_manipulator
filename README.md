@@ -700,7 +700,7 @@ final pdf = Pdf(
 
 List an emoji font next to it the same way. The fallbacks are tried in the order listed: the first whose character map covers the text draws it, so one file for each language and one for emoji work as well as a combined file. The fonts belong to the instance and reach every platform alike. The machine's own fonts are never read.
 
-The fonts stay in memory from the first call until `dispose()`, which keeps one background worker for the instance — that is what makes every later fill fast. Each background worker holds its own copy, so when one language is enough, prefer the single-language file over the combined one.
+The fonts stay in memory from the first call until `dispose()`, which keeps one background worker for the instance — that is what makes every later fill fast. A worker that needed a lot of memory for one call is ended after it, and the next call sends the fonts to another. Each background worker holds its own copy, so when one language is enough, prefer the single-language file over the combined one.
 
 The same fallbacks draw the text a builder or an office import writes: paragraphs, tables, headers and footers, watermarks, free text and the text of form fields. A paragraph wraps by the width of each character in the face that draws it. Greek, Cyrillic and Latin Extended need no fallback, since the bundled sans covers them. A character no face covers makes the call or the save throw `PdfFontMissing`, naming the font and the characters; a script that needs shaping (Arabic, Hebrew, the Indic scripts, Thai) throws `PdfUnsupported`, as the builder does not shape.
 

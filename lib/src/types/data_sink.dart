@@ -19,11 +19,11 @@ abstract interface class DataSink {
   /// its `cause`; so does what a sink factory throws, and what its sink's
   /// `close` throws. A `PdfError` it throws is thrown as it is.
   ///
-  /// A call on the same document from inside it, or from inside a factory,
-  /// throws a [StateError], awaited or not: that document's operations run one
-  /// after another, so the call would wait for the operation that is waiting
-  /// for this write. The same holds for a call on the `Pdf` that has no other
-  /// place to run.
+  /// From inside it, or from inside a factory, call no document of the same
+  /// `Pdf`; use another `Pdf`. Such a call can wait for the operation that is
+  /// waiting for this write, so that neither ends. One the library sees would
+  /// wait throws a [StateError], awaited or not, but it cannot see every one,
+  /// such as a chunk handed to code that runs elsewhere and waited for.
   FutureOr<void> write(Uint8List chunk);
 
   /// Discards what was written: the operation this sink was handed to ended

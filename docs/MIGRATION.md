@@ -142,7 +142,8 @@ Each section covers one release that broke something, newest first; a release th
 17. [A `PdfRenderedPage` you build yourself](#a-pdfrenderedpage-you-build-yourself) names its fonts.
 18. [A source or sink that fails](#a-source-or-sink-that-fails) ends every operation with `PdfIoFailed`, a render and an extraction too.
 19. [A page builder you keep](#a-page-builder-you-keep) writes its own page only.
-20. [Answers that changed](#answers-that-changed) without a change to your code.
+20. [A call from inside a source or sink](#a-call-from-inside-a-source-or-sink) on the same `Pdf` is refused.
+21. [Answers that changed](#answers-that-changed) without a change to your code.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -524,6 +525,22 @@ await first.text('x');
 final first = await builder.addPage();
 await first.text('x');
 final second = await builder.addPage();
+```
+
+### A call from inside a source or sink
+
+A source, sink or factory runs while its operation waits for it. A call on a document of the same `Pdf` from there can wait for that same operation, so neither ends. The library throws `StateError` for the ones it sees. A call you did not await, such as a progress listener, used to run after the operation; now it throws too.
+
+```dart
+// Before: asked while the render runs
+await doc.render((page) {
+  doc.pageInfo();
+  return output;
+});
+
+// After: ask first
+final pages = await doc.pageInfo();
+await doc.render((page) => output);
 ```
 
 ### Answers that changed

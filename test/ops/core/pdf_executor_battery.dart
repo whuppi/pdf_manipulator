@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart' as bin;
+import 'package:pdf_manipulator/src/bridge/protocol/font_codec.dart';
 import 'package:pdf_manipulator/src/runtime/host.dart';
 import 'package:pdf_manipulator/src/runtime/lane.dart';
 import 'package:pdf_manipulator/src/runtime/pool.dart';
@@ -150,6 +151,24 @@ void registerExecutorTests(
         reason: 'the next op did not boot a fresh executor',
       );
     }, timeout: t(10));
+
+    test('an instance with fonts gives back a lane that peaked past the keep '
+        'line', () async {
+      host = _TrackingHost(createBooter(config: config?.call()));
+      pool = ExecutorPool(host: host, keepBytes: 1);
+      router = Router(
+        pool: pool,
+        maxLanes: 1,
+        fontsPrelude: () => encodeFonts(
+          PdfFonts(fallbacks: [PdfFont(src(subsetCjkFallbackFont))]),
+        ),
+      );
+      for (var call = 0; call < 2; call++) {
+        await cycle();
+        await settle();
+        expect(pool.liveCount, 0, reason: 'call $call: the lane was kept');
+      }
+    }, timeout: t(20));
 
     test('an executor under the keep line serves the next op', () async {
       make();
