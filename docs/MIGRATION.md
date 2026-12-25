@@ -138,6 +138,7 @@ Each section covers one release that broke something, newest first; a release th
 13. [A signature field](#a-signature-field) stays a field through both flattens.
 14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
 15. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
+16. [A flatten of a merged page](#a-flatten-of-a-merged-page) is refused, where it left the page's fields and annotations behind.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -438,6 +439,30 @@ try {
 } on PdfFontMissing catch (missing) {
   print('add a fallback for ${missing.query.fontName} to PdfConfig.fonts');
 }
+```
+
+### A flatten of a merged page
+
+**`flattenForms`, `flattenAnnotations`** — Both throw `PdfUnsupported` for a page merged in this session that holds something they would draw (a form field, or for `flattenAnnotations` any annotation), where they returned normally and left it on the page. Merging two filled forms and flattening the result is now two edits: save the merged file, then open it and flatten.
+
+Before:
+```dart
+final both = await pdf.edit(PdfInput(source));
+await both.appendPages(PdfInput(source));
+await both.flattenForms(); // the appended pages kept their fields
+await both.save(output);
+```
+After:
+```dart
+final both = await pdf.edit(PdfInput(source));
+await both.appendPages(PdfInput(source));
+final merged = MemorySink();
+await both.save(merged);
+await both.dispose();
+final flat = await pdf.edit(PdfInput(MemorySource(merged.takeBytes())));
+await flat.flattenForms(); // every page
+await flat.save(output);
+await flat.dispose();
 ```
 
 ### The names of the shipped files

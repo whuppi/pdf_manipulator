@@ -487,6 +487,41 @@ void registerFormTests(Pdf Function() createPdf) {
       timeout: t(1),
     );
 
+    test(
+      'a flatten of every page refuses a merged page with a field',
+      () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(distinctPagesPdf())));
+        addTearDown(editor.dispose);
+        await editor.appendPages(PdfInput(src(distinctPagesPdf(letters: 'D'))));
+        final refused = throwsA(
+          isA<PdfUnsupported>().having(
+            (e) => e.toString(),
+            'message',
+            contains('save the document'),
+          ),
+        );
+        await expectLater(editor.flattenForms(), refused);
+        await expectLater(editor.flattenAnnotations(), refused);
+        final sink = TestSink();
+        await editor.save(sink);
+        await editor.dispose();
+
+        // As the message says: the saved file flattens whole.
+        final again = await pdf.edit(PdfInput(src(sink.takeBytes())));
+        addTearDown(again.dispose);
+        await again.flattenForms();
+        final flat = TestSink();
+        await again.save(flat);
+        await again.dispose();
+        final doc = await pdf.open(PdfInput(src(flat.takeBytes())));
+        addTearDown(doc.dispose);
+        expect(await doc.formFields(), isEmpty);
+        await doc.dispose();
+      },
+      timeout: t(1),
+    );
+
     test('background, border and appearance still fill and flatten, and change '
         'the rendered page', () async {
       final pdf = createPdf();

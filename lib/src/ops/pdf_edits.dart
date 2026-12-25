@@ -137,7 +137,9 @@ abstract base class PdfEdits {
   /// no longer be filled. A hidden field and a signature field stay, by the
   /// rule of [flattenAnnotations], and no other annotation is touched. With
   /// every page the form is gone, unless such a field remains; with some, the
-  /// other pages stay fillable. Refuses the pages [addStamp] refuses.
+  /// other pages stay fillable. Refuses the pages [addStamp] refuses, and with
+  /// every page a merged page that has a field: save, open the saved file and
+  /// flatten there.
   ///
   /// Throws [PdfFontMissing] when a field value that has to be drawn anew
   /// holds characters no font of the instance can draw, and
@@ -169,7 +171,9 @@ abstract base class PdfEdits {
   /// - an annotation the engine cannot draw stays.
   ///
   /// So a flattened file can still hold annotations: `PdfDocument.annotations`
-  /// on the saved file lists them. Refuses the pages [addStamp] refuses.
+  /// on the saved file lists them. Refuses the pages [addStamp] refuses, and
+  /// with every page a merged page that has an annotation to draw: save, open
+  /// the saved file and flatten there.
   ///
   /// Throws [PdfFontMissing] when a field value that has to be drawn anew
   /// holds characters no font of the instance can draw, and
