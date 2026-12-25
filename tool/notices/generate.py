@@ -12,7 +12,7 @@ binaries are built from, and runs the licence allowlist over the same crates.
 The input is tool/notices/notices.toml (the allowlist, the targets, the crates
 that ship no licence file, the fonts and the notices no lockfile lists),
 build.json (the feature sets), tool/versions.env (the Rust version and the
-tool versions), vendor/pdf_oxide/Cargo.lock (the crates) and the pinned Rust
+tool versions), engine/Cargo.lock (the crates the release is built from) and the pinned Rust
 toolchain's own COPYRIGHT-library.html (the standard library). cargo-about,
 cargo-deny and the brotli command line (which decompresses the compiled-in fonts
 for their checksums) are installed at their pinned versions under target/tools.
@@ -37,9 +37,9 @@ import tomllib
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TOOLS = os.path.join(ROOT, "target", "tools")
 SEPARATOR = "\n" + "-" * 80 + "\n"
-MANIFEST = "vendor/pdf_oxide/Cargo.toml"
 # The crate the shipped libraries are built from: its lock is what ships.
-SHIPPED = "engine/Cargo.toml"
+MANIFEST = "engine/Cargo.toml"
+OWN_CRATE = "pdf_manipulator_engine"
 # A line that names a copyright holder, as opposed to the licence's own words
 # "the above copyright notice" and "copyright holders be liable".
 HOLDER = re.compile(r"^\W*(?:Copyright|COPYRIGHT|\(c\)|©)(?!\s+(?:HOLDER|OWNER|notice))", re.M)
@@ -166,6 +166,10 @@ def crate_blocks(cfg, data):
         for used in lic["used_by"]:
             crate = used["crate"]
             name = crate["name"]
+            # The crate that wraps the fork is this package's own code, under
+            # the licence of the first block.
+            if name == OWN_CRATE:
+                continue
             if name in excluded:
                 if not excluded[name]["names"][0].startswith(f"{name} {crate['version']}"):
                     fail(
@@ -475,7 +479,7 @@ def advisories(cfg):
             )
         result = subprocess.run(
             [
-                binary, "--manifest-path", path(SHIPPED), "--features", ",".join(features()),
+                binary, "--manifest-path", path(MANIFEST), "--features", ",".join(features()),
                 "--config", config_path, "--locked", "check", "advisories",
             ],
             cwd=ROOT,

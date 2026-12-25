@@ -106,7 +106,7 @@ every crate of the release's feature sets and targets, the Rust standard
 library, the bundled fonts and the Adobe CMap data. It
 is in Flutter's licence file format, so a Flutter app shows it on its licence
 page, and the release attaches the same bytes as `NOTICES.txt`. `make notices`
-writes it from `vendor/pdf_oxide/Cargo.lock`, `build.json`, `RUST_VERSION` in
+writes it from `engine/Cargo.lock`, `build.json`, `RUST_VERSION` in
 `tool/versions.env` and `tool/notices/notices.toml`, which also holds the
 licence allowlist, the crates whose package has no licence file and the
 fonts' checksums. Never edit `NOTICES` by hand.

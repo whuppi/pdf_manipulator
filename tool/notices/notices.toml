@@ -1,6 +1,6 @@
 # The one input of NOTICES and of the licence wall (tool/notices/generate.py).
 # Read by `make notices`, `make check-notices` and `make check-licenses`; the
-# crate list itself comes from vendor/pdf_oxide/Cargo.lock, the engine's
+# crate list itself comes from engine/Cargo.lock, the engine's
 # feature sets from build.json and the Rust version from tool/versions.env.
 
 # Every licence the engine may be built under, in the order cargo-about
