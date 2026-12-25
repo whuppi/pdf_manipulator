@@ -1568,10 +1568,10 @@ void registerDocTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
-    test('verifySignatures false for unsigned PDF', () async {
+    test('verifySignatures is null for unsigned PDF', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
       addTearDown(doc.dispose);
-      expect(await doc.verifySignatures(), isFalse);
+      expect(await doc.verifySignatures(), isNull);
       await doc.dispose();
     }, timeout: t(1));
 
@@ -1931,10 +1931,12 @@ void registerDocTests(Pdf Function() createPdf) {
       );
       final doc = await pdf.open(PdfInput(src(signed)));
       addTearDown(doc.dispose);
-      expect(await doc.verifySignatures(), isTrue);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
       final sigs = await doc.signatures();
       expect(sigs, hasLength(1));
-      expect(sigs.single.isValid, isTrue);
+      expect(sigs.single.status, PdfSignatureStatus.valid);
+      expect(sigs.single.digest, PdfSignatureDigest.sha256);
+      expect(sigs.single.signerName, isNotEmpty);
       expect(sigs.single.coversWholeDocument, isTrue);
       await doc.dispose();
     }, timeout: t(1));
@@ -1960,45 +1962,46 @@ void registerDocTests(Pdf Function() createPdf) {
       tampered[at + 7] = 0x35; // '4' -> '5'
       final doc = await pdf.open(PdfInput(src(tampered)));
       addTearDown(doc.dispose);
-      expect(await doc.verifySignatures(), isFalse);
-      expect((await doc.signatures()).single.isValid, isFalse);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.invalid);
+      final signature = (await doc.signatures()).single;
+      expect(signature.status, PdfSignatureStatus.invalid);
+      expect(signature.signerName, isNull);
       await doc.dispose();
     }, timeout: t(1));
 
-    test('unsigned document does not verify', () async {
+    test('an unsigned document has no verdict', () async {
       final pdf = createPdf();
       final doc = await pdf.open(PdfInput(src(minimalPdf)));
       addTearDown(doc.dispose);
-      expect(await doc.verifySignatures(), isFalse);
+      expect(await doc.verifySignatures(), isNull);
       expect(await doc.signatures(), isEmpty);
       await doc.dispose();
     }, timeout: t(1));
 
-    test(
-      'incremental save keeps the signature valid over its revision',
-      () async {
-        final pdf = createPdf();
-        final signed = await signWith(
-          pdf,
-          PdfSigningCredentials.pkcs12(src(testPkcs12), 'changeit'),
-        );
-        final editor = await pdf.edit(PdfInput(src(signed)));
-        addTearDown(editor.dispose);
-        await editor.setMetadata(
-          (await editor.metadata()).copyWith(title: 'x'),
-        );
-        final sink = TestSink();
-        await editor.save(sink, save: const PdfSave.incremental());
-        await editor.dispose();
+    test('an incremental save after signing is reported as a change', () async {
+      final pdf = createPdf();
+      final signed = await signWith(
+        pdf,
+        PdfSigningCredentials.pkcs12(src(testPkcs12), 'changeit'),
+      );
+      final editor = await pdf.edit(PdfInput(src(signed)));
+      addTearDown(editor.dispose);
+      await editor.setMetadata((await editor.metadata()).copyWith(title: 'x'));
+      final sink = TestSink();
+      await editor.save(sink, save: const PdfSave.incremental());
+      await editor.dispose();
 
-        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
-        addTearDown(doc.dispose);
-        expect(await doc.verifySignatures(), isTrue);
-        expect((await doc.signatures()).single.coversWholeDocument, isFalse);
-        await doc.dispose();
-      },
-      timeout: t(1),
-    );
+      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
+      expect(
+        await doc.verifySignatures(),
+        PdfDocumentSignatureStatus.changedAfterSigning,
+      );
+      final signature = (await doc.signatures()).single;
+      expect(signature.status, PdfSignatureStatus.valid);
+      expect(signature.coversWholeDocument, isFalse);
+      await doc.dispose();
+    }, timeout: t(1));
 
     test('a full rewrite after signing breaks the signature', () async {
       final pdf = createPdf();
@@ -2015,7 +2018,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
       addTearDown(doc.dispose);
-      expect(await doc.verifySignatures(), isFalse);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.invalid);
       await doc.dispose();
     }, timeout: t(1));
 
@@ -2027,7 +2030,7 @@ void registerDocTests(Pdf Function() createPdf) {
       );
       final doc = await pdf.open(PdfInput(src(signed)));
       addTearDown(doc.dispose);
-      expect(await doc.verifySignatures(), isTrue);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
       await doc.dispose();
     }, timeout: t(1));
   });

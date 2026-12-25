@@ -233,7 +233,7 @@ class _SharedDocHandle extends BridgeDocHandle {
   ).map((map) => codec.decodeSignatures(map));
 
   @override
-  PdfTask<bool> verifySignatures() => _exec(
+  PdfTask<PdfDocumentSignatureStatus?> verifySignatures() => _exec(
     EngineOp.verifySignatures,
     {},
   ).map((map) => codec.decodeVerifySignatures(map));

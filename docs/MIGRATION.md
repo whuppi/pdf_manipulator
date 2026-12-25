@@ -138,6 +138,7 @@ Each section covers one release that broke something, newest first; a release th
 13. [A signature field](#a-signature-field) stays a field through both flattens.
 14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
 15. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
+16. [Checking signatures](#checking-signatures) answers a status, where it answered `true` or `false`.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -455,6 +456,28 @@ After:
 web/pdf_manipulator/pdf_manipulator_engine.js
 web/pdf_manipulator/pdf_manipulator_engine_manifest.json
 web/pdf_manipulator/pdf_manipulator_engine_bg.0.wasm
+```
+
+### Checking signatures
+
+**`verifySignatures` and `PdfSignatureInfo`**: `verifySignatures` answers what the signatures say about the file as it is now, where it answered `true` for a file that was appended to after signing. `isValid` is `status`, which can also say the check was not made; `signerName` comes from the certificate, and the file's own claim is `statedName`. A `certificate` is filled, with the SHA-256 fingerprint to pin, and `PdfCertificateInfo.isValid` is gone.
+
+Before:
+```dart
+final ok = await doc.verifySignatures();
+final names = [
+  for (final s in await doc.signatures())
+    if (s.isValid) s.signerName,
+];
+```
+After:
+```dart
+final ok =
+    await doc.verifySignatures() == PdfDocumentSignatureStatus.valid;
+final names = [
+  for (final s in await doc.signatures())
+    if (s.status == PdfSignatureStatus.valid) s.signerName,
+];
 ```
 
 ## From 5.0.1 to 6.0.0

@@ -169,7 +169,7 @@ abstract class BridgeDocHandle {
   PdfTask<List<PdfSignatureInfo>> signatures();
 
   /// Verifies all digital signatures, returning true if all valid.
-  PdfTask<bool> verifySignatures();
+  PdfTask<PdfDocumentSignatureStatus?> verifySignatures();
 
   /// Validates the document against PDF/A conformance.
   PdfTask<PdfValidationReport> validatePdfA({required PdfALevel level});

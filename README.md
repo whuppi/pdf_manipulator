@@ -415,7 +415,7 @@ What you can read:
 | Pictures | `bitmap` (one page, in memory), `render` (every page, each to its own sink; `PdfRenderSize.dpi(150)` by default), `extractImages` |
 | Pages | `pageInfo` (size, crop box, rotation, label), `classifyPages`, `classifyDocument`, `bookmarkRanges`, `annotations` |
 | Forms | `formFields`, `exportFormData` (FDF or XFDF), `xfa` |
-| Signatures | `signatures`, `verifySignatures` (the digest and the signer key; the trust of the certificate is not checked) |
+| Signatures | `signatures`, `verifySignatures` (whether the signed bytes are intact and whether the file changed after signing; see [what is not checked](#checking-signatures)) |
 | Standards | `validatePdfA`, `validatePdfUa` |
 | Attachments | `attachments`, `extractAttachment` |
 | Facts | `pageCount`, `version`, `isTagged`, `metadata`, `encryption`: read when the document opens, so no `await` |
@@ -561,6 +561,17 @@ final info = await pdf.info(input); // page count, version, metadata, encryption
 - `split` asks your function for a sink before each part and closes it after the part. It returns each part's `index`, `start` and `end` page and, for `.bookmarks()`, its `title`.
 - `merge` appends the whole of each input to the first one. For only some pages, use `appendPages` in `rewrite`.
 - `sign` keeps the earlier signatures and appends one update section. An encrypted input is refused with `PdfUnsupported`.
+
+#### Checking signatures
+
+`doc.verifySignatures()` answers `null` for an unsigned file, else a `PdfDocumentSignatureStatus`: `valid`, `changedAfterSigning` (every signature holds, but bytes were appended after the newest one, which an honest update such as a long-term validation store does too), `invalid` or `notChecked`. `doc.signatures()` lists each one with its `status`, the `digest` it used, the certificate and its SHA-256 fingerprint.
+
+A `valid` answer does not say:
+
+- what the signer saw before signing: a document prepared to show one thing and reveal another is signed honestly, and only the later update can be reported
+- what a certifying `/DocMDP` signature permits to change
+- that the certificate is trusted or unrevoked: compare `certificate.sha256Fingerprint` with the signers you trust
+- when it was signed: no timestamp is verified, and `signingTime` is the file's own claim
 
 ### I want to... (every call)
 

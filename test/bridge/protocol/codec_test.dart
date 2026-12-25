@@ -17,6 +17,7 @@ import 'package:pdf_manipulator/src/types/pdf_pages.dart';
 import 'package:pdf_manipulator/src/types/pdf_rect.dart';
 import 'package:pdf_manipulator/src/types/pdf_redaction_overlay.dart';
 import 'package:pdf_manipulator/src/types/pdf_render.dart';
+import 'package:pdf_manipulator/src/types/pdf_signature.dart';
 import 'package:pdf_manipulator/src/bridge/protocol/codec.dart';
 import 'package:test/test.dart';
 
@@ -292,34 +293,68 @@ void main() {
       final sigs = decodeSignatures({
         'signatures': [
           {
-            'signerName': 'Alice',
-            'reason': 'Approval',
-            'isValid': true,
+            'status': 'valid',
             'coversWholeDocument': true,
+            'digest': 'sha256',
+            'signerName': 'Alice',
+            'statedName': 'Alice A.',
+            'reason': 'Approval',
             'signingTime': 0,
+            'certSha256': 'ab',
+            'certSubject': 'CN=Alice',
+            'certIssuer': 'CN=Root',
+            'certSerial': '01',
+            'certNotBefore': 0,
+            'certNotAfter': 60,
           },
         ],
       });
-      expect(sigs, hasLength(1));
-      expect(sigs[0].signerName, 'Alice');
-      expect(sigs[0].isValid, isTrue);
-      expect(sigs[0].coversWholeDocument, isTrue);
-      expect(sigs[0].signingTime, DateTime.utc(1970));
+      expect(sigs, [
+        PdfSignatureInfo(
+          status: PdfSignatureStatus.valid,
+          coversWholeDocument: true,
+          digest: PdfSignatureDigest.sha256,
+          signerName: 'Alice',
+          statedName: 'Alice A.',
+          reason: 'Approval',
+          signingTime: DateTime.utc(1970),
+          certificate: PdfCertificateInfo(
+            sha256Fingerprint: 'ab',
+            subject: 'CN=Alice',
+            issuer: 'CN=Root',
+            serialNumber: '01',
+            notBefore: DateTime.utc(1970),
+            notAfter: DateTime.utc(1970, 1, 1, 0, 1),
+          ),
+        ),
+      ]);
     });
 
-    test(
-      'coversWholeDocument defaults false and absence of time stays null',
-      () {
-        final sigs = decodeSignatures({
-          'signatures': [
-            {'signerName': 'Bob', 'isValid': false},
-          ],
-        });
-        expect(sigs, hasLength(1));
-        expect(sigs[0].coversWholeDocument, isFalse);
-        expect(sigs[0].signingTime, isNull);
-      },
-    );
+    test('absent keys stay null', () {
+      final sigs = decodeSignatures({
+        'signatures': [
+          {'status': 'notChecked', 'coversWholeDocument': false},
+        ],
+      });
+      expect(sigs, const [
+        PdfSignatureInfo(
+          status: PdfSignatureStatus.notChecked,
+          coversWholeDocument: false,
+        ),
+      ]);
+    });
+  });
+
+  group('decodeVerifySignatures', () {
+    test('no status is an unsigned document', () {
+      expect(decodeVerifySignatures({}), isNull);
+    });
+
+    test('every status the engine sends is read', () {
+      for (final status in PdfDocumentSignatureStatus.values) {
+        expect(decodeVerifySignatures({'status': status.wire}), status);
+      }
+    });
   });
 
   group('decodeValidationResult', () {
