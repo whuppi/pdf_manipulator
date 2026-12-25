@@ -29,6 +29,8 @@ const CASES: &[(&str, &str)] = &[
     ("extractAll", "form"),
     ("search", "pages"),
     ("search", "text"),
+    ("extractRows", "10000"),
+    ("extractRows", "20000"),
     ("render", "paths"),
     ("render", "bigpage"),
     ("render", "pages"),
@@ -209,6 +211,22 @@ fn run(op: &str, fixture: &str) -> Result<(), Failure> {
             let document = doc(shell.finish())?;
             mark();
             dispatch::convert_to_format(&document, "docx").map_err(fail("convert"))?;
+            mark();
+        },
+        // One page of many rows, a run to a row: the pass that snaps each run
+        // to its row costs what its rows cost, twice for twice the rows.
+        ("extractRows", rows) => {
+            let rows: usize = rows.parse().map_err(|_| format!("no rows {rows}"))?;
+            let mut content = String::from("BT /F1 2 Tf ");
+            for row in 0..rows {
+                content.push_str(&format!("1 0 0 1 10 {} Tm (row {row}) Tj ", 3 * (rows - row)));
+            }
+            content.push_str("ET");
+            let mut shell = Shell::new();
+            shell.page((600, 3 * rows as u32 + 10), content.as_bytes(), "", "");
+            let document = doc(shell.finish())?;
+            mark();
+            document.extract_text(0).map_err(fail("extract"))?;
             mark();
         },
         ("search", fixture) => {
