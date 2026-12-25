@@ -17,13 +17,19 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-/// Each run's mode, and whether its page is served isolated.
+/// A name that is not this machine's to the browser, so a page served under it
+/// over plain http is not a secure context, in the page and in the worker.
+const _insecureHost = 'insecure.test';
+
+/// Each run's mode, whether its page is served isolated, and under which name.
+/// `auto` forces no mode: the engine picks one from what the page has.
 const _runs = [
-  ('atomics', true),
-  ('jspi', false),
-  ('jspi', true),
-  ('opfs', false),
-  ('asyncify', false),
+  ('atomics', true, '127.0.0.1'),
+  ('jspi', false, '127.0.0.1'),
+  ('jspi', true, '127.0.0.1'),
+  ('opfs', false, '127.0.0.1'),
+  ('asyncify', false, '127.0.0.1'),
+  ('auto', false, _insecureHost),
 ];
 
 const _types = {
@@ -40,10 +46,12 @@ Future<void> main(List<String> flutter) async {
     exit(64);
   }
   final failed = <String>[];
-  for (final (mode, isolated) in _runs) {
-    final name = '$mode${isolated ? ', isolated page' : ''}';
+  for (final (mode, isolated, host) in _runs) {
+    final name =
+        '$mode${isolated ? ', isolated page' : ''}'
+        '${host == _insecureHost ? ', not a secure context' : ''}';
     stdout.writeln('=== Example web dart2wasm: $name ===');
-    final passed = await _run(flutter, mode, isolated);
+    final passed = await _run(flutter, mode, isolated, host);
     stdout.writeln(
       '=== Example web dart2wasm: $name: '
       '${passed ? 'All tests passed' : 'FAILED'} ===',
@@ -56,7 +64,12 @@ Future<void> main(List<String> flutter) async {
   }
 }
 
-Future<bool> _run(List<String> flutter, String mode, bool isolated) async {
+Future<bool> _run(
+  List<String> flutter,
+  String mode,
+  bool isolated,
+  String host,
+) async {
   final build = await Process.start(
     flutter.first,
     [
@@ -83,12 +96,14 @@ Future<bool> _run(List<String> flutter, String mode, bool isolated) async {
       '--no-sandbox',
       '--no-first-run',
       '--remote-debugging-port=0',
+      '--host-resolver-rules=MAP $_insecureHost 127.0.0.1',
       '--user-data-dir=${profile.path}',
       'about:blank',
     ]);
     return await _result(
       await _page(chrome),
-      Uri.parse('http://127.0.0.1:${server.port}/'),
+      Uri.parse('http://$host:${server.port}/'),
+      secure: host != _insecureHost,
     );
   } finally {
     chrome?.kill();
@@ -186,14 +201,32 @@ Future<WebSocket> _page(Process chrome) async {
 
 /// Opens [url] and prints its console until the test reports, true when every
 /// test passed. A run that never reports fails at its deadline.
-Future<bool> _result(WebSocket page, Uri url) async {
+Future<bool> _result(WebSocket page, Uri url, {required bool secure}) async {
   final limit = Duration(
     seconds: int.parse(Platform.environment['WEB_TEST_DEADLINE'] ?? '600'),
   );
   final outcome = Completer<bool>();
+  var asked = false;
+  bool? isSecure;
   page.listen((message) {
     final event = jsonDecode(message as String) as Map<String, Object?>;
+    if (event['id'] == 3) {
+      final result = event['result']! as Map<String, Object?>;
+      isSecure = (result['result']! as Map<String, Object?>)['value']! as bool;
+      stdout.writeln('isSecureContext=$isSecure');
+    }
     if (event['method'] != 'Runtime.consoleAPICalled') return;
+    // Asked once the page runs, so the answer is that page's.
+    if (!asked) {
+      asked = true;
+      page.add(
+        jsonEncode({
+          'id': 3,
+          'method': 'Runtime.evaluate',
+          'params': {'expression': 'isSecureContext', 'returnByValue': true},
+        }),
+      );
+    }
     final args =
         (event['params']! as Map<String, Object?>)['args']! as List<Object?>;
     final line = [
@@ -215,7 +248,8 @@ Future<bool> _result(WebSocket page, Uri url) async {
       }),
     );
   try {
-    return await outcome.future.timeout(limit, onTimeout: () => false);
+    final passed = await outcome.future.timeout(limit, onTimeout: () => false);
+    return passed && isSecure == secure;
   } finally {
     await page.close();
   }
