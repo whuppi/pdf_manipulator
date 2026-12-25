@@ -14,6 +14,11 @@ import 'dart:typed_data';
 /// and it closes that one after its item, and on error or cancel.
 abstract interface class DataSink {
   /// Write a chunk. Called sequentially, never concurrently.
+  ///
+  /// What it throws ends the operation: a render or an extraction rethrows it,
+  /// and any other operation throws `PdfIoFailed` with it as the `cause`.
+  /// A call on the handle or the `Pdf` of the operation that would wait for
+  /// that same operation throws a [StateError] instead of hanging.
   FutureOr<void> write(Uint8List chunk);
 
   /// Discards what was written: the operation this sink was handed to ended

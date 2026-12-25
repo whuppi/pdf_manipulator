@@ -53,6 +53,30 @@ class _WrongLengthSource extends TestSource {
   }
 }
 
+class _DiskFull implements Exception {
+  const _DiskFull();
+
+  @override
+  String toString() => 'disk full';
+}
+
+class _DiskFullSink extends TestSink {
+  @override
+  Future<void> write(Uint8List chunk) async => throw const _DiskFull();
+}
+
+class _BrokenSource extends TestSource {
+  _BrokenSource(super.data);
+
+  @override
+  Uint8List readAt(int offset, int count) => throw const _DiskFull();
+}
+
+/// A [PdfIoFailed] that carries [cause] and names it in its message.
+Matcher _failedWith(Object cause) => isA<PdfIoFailed>()
+    .having((e) => e.cause, 'cause', cause)
+    .having((e) => e.message, 'message', contains('$cause'));
+
 void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
   group('source failure', () {
     test(
@@ -174,6 +198,38 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
         timeout: t(2),
       );
     }
+
+    group('the exception that failed it is the cause', () {
+      test('of a sink that throws in a save', () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+        addTearDown(editor.dispose);
+        await expectLater(
+          editor.save(_DiskFullSink()),
+          throwsA(_failedWith(const _DiskFull())),
+        );
+        await editor.dispose();
+      }, timeout: t(2));
+
+      test('of a sink that throws in a one-shot', () async {
+        final pdf = createPdf();
+        await expectLater(
+          pdf.merge([
+            PdfInput(src(minimalPdf)),
+            PdfInput(src(minimalPdf)),
+          ], _DiskFullSink()),
+          throwsA(_failedWith(const _DiskFull())),
+        );
+      }, timeout: t(2));
+
+      test('of a source that throws on a later read', () async {
+        final pdf = createPdf();
+        await expectLater(
+          pdf.open(PdfInput(_BrokenSource(minimalPdf))),
+          throwsA(_failedWith(const _DiskFull())),
+        );
+      }, timeout: t(2));
+    });
 
     test(
       'a corrupt file read by a sound source is still PdfCorrupted',

@@ -70,7 +70,16 @@ class _HeldChannel {
 /// Everything one in-flight job owns. Freed exactly once, when the
 /// job's result post arrives.
 class _PendingJob {
-  _PendingJob(this.completer, this.port, this.cleanup, this.buildResult);
+  _PendingJob(
+    this.completer,
+    this.port,
+    this.cleanup,
+    this.buildResult, {
+    required this.zone,
+  });
+
+  /// The zone the job's sources and sinks are called in.
+  final Zone zone;
 
   final Completer<JobResult> completer;
   final RawReceivePort port;
@@ -149,6 +158,10 @@ class NativeLease implements Lease {
   /// The lease this lane holds. Internal: tests replay messages under it.
   int get lease => _lease;
   final Map<int, _PendingJob> _pending = {};
+
+  /// The first error a source or sink threw since the last job posted. The
+  /// thread runs one job at a time, so it belongs to the job that posts next.
+  HostFailure? _hostFailure;
   final Set<_HeldChannel> _held = {};
 
   /// True once [drain] ran: no job is accepted, and the lane is done when
@@ -251,15 +264,24 @@ class NativeLease implements Lease {
         holds[i] = held;
         if (buffer.readerGone) readerGone.add(i);
       }
+      final failure = _hostFailure;
+      _hostFailure = null;
       return JobResult(
         bytes,
         holds,
+        hostFailure: failure,
         readerGone: readerGone,
         executorDied: bindings.executorIsDead(_executorKey) != 0,
       );
     }
 
-    final pendingJob = _PendingJob(completer, port, cleanup, buildResult);
+    final pendingJob = _PendingJob(
+      completer,
+      port,
+      cleanup,
+      buildResult,
+      zone: job.zone,
+    );
     _pending[job.jobId] = pendingJob;
 
     port.handler = (dynamic message) {
@@ -421,11 +443,16 @@ class NativeLease implements Lease {
 
   // ── I/O serving (main isolate, async, never blocks the lane) ──
 
+  /// The zone of the job the thread is running, the oldest one pending: a
+  /// channel a handle holds is read by a later job than the one that made it.
+  Zone get _runningZone =>
+      _pending.isEmpty ? Zone.current : _pending.values.first.zone;
+
   ffi.NativeCallable<ffi.Void Function()> _readListener(
     ReadChannelBuffer buffer,
     DataSource source,
   ) {
-    return ffi.NativeCallable<ffi.Void Function()>.listener(() async {
+    Future<void> serve() async {
       final request = buffer.requestSeq;
       // The job may have ended, or the engine may have moved on to a newer
       // request, while the source was busy: either way this answer is not
@@ -441,18 +468,23 @@ class NativeLease implements Lease {
         buffer.responseLength = bytes.length;
         buffer.writeResponseData(bytes);
         buffer.respond(request, flagReady);
-      } catch (_) {
+      } catch (error, stack) {
         if (stale()) return;
+        _hostFailure ??= (error: error, stack: stack);
         buffer.respond(request, flagError);
       }
-    });
+    }
+
+    return ffi.NativeCallable<ffi.Void Function()>.listener(
+      () => _runningZone.run(serve),
+    );
   }
 
   ffi.NativeCallable<ffi.Void Function()> _writeListener(
     WriteChannelBuffer buffer,
     DataSink sink,
   ) {
-    return ffi.NativeCallable<ffi.Void Function()>.listener(() async {
+    Future<void> serve() async {
       final request = buffer.requestSeq;
       // As for reads: a freed buffer, or a newer chunk already posted,
       // makes this acknowledgement unwanted.
@@ -469,10 +501,15 @@ class NativeLease implements Lease {
         await Future<void>.value(sink.write(chunk));
         if (stale()) return;
         buffer.respond(request, flagAck);
-      } catch (_) {
+      } catch (error, stack) {
         if (stale()) return;
+        _hostFailure ??= (error: error, stack: stack);
         buffer.respond(request, flagError);
       }
-    });
+    }
+
+    return ffi.NativeCallable<ffi.Void Function()>.listener(
+      () => _runningZone.run(serve),
+    );
   }
 }

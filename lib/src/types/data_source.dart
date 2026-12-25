@@ -38,7 +38,11 @@ abstract interface class DataSource {
   /// - The source does not write to the answered list again: the library
   ///   may pass it to a sink without copying it. A view of the store's own
   ///   bytes is a fine answer.
-  /// - What it throws fails the operation with [PdfIoFailed].
+  /// - What it throws fails the operation with [PdfIoFailed], which carries
+  ///   it as its `cause`.
+  /// - It must not await a call on the handle or the `Pdf` the read belongs
+  ///   to, when that call would wait for this operation: it throws a
+  ///   [StateError] instead of hanging.
   FutureOr<Uint8List> readAt(int offset, int count);
 
   /// Releases whatever the source holds (a file handle, a connection).
@@ -57,7 +61,10 @@ Future<Uint8List> readExactly(DataSource source, int offset, int count) async {
   } on PdfError {
     rethrow;
   } catch (e) {
-    throw PdfIoFailed('the source failed a read at offset $offset: $e');
+    throw PdfIoFailed(
+      'the source failed a read at offset $offset: $e',
+      cause: e,
+    );
   }
   final length = source.length;
   final expected = max(0, min(count, length - offset));

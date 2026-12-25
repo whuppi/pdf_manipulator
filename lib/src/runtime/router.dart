@@ -35,6 +35,7 @@ import 'package:pdf_manipulator/src/runtime/wire_peek.dart';
 import 'package:pdf_manipulator/src/bridge/pdf_transport.dart';
 import 'package:pdf_manipulator/src/types/data_sink.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
+import 'package:pdf_manipulator/src/types/errors.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
 
 /// Ops that destroy a handle — their success removes the pin.
@@ -73,6 +74,16 @@ const _builderOps = {
   'builderPageDone',
   'builderSave',
 };
+
+/// The zone value of a job's callbacks: the lane it runs on, until it is over.
+class _CallbackScope {
+  _CallbackScope(this.slot);
+
+  final _LaneRecord slot;
+  bool over = false;
+}
+
+const _callbackScope = #pdfCallbackScope;
 
 class _LaneRecord {
   _LaneRecord(this.lane);
@@ -256,8 +267,16 @@ class Router implements PdfTransport {
       }
       req = rewriteRequestHandleId(req, pin.engineHandleId);
     }
-    final slot = pin?.slot ?? _placeFor(req);
+    final waiting = _waitingLane();
+    final _LaneRecord slot;
+    if (pin == null) {
+      slot = _placeFor(req, avoid: waiting);
+    } else {
+      if (identical(pin.slot, waiting)) throw _reentrant();
+      slot = pin.slot;
+    }
     final op = peekRequestOp(req);
+    final scope = _CallbackScope(slot);
     final job = Job(
       jobId: _nextJobId++,
       request: req,
@@ -268,6 +287,7 @@ class Router implements PdfTransport {
       writesDocument: EngineOp.values.any(
         (known) => known.wire == op && writesDocument(known),
       ),
+      zone: Zone.current.fork(zoneValues: {_callbackScope: scope}),
     );
 
     slot.activeJobs++;
@@ -281,15 +301,58 @@ class Router implements PdfTransport {
     try {
       result = await pending;
     } finally {
+      scope.over = true;
       slot.activeJobs--;
       unregister?.call();
     }
     try {
       if (result.executorDied && !_disposed) _retireDead(slot);
-      return _complete(slot, job, req, pin, globalHandleId, result, cancel);
+      final answer = _complete(
+        slot,
+        job,
+        req,
+        pin,
+        globalHandleId,
+        result,
+        cancel,
+      );
+      final failure = result.hostFailure;
+      if (failure != null) _throwHostFailure(answer.bytes, failure);
+      return answer;
     } finally {
       // After the bookkeeping: a pin or kept source it adds keeps the lease.
       _releaseIfIdle(slot);
+    }
+  }
+
+  /// The lane whose running job waits for the code calling now, because the
+  /// code is one of that job's sources or sinks. Null everywhere else.
+  _LaneRecord? _waitingLane() {
+    final scope = Zone.current[_callbackScope];
+    return scope is _CallbackScope && !scope.over ? scope.slot : null;
+  }
+
+  static StateError _reentrant() => StateError(
+    'this call would wait for the operation whose source or sink is making '
+    'it, so neither could end: do the work before or after that operation, '
+    'or on another Pdf',
+  );
+
+  /// Ends a job that failed because a source or sink threw with that error
+  /// as the cause. A job that succeeded, or was cancelled, keeps its answer.
+  void _throwHostFailure(Uint8List bytes, HostFailure failure) {
+    try {
+      bin.decodeResponse(bytes);
+    } on PdfCancelled {
+      return;
+    } on PdfError {
+      final error = failure.error;
+      Error.throwWithStackTrace(
+        error is PdfError
+            ? error
+            : PdfIoFailed('the source or sink failed: $error', cause: error),
+        failure.stack,
+      );
     }
   }
 
@@ -548,8 +611,12 @@ class Router implements PdfTransport {
   /// Least-loaded lane, starting a new one under the cap. (Pinned routing is
   /// resolved by the caller; an unknown handle falls through here —
   /// any lane can host the engine's "not found" error.)
-  _LaneRecord _placeFor(Uint8List request) {
-    if (_lanes.isEmpty || (_lanes.length < _maxLanes && _allBusy())) {
+  _LaneRecord _placeFor(Uint8List request, {_LaneRecord? avoid}) {
+    final open = [
+      for (final slot in _lanes)
+        if (!identical(slot, avoid)) slot,
+    ];
+    if (_lanes.length < _maxLanes && open.every((s) => s.activeJobs > 0)) {
       // Replayed at every lease, before any job of it: a lease whose replay
       // fails is given back, and the jobs waiting on it fail with its error.
       final slot = _LaneRecord(
@@ -564,12 +631,11 @@ class Router implements PdfTransport {
       return slot;
     }
 
-    var best = _lanes.first;
-    for (final slot in _lanes.skip(1)) {
+    if (open.isEmpty) throw _reentrant();
+    var best = open.first;
+    for (final slot in open.skip(1)) {
       if (slot.activeJobs < best.activeJobs) best = slot;
     }
     return best;
   }
-
-  bool _allBusy() => _lanes.every((s) => s.activeJobs > 0);
 }

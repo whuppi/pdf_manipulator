@@ -43,6 +43,8 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed `cancel()` in Safari not stopping a running operation on a page without the COOP and COEP headers, where the task completed normally: `cancel()` now stops a running operation in Safari too, usually within a quarter of a second
 - Fixed OPFS mode failing on Chrome 102 to 107 and Safari 15.4 to 16.3, whose file handle methods return promises
 - Fixed a failed engine download reported only as "no prebuilt", a source build writing into the package, `keep: auto` trimming a pub workspace, fonts lost after a failed worker start, a content policy without `blob:` cancelling every job, and an unserved font file hanging the worker; the Linux libraries need glibc 2.35
+- Fixed `dispose()` of a handle throwing `PdfCancelled` when its `Pdf` goes first, `compress` aborting its output twice, a failed source or sink losing its exception (now `PdfIoFailed.cause`), and a call from inside a callback hanging instead of throwing `StateError`
+- Fixed the web engine on a plain-http page (`TypeError` from the first `Pdf()`), OPFS saves kept in page memory until the handle closed, and a failed worker leaving its operation pending for ever
 
 ## 6.0.17-dev.0
 

@@ -17,6 +17,7 @@
 //
 // INTERNAL — used by the Router and the pool only.
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:pdf_manipulator/src/types/data_sink.dart';
@@ -63,7 +64,12 @@ class Job {
     required this.keepSources,
     this.holdGroupId,
     this.writesDocument = false,
-  });
+    Zone? zone,
+  }) : zone = zone ?? Zone.current;
+
+  /// The zone the job's sources and sinks are called in, which tells the
+  /// Router that an op started there waits for this job.
+  final Zone zone;
 
   /// Router-assigned identity (single-threaded counter — the one
   /// owner of job identity on this platform).
@@ -95,6 +101,10 @@ class Job {
   final bool writesDocument;
 }
 
+/// The error a caller's source or sink threw while a job ran: the engine's
+/// own answer to it says only that a read or a write failed.
+typedef HostFailure = ({Object error, StackTrace stack});
+
 /// What a completed job hands back to the Router.
 class JobResult {
   /// Creates a result. [holds] maps kept source indices to
@@ -104,7 +114,11 @@ class JobResult {
     this.holds, {
     this.executorDied = false,
     this.readerGone = const {},
+    this.hostFailure,
   });
+
+  /// The first error of the caller's source or sink during the job, if any.
+  final HostFailure? hostFailure;
 
   /// The indices of [holds] whose readers the engine has dropped: nothing
   /// reads those channels any more. A lane that cannot tell names none.
