@@ -9,7 +9,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 7.0.0 changes what a few calls mean: a search reads plain text, fonts come from the `Pdf` instance's configuration, and a form's images can be moved. Migrating from 6.0.9: the [migration guide](https://github.com/whuppi/pdf_manipulator/blob/dev/docs/MIGRATION.md#from-609-to-700) has the before and after code for every breaking change below.
 
 - **Action:** engine updated — web: re-run `dart run pdf_manipulator:setup` (native updates itself)
-- **Breaking:** `PdfRenderFormat` is a sealed class, where it was an enum, so a later release can add formats with options; every public enum and sealed type that may grow now says so → write `const PdfRenderFormat.png()` or `.rgba()`, and end a `switch` over these types with a default
+- **Breaking:** `PdfRenderFormat` is a sealed class, where it was an enum, so a later release can add formats with options → write `const PdfRenderFormat.png()` or `.rgba()`, and use `PdfRenderFormat.all` where you used `values`
 - **Breaking:** `search` reads its query as plain text, where it read a regular expression, and an invalid expression throws a `FormatException` that carries it, where it threw `PdfEngineFailed` → pass `regex: true` to keep the old reading; `caseSensitive: false` and `wholeWord: true` are new
 - **Breaking:** `DataSource.readAt` is asked for up to 1 MiB a call, where it was asked for 64 KiB at most; a source of 64 KiB or less, or one of many in a job, is still asked for 64 KiB → do not size a buffer or an assertion at 64 KiB: allocate the `count` you are given
 - **Breaking:** `pageImages` lists the images a form draws too, each with a `formPath`, and `setImageBounds` takes the `PdfImagePlacement` where it took its name, moving a form's image on copies of those forms for that page alone → pass the placement you listed
@@ -21,14 +21,21 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** the web engine fetches the twelve faces that draw an unembedded standard font from `fonts/` beside its worker, where its wasm carried them, and a face it cannot load fails the operation with `PdfIoFailed` → run `dart run pdf_manipulator:setup` again, and when you host the worker yourself, host `fonts/` beside it; the wasm is 1.9 MB smaller
 - **Breaking:** the web engine refuses to run on web files of another version than your app, or with no setup record, where 6.0.x only warned; the first operation throws `PdfUnsupported` naming the command → run `dart run pdf_manipulator:setup` after every upgrade and deploy `pdf_manipulator_setup.json` with the other files
 - **Breaking:** `convertToPdfA` returns a `PdfAConversionReport`, the level it claims and each fix with its kind and the clauses of the standard it cleared, where it returned nothing, and it never returns a file it has not claimed → read the result instead of validating the file, when the conversion is the last edit before the save and the save does not encrypt
-- **Breaking:** `PdfError` has three new subtypes, `PdfFontMissing`, `PdfFontNotEmbeddable` and `PdfAConversionRefused` → add them to an exhaustive `switch`
+- **Breaking:** `PdfError` is no longer `sealed`, so a later release can add errors, has three new subtypes (`PdfFontMissing`, `PdfFontNotEmbeddable`, `PdfAConversionRefused`), and every subtype is `final` → give a `switch` over it a default, and do not extend or implement a subtype
 - **Breaking:** builder and office-import text a standard font cannot encode is drawn from `PdfConfig.fonts` in every path (paragraphs, tables, headers, watermarks, free text, form fields), where it was written as `?`, and a character no face covers throws `PdfFontMissing`, and a script that needs shaping throws `PdfUnsupported` → add a fallback that covers the text
 - **Breaking:** `flattenAnnotations` flattens the stamps `addStamp` and `addImageStamp` added earlier in the same session too, and draws a field value set in it, where it left the stamps as annotations and drew the old value; an annotation added after it stays one → to keep a stamp live, add it after the flatten
 - **Breaking:** `flattenForms` and `flattenAnnotations` no longer draw a signature field, which stays a field, signed or empty, where they drew its look and removed it → render the page if you need its picture
 - **Breaking:** `flattenForms` and `flattenAnnotations` throw `PdfFontMissing` for a value no font of the instance can draw, where they wrote `?` in its place → add a covering font to `PdfFonts.fallbacks`
 - **Breaking:** the web files are `pdf_manipulator_engine.js`, `pdf_manipulator_engine_manifest.json` and `pdf_manipulator_engine_bg.<n>.wasm` (`..._asyncify_bg.<n>.wasm`), where they were named `pdf_oxide`, and the native libraries carry the same name → run `dart run pdf_manipulator:setup`, which removes the old files, and rename them in a service worker or host config
 - Added `isReadOnly` to `textField`, `checkbox`, `comboBox`, `radioGroup` and `pushButton` of the page builder: the person who opens the file cannot change a read-only field or click a read-only button
+- Added `fonts/OFL.txt`, the licences of the shipped faces, to what `dart run pdf_manipulator:setup` writes: add it to a precache list or file list of your own
 - Changed the oldest browsers the web engine supports, now computed from what it calls: Chrome 92, Firefox 114 and Safari 15.4, with OPFS mode from Chrome 102, so a page on Chrome 92 to 101 needs the COOP and COEP headers or the Asyncify engine
+- Changed `keep: auto` in a pub workspace to keep the full engine unless `scan-dirs` names your code, so an app trimmed until now grows: name every member that calls the package in `scan-dirs`, relative to the workspace `pubspec.yaml`
+- Changed a native build that asks for `LinkModePreference.preferStatic` to use the prebuilt dynamic library, where it compiled the engine from source
+- Changed a source build of the engine (a `keep` subset or `build:`) to run `cargo --locked`, so it builds the crate versions the package ships
+- Changed a web render to fail with `PdfIoFailed` when a face in `fonts/` is not served within 30 seconds, where it held the worker for good
+- Changed the first operation of a `Pdf` on a page whose Content-Security-Policy blocks `blob:` to throw `PdfUnsupported`, where every job ended as cancelled: add `connect-src blob:`, or send the COOP and COEP headers
+- Changed the Linux libraries to need glibc 2.35
 - Changed the first text value set on each form field of a session to stop reading every field of the form, so filling thousands of text fields takes time in proportion to what you fill
 - Changed flattening a form of thousands of fields to take time in proportion to its fields, where it grew with their square
 - Changed `convertToPdfA` to read a document's fonts once, where it walked every page again for each font it embedded, so a document with many fonts converts faster
@@ -42,7 +49,9 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed `convertToPdfA` claiming, and `validatePdfA` passing, a file whose annotation appearances, forms or patterns draw with a font that is not embedded, such as a ticked box in ZapfDingbats or Helvetica: the conversion now embeds it, ZapfDingbats from the bundled face, or refuses, and the validator reports it
 - Fixed `cancel()` in Safari not stopping a running operation on a page without the COOP and COEP headers, where the task completed normally: `cancel()` now stops a running operation in Safari too, usually within a quarter of a second
 - Fixed OPFS mode failing on Chrome 102 to 107 and Safari 15.4 to 16.3, whose file handle methods return promises
-- Fixed a failed engine download reported only as "no prebuilt", a source build writing into the package, `keep: auto` trimming a pub workspace, fonts lost after a failed worker start, a content policy without `blob:` cancelling every job, and an unserved font file hanging the worker; the Linux libraries need glibc 2.35
+- Fixed a failed engine download being reported only as "no prebuilt": the build now names the URL and why
+- Fixed a source build writing into the package: it now compiles under your app's `.dart_tool`
+- Fixed a `Pdf` losing its fonts after a worker failed to start: the next operation installs them again
 
 ## 6.0.17-dev.0
 

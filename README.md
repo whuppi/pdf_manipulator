@@ -773,6 +773,8 @@ The scan reads your app's own `lib/` and `bin/`. Keeping source somewhere else? 
       scan-dirs: [tools, packages/shared/lib]
 ```
 
+In a [pub workspace](https://dart.dev/tools/pub/workspaces) the scan cannot tell which member is being built, so `keep: auto` keeps the full engine unless `scan-dirs` names your code. Name every member that calls this package, as paths relative to the workspace `pubspec.yaml`: what only a member you leave out calls is trimmed away.
+
 The one thing no scan can see is a call made *inside* a package you depend on. If that's your case, name those capabilities yourself with the manual form below — `keep:` takes one value, so it is `auto` or an explicit set, not both.
 
 Prefer to say it yourself? The manual form keeps exactly these capabilities (plus the always-included core — parse, write, edit, forms, build):
