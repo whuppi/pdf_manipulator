@@ -632,6 +632,36 @@ pub fn tagged(n: usize) -> Shell {
     shell
 }
 
+/// `n` pages of dingbats in an unembedded Helvetica whose `/ToUnicode` names
+/// characters the standard face lacks, so every glyph comes from the fallback
+/// of the fonts the case installs.
+pub fn dingbats(n: usize) -> Shell {
+    let mut shell = Shell::new();
+    let cmap = shell.pdf.add_stream(
+        "",
+        b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Dingbats def \
+          1 begincodespacerange <00> <FF> endcodespacerange \
+          1 beginbfrange <41> <44> <2701> endbfrange \
+          endcmap CMapName currentdict /CMap defineresource pop end end",
+    );
+    shell.pdf.set(
+        shell.font,
+        format!(
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding \
+             /ToUnicode {cmap} 0 R >>"
+        ),
+    );
+    let mut content = String::from("BT /F1 10 Tf\n");
+    for line in 0..50 {
+        let _ = writeln!(content, "1 0 0 1 36 {} Tm ({}) Tj", 760 - line * 14, "ABCD".repeat(16));
+    }
+    content.push_str("ET\n");
+    for _ in 0..n {
+        shell.page((612, 792), content.as_bytes(), "", "");
+    }
+    shell
+}
+
 // ── TrueType ─────────────────────────────────────────────────────────
 
 pub const GLYPHS: usize = 24;

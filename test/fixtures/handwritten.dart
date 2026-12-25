@@ -1694,6 +1694,25 @@ final List<String> _spreadObjects = () {
   ];
 }();
 
+/// A form as a public tax form lays one out, each name ending in an index:
+/// `topmostSubform` holds `Page1`, which holds the text field `f1_01` (its own
+/// widget), the text field `f1_02` with two widgets, and the group `Group` of
+/// the one field `f1_03`. Each value is the field's short name in capitals,
+/// `F1_01` and so on.
+final Uint8List hierarchicalFormPdf = _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/Helv 10 Tf 0 g) >> >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Annots [6 0 R 8 0 R 9 0 R 11 0 R] >>',
+  '<< /T (topmostSubform[0]) /Kids [5 0 R] >>',
+  '<< /T (Page1[0]) /Parent 4 0 R /Kids [6 0 R 7 0 R 10 0 R] >>',
+  '<< /Type /Annot /Subtype /Widget /FT /Tx /T (f1_01[0]) /V (F1_01) /Parent 5 0 R /P 3 0 R /F 4 /Rect [10 700 110 720] >>',
+  '<< /FT /Tx /T (f1_02[0]) /V (F1_02) /Parent 5 0 R /Kids [8 0 R 9 0 R] >>',
+  '<< /Type /Annot /Subtype /Widget /Parent 7 0 R /P 3 0 R /F 4 /Rect [10 660 110 680] >>',
+  '<< /Type /Annot /Subtype /Widget /Parent 7 0 R /P 3 0 R /F 4 /Rect [10 620 110 640] >>',
+  '<< /T (Group[0]) /Parent 5 0 R /Kids [11 0 R] >>',
+  '<< /Type /Annot /Subtype /Widget /FT /Tx /T (f1_03[0]) /V (F1_03) /Parent 10 0 R /P 3 0 R /F 4 /Rect [10 580 110 600] >>',
+]);
+
 /// Assemble [objects] (each a full object body, numbered 1..N in order) into a
 /// PDF with a correct xref table — byte offsets are computed, not hand-typed,
 /// so hand-authored multi-object fixtures can't drift. ASCII-only: a

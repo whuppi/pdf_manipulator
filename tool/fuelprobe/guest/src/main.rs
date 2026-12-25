@@ -16,6 +16,7 @@ use pdf_oxide::cancel::CancelCheck;
 use pdf_oxide::document::PdfDocument;
 use pdf_oxide::editor::{DocumentEditor, SaveOptions};
 use pdf_oxide::host::dispatch;
+use pdf_oxide::host::font_env::{self, FontEnv, StandardFaces};
 use pdf_oxide::host::positioned_write::CountingWriter;
 use pdf_oxide::host::probe;
 
@@ -64,6 +65,7 @@ const CASES: &[(&str, &str)] = &[
     ("render", "inlineImage"),
     ("render", "knockoutPaints"),
     ("buildImage", "png"),
+    ("render", "fallback"),
 ];
 
 /// The fixtures' sizes, each chosen so the op does well over 10^9 units of
@@ -87,6 +89,9 @@ mod size {
     pub const BIGPAGE: u32 = 1_500;
     pub const BIGPAGE_PATHS: usize = 2_000;
     pub const RENDER_PAGES: usize = 50;
+    /// A caller's face as large as a CJK one, and the pages it draws.
+    pub const FALLBACK_BYTES: usize = 12 << 20;
+    pub const FALLBACK_PAGES: usize = 4;
     pub const EXTRACT_IMAGES: usize = 600;
     pub const IMAGES: usize = 6_000;
     pub const IMAGE_SIDE: u32 = 32;
@@ -233,6 +238,12 @@ fn run(op: &str, fixture: &str) -> Result<(), Failure> {
             let pages: Vec<usize> = (0..size::RENDER_PAGES).collect();
             let bytes = gen::pages(size::RENDER_PAGES, size::PAGE_LINES).finish();
             render(bytes, &pages, 72, &cancel)?;
+        },
+        ("render", "fallback") => {
+            let face = probe::padded_face("ZapfDingbats", size::FALLBACK_BYTES).ok_or("no bundled face")?;
+            font_env::install(FontEnv::new(StandardFaces::Bundled, Vec::new(), vec![face.into()]));
+            let pages: Vec<usize> = (0..size::FALLBACK_PAGES).collect();
+            render(gen::dingbats(size::FALLBACK_PAGES).finish(), &pages, 72, &cancel)?;
         },
         ("extractImages", "images") => {
             let bytes = gen::images(size::EXTRACT_IMAGES, size::IMAGE_SIDE, 100, false).finish();

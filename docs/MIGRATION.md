@@ -141,6 +141,7 @@ Each section covers one release that broke something, newest first; a release th
 16. [The format of a render](#the-format-of-a-render) is a value you construct.
 17. [A `PdfRenderedPage` you build yourself](#a-pdfrenderedpage-you-build-yourself) names its fonts.
 18. [Answers that changed](#answers-that-changed) without a change to your code.
+19. [A flatten of a merged page](#a-flatten-of-a-merged-page) is refused, where it left the page's fields and annotations behind.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -509,6 +510,30 @@ a trimmed build without rendering: reduceImages() throws PdfUnsupported
 convertToPdfA and validatePdfA at level a1: convert and judge
 validatePdfA at a2 and a3: judges fonts, colour, annotations and bytes, so a file that passed may fail
 PdfImagePlacement.name: the resource name byte for byte, one character per byte
+```
+
+### A flatten of a merged page
+
+**`flattenForms`, `flattenAnnotations`** — Both throw `PdfUnsupported` for a page merged in this session that holds something they would draw (a form field, or for `flattenAnnotations` any annotation), where they returned normally and left it on the page. Merging two filled forms and flattening the result is now two edits: save the merged file, then open it and flatten.
+
+Before:
+```dart
+final both = await pdf.edit(PdfInput(source));
+await both.appendPages(PdfInput(source));
+await both.flattenForms(); // the appended pages kept their fields
+await both.save(output);
+```
+After:
+```dart
+final both = await pdf.edit(PdfInput(source));
+await both.appendPages(PdfInput(source));
+final merged = MemorySink();
+await both.save(merged);
+await both.dispose();
+final flat = await pdf.edit(PdfInput(MemorySource(merged.takeBytes())));
+await flat.flattenForms(); // every page
+await flat.save(output);
+await flat.dispose();
 ```
 
 ## From 5.0.1 to 6.0.0
