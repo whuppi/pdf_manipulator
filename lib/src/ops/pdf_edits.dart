@@ -212,10 +212,16 @@ abstract base class PdfEdits {
   /// Text is under a rectangle where its letters are, by the outlines of the
   /// font: a rectangle over the white space between two lines takes nothing,
   /// and one that meets the letters of two lines, set tight, takes from both.
+  /// Along the line a letter is where it is drawn and the width it takes up, so
+  /// a rectangle over one italic letter also takes a neighbour that leans into
+  /// it.
+  ///
   /// Where the outlines cannot be read (a Type 1 font program, or a font that
   /// is neither embedded nor one of the standard 14) a letter counts from 0.3
   /// of the font size under its baseline to the full size above it, so a
-  /// rectangle close to the next line can take from that line too.
+  /// rectangle close to the next line can take from that line too. Along the
+  /// line it counts by its width alone: draw the rectangle over the letters,
+  /// not over the tip of an italic one that hangs past them.
   ///
   /// Bookmark titles, the document's metadata and its attached files are not
   /// on the page and stay, even where they repeat a removed word: [sanitize]
