@@ -108,6 +108,45 @@ json_get() {
   }
 }
 
+# The upstream tag vendor/<fork> was cut from, made present in that checkout.
+# A patch branch names it (`<name>/X.Y.Z-patches`). On any other branch, and
+# on CI's detached checkout, build.json names pdf_oxide's and
+# tool/fork_notices.tsv every other fork's. CI's submodules are shallow and
+# hold no tags, so a missing one is fetched. No base, or a tag that cannot be
+# fetched, fails: a check without its base would pass whatever it was given.
+#   tag=$(fork_base_tag pdf_oxide)
+fork_base_tag() {
+  local fork="$1" root="${PKG_ROOT:-.}" dir branch tag
+  dir="$root/vendor/$fork"
+  # Without its own .git, git would answer for the package around it.
+  if [ ! -e "$dir/.git" ]; then
+    echo "vendor/$fork: not checked out, so it has no base tag: git submodule update --init vendor/$fork" >&2
+    return 1
+  fi
+  branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD) || return 1
+  if [[ "$branch" == */*-patches ]]; then
+    branch="${branch##*/}"
+    tag="v${branch%-patches}"
+  elif [ "$fork" = pdf_oxide ]; then
+    tag=$(json_get '.baseTag' "$root/build.json") || return 1
+  else
+    tag=$(awk -F'\t' -v path="vendor/$fork" \
+      '$1 == path { print $2; found = 1; exit } END { exit !found }' \
+      "$root/tool/fork_notices.tsv") || {
+      echo "vendor/$fork: no base tag for it in tool/fork_notices.tsv" >&2
+      return 1
+    }
+  fi
+  if ! git -C "$dir" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+    git -C "$dir" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 \
+      fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag" || {
+      echo "vendor/$fork: no tag $tag, its base, and it could not be fetched" >&2
+      return 1
+    }
+  fi
+  echo "$tag"
+}
+
 # sha256 of a file. GNU coreutils ships sha256sum; macOS ships
 # `shasum -a 256`. Use whichever exists; print the bare hash. Feed the file on
 # stdin, never as a path argument: both escape the output line — a backslash

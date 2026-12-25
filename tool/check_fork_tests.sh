@@ -9,11 +9,14 @@
 #      except in src/host/engine_proofs/
 #   3. every `#[test]` in src/host/engine_proofs/ has a doc comment, which
 #      says why no Dart battery can observe what it proves
-#   4. no file of ours added under tests/ (compared with the base tag the
-#      patches branch is named after: pdf_manipulator/<base>-patches)
+#   4. no file of ours added under tests/ (compared with the base tag)
 #   5. no wall clock (`Instant::now`, `SystemTime::now`) in an engine proof:
 #      a timing proof reads host::cpu_clock, which the machine's load does
 #      not move
+#
+# Checks 1 and 4 need the fork's base tag, which build_lib.sh's fork_base_tag
+# finds as make analyze does. A fork that is not checked out, or has no base
+# tag, fails: no check is skipped.
 #
 # The wall covers pdf_oxide and office_oxide. vendor/tiny_skia and
 # vendor/ttf_parser are outside it on purpose: those forks have no fork-only
@@ -26,6 +29,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+export PKG_ROOT=.
+# shellcheck source=build_lib.sh
+source tool/build_lib.sh
+
 bad=0
 
 # Number of `#[test]` lines in stdin.
@@ -34,31 +41,25 @@ count_tests() {
 }
 
 check_engine() {
-  local dir=$1 host=$2
-  [ -d "$dir/src" ] || return 0
-
-  local branch base have_base=0
-  branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
-  base=${branch#*/}
-  base=v${base%-patches}
-  if git -C "$dir" rev-parse -q --verify "refs/tags/$base" >/dev/null 2>&1; then
-    have_base=1
-  fi
+  local dir=$1 host=$2 base
+  base=$(fork_base_tag "$(basename "$dir")") || {
+    bad=1
+    return 0
+  }
 
   # 1. tests added to upstream code
-  if [ "$have_base" -eq 1 ]; then
-    local file now was
-    while IFS= read -r file; do
-      case "$file" in src/"$host"/*) continue ;; esac
-      [ -f "$dir/$file" ] || continue
-      now=$(count_tests < "$dir/$file")
-      was=$( { git -C "$dir" show "$base:$file" 2>/dev/null || true; } | count_tests)
-      if [ "$now" -gt "$was" ]; then
-        echo "$dir/$file: $((now - was)) #[test] added to upstream code — put it in $dir/src/$host/engine_proofs/ or in a Dart battery in test/ops/"
-        bad=1
-      fi
-    done < <(git -C "$dir" ls-files -- src tests | grep '\.rs$')
-  fi
+  local file now was
+  while IFS= read -r file; do
+    case "$file" in src/"$host"/*) continue ;; esac
+    [ -f "$dir/$file" ] || continue
+    now=$(count_tests < "$dir/$file")
+    # A file the base does not hold is ours: it had none.
+    was=$( { git -C "$dir" show "$base:$file" 2>/dev/null || true; } | count_tests)
+    if [ "$now" -gt "$was" ]; then
+      echo "$dir/$file: $((now - was)) #[test] added to upstream code — put it in $dir/src/$host/engine_proofs/ or in a Dart battery in test/ops/"
+      bad=1
+    fi
+  done < <(git -C "$dir" ls-files -- src tests | grep '\.rs$')
 
   # 2. document-level types inside fork-only test modules. A plain #[cfg(test)]
   #    module is pure; a feature-negated test module is a trim probe run by
@@ -107,14 +108,15 @@ check_engine() {
   fi
 
   # 4. files of ours under tests/
-  if [ "$have_base" -eq 1 ]; then
-    local added
-    added=$(git -C "$dir" diff --name-only --diff-filter=A "$base" -- tests 2>/dev/null || true)
-    if [ -n "$added" ]; then
-      echo "$dir: test files added under tests/ since $base:"
-      printf '  %s\n' $added
-      bad=1
-    fi
+  local added
+  added=$(git -C "$dir" diff --name-only --diff-filter=A "$base" -- tests) || {
+    echo "$dir: the diff against $base failed"
+    bad=1
+  }
+  if [ -n "$added" ]; then
+    echo "$dir: test files added under tests/ since $base:"
+    printf '  %s\n' $added
+    bad=1
   fi
 }
 
