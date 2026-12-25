@@ -139,6 +139,8 @@ Each section covers one release that broke something, newest first; a release th
 14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
 15. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
 16. [The format of a render](#the-format-of-a-render) is a value you construct.
+17. [A `PdfRenderedPage` you build yourself](#a-pdfrenderedpage-you-build-yourself) names its fonts.
+18. [Answers that changed](#answers-that-changed) without a change to your code.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -471,6 +473,42 @@ final pages = await doc.render((PdfRenderedPage page) => output, format: PdfRend
 After:
 ```dart
 final pages = await doc.render((PdfRenderTarget target) => output, format: const PdfRenderFormat.rgba());
+```
+
+### A `PdfRenderedPage` you build yourself
+
+**`PdfRenderedPage`** — Its constructor requires `substitutedFonts`, the fonts the page was drawn with. Only code that builds one itself, a test fake, changes.
+
+Before:
+```dart
+const page = PdfRenderedPage(page: 0, width: 100, height: 100);
+```
+After:
+```dart
+const page = PdfRenderedPage(page: 0, width: 100, height: 100, substitutedFonts: []);
+```
+
+### Answers that changed
+
+**`setup`, `signatures`, `reduceImages`, `validatePdfA`, `PdfImagePlacement.name`** — Nothing to rewrite unless your code or a script leans on the old answer.
+
+Before:
+```text
+setup: an unknown flag is skipped and the install runs; an app with no web/ folder gets one made
+a trimmed build without signatures: signatures() answers an empty list
+a trimmed build without rendering: reduceImages() answers an empty report
+convertToPdfA and validatePdfA at level a1: convert changes nothing, validate fails every file
+validatePdfA at a2 and a3: many files that break the rules pass
+PdfImagePlacement.name: the resource name decoded as text
+```
+After:
+```text
+setup: an unknown flag is refused, and so is an app with no web/ folder
+a trimmed build without signatures: signatures() throws PdfUnsupported
+a trimmed build without rendering: reduceImages() throws PdfUnsupported
+convertToPdfA and validatePdfA at level a1: convert and judge
+validatePdfA at a2 and a3: judges fonts, colour, annotations and bytes, so a file that passed may fail
+PdfImagePlacement.name: the resource name byte for byte, one character per byte
 ```
 
 ## From 5.0.1 to 6.0.0
