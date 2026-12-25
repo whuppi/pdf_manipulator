@@ -8,8 +8,8 @@ import 'package:pdf_manipulator/src/types/pdf_validation_issue.dart';
 /// regular expression of a search) is a [FormatException], as in `dart:core`;
 /// it reaches the caller through the task.
 ///
-/// A later release may add a subtype and is not a breaking release for it: end
-/// a `switch` over this with a default.
+/// A later release may add a subtype and is not a breaking release for it: a
+/// `switch` over this needs a default, and the compiler asks for one.
 ///
 /// ```dart
 /// try {
@@ -20,7 +20,7 @@ import 'package:pdf_manipulator/src/types/pdf_validation_issue.dart';
 ///   print('Bad PDF: ${e.message}');
 /// }
 /// ```
-sealed class PdfError implements Exception {
+abstract final class PdfError implements Exception {
   /// Creates a PDF error with the given [message].
   const PdfError(this.message);
 
@@ -32,7 +32,7 @@ sealed class PdfError implements Exception {
 }
 
 /// A file-system or network I/O error during a PDF operation.
-class PdfIoFailed extends PdfError {
+final class PdfIoFailed extends PdfError {
   /// Creates an I/O error.
   const PdfIoFailed(super.message, {this.cause});
 
@@ -41,7 +41,7 @@ class PdfIoFailed extends PdfError {
 }
 
 /// The PDF data is structurally corrupt or unparseable.
-class PdfCorrupted extends PdfError {
+final class PdfCorrupted extends PdfError {
   /// Creates a corruption error.
   const PdfCorrupted(super.message, {this.cause});
 
@@ -50,7 +50,7 @@ class PdfCorrupted extends PdfError {
 }
 
 /// The PDF engine encountered an internal error.
-class PdfEngineFailed extends PdfError {
+final class PdfEngineFailed extends PdfError {
   /// Creates an engine error.
   const PdfEngineFailed(super.message, {this.cause});
 
@@ -59,7 +59,7 @@ class PdfEngineFailed extends PdfError {
 }
 
 /// A page index was outside the valid range.
-class PdfPageOutOfRange extends PdfError {
+final class PdfPageOutOfRange extends PdfError {
   /// Creates a page-range error.
   const PdfPageOutOfRange({required this.page, required this.pageCount})
     : super('Page $page out of range ($pageCount pages)');
@@ -74,7 +74,7 @@ class PdfPageOutOfRange extends PdfError {
 /// A name the operation looks up is not in the document: [kind] says what
 /// was looked for (`attachment`, `image`) and [name] is the name that was
 /// given.
-class PdfNotFound extends PdfError {
+final class PdfNotFound extends PdfError {
   /// Creates a not-found error.
   const PdfNotFound({required this.kind, required this.name})
     : super('No $kind named "$name"');
@@ -87,25 +87,25 @@ class PdfNotFound extends PdfError {
 }
 
 /// The requested operation is not supported by this engine.
-class PdfUnsupported extends PdfError {
+final class PdfUnsupported extends PdfError {
   /// Creates an unsupported-operation error.
   const PdfUnsupported(super.message);
 }
 
 /// The PDF is password-protected and no password was supplied.
-class PdfPasswordRequired extends PdfError {
+final class PdfPasswordRequired extends PdfError {
   /// Creates a password-required error.
   const PdfPasswordRequired() : super('PDF is password-protected');
 }
 
 /// The supplied password was incorrect.
-class PdfWrongPassword extends PdfError {
+final class PdfWrongPassword extends PdfError {
   /// Creates a wrong-password error.
   const PdfWrongPassword() : super('Incorrect password');
 }
 
 /// An encryption or decryption error.
-class PdfCryptoFailed extends PdfError {
+final class PdfCryptoFailed extends PdfError {
   /// Creates a crypto error.
   const PdfCryptoFailed(super.message, {this.cause});
 
@@ -119,7 +119,7 @@ class PdfCryptoFailed extends PdfError {
 /// was written to the sink; save with `PdfSave.full()`
 /// instead. Carried on the wire as error kind incrementalRefused,
 /// never matched by message text.
-class PdfIncrementalRefused extends PdfError {
+final class PdfIncrementalRefused extends PdfError {
   /// Creates an incremental-refused error.
   const PdfIncrementalRefused(super.message);
 }
@@ -172,7 +172,7 @@ final class PdfFontQuery {
 /// add a family named [query]'s font, or a fallback that covers its text, to
 /// `PdfConfig.fonts` and run the operation again. Carried on the wire as
 /// error kind fontMissing, never matched by message text.
-class PdfFontMissing extends PdfError {
+final class PdfFontMissing extends PdfError {
   /// Creates a missing-font error for [op].
   const PdfFontMissing(super.message, {required this.op, required this.query});
 
@@ -191,7 +191,7 @@ class PdfFontMissing extends PdfError {
 /// Add a font whose licence allows embedding, in the family or the fallbacks.
 /// Carried on the wire as error kind fontNotEmbeddable, never matched by
 /// message text.
-class PdfFontNotEmbeddable extends PdfError {
+final class PdfFontNotEmbeddable extends PdfError {
   /// Creates a not-embeddable error for [op].
   const PdfFontNotEmbeddable(
     super.message, {
@@ -215,7 +215,7 @@ class PdfFontNotEmbeddable extends PdfError {
 /// A font with no face is [PdfFontMissing] instead, so the app can add the
 /// family. Carried on the wire as error kind pdfARefused, never matched by
 /// message text.
-class PdfAConversionRefused extends PdfError {
+final class PdfAConversionRefused extends PdfError {
   /// Creates a refusal that lists the problems that remain.
   const PdfAConversionRefused(super.message, {required this.issues});
 
@@ -226,7 +226,7 @@ class PdfAConversionRefused extends PdfError {
 /// The operation was cancelled — its `Pdf` instance was disposed, or
 /// the task itself was cancelled. Carried on the wire as response
 /// status 2, never matched by message text.
-class PdfCancelled extends PdfError {
+final class PdfCancelled extends PdfError {
   /// Creates a cancellation error.
   const PdfCancelled() : super('Operation cancelled');
 }

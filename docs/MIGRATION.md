@@ -134,7 +134,7 @@ Each section covers one release that broke something, newest first; a release th
 9. [Text the builder and an office import draw](#text-the-builder-and-an-office-import-draw) uses your fallbacks, or throws.
 10. [Web files of another version](#web-files-of-another-version) are refused.
 11. [`flattenAnnotations`](#flattenannotations) flattens the stamps added earlier in the same session.
-12. [A switch over `PdfError`](#a-switch-over-pdferror) has three more cases.
+12. [A switch over `PdfError`](#a-switch-over-pdferror) needs a default, and there are three more cases.
 13. [A signature field](#a-signature-field) stays a field through both flattens.
 14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
 15. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
@@ -376,7 +376,7 @@ await editor.addStamp(PdfStamp.draft, bounds: rect); // stays an annotation
 
 ### A switch over `PdfError`
 
-**`PdfError`** — Three subtypes are new: `PdfFontMissing`, `PdfFontNotEmbeddable` and `PdfAConversionRefused`. A `switch` over `PdfError` without a default no longer compiles until it names them. A later release may add more, so end the switch with a default.
+**`PdfError`** — It is no longer `sealed`, so a later release can add a subtype without breaking your build: a `switch` over it needs a default, and the compiler asks for one. Three subtypes are new: `PdfFontMissing`, `PdfFontNotEmbeddable` and `PdfAConversionRefused`. Every subtype is `final`, so you can no longer extend or implement one; a test that needs an error makes a real one.
 
 Before:
 ```dart
@@ -411,7 +411,6 @@ String label(PdfError error) => switch (error) {
   PdfFontMissing() => 'font missing',
   PdfFontNotEmbeddable() => 'font not embeddable',
   PdfAConversionRefused() => 'PDF/A refused',
-  // ignore: unreachable_switch_case
   _ => 'other',
 };
 ```
@@ -465,7 +464,7 @@ web/pdf_manipulator/pdf_manipulator_engine_bg.0.wasm
 
 ### The format of a render
 
-**`PdfRenderFormat`** — It is a sealed class, where it was an enum, so that a later release can add a format that carries options. Write the format you want as a `const` value; `values`, `name` and `index` are gone.
+**`PdfRenderFormat`** — It is a sealed class, where it was an enum, so that a later release can add a format that carries options. Write the format you want as a `const` value; `name` and `index` are gone, and `PdfRenderFormat.all` lists every format where `values` did.
 
 Before:
 ```dart
@@ -867,7 +866,7 @@ await editor.embedFile('notes.txt', source, mimeType: 'text/plain');
 
 ### The engine configuration
 
-**`keep`** — Three flat keys under `hooks: user_defines: pdf_manipulator:` replace the `trim` block: `keep` says which capabilities go in, `detector` how `keep: auto` finds them, and `build` what the engine is optimized for. An invalid configuration now fails the build with a message. After the change, run `flutter pub run pdf_manipulator:setup` again for the web, without `--trim`.
+**`keep`** — Three flat keys under `hooks: user_defines: pdf_manipulator:` replace the `trim` block: `keep` says which capabilities go in, `detector` how `keep: auto` finds them, and `build` what the engine is optimized for. An invalid configuration now fails the build with a message. After the change, run `dart run pdf_manipulator:setup` again for the web, without `--trim`.
 
 Before:
 ```yaml
@@ -958,7 +957,7 @@ final custom = Pdf(
 );
 ```
 
-**`lane_worker.js`** — Setup writes `lane_worker.js` where it wrote `coordinator.js` and `worker.js`. Run `flutter pub run pdf_manipulator:setup` again, delete the two old files from `web/pdf_manipulator/`, and change any precache list or hosting rule that names them.
+**`lane_worker.js`** — Setup writes `lane_worker.js` where it wrote `coordinator.js` and `worker.js`. Run `dart run pdf_manipulator:setup` again, delete the two old files from `web/pdf_manipulator/`, and change any precache list or hosting rule that names them.
 
 Before:
 ```text

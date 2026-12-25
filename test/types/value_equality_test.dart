@@ -403,6 +403,39 @@ void main() {
       );
     });
 
+    test('PdfRenderFormat, made at run time too', () {
+      // Built in a function body without `const`: each call is a new object.
+      PdfRenderFormat png() => PdfRenderFormat.png();
+      PdfRenderFormat rgba() => PdfRenderFormat.rgba();
+      expectValue<PdfRenderFormat>(png(), png(), rgba());
+      expectValue<PdfRenderFormat>(rgba(), rgba(), png());
+      expect({png(): 1}[const PdfRenderFormat.png()], 1);
+      expect('${png()}', 'PdfRenderFormat.png()');
+      expect('${rgba()}', 'PdfRenderFormat.rgba()');
+    });
+
+    test('PdfRenderFormat.all holds each format once', () {
+      expect(PdfRenderFormat.all, [
+        const PdfRenderFormat.png(),
+        const PdfRenderFormat.rgba(),
+      ]);
+    });
+
+    test('PdfStandardFonts, made at run time too', () {
+      final sans = PdfFontFamily(regular: PdfFont(MemorySource(Uint8List(1))));
+      PdfStandardFonts bundled() => PdfStandardFonts.bundled();
+      PdfStandardFonts none() => PdfStandardFonts.none();
+      PdfStandardFonts custom(PdfFontFamily f) =>
+          PdfStandardFonts.custom(sans: f, serif: f, mono: f);
+      expectValue<PdfStandardFonts>(bundled(), bundled(), none());
+      expectValue<PdfStandardFonts>(none(), none(), bundled());
+      expectValue<PdfStandardFonts>(
+        custom(sans),
+        custom(sans),
+        custom(PdfFontFamily(regular: PdfFont(MemorySource(Uint8List(1))))),
+      );
+    });
+
     test(
       'PdfAlignment, PdfMarkupKind and PdfImageFit cross the wire by name',
       () {

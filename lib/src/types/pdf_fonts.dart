@@ -40,9 +40,6 @@ final class PdfFontFamily {
 
 /// Where the faces of the standard fonts come from: Helvetica, Times and
 /// Courier, and every name of their class (Arial, Times New Roman, Consolas).
-///
-/// A later release may add a subtype and is not a breaking release for it:
-/// give a `switch` over this a default.
 sealed class PdfStandardFonts {
   const PdfStandardFonts();
 
@@ -69,12 +66,24 @@ sealed class PdfStandardFonts {
 final class PdfBundledStandardFonts extends PdfStandardFonts {
   /// The bundled standard faces.
   const PdfBundledStandardFonts();
+
+  @override
+  bool operator ==(Object other) => other is PdfBundledStandardFonts;
+
+  @override
+  int get hashCode => (PdfBundledStandardFonts).hashCode;
 }
 
 /// No standard faces.
 final class PdfNoStandardFonts extends PdfStandardFonts {
   /// No standard faces.
   const PdfNoStandardFonts();
+
+  @override
+  bool operator ==(Object other) => other is PdfNoStandardFonts;
+
+  @override
+  int get hashCode => (PdfNoStandardFonts).hashCode;
 }
 
 /// The caller's faces for the three classes of standard font.
@@ -94,6 +103,17 @@ final class PdfCustomStandardFonts extends PdfStandardFonts {
 
   /// The monospaced faces (Courier, Consolas).
   final PdfFontFamily mono;
+
+  /// Equal when both hold the same three families, the objects themselves.
+  @override
+  bool operator ==(Object other) =>
+      other is PdfCustomStandardFonts &&
+      other.sans == sans &&
+      other.serif == serif &&
+      other.mono == mono;
+
+  @override
+  int get hashCode => Object.hash(sans, serif, mono);
 }
 
 /// The fonts of one `Pdf` instance: what its operations draw and embed text

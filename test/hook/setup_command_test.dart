@@ -17,6 +17,8 @@ import 'package:hooks/hooks.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'package:pdf_manipulator/src/setup_command.dart';
+
 import '../harness/timeouts.dart';
 
 const _parts = [
@@ -530,17 +532,25 @@ void main() {
       expect(scene.contents(), isEmpty);
     }, timeout: timeout);
 
-    test('a proxy named by the environment carries the download', () async {
-      final scene = await _Scene.create(releaseBase: 'http://release.invalid');
-      final result = await scene.run(
-        const [],
-        env: {'http_proxy': 'http://127.0.0.1:${scene.releases.server.port}'},
-      );
-      expect(result.code, 0, reason: result.out);
-      scene.expectVersion('1.0.0');
-    }, timeout: timeout);
+    // These two pin what Dart's HTTP client already does with the environment;
+    // the download leaves it on.
+    test(
+      'pins: a proxy named by the environment carries the download',
+      () async {
+        final scene = await _Scene.create(
+          releaseBase: 'http://release.invalid',
+        );
+        final result = await scene.run(
+          const [],
+          env: {'http_proxy': 'http://127.0.0.1:${scene.releases.server.port}'},
+        );
+        expect(result.code, 0, reason: result.out);
+        scene.expectVersion('1.0.0');
+      },
+      timeout: timeout,
+    );
 
-    test('NO_PROXY goes around the proxy', () async {
+    test('pins: NO_PROXY goes around the proxy', () async {
       final scene = await _Scene.create();
       final dead = await _closedPort();
       final result = await scene.run(
@@ -916,7 +926,7 @@ void main() {
     for (final help in const ['-h', '--help']) {
       final result = await scene.run([help]);
       expect(result.code, 0, reason: result.out);
-      expect(result.out, contains('Usage: flutter pub run'));
+      expect(result.out, contains('Usage: $setupCommand'));
       expect(scene.web.existsSync(), isFalse);
     }
     for (final args in const [

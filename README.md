@@ -95,6 +95,8 @@ dart run pdf_manipulator:setup
 
 Run it from any folder of your app: the files land in `web/pdf_manipulator/`, replaced together, so a run that fails or is stopped leaves the working set as it was. It needs no Rust: `dart run` first fetches the engine of your own machine, then setup fetches the web files. In CI, `--check` fails when the installed files are not what this version and your pubspec would install, without writing anything.
 
+If that first fetch fails (a proxy or a filter in the way), run `flutter pub run pdf_manipulator:setup` instead: it runs no build hook and fetches the web files alone.
+
 Pin the version, too, so a `pub upgrade` can't bump it behind your back and leave that fetched asset stale:
 
 ```yaml
@@ -727,7 +729,7 @@ try {
 }
 ```
 
-`PdfError` is sealed, so you can also `catch (e)` once and `switch` over it, and the compiler flags any case you haven't handled. `PdfCancelled` is part of the same hierarchy (the one [Cancellation](#cancellation) throws).
+You can also `catch (e)` once and `switch` over the `PdfError`. A later release may add a subtype, so the compiler asks the `switch` for a default. `PdfCancelled` is part of the same hierarchy (the one [Cancellation](#cancellation) throws).
 
 A mistake in your own code is not a `PdfError`: an empty page list, an empty `merge` list or a second call on a one-shot throws an `ArgumentError` or a `StateError` right at the call, before any work starts. Fix the code; don't catch it.
 
@@ -770,6 +772,8 @@ The scan reads your app's own `lib/` and `bin/`. Keeping source somewhere else? 
       keep: auto
       scan-dirs: [tools, packages/shared/lib]
 ```
+
+In a [pub workspace](https://dart.dev/tools/pub/workspaces) the scan cannot tell which member is being built, so `keep: auto` keeps the full engine unless `scan-dirs` names your code. Name every member that calls this package, as paths relative to the workspace `pubspec.yaml`: what only a member you leave out calls is trimmed away.
 
 The one thing no scan can see is a call made *inside* a package you depend on. If that's your case, name those capabilities yourself with the manual form below — `keep:` takes one value, so it is `auto` or an explicit set, not both.
 
@@ -914,11 +918,24 @@ Every cell, its verdict and its command: [docs/SUPPORT.md](https://github.com/wh
 
 #### Content security policy
 
-A page with a `Content-Security-Policy` needs:
+Which policy counts depends on where the worker comes from. The default worker is a file of your own origin, and it follows the `Content-Security-Policy` header of its own response, not the page's: a policy set in a `<meta>` tag does not reach it. A `webWorkerUrl` on another origin starts from a blob URL, so that worker follows the page's policy.
+
+The page needs:
 
 - `script-src 'wasm-unsafe-eval'`, to run the engine's WebAssembly.
-- `connect-src blob:`, without the COOP and COEP headers: a running job reads a cancel from a blob URL. Where the policy refuses it, the first operation throws `PdfUnsupported`.
-- `worker-src blob:`, when `webWorkerUrl` is on another origin.
+
+The policy the worker follows (the header on `executor_worker.js`, if your server sends one there, or the page's policy for a worker on another origin) needs:
+
+- `script-src 'wasm-unsafe-eval'`, the same way.
+- `connect-src 'self' blob:`: the worker fetches its faces from your origin, and without the COOP and COEP headers a running job reads a cancel from a blob URL. Where the policy refuses the blob URL, the first operation throws `PdfUnsupported`.
+
+With `webWorkerUrl` on another origin, the page's policy also needs:
+
+- `worker-src blob:`, to start the worker.
+- `script-src <that origin>`, for the worker to load its script.
+- `connect-src <that origin>`, for the wasm parts the page fetches and the faces the worker fetches.
+
+A page with `require-trusted-types-for 'script'` is not supported: the browser refuses to start the worker from a plain URL, and the first operation throws `PdfEngineFailed` naming `TrustedScriptURL`.
 
 ### Web I/O modes
 

@@ -1,15 +1,24 @@
-// A public enum or sealed type that may grow says so in its documentation, with
-// the word `default`: without that sentence a new value or subtype in a minor
-// release breaks the build of an app that wrote an exhaustive switch.
+// What an exported type promises about growing, read from the API an app sees.
 //
-// io-exempt: the source-scan wall reads lib from disk.
+// - A public enum, or an `abstract final` base whose subtypes an app can name,
+//   may grow in a minor release and says so, with the word `default`: without
+//   that sentence a new value or subtype breaks the build of an app that wrote
+//   an exhaustive switch.
+// - A sealed type whose subtypes an app can name never grows in a minor
+//   release, since every exhaustive switch over it stops compiling: it says a
+//   new subtype comes only with a major version.
+// - A type whose subtypes the barrel hides cannot be switched over case by
+//   case, so it says nothing about growing.
+//
+// io-exempt: the analyzer reads lib from disk.
 
 @TestOn('vm')
 library;
 
-import 'dart:io';
-
+import 'package:analyzer/dart/element/element.dart';
 import 'package:test/test.dart';
+
+import 'api_model.dart';
 
 /// Types whose set is closed for good: a rectangle's corners, the four quarter
 /// turns, the four text markups a PDF defines, in front of the page or behind
@@ -22,49 +31,117 @@ const _closed = {
   'PdfWatermarkLayer',
 };
 
-final _declaration = RegExp(
-  r'((?:^///.*\n|^@.*\n)*)^(?:enum|sealed (?:base )?class) (Pdf\w+)',
-  multiLine: true,
-);
+const _mayAdd = 'A later release may add';
+const _majorOnly = 'comes only with a major version';
 
-/// Each enum and sealed class of [source], with whether it says it may grow.
-Map<String, bool> growthOf(String source) => {
-  for (final m in _declaration.allMatches(source))
-    m[2]!: _says(m[1]!.replaceAll(RegExp(r'\n///\s*'), ' ')),
-};
-
-bool _says(String doc) =>
-    doc.contains('A later release may add') && doc.contains('default');
+/// What is wrong with the growth wording of one type, or `null`.
+String? growthProblem({
+  required String name,
+  required String doc,
+  required bool isEnum,
+  required bool isSealed,
+  required bool isOpenBase,
+  required bool hasExportedSubtypes,
+}) {
+  final prose = doc.replaceAll(RegExp(r'\s*///\s*'), ' ');
+  final mayAdd = prose.contains(_mayAdd);
+  final saysDefault = mayAdd && prose.contains('default');
+  if (isEnum) {
+    if (_closed.contains(name)) {
+      return mayAdd ? '$name is closed and says it may grow' : null;
+    }
+    return saysDefault ? null : '$name may grow and does not say so';
+  }
+  if (!isSealed && !isOpenBase) return null;
+  if (!hasExportedSubtypes) {
+    return mayAdd ? '$name: an app cannot switch over its subtypes' : null;
+  }
+  if (isSealed) {
+    return mayAdd || !prose.contains(_majorOnly)
+        ? '$name is sealed: a new subtype comes only with a major version'
+        : null;
+  }
+  return saysDefault ? null : '$name may grow and does not say so';
+}
 
 void main() {
-  final found = {
-    for (final file in Directory('lib/src/types').listSync().whereType<File>())
-      ...growthOf(file.readAsStringSync()),
-  };
+  late ApiModel model;
+  setUpAll(() async => model = await ApiModel.load());
 
-  test('a public enum or sealed type that may grow says so', () {
-    expect([
-      for (final MapEntry(key: name, value: says) in found.entries)
-        if (!says && !_closed.contains(name)) name,
-    ], isEmpty);
+  test('every exported enum and union says what it may do', () {
+    final problems = [
+      for (final type in model.types)
+        if (type is EnumElement || type is ClassElement)
+          growthProblem(
+            name: type.displayName,
+            doc: type.documentationComment ?? '',
+            isEnum: type is EnumElement,
+            isSealed: type is ClassElement && type.isSealed,
+            isOpenBase: type is ClassElement && type.isAbstract && type.isFinal,
+            hasExportedSubtypes: model.types.any(
+              (other) =>
+                  other != type &&
+                  other.allSupertypes.any((s) => s.element == type),
+            ),
+          ),
+    ].nonNulls;
+    expect(problems, isEmpty);
   });
 
-  test('a type closed for good exists and does not say it may grow', () {
-    expect(_closed.difference(found.keys.toSet()), isEmpty);
-    expect([
-      for (final name in _closed)
-        if (found[name] ?? false) name,
-    ], isEmpty);
+  test('every closed type is exported', () {
+    for (final name in _closed) {
+      expect(model.all, contains(name));
+    }
   });
 
-  test('the wall sees a sentence, and its absence', () {
-    expect(
-      growthOf(
-        '/// A later release may add a kind: give a switch over\n'
-        '/// this a default.\nenum PdfA {}\n\n'
-        '/// Only a kind.\nsealed class PdfB {}\n',
-      ),
-      {'PdfA': true, 'PdfB': false},
+  group('the wall sees', () {
+    String? problem(
+      String doc, {
+      bool isEnum = false,
+      bool isSealed = false,
+      bool isOpenBase = false,
+      bool hasExportedSubtypes = false,
+    }) => growthProblem(
+      name: 'PdfX',
+      doc: doc,
+      isEnum: isEnum,
+      isSealed: isSealed,
+      isOpenBase: isOpenBase,
+      hasExportedSubtypes: hasExportedSubtypes,
     );
+
+    const grows =
+        '/// A later release may add a kind: give a switch over\n'
+        '/// this a default.';
+    const major = '/// A new subtype comes only with a major\n/// version.';
+
+    test('an enum without the sentence', () {
+      expect(problem('/// Kinds.', isEnum: true), isNotNull);
+      expect(problem(grows, isEnum: true), isNull);
+    });
+
+    test('an open base without the sentence', () {
+      expect(
+        problem('/// Errors.', isOpenBase: true, hasExportedSubtypes: true),
+        isNotNull,
+      );
+      expect(
+        problem(grows, isOpenBase: true, hasExportedSubtypes: true),
+        isNull,
+      );
+    });
+
+    test('a sealed type with cases that claims it may grow', () {
+      expect(
+        problem(grows, isSealed: true, hasExportedSubtypes: true),
+        isNotNull,
+      );
+      expect(problem(major, isSealed: true, hasExportedSubtypes: true), isNull);
+    });
+
+    test('a growth sentence on a type with hidden cases', () {
+      expect(problem(grows, isSealed: true), isNotNull);
+      expect(problem('/// A size.', isSealed: true), isNull);
+    });
   });
 }

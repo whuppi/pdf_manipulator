@@ -288,7 +288,7 @@ capabilities are tracked in their own sections.
 
 ### Automatic web setup — what's blocking, what to track
 
-The web setup step (`flutter pub run pdf_manipulator:setup`) exists
+The web setup step (`dart run pdf_manipulator:setup`) exists
 because Flutter's build hook system only supports native code assets
 (`CodeAsset`). WASM modules and JS workers need dedicated asset types
 that don't exist yet.
