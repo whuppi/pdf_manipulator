@@ -2680,7 +2680,7 @@ DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 Liberation Fonts 2.1.5
 
-Liberation Fonts 2.1.5, compiled into the engine (12 files):
+Liberation Fonts 2.1.5, compiled into the engine, and on the web served from fonts/ beside the worker (12 files):
     LiberationMono-Bold.ttf
     LiberationMono-BoldItalic.ttf
     LiberationMono-Italic.ttf
@@ -3789,7 +3789,7 @@ DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 PdfManipulator Dingbats, a modified subset of Noto Sans Symbols 2 2.008 and Noto Sans Symbols 2.003
 
-PdfManipulator Dingbats, a modified subset of Noto Sans Symbols 2 2.008 and Noto Sans Symbols 2.003, compiled into the engine (1 file):
+PdfManipulator Dingbats, a modified subset of Noto Sans Symbols 2 2.008 and Noto Sans Symbols 2.003, compiled into the engine, and on the web served from fonts/ beside the worker (1 file):
     PdfManipulatorDingbats-Regular.ttf
 
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/symbols)

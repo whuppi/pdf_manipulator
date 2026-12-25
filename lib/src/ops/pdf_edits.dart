@@ -137,7 +137,9 @@ abstract base class PdfEdits {
   /// no longer be filled. A hidden field and a signature field stay, by the
   /// rule of [flattenAnnotations], and no other annotation is touched. With
   /// every page the form is gone, unless such a field remains; with some, the
-  /// other pages stay fillable. Refuses the pages [addStamp] refuses.
+  /// other pages stay fillable. Refuses the pages [addStamp] refuses. A push
+  /// button whose file holds no appearance for it is flattened without its
+  /// caption, as an empty box.
   ///
   /// Throws [PdfFontMissing] when a field value that has to be drawn anew
   /// holds characters no font of the instance can draw, and

@@ -303,7 +303,7 @@ try {
 
 ### The faces of the web engine
 
-**`fonts/`** — The web engine no longer carries the twelve Liberation faces that draw a non-embedded Helvetica, Times or Courier and that `convertToPdfA` embeds for one. They are files in `fonts/` beside `executor_worker.js`, which the worker fetches the first time a face is needed and checks against the engine's own hash. Run `flutter pub run pdf_manipulator:setup` again and it installs them. If you copy the worker by hand or serve it from elsewhere, serve `fonts/` beside it, or an operation that needs one of those faces fails with `PdfIoFailed` naming the file. The wasm is 1.9 MB smaller. Native builds change in nothing.
+**`fonts/`** — The web engine no longer carries the twelve Liberation faces that draw a non-embedded Helvetica, Times or Courier and that `convertToPdfA` embeds for one; a thirteenth face draws ZapfDingbats. They are files in `fonts/` beside `executor_worker.js`, which the worker fetches the first time a face is needed and checks against the engine's own hash. Run `flutter pub run pdf_manipulator:setup` again and it installs them. If you copy the worker by hand or serve it from elsewhere, serve `fonts/` beside it, or an operation that needs one of those faces fails with `PdfIoFailed` naming the file. The wasm is 1.9 MB smaller. Native builds change in nothing.
 
 Before:
 ```text
@@ -313,8 +313,8 @@ web/pdf_manipulator/pdf_oxide_bg.0.wasm
 After:
 ```text
 web/pdf_manipulator/executor_worker.js
-web/pdf_manipulator/pdf_oxide_bg.0.wasm
-web/pdf_manipulator/fonts/LiberationSans-Regular.face   (twelve files)
+web/pdf_manipulator/pdf_manipulator_engine_bg.0.wasm
+web/pdf_manipulator/fonts/LiberationSans-Regular.face   (thirteen files)
 ```
 
 ### Text the builder and an office import draw
