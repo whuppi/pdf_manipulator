@@ -20,7 +20,9 @@ enum PdfCapability {
   /// Digital signatures: signing and verification.
   signatures('signatures', 'signatures'),
 
-  /// PDF/A validation and conversion. With [render] also kept, the conversion embeds a substitute for Helvetica, Times and Courier; those fonts ship only when both are kept.
+  /// PDF/A validation and conversion. The conversion embeds a face of
+  /// `PdfConfig.fonts` for a font the file does not embed. With [render] also
+  /// kept, it has the bundled substitutes for Helvetica, Times and Courier too.
   pdfa('pdfa', 'pdfa'),
 
   /// PDF ↔ office conversion (DOCX / PPTX / XLSX, both directions).

@@ -47,6 +47,12 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Added `fonts/OFL.txt`, the licences of the shipped faces, to what `dart run pdf_manipulator:setup` writes: add it to a precache list or file list of your own
 - Changed the web engine to download at `ensureInitialized()` or the first operation, where constructing a `Pdf` downloaded it
 - Changed the package download to 13 MB, from 24 MB: the vendored engines ship without their tests, docs and language bindings
+- Changed `convertToOffice` to throw `PdfUnsupported`, naming the limit, for an image over a size or scan limit, where it wrote the file without the image
+- Changed the message for a capability you left out to name it as `keep:` writes it, where it named a build flag of the engine
+- Fixed `convertToPdfA` under `keep: [pdfa]` refusing a font you gave in `PdfConfig.fonts`; it embeds it now
+- Fixed `render` without `extract` drawing the wrong characters for a Chinese, Japanese or Korean font the file does not embed; `render` grows by 0.9 MB
+- Changed `convertToPdfA` to draw a form field that has no appearance with your `PdfConfig.fonts`, and to throw `PdfFontMissing` when they hold no face for its font, where it took the bundled face
+- Fixed `flattenForms` throwing `PdfFontMissing` for a Greek or Cyrillic value, which the bundled sans draws
 - Changed the oldest browsers the web engine supports, now computed from what it calls: Chrome 92, Firefox 114 and Safari 15.4, with OPFS mode from Chrome 102, so a page on Chrome 92 to 101 needs the COOP and COEP headers or the Asyncify engine
 - Changed the Linux libraries, x64 and arm64, to need glibc 2.28, where 6.x releases needed 2.35; the systems are those Dart supports, and on arm64 the Dart SDK itself needs 2.34, as measured on Dart 3.14.0
 - Changed the release to hold no Android x86 library: no Flutter this package supports can ask for it (its Android builds are arm, arm64 and x64), so nothing downloaded it

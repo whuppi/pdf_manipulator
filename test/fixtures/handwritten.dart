@@ -4,6 +4,7 @@
 // truncated) and the uncompressed leak probe that only handwriting
 // can provide.
 
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -2666,6 +2667,62 @@ final Uint8List dctSeparationImagePdf = _imagePage(
         'BE4FF0CF8671B3E4AF58F0CF867EE7C95EB1E19F0CFDCF92BD63C33E19FB9F257C9FE19F'
         '0CFDCF92BD63C33E19FB9F257AC7867C33F73E4AF57F0CF8673B3E4AF943C33E19FB9F25'
         '7AC7867C33F73E4AF57F0CF8673B3E4AF58F0D786B3B3E4AFFD9>',
+  ),
+);
+
+/// A text field with a value and no appearance, in the form's Helvetica, on a
+/// page that draws no text: the field alone needs the font.
+final Uint8List unbuiltHelveticaFieldPdf = _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DR << /Font << /Helv 5 0 R >> >> /DA (/Helv 0 Tf 0 g) >> >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [4 0 R] >>',
+  '<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Hello) /Rect [50 150 150 170] /DA (/Helv 12 Tf 0 g) /F 4 >>',
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+]);
+
+/// A progressive CMYK JPEG up to its first scan.
+final Uint8List _cmykJpegHead = base64Decode(
+  '/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwAGBAUGBQQGBgUGBwcGCAoQCgoJCQoUDg8MEBcUGBgX'
+  'FBYWGh0lHxobIxwWFiAsICMmJykqKRkfLTAtKDAlKCko/8IAFAgAEAAQBEMRAE0RAFkRAEsR'
+  'AP/EABUAAQEAAAAAAAAAAAAAAAAAAAAH',
+);
+
+/// A page that draws a CMYK JPEG of [scans] scan headers and no scan data.
+Uint8List _cmykScansPage(int scans) {
+  final jpeg = [
+    ..._cmykJpegHead,
+    for (var i = 0; i < scans; i++) ...[0xFF, 0xDA, 0, 8, 1, 0, 0, 0, 0, 0],
+    0xFF,
+    0xD9,
+  ];
+  final hex = StringBuffer();
+  for (final byte in jpeg) {
+    hex.write(byte.toRadixString(16).padLeft(2, '0'));
+  }
+  return _imagePage(
+    _streamBody(
+      '/Type /XObject /Subtype /Image /Width 16 /Height 16 '
+          '/ColorSpace /DeviceCMYK /BitsPerComponent 8 '
+          '/Filter [/ASCIIHexDecode /DCTDecode]',
+      '$hex>',
+    ),
+  );
+}
+
+/// A CMYK JPEG of 10,000 scans, past the engine's limit.
+final Uint8List cmykScanLimitPdf = _cmykScansPage(10000);
+
+/// A CMYK JPEG that stops after its header: an image no decoder reads.
+final Uint8List cmykNoScanPdf = _cmykScansPage(0);
+
+/// An Indexed image whose colours would take 1.2 GB, over the engine's limit
+/// on a decoded image, in a stream of one byte.
+final Uint8List indexedSizeLimitPdf = _imagePage(
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 20000 /Height 20000 '
+        '/ColorSpace [/Indexed /DeviceRGB 1 <000000FFFFFF>] '
+        '/BitsPerComponent 8 /Filter /ASCIIHexDecode',
+    '00>',
   ),
 );
 

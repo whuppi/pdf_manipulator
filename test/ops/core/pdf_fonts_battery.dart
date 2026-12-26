@@ -531,6 +531,27 @@ void registerFontsTests(
         }, timeout: t(2));
       }
 
+      test('a flatten draws Greek and Cyrillic with the standard sans, no '
+          'fallback set', () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(formUtf16NamePdf)));
+        addTearDown(editor.dispose);
+        await editor
+            .field(_fieldName)
+            .setValue(PdfFormFieldValue.text('Привет κόσμε'));
+        await editor.flattenForms();
+        final sink = TestSink();
+        await editor.save(sink);
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        final text = await extractTextToString(
+          doc,
+          pages: const PdfPages.all(),
+        );
+        expect(text, contains('Привет'));
+        expect(text, contains('κόσμε'));
+      }, timeout: t(10));
+
       test('throws when no fallback covers them', () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(cjkListAndCaptionForm)));
@@ -584,6 +605,29 @@ void registerFontsTests(
         addTearDown(pdf.dispose);
         await flattenCjk(pdf);
       });
+
+      test('a PDF/A conversion with no standard fonts names the font a form '
+          'field needs', () async {
+        final pdf = createPdfWithFonts(
+          const PdfFonts(standard: PdfStandardFonts.none()),
+        );
+        addTearDown(pdf.dispose);
+        final editor = await pdf.edit(PdfInput(src(unbuiltHelveticaFieldPdf)));
+        addTearDown(editor.dispose);
+        await expectLater(
+          editor.convertToPdfA(),
+          throwsA(
+            isA<PdfFontMissing>()
+                .having((e) => e.op, 'op', 'convertToPdfA')
+                .having((e) => e.query.fontName, 'fontName', 'Helvetica')
+                .having(
+                  (e) => e.message,
+                  'message',
+                  contains('PdfConfig.fonts'),
+                ),
+          ),
+        );
+      }, timeout: t(2));
 
       test('is refused by a PDF/A conversion, and the same font without '
           'the flag is not', () async {
