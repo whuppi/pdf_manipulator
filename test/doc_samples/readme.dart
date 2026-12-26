@@ -12,7 +12,7 @@ abstract interface class AssetBytes {
 Future<void> oneShots(Pdf pdf) async {
   // dart format off
   // #region one_shots
-  final text = await pdf.readOnce(PdfFile(File('report.pdf'))).text();
+  print(await pdf.readOnce(PdfFile(File('report.pdf'))).text());
 
   final output = await FileSink.open(File('draft.pdf'));
   await pdf.editOnce(PdfFile(File('report.pdf')), output).addWatermark('DRAFT');
@@ -33,7 +33,7 @@ Future<void> awaitTask(
   final task = pdf.merge([firstPdf, secondPdf], output); // starts running
   try {
     await task;
-    final merged = output.takeBytes(); // success
+    print(output.takeBytes().length); // success
   } on PdfCancelled {
     // cancelled — the Pdf and everything else keep working
   }
@@ -91,7 +91,7 @@ Future<PdfSearchResults> readDocument(Pdf pdf, PdfInput input) async {
   final hits = await pdf.read(input, (doc) async {
     print('${doc.pageCount} pages · encrypted: ${doc.encryption != null}');
 
-    final text = await doc.text();
+    print(await doc.text());
     for (final field in await doc.formFields()) {
       print('${field.name}: ${field.kind.name} = ${field.value}');
     }

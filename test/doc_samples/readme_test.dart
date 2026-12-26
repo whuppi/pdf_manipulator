@@ -161,7 +161,8 @@ void main() {
   test('one read and one edit', () async {
     final dir = _temp();
     File('${dir.path}/report.pdf').writeAsBytesSync(_pages(1));
-    await _inFolder(dir, () => oneShots(pdf));
+    final printed = await _printed(() => _inFolder(dir, () => oneShots(pdf)));
+    expect(printed.single, contains('Page 1'));
     final draft = File('${dir.path}/draft.pdf').readAsBytesSync();
     final annotations = await pdf.readOnce(_input(draft)).annotations(0);
     expect(annotations, hasLength(1));
@@ -169,7 +170,10 @@ void main() {
 
   test('await a task', () async {
     final output = MemorySink();
-    await awaitTask(pdf, _input(_pages(1)), _input(_pages(2)), output);
+    final printed = await _printed(
+      () => awaitTask(pdf, _input(_pages(1)), _input(_pages(2)), output),
+    );
+    expect(int.parse(printed.single), greaterThan(0));
     expect(output.takeBytes(), isEmpty, reason: 'the sample takes the bytes');
   }, timeout: t(10));
 
@@ -279,6 +283,7 @@ void main() {
       }),
     );
     expect(lines, contains('2 pages · encrypted: false'));
+    expect(lines, contains(contains('no change in revenue')));
     expect(hits.hits.map((h) => h.page), [0, 1]);
     for (final page in [0, 1]) {
       final png = File('${dir.path}/page-$page.png').readAsBytesSync();
