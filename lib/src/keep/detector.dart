@@ -5,10 +5,17 @@
 // value or through an interface.
 //
 // The scan errs toward OVER-keeping (a same-named identifier anywhere in
-// the app keeps a capability the app never calls) — the app always works,
-// the binary is just less trimmed. A call site always spells the member
-// name in the text, including dynamic calls that resolution-based analysis
+// the app keeps a capability the app never calls), so it never drops a
+// capability that a call in the app names or may need for some file: the
+// worst case is a bigger binary. A call site always spells the member name
+// in the text, including dynamic calls that resolution-based analysis
 // silently skips. Users who want the exact minimum state `keep: [...]`.
+//
+// Two things it cannot know. The text a call draws is data: without
+// `render` there are no bundled faces, so text that the standard fonts cannot
+// write needs a face in `PdfConfig.fonts`. And an app that imports the
+// package only through another package's re-export shows no import, so
+// nothing is kept.
 //
 // Deliberately NOT built on package:analyzer: a runtime package must
 // never put the analyzer in a consumer's dependency graph (it fights
@@ -208,17 +215,23 @@ DetectorResult detectCapabilities(
   );
 }
 
-/// Renders [result]'s matches as `member (path:line)` entries, sorted —
+/// Renders [result]'s matches as `member (path:line)` entries, sorted, then
+/// each capability kept only because another may need it for some files —
 /// the shared shape for "why is this capability kept" output.
 String describeMatches(DetectorResult result) {
   final members = result.matchedMembers.toList()..sort();
-  return members
-      .map(
-        (m) => result.matchSites.containsKey(m)
-            ? '$m (${result.matchSites[m]})'
-            : m,
-      )
-      .join(', ');
+  final named = PdfCapability.expandRequires({
+    for (final e in PdfCapability.apiMembers.entries)
+      if (result.matchedMembers.contains(e.key.split('.').last)) e.value,
+  });
+  return [
+    for (final m in members)
+      result.matchSites.containsKey(m) ? '$m (${result.matchSites[m]})' : m,
+    for (final c in named)
+      for (final needed in c.mayNeed)
+        if (!named.contains(needed))
+          '${needed.wire} (${c.wire} may need it for some files)',
+  ].join(', ');
 }
 
 /// Replaces every comment in Dart [source] with same-length whitespace

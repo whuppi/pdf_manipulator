@@ -310,6 +310,21 @@ Future<String> read(Pdf pdf, PdfInput input) async =>
       });
     }
 
+    test('the log names the capability that brought it', () async {
+      final dir = _fixture({
+        'main.dart':
+            "import 'package:pdf_manipulator/pdf_manipulator.dart';\n\n"
+            'Future<void> use(dynamic on) => on.convertToPdfA();\n',
+      });
+      addTearDown(() => dir.deleteSync(recursive: true));
+
+      expect(
+        describeMatches(detectCapabilities(dir.path)),
+        'convertToPdfA (${p.join('lib', 'main.dart')}:3), '
+        'render (pdfa may need it for some files)',
+      );
+    });
+
     test('a keep list is not widened', () {
       expect(KeepConfig.parse(['office']).keep, {
         PdfCapability.office,
