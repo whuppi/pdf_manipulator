@@ -56,7 +56,7 @@ on any ignore comment).
 
 ## Who authors a commit
 
-A person authors a commit and answers for it: see https://github.com/whuppi/ci/blob/v15.0.0/docs/COMMIT_PEOPLE.md
+A person authors a commit and answers for it: see https://github.com/whuppi/ci/blob/v15.0.1/docs/COMMIT_PEOPLE.md
 
 ---
 

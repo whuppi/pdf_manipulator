@@ -30,4 +30,4 @@ jobs:
       contents: read        # labeler reads .github/labeler.yml + the PR file list
       issues: write         # assign maintainer on issue-opened events
       pull-requests: write  # apply labels, take the test labels off, post notices
-    uses: whuppi/ci/.github/workflows/triage.yml@v15.0.0
+    uses: whuppi/ci/.github/workflows/triage.yml@v15.0.1
