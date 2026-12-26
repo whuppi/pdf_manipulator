@@ -49,6 +49,8 @@ String _failure(Uint8List bytes) {
   try {
     bin.decodeResponse(bytes);
     return '';
+  } on PdfEngineFailed catch (e) {
+    return e.cause == null ? e.toString() : '$e (${e.cause})';
   } catch (e) {
     return e.toString();
   }
@@ -653,10 +655,38 @@ class _BlobUrls {
   void restore() => _probe.callMethod<JSAny?>('restore'.toJS);
 }
 
+/// Counts the workers the page starts and ends once it is first read, engines
+/// and the sync handle probe alike.
+final JSObject _workers = globalContext.callMethod<JSObject>(
+  'eval'.toJS,
+  r'''
+(() => {
+  const Real = globalThis.Worker;
+  const count = { started: 0, ended: 0 };
+  globalThis.Worker = class extends Real {
+    constructor(...args) {
+      super(...args);
+      count.started++;
+      this.counted = true;
+    }
+    terminate() {
+      if (this.counted) count.ended++;
+      this.counted = false;
+      super.terminate();
+    }
+  };
+  return count;
+})()
+'''
+      .toJS,
+);
+
 void registerWebLaneProtocolTests({
   required String Function() workerUrl,
   required PdfIoMode mode,
 }) {
+  // Read here, before any test runs, so every worker of the file is counted.
+  final workers = _workers;
   group('web lane protocol (${mode.name})', () {
     late WebExecutorBooter host;
 
@@ -670,10 +700,25 @@ void registerWebLaneProtocolTests({
     tearDown(() => WebExecutorBooter.transferBudget = kTransferBytes);
 
     group('a save to a slow or failing sink', () {
+      var turnover = '';
+
       /// An editor on the thousand-page fixture, whose save is a few chunks.
       Future<(WebExecutor, WebLease, int)> openLargeEditor() async {
         final executor = await host.boot() as WebExecutor;
         addTearDown(executor.terminate);
+        // A failed job says how much memory its worker had; printed only
+        // when the test fails.
+        final memory = EventStreamProviders.messageEvent
+            .forTarget(executor.js)
+            .listen((event) {
+              final m = event.data as JSObject?;
+              if (m == null || _type(m) != 'error') return;
+              printOnFailure(
+                'worker memory in bytes: now ${_num(m, 'mem')}, '
+                'peak ${_num(m, 'peak')}, held ${_num(m, 'held')}; $turnover',
+              );
+            });
+        addTearDown(memory.cancel);
         final lane = executor.beginLane() as WebLease;
         final source = src(fThousandPage);
         final opened = await lane.submit(
@@ -693,20 +738,24 @@ void registerWebLaneProtocolTests({
         return (executor, lane, handle);
       }
 
-      Future<JobResult> save(WebLease lane, int handle, _StallSink sink) =>
-          lane.submit(
-            Job(
-              jobId: 2,
-              request: bin.encodeRequest('editorSave', {
-                'handleId': handle,
-                ...codec.encodeSaveArgs(const PdfSave.full()),
-              }),
-              sources: const [],
-              sinks: [sink],
-              keepSources: const {},
-              holdGroupId: 1,
-            ),
-          );
+      Future<JobResult> save(WebLease lane, int handle, _StallSink sink) {
+        turnover =
+            'workers before this save: ${_num(workers, 'started')} started, '
+            '${_num(workers, 'ended')} ended';
+        return lane.submit(
+          Job(
+            jobId: 2,
+            request: bin.encodeRequest('editorSave', {
+              'handleId': handle,
+              ...codec.encodeSaveArgs(const PdfSave.full()),
+            }),
+            sources: const [],
+            sinks: [sink],
+            keepSources: const {},
+            holdGroupId: 1,
+          ),
+        );
+      }
 
       test('the main thread holds at most one chunk at a time', () async {
         final (executor, lane, handle) = await openLargeEditor();
@@ -750,7 +799,13 @@ void registerWebLaneProtocolTests({
         final saved = await save(lane, handle, sink);
         expect(_ok(saved.bytes), isFalse, reason: 'the sink refused a chunk');
         expect(_failure(saved.bytes), isNot(contains('cancelled')));
-        expect(sink.started, 1, reason: 'no chunk follows a refused one');
+        expect(
+          sink.started,
+          1,
+          reason:
+              'no chunk follows a refused one; the save said '
+              '${_failure(saved.bytes)}',
+        );
         if (mode == PdfIoMode.opfs) {
           await _until(
             () async => await _opfsFileCount(executor.opfsDir!) == before,
@@ -1016,6 +1071,46 @@ void registerWebLaneProtocolTests({
         ),
       );
       expect(_ok(opened.bytes), isTrue, reason: 'the next lease serves');
+    }, timeout: t(10));
+
+    test('a trap reaches the caller with what the worker said of it', () async {
+      final executor = await host.boot() as WebExecutor;
+      addTearDown(executor.terminate);
+      final lane = executor.beginLane() as WebLease;
+      final slow = SlowSource(minimalPdf);
+      final running = lane.submit(
+        Job(
+          jobId: 1,
+          request: _open(slow.length),
+          sources: [slow],
+          sinks: const [],
+          keepSources: const {},
+        ),
+      );
+      await slow.firstRead;
+      lane.deliver(
+        _msg('error', {
+          'lease': lane.lease.toJS,
+          'jobId': 1.toJS,
+          'message': 'unreachable executed'.toJS,
+          'trap': true.toJS,
+        }),
+      );
+      final result = await running;
+      slow.release();
+      expect(result.executorDied, isTrue);
+      expect(
+        () => bin.decodeResponse(result.bytes),
+        throwsA(
+          isA<PdfEngineFailed>()
+              .having(
+                (e) => e.message,
+                'message',
+                'internal error: engine operation panicked',
+              )
+              .having((e) => e.cause, 'cause', 'unreachable executed'),
+        ),
+      );
     }, timeout: t(10));
 
     test('the adapter drops every message of a replaced lease', () async {

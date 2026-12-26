@@ -776,7 +776,10 @@ class WebLease implements Lease, LanePhase {
           _finish(
             entry,
             JobResult(
-              buildErrorResponse('internal error: engine operation panicked'),
+              buildErrorResponse(
+                'internal error: engine operation panicked',
+                detail: _str(obj, 'message'),
+              ),
               const {},
               executorDied: true,
             ),

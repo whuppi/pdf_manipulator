@@ -188,23 +188,31 @@ Uint8List buildCancelledResponse() => Uint8List.fromList(const [2]);
 
 /// Builds an error response carrying [message] — used by lanes for
 /// transport-layer failures (worker init failed, pre-copy failed). [kind]
-/// is the error the caller decodes it as.
-/// Layout matches `ResponseWriter::error_kind`:
-/// `[0][kind][field_count 1 LE][message field]`.
+/// is the error the caller decodes it as; [detail] is the `cause` of a
+/// [WireErrorKind.engine] one. Layout matches `ResponseWriter::error_kind`,
+/// with the field a lane may add:
+/// `[0][kind][field_count, LE][message field][detail field]`.
 Uint8List buildErrorResponse(
   String message, {
   WireErrorKind kind = WireErrorKind.engine,
+  String? detail,
 }) {
-  final msg = utf8.encode(message);
   final out = BytesBuilder(copy: false)
     ..addByte(0)
     ..addByte(kind.code)
-    ..add(const [1, 0]) // field_count = 1 LE
-    ..addByte('message'.length)
-    ..add(utf8.encode('message'))
-    ..addByte(5) // string type
-    ..add(_u32le(msg.length))
-    ..add(msg);
+    ..add([detail == null ? 1 : 2, 0]); // field_count, LE
+  void field(String name, String value) {
+    final bytes = utf8.encode(value);
+    out
+      ..addByte(name.length)
+      ..add(utf8.encode(name))
+      ..addByte(5) // string type
+      ..add(_u32le(bytes.length))
+      ..add(bytes);
+  }
+
+  field('message', message);
+  if (detail != null) field('detail', detail);
   return out.takeBytes();
 }
 
