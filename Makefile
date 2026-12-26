@@ -1,7 +1,7 @@
 .PHONY: support support-write support-lock keep-rows check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses check-advisories bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux check-linux-glibc check-linux-unwind compile-windows compile-wasm compile-natives accept \
-       test test-pkg-native test-unit test-audit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
+       test test-pkg-native test-unit test-audit test-rust test-rust-run test-keep-set test-keep-set-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
        example-web-setup test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
        test-example test-example-matrix test-example-macos test-example-trimmed test-example-linux test-example-windows \
        test-example-android test-example-ios test-example-device \
@@ -795,6 +795,23 @@ endef
 test-rust:
 	@$(MAKE) --no-print-directory test-rust-run; rc=$$?; \
 	$(MAKE) --no-print-directory prune-target; exit $$rc
+
+# make test-keep-set KEEP=<id>  The engine's tests on one trimmed build: the
+#                 keep-sets of tool/keep_rows.tsv, `core` by default. Ends with
+#                 prune-target, pass or fail.
+KEEP ?= core
+test-keep-set:
+	@$(MAKE) --no-print-directory test-keep-set-run; rc=$$?; \
+	$(MAKE) --no-print-directory prune-target; exit $$rc
+
+test-keep-set-run: export CARGO_INCREMENTAL := 0
+test-keep-set-run: export CARGO_PROFILE_DEV_DEBUG := 0
+test-keep-set-run: export CARGO_PROFILE_TEST_DEBUG := 0
+test-keep-set-run: export CARGO_PROFILE_DEV_OPT_LEVEL := 1
+test-keep-set-run: export CARGO_PROFILE_TEST_OPT_LEVEL := 1
+test-keep-set-run:
+	$(ensure_nextest)
+	@DART="$(DART)" CARGO="$(CARGO)" NEXTEST_PROFILE="$(NEXTEST_PROFILE)" bash tool/test_keep_set.sh "$(KEEP)"
 
 test-rust-run:
 	$(ensure_nextest)
