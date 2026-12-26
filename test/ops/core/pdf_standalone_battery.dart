@@ -6,6 +6,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
 
@@ -498,6 +499,34 @@ void registerStandaloneTests(Pdf Function() createPdf) {
       expect(bytes[1], 0x4B);
     }, timeout: t(1));
 
+    test('copied WinAnsi codes read as their marks in text, search and Word '
+        'export', () async {
+      final pdf = createPdf();
+      final doc = await pdf.open(PdfInput(src(copiedWinAnsiCodesPdf)));
+      addTearDown(doc.dispose);
+      final text = await extractTextToString(doc, pages: const PdfPages.all());
+      expect(text, contains(winAnsiMarksLine));
+      expect(await doc.search(winAnsiMarksLine), hasLength(1));
+      await doc.dispose();
+
+      final sink = TestSink();
+      await pdf.convertToOffice(
+        PdfInput(src(copiedWinAnsiCodesPdf)),
+        sink,
+        format: PdfOfficeFormat.docx,
+      );
+      final body = ZipDecoder()
+          .decodeBytes(sink.takeBytes())
+          .findFile('word/document.xml')!;
+      final xml = utf8.decode(body.content as List<int>);
+      expect(xml, contains('It\u2019s'));
+      expect(
+        xml.runes.any((c) => c >= 0x80 && c <= 0x9F),
+        isFalse,
+        reason: 'a C1 control reached the Word file',
+      );
+    }, timeout: t(2));
+
     test('convertToOffice PPTX produces valid ZIP', () async {
       final pdf = createPdf();
       final sink = TestSink();
@@ -542,82 +571,73 @@ void registerStandaloneTests(Pdf Function() createPdf) {
       expect(String.fromCharCodes(pdfBytes.sublist(0, 5)), startsWith('%PDF'));
     }, timeout: t(1));
 
-    test(
-      'convertFromOffice DOCX fixed-layout table honors declared column widths',
-      () async {
-        // Issue #243: the fixture's 11 gridCol widths sum to 10.275 in on a
-        // 10 in usable landscape page, yet the engine laid the table out at
-        // ~3.4x that width — text runs out past x=2500 pt on a 792 pt page.
-        // Every column marker must land inside the page.
-        final pdf = createPdf();
-        final sink = TestSink();
-        await pdf.convertFromOffice(
-          src(buildWideTableDocx()),
-          sink,
-          format: PdfOfficeFormat.docx,
-        );
-        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
-        addTearDown(doc.dispose);
-        const pageWidthPt =
-            792.0; // 15840 twips landscape, as the DOCX declares
-        final lefts = <double>[];
-        var lastWidth = 0.0;
-        for (final marker in docxWideTableMarkers) {
-          final hits = await doc.search(marker, pages: const PdfPages.all());
-          expect(hits, hasLength(1), reason: '$marker: one hit expected');
-          final hit = hits.single;
-          // The buggy layout ran the row out to ~3074 pt on this page.
-          expect(
-            hit.bounds.x + hit.bounds.width,
-            lessThanOrEqualTo(pageWidthPt + 1),
-            reason:
-                '$marker spans to x=${hit.bounds.x + hit.bounds.width} — off the '
-                '$pageWidthPt pt page (declared widths ignored, issue #243)',
-          );
-          lefts.add(hit.bounds.x);
-          lastWidth = hit.bounds.width;
-        }
-        // "On the page" alone would also pass a content-sampled layout, so
-        // check the geometry: each column's left edge advances by its
-        // declared gridCol width times ONE scale factor. Identical prose in
-        // every cell makes a sampled layout step by equal gaps instead, and
-        // the 666-twip first column gives that away at once.
-        final scales = <double>[];
-        for (var i = 1; i < lefts.length; i++) {
-          final gap = lefts[i] - lefts[i - 1];
-          expect(
-            gap,
-            greaterThan(0),
-            reason: 'columns must advance left→right',
-          );
-          scales.add(gap / (docxWideTableGridCols[i - 1] / 20.0));
-        }
-        // The declared widths exceed the printable width, so the converter
-        // scales them down to fill it: the row must span most of the page.
-        // A layout that shrank every column (or fell back to the 20 pt
-        // minimum) would keep every marker on the page and still be wrong.
-        final rightEdge = lefts.last + lastWidth;
+    test('convertFromOffice DOCX fixed-layout table honors declared column widths', () async {
+      // Issue #243: the fixture's 11 gridCol widths sum to 10.275 in on a
+      // 10 in usable landscape page, yet the engine laid the table out at
+      // ~3.4x that width — text runs out past x=2500 pt on a 792 pt page.
+      // Every column marker must land inside the page.
+      final pdf = createPdf();
+      final sink = TestSink();
+      await pdf.convertFromOffice(
+        src(buildWideTableDocx()),
+        sink,
+        format: PdfOfficeFormat.docx,
+      );
+      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
+      const pageWidthPt = 792.0; // 15840 twips landscape, as the DOCX declares
+      final lefts = <double>[];
+      var lastWidth = 0.0;
+      for (final marker in docxWideTableMarkers) {
+        final hits = await doc.search(marker, pages: const PdfPages.all());
+        expect(hits, hasLength(1), reason: '$marker: one hit expected');
+        final hit = hits.single;
+        // The buggy layout ran the row out to ~3074 pt on this page.
         expect(
-          rightEdge - lefts.first,
-          greaterThanOrEqualTo(pageWidthPt * 0.75),
+          hit.bounds.x + hit.bounds.width,
+          lessThanOrEqualTo(pageWidthPt + 1),
           reason:
-              'the row spans only ${rightEdge - lefts.first} pt of the '
-              '$pageWidthPt pt page — declared widths were shrunk, not '
-              'honored (issue #243)',
+              '$marker spans to x=${hit.bounds.x + hit.bounds.width} — off the '
+              '$pageWidthPt pt page (declared widths ignored, issue #243)',
         );
-        final k = scales.reduce((a, b) => a + b) / scales.length;
-        for (var i = 0; i < scales.length; i++) {
-          expect(
-            scales[i],
-            closeTo(k, k * 0.03),
-            reason:
-                'column ${i + 1} width is not the declared gridCol scaled by '
-                'the table-wide factor $k (issue #243)',
-          );
-        }
-        await doc.dispose();
-      },
-      timeout: t(1),
-    );
+        lefts.add(hit.bounds.x);
+        lastWidth = hit.bounds.width;
+      }
+      // "On the page" alone would also pass a content-sampled layout, so
+      // check the geometry: each column's left edge advances by its
+      // declared gridCol width times ONE scale factor. Identical prose in
+      // every cell makes a sampled layout step by equal gaps instead, and
+      // the 666-twip first column gives that away at once.
+      final scales = <double>[];
+      for (var i = 1; i < lefts.length; i++) {
+        final gap = lefts[i] - lefts[i - 1];
+        expect(gap, greaterThan(0), reason: 'columns must advance left→right');
+        scales.add(gap / (docxWideTableGridCols[i - 1] / 20.0));
+      }
+      // The declared widths exceed the printable width, so the converter
+      // scales them down to fill it: the row must span most of the page.
+      // A layout that shrank every column (or fell back to the 20 pt
+      // minimum) would keep every marker on the page and still be wrong.
+      final rightEdge = lefts.last + lastWidth;
+      expect(
+        rightEdge - lefts.first,
+        greaterThanOrEqualTo(pageWidthPt * 0.75),
+        reason:
+            'the row spans only ${rightEdge - lefts.first} pt of the '
+            '$pageWidthPt pt page — declared widths were shrunk, not '
+            'honored (issue #243)',
+      );
+      final k = scales.reduce((a, b) => a + b) / scales.length;
+      for (var i = 0; i < scales.length; i++) {
+        expect(
+          scales[i],
+          closeTo(k, k * 0.03),
+          reason:
+              'column ${i + 1} width is not the declared gridCol scaled by '
+              'the table-wide factor $k (issue #243)',
+        );
+      }
+      await doc.dispose();
+    }, timeout: t(1));
   });
 }

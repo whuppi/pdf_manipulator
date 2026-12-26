@@ -82,8 +82,7 @@ final Uint8List fileIdPdf = _offsetPdf(
     // 3: page
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>',
   ],
-  trailerExtra:
-      '/ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>]',
+  trailerExtra: '/ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>]',
 );
 
 /// Three pages that each say which they are: the page at `i` shows the text
@@ -214,6 +213,30 @@ final Uint8List differencesPdf = _offsetPdf([
   _streamBody('', 'BT /F1 18 Tf 72 720 Td (DIFF ABC) Tj ET'),
   // 5: Helvetica with a /Differences encoding
   '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [65 /Euro /Aacute /bullet] >> >>',
+]);
+
+/// The line [copiedWinAnsiCodesPdf] shows: WinAnsi's curly marks and dash.
+const winAnsiMarksLine = 'It\u2019s \u201cso\u201d 1\u20132';
+
+/// One page showing [winAnsiMarksLine] in the codes of WinAnsiEncoding, in a
+/// font whose /ToUnicode maps every code to itself, as some writers do: read
+/// as written, its marks are C1 control codes.
+final Uint8List copiedWinAnsiCodesPdf = _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+  _streamBody(
+    '',
+    'BT /F1 18 Tf 72 720 Td <4974927320 93736F9420 319632> Tj ET',
+  ),
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 6 0 R >>',
+  _streamBody(
+    '',
+    '/CIDInit /ProcSet findresource begin 12 dict begin begincmap '
+        '/CMapName /X def /CMapType 2 def '
+        '1 begincodespacerange <00> <FF> endcodespacerange '
+        '1 beginbfrange <00> <FF> <0000> endbfrange endcmap end end',
+  ),
 ]);
 
 /// The word [symbolFontPdf] shows in Helvetica.
@@ -2017,13 +2040,15 @@ appearanceImagePdf = _appearancePage('<< $_stamp /AP << /N 5 0 R >> >>', [
 
 /// A stamp whose appearance fills a rectangle at half opacity, which PDF/A-1
 /// does not allow.
-final Uint8List appearanceAlphaPdf =
-    _appearancePage('<< $_stamp /AP << /N 5 0 R >> >>', [
-      _appearanceForm(
-        '/ExtGState << /G0 << /Type /ExtGState /ca 0.5 >> >>',
-        'q /G0 gs 1 0 0 rg 10 10 60 30 re f Q',
-      ),
-    ]);
+final Uint8List appearanceAlphaPdf = _appearancePage(
+  '<< $_stamp /AP << /N 5 0 R >> >>',
+  [
+    _appearanceForm(
+      '/ExtGState << /G0 << /Type /ExtGState /ca 0.5 >> >>',
+      'q /G0 gs 1 0 0 rg 10 10 60 30 re f Q',
+    ),
+  ],
+);
 
 /// A stamp whose rollover appearance alone writes in Helvetica, not embedded.
 final Uint8List appearanceRolloverPdf = _appearancePage(
@@ -2049,19 +2074,21 @@ final Uint8List appearanceNestedPdf = _appearancePage(
 
 /// A stamp whose appearance paints a tiling pattern that writes in Helvetica,
 /// not embedded.
-final Uint8List
-appearancePatternPdf = _appearancePage('<< $_stamp /AP << /N 5 0 R >> >>', [
-  _appearanceForm(
-    '/Pattern << /P1 6 0 R >>',
-    '/Pattern cs /P1 scn 0 0 100 60 re f',
-  ),
-  _streamBody(
-    '/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 50 30] '
-        '/XStep 50 /YStep 30 /Resources << /Font << /F1 7 0 R >> >>',
-    'BT /F1 10 Tf 5 10 Td (OK) Tj ET',
-  ),
-  _appearanceFont,
-]);
+final Uint8List appearancePatternPdf = _appearancePage(
+  '<< $_stamp /AP << /N 5 0 R >> >>',
+  [
+    _appearanceForm(
+      '/Pattern << /P1 6 0 R >>',
+      '/Pattern cs /P1 scn 0 0 100 60 re f',
+    ),
+    _streamBody(
+      '/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 50 30] '
+          '/XStep 50 /YStep 30 /Resources << /Font << /F1 7 0 R >> >>',
+      'BT /F1 10 Tf 5 10 Td (OK) Tj ET',
+    ),
+    _appearanceFont,
+  ],
+);
 
 /// A stamp whose appearance writes with a Type 3 font whose glyph procedure
 /// writes in Helvetica, not embedded.

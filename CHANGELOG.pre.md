@@ -33,6 +33,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed `convertToPdfA` to read a document's fonts once, where it walked every page again for each font it embedded, so a document with many fonts converts faster
 - Fixed a `sign`, `convertToOffice` or `convertXfaToAcroForm` that fails or is cancelled aborting its output twice
 - Fixed `removeFormField` not holding when the same save flattened: a later `flattenForms` drew the removed field's value into the page, and a flatten of another page kept the field, so removed data came back
+- Fixed `extractText`, `search` and `convertToOffice` dropping curly quotes and dashes, or giving control characters in their place, for a font that copies the codes of WinAnsiEncoding into Unicode or maps them to nothing, as many files made from Word do
 - Fixed the font subsets the engine embeds for Helvetica, Times and Courier being named `+Unknown`: each now keeps the name of its face after the tag, such as `+LiberationSans`
 - Fixed `convertToPdfA` skipping a font written inline in a page's resources: it refused the file as if the font were missing, or, beside an indirect font of the same name, returned a file marked PDF/A with the inline one not embedded
 - Fixed `flattenAnnotations` and `flattenForms` of one page drawing each form field that has an appearance twice, one copy over the other, as released versions did
