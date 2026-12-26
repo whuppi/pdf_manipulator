@@ -1657,6 +1657,32 @@ void registerDocTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(3));
 
+    // ── A freed object read beside an object stream ───────────────
+
+    // The engine looks up a freed object while it holds nothing it could wait
+    // on: each of these calls once never returned. The test's bound is what
+    // fails one that waits again.
+    for (final (place, trailer, page, resources) in const [
+      ('the info entry', '/Info 9 0 R', '/Contents 4 0 R', '<< >>'),
+      ('the content', '', '/Contents [4 0 R 9 0 R]', '<< >>'),
+      ('a form', '', '/Contents 4 0 R', '<< /XObject << /X 9 0 R >> >>'),
+      ('a font', '', '/Contents 4 0 R', '<< /Font << /F1 9 0 R >> >>'),
+      ('the annotations', '', '/Contents 4 0 R /Annots [9 0 R]', '<< >>'),
+      ('the catalog', '', '/Contents 4 0 R', '<< >>'),
+    ]) {
+      for (final MapEntry(key: call, value: run) in _calls.entries) {
+        test('$call answers when $place names a freed object', () async {
+          final bytes = _freedObject(
+            catalog: place == 'the catalog' ? '/Gone 9 0 R' : '',
+            trailer: trailer,
+            page: page,
+            resources: resources,
+          );
+          await run(createPdf(), () => src(bytes));
+        }, timeout: t(5));
+      }
+    }
+
     // ── Signatures ────────────────────────────────────────────────
 
     test('signatures empty for unsigned PDF', () async {
@@ -2253,6 +2279,80 @@ Uint8List _taggedDeep(int levels) {
     ...elements,
     '<< /Type /StructElem /S /P /P ${6 + levels} 0 R /Pg 3 0 R /K 0 >>',
   ]);
+}
+
+/// The calls of a document that read its objects, each on a fresh open.
+final _calls = <String, Future<void> Function(Pdf, DataSource Function())>{
+  'open': (pdf, source) => _openOnly(pdf, source()),
+  'extractText': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+    await extractTextToString(doc, pages: const PdfPages.all());
+  }),
+  'render': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+    await doc.bitmap(0, size: const PdfRenderSize.dpi(36));
+  }),
+  'search': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+    await doc.search('Hidden');
+  }),
+  'validatePdfA': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+    await doc.validatePdfA();
+  }),
+  'resave': (pdf, source) => pdf.resave(PdfInput(source()), TestSink()),
+  'merge as the first input': (pdf, source) =>
+      pdf.merge([PdfInput(source()), PdfInput(src(minimalPdf))], TestSink()),
+  'merge as a later input': (pdf, source) =>
+      pdf.merge([PdfInput(src(minimalPdf)), PdfInput(source())], TestSink()),
+};
+
+Future<void> _onDoc(
+  Pdf pdf,
+  DataSource source,
+  Future<void> Function(PdfDocument) run,
+) async {
+  final doc = await pdf.open(PdfInput(source));
+  try {
+    await run(doc);
+  } finally {
+    await doc.dispose();
+  }
+}
+
+/// A one-page file with an object stream, object 9 marked free and named from
+/// where the arguments put it.
+Uint8List _freedObject({
+  required String catalog,
+  required String trailer,
+  required String page,
+  required String resources,
+}) {
+  const content = 'BT /F1 12 Tf 10 10 Td (Hidden) Tj ET';
+  const members = '8 0 << /Kept true >>';
+  final objects = <String>[
+    '<< /Type /Catalog /Pages 2 0 R $catalog >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] $page /Resources $resources >>',
+    _stream('', content),
+    '<< /Type /ObjStm /N 1 /First 4 /Length 6 0 R >>\nstream\n$members\nendstream',
+    '${members.length}',
+  ];
+  final out = StringBuffer('%PDF-1.7\n');
+  final offsets = <int>[];
+  for (var i = 0; i < objects.length; i++) {
+    offsets.add(out.length);
+    out.write('${i + 1} 0 obj\n${objects[i]}\nendobj\n');
+  }
+  final table = out.length;
+  out.write('xref\n0 10\n0000000000 65535 f \n');
+  for (var number = 1; number < 10; number++) {
+    out.write(
+      number <= offsets.length
+          ? '${'${offsets[number - 1]}'.padLeft(10, '0')} 00000 n \n'
+          : '0000000000 00000 f \n',
+    );
+  }
+  out.write(
+    'trailer\n<< /Size 10 /Root 1 0 R $trailer >>\nstartxref\n$table\n%%EOF\n',
+  );
+  return latin1.encode(out.toString());
 }
 
 Future<void> _openOnly(Pdf pdf, DataSource source) async {
