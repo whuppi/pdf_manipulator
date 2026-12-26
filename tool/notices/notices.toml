@@ -276,8 +276,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 [[block]]
 names = ["Adobe Core 14 AFM metrics (the advances of the standard fonts)"]
 text = '''
-The glyph advances of the standard PDF fonts in src/fonts/font_dict.rs of the
-engine are taken from Adobe's Core 14 AFM files, Core14_AFMs.zip of
+The advance widths, vertical metrics and overhangs of the standard PDF fonts
+in src/fonts of the engine (std14_widths.rs, font_dict.rs, ink.rs and
+standard_overhang.rs) are taken from Adobe's Core 14 AFM files,
+Core14_AFMs.zip of
 https://download.macromedia.com/pub/developer/opentype/tech-notes/Core14_AFMs.zip
 (SPDX APAFML).
 

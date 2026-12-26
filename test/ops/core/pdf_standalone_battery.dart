@@ -6,6 +6,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
 
@@ -502,6 +503,34 @@ void registerStandaloneTests(Pdf Function() createPdf) {
       expect(bytes[0], 0x50); // PK header
       expect(bytes[1], 0x4B);
     }, timeout: t(1));
+
+    test('copied WinAnsi codes read as their marks in text, search and Word '
+        'export', () async {
+      final pdf = createPdf();
+      final doc = await pdf.open(PdfInput(src(copiedWinAnsiCodesPdf)));
+      addTearDown(doc.dispose);
+      final text = await extractTextToString(doc, pages: const PdfPages.all());
+      expect(text, contains(winAnsiMarksLine));
+      expect(await doc.search(winAnsiMarksLine), hasLength(1));
+      await doc.dispose();
+
+      final sink = TestSink();
+      await pdf.convertToOffice(
+        PdfInput(src(copiedWinAnsiCodesPdf)),
+        sink,
+        format: PdfOfficeFormat.docx,
+      );
+      final body = ZipDecoder()
+          .decodeBytes(sink.takeBytes())
+          .findFile('word/document.xml')!;
+      final xml = utf8.decode(body.content as List<int>);
+      expect(xml, contains('It\u2019s'));
+      expect(
+        xml.runes.any((c) => c >= 0x80 && c <= 0x9F),
+        isFalse,
+        reason: 'a C1 control reached the Word file',
+      );
+    }, timeout: t(2));
 
     test('convertToOffice PPTX produces valid ZIP', () async {
       final pdf = createPdf();

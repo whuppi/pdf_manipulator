@@ -216,6 +216,30 @@ final Uint8List differencesPdf = _offsetPdf([
   '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [65 /Euro /Aacute /bullet] >> >>',
 ]);
 
+/// The line [copiedWinAnsiCodesPdf] shows: WinAnsi's curly marks and dash.
+const winAnsiMarksLine = 'It\u2019s \u201cso\u201d 1\u20132';
+
+/// One page showing [winAnsiMarksLine] in the codes of WinAnsiEncoding, in a
+/// font whose /ToUnicode maps every code to itself, as some writers do: read
+/// as written, its marks are C1 control codes.
+final Uint8List copiedWinAnsiCodesPdf = _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+  _streamBody(
+    '',
+    'BT /F1 18 Tf 72 720 Td <4974927320 93736F9420 319632> Tj ET',
+  ),
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 6 0 R >>',
+  _streamBody(
+    '',
+    '/CIDInit /ProcSet findresource begin 12 dict begin begincmap '
+        '/CMapName /X def /CMapType 2 def '
+        '1 begincodespacerange <00> <FF> endcodespacerange '
+        '1 beginbfrange <00> <FF> <0000> endbfrange endcmap end end',
+  ),
+]);
+
 /// The word [symbolFontPdf] shows in Helvetica.
 const symbolFontMarker = 'SYMBOL';
 
