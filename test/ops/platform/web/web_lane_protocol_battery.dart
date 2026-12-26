@@ -352,6 +352,28 @@ dirProto.keys = async function* () {
 };
 ''';
 
+/// Worker prelude: removing a file that is not there throws a TypeError, as
+/// Safari 15.4 does where others throw NotFoundError.
+const _removesAsSafari154 = r'''
+const dirProtoRemoves = FileSystemDirectoryHandle.prototype;
+const remove = dirProtoRemoves.removeEntry;
+dirProtoRemoves.removeEntry = async function (name, options) {
+  try {
+    return await remove.call(this, name, options);
+  } catch (e) {
+    if (e.name === 'NotFoundError') throw new TypeError('Type error');
+    throw e;
+  }
+};
+''';
+
+/// Worker prelude: a removal is refused and the file stays.
+const _refusesRemoval = r'''
+FileSystemDirectoryHandle.prototype.removeEntry = async function () {
+  throw new DOMException('held by another', 'NoModificationAllowedError');
+};
+''';
+
 /// Worker prelude: every `opfsWriteAck` reaches the page 150 ms late and every
 /// `removeEntry` takes 400 ms longer, as a worker on a loaded machine does.
 const _slowDisk = r'''
@@ -1567,21 +1589,42 @@ void registerWebLaneProtocolTests({
         timeout: t(20),
       );
 
-      test('a reset that finds a file already gone still empties the '
-          'directory', () async {
-        // The directory lists a name that is removed before the reset
-        // reaches it, as a set-aside file's own removal can be.
-        final raw = await _RawWorker.take(host, prelude: _listsGhost);
+      for (final (label, prelude) in [
+        ('', _listsGhost),
+        (
+          ', where removing it throws a TypeError',
+          _removesAsSafari154 + _listsGhost,
+        ),
+      ]) {
+        test('a reset that finds a file already gone still empties the '
+            'directory$label', () async {
+          // The directory lists a name that is removed before the reset
+          // reaches it, as a set-aside file's own removal can be.
+          final raw = await _RawWorker.take(host, prelude: prelude);
+          addTearDown(raw.close);
+          raw.precopy(1, 1, 'pdf_executor_real', minimalPdf);
+          await raw.waitFor(_is('opfsWriteAck'));
+          raw.post('opfsDrop', {'lease': 1.toJS, 'jobId': 1.toJS});
+          raw.post('reset', {'lease': 1.toJS});
+          final end = await raw.waitFor(
+            (m) => _type(m) == 'resetDone' || _type(m) == 'error',
+          );
+          expect(_type(end), 'resetDone', reason: _str(end, 'message'));
+          expect(await _opfsFileCount(raw.directory), 0);
+        }, timeout: t(10));
+      }
+
+      test('a reset whose removal is refused fails with that error', () async {
+        final raw = await _RawWorker.take(host, prelude: _refusesRemoval);
         addTearDown(raw.close);
-        raw.precopy(1, 1, 'pdf_executor_real', minimalPdf);
+        raw.precopy(1, 1, 'pdf_executor_kept', minimalPdf);
         await raw.waitFor(_is('opfsWriteAck'));
-        raw.post('opfsDrop', {'lease': 1.toJS, 'jobId': 1.toJS});
         raw.post('reset', {'lease': 1.toJS});
         final end = await raw.waitFor(
           (m) => _type(m) == 'resetDone' || _type(m) == 'error',
         );
-        expect(_type(end), 'resetDone', reason: _str(end, 'message'));
-        expect(await _opfsFileCount(raw.directory), 0);
+        expect(_type(end), 'error');
+        expect(_str(end, 'message'), contains('held by another'));
       }, timeout: t(10));
 
       test('a create that does not answer is retried once on a fresh file, '
