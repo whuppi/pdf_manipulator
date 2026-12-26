@@ -1984,6 +1984,43 @@ void registerDocTests(Pdf Function() createPdf) {
       timeout: t(10),
     );
 
+    for (final (name, eol, pages) in const [
+      ('a page the table marks free is no page', ' \n', ['First']),
+      // PDFium, qpdf and Poppler reject a table of 21-byte entries.
+      (
+        'a free mark in a table of long entries is not believed',
+        ' \r\n',
+        ['First', 'Second'],
+      ),
+    ]) {
+      test(name, () async {
+        final pdf = createPdf();
+        final bytes = _freedPage(eol);
+        Future<void> holds(Uint8List data) async {
+          final doc = await pdf.open(PdfInput(src(data)));
+          addTearDown(doc.dispose);
+          expect((await pdf.info(PdfInput(src(data)))).pageCount, pages.length);
+          final text = await doc.text();
+          expect(text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty), pages);
+          await doc.dispose();
+        }
+
+        await holds(bytes);
+        final saved = TestSink();
+        await pdf.resave(PdfInput(src(bytes)), saved);
+        final resaved = saved.takeBytes();
+        await holds(resaved);
+        if (pages.length == 1) {
+          expect(_allText(resaved), isNot(contains('Second')));
+        }
+
+        final merged = TestSink();
+        await pdf.merge([PdfInput(src(bytes)), PdfInput(src(bytes))], merged);
+        final both = PdfInput(src(merged.takeBytes()));
+        expect((await pdf.info(both)).pageCount, pages.length * 2);
+      }, timeout: t(5));
+    }
+
     test(
       'two object streams that hold one note answer with the last',
       () async {
@@ -3158,6 +3195,38 @@ Uint8List _rebuilt(
 String _textPage({required int contents, required int font}) =>
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] '
     '/Resources << /Font << /F1 $font 0 R >> >> /Contents $contents 0 R >>';
+
+/// Two pages, the second marked free by the table and still in the file, its
+/// entries ending in [eol].
+Uint8List _freedPage(String eol) {
+  final objects = <String>[
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+    _textPage(contents: 5, font: 7),
+    _textPage(contents: 6, font: 7),
+    _stream('', 'BT /F1 12 Tf 10 10 Td (First) Tj ET'),
+    _stream('', 'BT /F1 12 Tf 10 10 Td (Second) Tj ET'),
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  final out = StringBuffer('%PDF-1.7\n');
+  final offsets = <int>[];
+  for (var i = 0; i < objects.length; i++) {
+    offsets.add(out.length);
+    out.write('${i + 1} 0 obj\n${objects[i]}\nendobj\n');
+  }
+  final table = out.length;
+  out.write('xref\n0 ${objects.length + 1}\n0000000000 65535 f$eol');
+  for (var i = 0; i < offsets.length; i++) {
+    out.write(
+      '${'${offsets[i]}'.padLeft(10, '0')} 00000 ${i == 3 ? 'f' : 'n'}$eol',
+    );
+  }
+  out.write(
+    'trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\n'
+    'startxref\n$table\n%%EOF\n',
+  );
+  return latin1.encode(out.toString());
+}
 
 Future<void> _openOnly(Pdf pdf, DataSource source) async {
   final doc = await pdf.open(PdfInput(source));
