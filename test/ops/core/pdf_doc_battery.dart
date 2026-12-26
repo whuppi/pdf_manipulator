@@ -1843,6 +1843,29 @@ void registerDocTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(5));
 
+    test(
+      'a page tree that counts too few keeps every page on a save',
+      () async {
+        final pdf = createPdf();
+        const names = ['First', 'Second', 'Third'];
+        final bytes = _fileOf([
+          '<< /Type /Catalog /Pages 2 0 R >>',
+          '<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 1 >>',
+          for (var i = 0; i < 3; i++) _textPage(contents: 6 + i, font: 9),
+          for (final name in names)
+            _stream('', 'BT /F1 12 Tf 10 10 Td ($name) Tj ET'),
+          '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        ]);
+        final sink = TestSink();
+        await pdf.resave(PdfInput(src(bytes)), sink);
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        expect((await doc.text()).split(RegExp(r'\s+')), containsAll(names));
+        await doc.dispose();
+      },
+      timeout: t(5),
+    );
+
     test('a ToUnicode map holding a byte that is no hex digit is read', () async {
       const map =
           'begincmap\n1 begincodespacerange <00> <FF> endcodespacerange\n'
@@ -2710,6 +2733,11 @@ Uint8List _rebuilt(
   '${bodies.join()}'
   'trailer\n<< /Size 20 /Root 1 0 R >>\nstartxref\n999999\n%%EOF\n',
 );
+
+/// A page of the tree at object 2 that draws [contents] with the font [font].
+String _textPage({required int contents, required int font}) =>
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] '
+    '/Resources << /Font << /F1 $font 0 R >> >> /Contents $contents 0 R >>';
 
 Future<void> _openOnly(Pdf pdf, DataSource source) async {
   final doc = await pdf.open(PdfInput(source));
