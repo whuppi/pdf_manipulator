@@ -1,0 +1,17 @@
+# The keep-sets the engine tests run on. Written by `make keep-rows`
+# from tool/keep_sets.dart; do not edit.
+# columns: id	class	why
+core	base	every capability dropped at once
+render	base	one capability alone
+signatures	base	one capability alone
+pdfa	base	one capability alone
+office	base	one capability alone
+extract	base	one capability alone
+pdfa-auto	base	what keep: auto gives an app that reaches only pdfa
+office-auto	base	what keep: auto gives an app that reaches only office
+no-render		
+no-signatures		
+no-pdfa		
+no-office		
+no-extract		
+all	base	every capability, with no test-only feature

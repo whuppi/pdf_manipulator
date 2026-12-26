@@ -1,4 +1,4 @@
-.PHONY: support support-write support-lock check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses check-advisories bench bench-gate \
+.PHONY: support support-write support-lock keep-rows check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses check-advisories bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux check-linux-glibc check-linux-unwind compile-windows compile-wasm compile-natives accept \
        test test-pkg-native test-unit test-audit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
@@ -48,8 +48,13 @@ SUPPORT_DART = bash $(CURDIR)/tool/support_dart.sh $(DART)
 support:
 	@DART="$(SUPPORT_DART)" bash tool/ci_tool.sh tool/support_matrix/support.sh check
 
-support-write:
+support-write: keep-rows
 	@DART="$(SUPPORT_DART)" bash tool/ci_tool.sh tool/support_matrix/support.sh write
+
+# make keep-rows     Writes tool/keep_rows.tsv, the keep-sets the engine tests
+#                     run on (tool/keep_sets.dart), one CI row each.
+keep-rows:
+	@rows=$$($(DART) tool/keep_sets.dart rows) && printf '%s\n' "$$rows" > tool/keep_rows.tsv
 
 # make support-lock   Reads the pinned maker tables and the seam folders and
 #                     writes tool/support.lock.json; needs the network. After
