@@ -2,6 +2,7 @@
   "jobs": [
     {"id": "rows-base", "class": "base", "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
     {"id": "rows-base-packages-write-on-forks", "class": "base", "grant": ["packages: write"], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
+    {"id": "rows-pairwise-packages-write-on-forks", "class": "pairwise", "grant": ["packages: write"], "stage": null, "waits_for": ["rows-base-packages-write-on-forks"], "same_repository": false, "one_at_a_time": false},
     {"id": "rows-portability-packages-write-on-forks", "class": "portability", "grant": ["packages: write"], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false}
   ]
 }

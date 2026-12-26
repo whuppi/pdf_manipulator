@@ -172,8 +172,24 @@ checks:
       keys: { cache-backend: ghcr, rust: true, rust-cache-key: test, rust-ghcr-target: true, free-disk-space: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
 
   check-keep-sets:
-    { group: pkg, title: Keep sets, kind: build, subject: source, world: linux, timeout_minutes: 60, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, rust: true, rust-cache-key: keepsets, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
+    group: pkg
+    title: Keep sets
+    world: linux
+    timeout_minutes: 60
+    permissions: *write
+    permissions_why: *why
+    on_forks: true
+    keys: { cache-backend: ghcr, rust: true, rust-cache-key: keepsets, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir }
+    proves:
+      - { name: compile, kind: build, subject: source }
+      - { name: tested-sets, kind: sync, subject: source, data: [tool/keep_rows.tsv], write: keep-rows }
+
+  # The engine's lib and integration tests on the trimmed builds, one row each:
+  # the lines of tool/keep_rows.tsv (tool/keep_sets.dart). A line of class base
+  # runs on every pull request, the others before a release.
+  test-keep-set:
+    { group: pkg, title: Keep set tests, kind: test, subject: product, world: keeps, timeout_minutes: 57, not_in_check: "fourteen engine suites, hours in sequence; the Checks rows run them", permissions: *write, permissions_why: *why, on_forks: true,
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: test, rust-ghcr-target: true, free-disk-space: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
 
   # The repo's walls read README.md, CHANGELOG.md and docs/, so the row keeps
   # every file (`unread: keep`).
@@ -344,6 +360,13 @@ checks:
 
 # One world per set of hosts a check runs on.
 worlds:
+  keeps:
+    factors:
+      check: { from: check }
+      host:  { from: runner, values: [linux] }
+      keep:
+        arg: KEEP
+        values_from: { file: tool/keep_rows.tsv, value: id, title: "{id}", class: class, keys: { rust-engine-key: "keep-{id}" } }
   linux:
     factors:
       check: { from: check }
@@ -444,6 +467,7 @@ rows:
   - { cell: linux/support/linux,                runner: ubuntu-24.04 }
   - { cell: linux/test-rust/linux,              runner: ubuntu-24.04 }
   - { cell: linux/check-keep-sets/linux,        runner: ubuntu-24.04 }
+  - { cell: keeps/test-keep-set/linux/*,        runner: ubuntu-24.04 }
   - { cell: linux/test-guards/linux,            runner: ubuntu-24.04 }
   - { cell: linux/verify-tarball/linux,         runner: ubuntu-24.04 }
   - { cell: linux/check-bindings/linux,         runner: ubuntu-24.04 }

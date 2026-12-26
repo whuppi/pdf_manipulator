@@ -144,7 +144,9 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `support` | sync | source | `tool/support.yaml` `tool/support.lock.json` | `support-write` | `support` | pkg: Support file (ubuntu-x64) |  |
 | `platforms` | outside | source |  |  | `platforms` | pkg: Platforms (ubuntu-x64) |  |
 | `test-rust` | test | product |  |  | `test-rust` | pkg: Rust tests (ubuntu-x64) |  |
-| `check-keep-sets` | build | source |  |  | `check-keep-sets` | pkg: Keep sets (ubuntu-x64) |  |
+| `compile` | build | source |  |  | `check-keep-sets` | pkg: Keep sets (ubuntu-x64) |  |
+| `tested-sets` | sync | source | `tool/keep_rows.tsv` | `keep-rows` | `check-keep-sets` | pkg: Keep sets (ubuntu-x64) |  |
+| `test-keep-set` | test | product |  |  | `test-keep-set` | pkg: Keep set tests core (ubuntu-x64); pkg: Keep set tests render (ubuntu-x64); pkg: Keep set tests signatures (ubuntu-x64); pkg: Keep set tests pdfa (ubuntu-x64); pkg: Keep set tests office (ubuntu-x64); pkg: Keep set tests extract (ubuntu-x64); pkg: Keep set tests pdfa-auto (ubuntu-x64); pkg: Keep set tests office-auto (ubuntu-x64); pkg: Keep set tests no-render (ubuntu-x64) [pairwise]; pkg: Keep set tests no-signatures (ubuntu-x64) [pairwise]; pkg: Keep set tests no-pdfa (ubuntu-x64) [pairwise]; pkg: Keep set tests no-office (ubuntu-x64) [pairwise]; pkg: Keep set tests no-extract (ubuntu-x64) [pairwise]; pkg: Keep set tests all (ubuntu-x64) |  |
 | `walls` | lint | source |  |  | `test-guards` | pkg: Guards (ubuntu-x64) |  |
 | `tracked-files` | lint | source |  |  | `test-guards` | pkg: Guards (ubuntu-x64) |  |
 | `ci-scripts` | test | source |  |  | `test-guards` | pkg: Guards (ubuntu-x64) |  |
@@ -181,6 +183,57 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `compile-linux` | build | artifact |  |  | `compile-linux` | compile: Linux (ubuntu-x64) | `.github/workflows/release.yml` |
 | `compile-wasm` | build | artifact |  |  | `compile-wasm` | compile: WASM (ubuntu-x64) | `.github/workflows/release.yml` |
 | `compile-windows` | build | artifact |  |  | `compile-windows` | compile: Windows (windows-x64) | `.github/workflows/release.yml` |
+
+## World: keeps
+
+14 combinations, 14 exist: tested 14.
+
+### `make test-keep-set`: each place, normal and with one thing changed
+
+| host | normal | render | signatures | pdfa | office | extract | pdfa-auto | office-auto | no-render | no-signatures | no-pdfa | no-office | no-extract | all |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| linux | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| pkg: Keep set tests core (ubuntu-x64) | `make test-keep-set` with cache-backend: ghcr, rust-cache-key: test, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, rust-engine-key: keep-core |
+| pkg: Keep set tests render (ubuntu-x64) | `make test-keep-set KEEP=render` with cache-backend: ghcr, rust-cache-key: test, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, rust-engine-key: keep-render |
+| pkg: Keep set tests signatures (ubuntu-x64) | `make test-keep-set KEEP=signatures` with cache-backend: ghcr, rust-cache-key: test, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, rust-engine-key: keep-signatures |
+| pkg: Keep set tests pdfa (ubuntu-x64) | `make test-keep-set KEEP=pdfa` with cache-backend: ghcr, rust-cache-key: test, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, rust-engine-key: keep-pdfa |
+| pkg: Keep set tests office (ubuntu-x64) | `make test-keep-set KEEP=office` with cache-backend: ghcr, rust-cache-key: test, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, rust-engine-key: keep-office |
+| pkg: Keep set tests extract (ubuntu-x64) | `make test-keep-set KEEP=extract` with cache-backend: ghcr, rust-cache-key: test, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, rust-engine-key: keep-extract |
+| pkg: Keep set tests pdfa-auto (ubuntu-x64) | `make test-keep-set KEEP=pdfa-auto` with cache-backend: ghcr, rust-cache-key: test, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, rust-engine-key: keep-pdfa-auto |
+| pkg: Keep set tests office-auto (ubuntu-x64) | `make test-keep-set KEEP=office-auto` with cache-backend: ghcr, rust-cache-key: test, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, rust-engine-key: keep-office-auto |
+| pkg: Keep set tests no-render (ubuntu-x64) [pairwise] | `make test-keep-set KEEP=no-render` with cache-backend: ghcr, rust-cache-key: test, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, rust-engine-key: keep-no-render |
+| pkg: Keep set tests no-signatures (ubuntu-x64) [pairwise] | `make test-keep-set KEEP=no-signatures` with cache-backend: ghcr, rust-cache-key: test, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, rust-engine-key: keep-no-signatures |
+| pkg: Keep set tests no-pdfa (ubuntu-x64) [pairwise] | `make test-keep-set KEEP=no-pdfa` with cache-backend: ghcr, rust-cache-key: test, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, rust-engine-key: keep-no-pdfa |
+| pkg: Keep set tests no-office (ubuntu-x64) [pairwise] | `make test-keep-set KEEP=no-office` with cache-backend: ghcr, rust-cache-key: test, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, rust-engine-key: keep-no-office |
+| pkg: Keep set tests no-extract (ubuntu-x64) [pairwise] | `make test-keep-set KEEP=no-extract` with cache-backend: ghcr, rust-cache-key: test, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, rust-engine-key: keep-no-extract |
+| pkg: Keep set tests all (ubuntu-x64) | `make test-keep-set KEEP=all` with cache-backend: ghcr, rust-cache-key: test, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, rust-engine-key: keep-all |
+
+<details>
+<summary>All 14 cells of keeps</summary>
+
+| Cell | Verdict | From |
+|---|---|---|
+| `keeps/test-keep-set/linux/core` | 🟩 tested | pkg: Keep set tests core (ubuntu-x64) |
+| `keeps/test-keep-set/linux/render` | 🟩 tested | pkg: Keep set tests render (ubuntu-x64) |
+| `keeps/test-keep-set/linux/signatures` | 🟩 tested | pkg: Keep set tests signatures (ubuntu-x64) |
+| `keeps/test-keep-set/linux/pdfa` | 🟩 tested | pkg: Keep set tests pdfa (ubuntu-x64) |
+| `keeps/test-keep-set/linux/office` | 🟩 tested | pkg: Keep set tests office (ubuntu-x64) |
+| `keeps/test-keep-set/linux/extract` | 🟩 tested | pkg: Keep set tests extract (ubuntu-x64) |
+| `keeps/test-keep-set/linux/pdfa-auto` | 🟩 tested | pkg: Keep set tests pdfa-auto (ubuntu-x64) |
+| `keeps/test-keep-set/linux/office-auto` | 🟩 tested | pkg: Keep set tests office-auto (ubuntu-x64) |
+| `keeps/test-keep-set/linux/no-render` | 🟩 tested | pkg: Keep set tests no-render (ubuntu-x64) [pairwise] |
+| `keeps/test-keep-set/linux/no-signatures` | 🟩 tested | pkg: Keep set tests no-signatures (ubuntu-x64) [pairwise] |
+| `keeps/test-keep-set/linux/no-pdfa` | 🟩 tested | pkg: Keep set tests no-pdfa (ubuntu-x64) [pairwise] |
+| `keeps/test-keep-set/linux/no-office` | 🟩 tested | pkg: Keep set tests no-office (ubuntu-x64) [pairwise] |
+| `keeps/test-keep-set/linux/no-extract` | 🟩 tested | pkg: Keep set tests no-extract (ubuntu-x64) [pairwise] |
+| `keeps/test-keep-set/linux/all` | 🟩 tested | pkg: Keep set tests all (ubuntu-x64) |
+
+</details>
 
 ## World: linux
 
