@@ -8,7 +8,9 @@ enum PdfSignatureStatus implements PdfWire {
   /// The covered bytes are the signed ones and the certificate's key verifies
   /// them. A valid signature does not mean the signer is trusted, the
   /// certificate is unrevoked, or the hash is strong; see
-  /// [PdfSignatureInfo.digest].
+  /// [PdfSignatureInfo.digest]. It also stays valid when something was
+  /// appended after it, [PdfUpdatesAfterSigning.other] included: see
+  /// [PdfSignatureInfo.updatesAfterSigning].
   valid('valid'),
 
   /// The covered bytes or the signature are not what was signed, or the
@@ -30,14 +32,12 @@ enum PdfSignatureStatus implements PdfWire {
 ///
 /// A later release may add a status: give a switch over this a `default`.
 enum PdfDocumentSignatureStatus implements PdfWire {
-  /// Every signature is [PdfSignatureStatus.valid] and one of them covers the
-  /// whole file.
+  /// Every signature verifies, and after each one the file holds at most later
+  /// signatures and validation data, or at most what that signature permits.
   valid('valid'),
 
-  /// Every signature is valid, but bytes were appended after the newest one,
-  /// so the pages shown may not be the pages signed. An honest update reports
-  /// this too: a long-term validation store (`/DSS`) added after signing is an
-  /// update like any other.
+  /// Every signature verifies, but after one of them the file holds more than
+  /// that: the pages may not be the pages that signer signed.
   changedAfterSigning('changedAfterSigning'),
 
   /// At least one signature is invalid.
@@ -47,6 +47,45 @@ enum PdfDocumentSignatureStatus implements PdfWire {
   notChecked('notChecked');
 
   const PdfDocumentSignatureStatus(this.wire);
+
+  @override
+  final String wire;
+}
+
+/// What was appended to the file after the revision a signature covers, from
+/// least to most.
+///
+/// A value means "this and everything above it in the list, and nothing else".
+/// The engine decides it by a list of the updates it allows, so
+/// [other] is also what it answers for an update it does not know.
+///
+/// A later release may tell more updates apart: give a switch over this a
+/// `default`.
+enum PdfUpdatesAfterSigning implements PdfWire {
+  /// Nothing: the signature covers the whole file.
+  none('none'),
+
+  /// Only validation data: a document security store (`/DSS`) or a document
+  /// time-stamp.
+  validationData('validationData'),
+
+  /// Later signatures, each with its field and its appearance, drawn on a page
+  /// or not. A drawn one can cover what the page showed.
+  signatures('signatures'),
+
+  /// Form field values, with what a viewer redraws for them. The engine does
+  /// not tell these apart yet: it answers [other].
+  formFilling('formFilling'),
+
+  /// Annotations added, changed or removed. The engine does not tell these
+  /// apart yet: it answers [other].
+  annotations('annotations'),
+
+  /// Something not recognized as one of the kinds above, so the pages may not
+  /// be the pages signed.
+  other('other');
+
+  const PdfUpdatesAfterSigning(this.wire);
 
   @override
   final String wire;
@@ -85,7 +124,9 @@ final class PdfSignatureInfo {
   /// Creates signature info.
   const PdfSignatureInfo({
     required this.status,
-    required this.coversWholeDocument,
+    required this.updatesAfterSigning,
+    this.permittedUpdates,
+    this.signedSizeBytes,
     this.digest,
     this.signerName,
     this.statedName,
@@ -98,10 +139,25 @@ final class PdfSignatureInfo {
   /// What the check of this signature found.
   final PdfSignatureStatus status;
 
-  /// Whether the signed ranges are the whole file but the signature's own
-  /// `/Contents` string. False for an earlier signature of a file signed
-  /// twice, and for a file changed after signing.
-  final bool coversWholeDocument;
+  /// What was appended to the file after the revision this signature covers.
+  /// [PdfUpdatesAfterSigning.other] when that cannot be told: a signature that
+  /// is not laid out as signed, or a file whose cross-reference table had to be
+  /// rebuilt.
+  final PdfUpdatesAfterSigning updatesAfterSigning;
+
+  /// The most the signer permits after this signature (its DocMDP level), or
+  /// null when it sets no limit.
+  final PdfUpdatesAfterSigning? permittedUpdates;
+
+  /// Size in bytes of the revision this signature covers: the first
+  /// [signedSizeBytes] bytes of the file are the document as signed. Null when
+  /// that cannot be told.
+  final int? signedSizeBytes;
+
+  /// Whether the signature covers the whole file: nothing was appended after
+  /// it.
+  bool get coversWholeDocument =>
+      updatesAfterSigning == PdfUpdatesAfterSigning.none;
 
   /// The hash the signature used; null when the signature cannot be read.
   /// See [PdfSignatureDigest.sha1].
@@ -131,7 +187,9 @@ final class PdfSignatureInfo {
   bool operator ==(Object other) =>
       other is PdfSignatureInfo &&
       other.status == status &&
-      other.coversWholeDocument == coversWholeDocument &&
+      other.updatesAfterSigning == updatesAfterSigning &&
+      other.permittedUpdates == permittedUpdates &&
+      other.signedSizeBytes == signedSizeBytes &&
       other.digest == digest &&
       other.signerName == signerName &&
       other.statedName == statedName &&
@@ -143,7 +201,9 @@ final class PdfSignatureInfo {
   @override
   int get hashCode => Object.hash(
     status,
-    coversWholeDocument,
+    updatesAfterSigning,
+    permittedUpdates,
+    signedSizeBytes,
     digest,
     signerName,
     statedName,
@@ -156,7 +216,9 @@ final class PdfSignatureInfo {
   @override
   String toString() =>
       'PdfSignatureInfo(status: ${status.name}, '
-      'coversWholeDocument: $coversWholeDocument, digest: ${digest?.name}, '
+      'updatesAfterSigning: ${updatesAfterSigning.name}, '
+      'permittedUpdates: ${permittedUpdates?.name}, '
+      'signedSizeBytes: $signedSizeBytes, digest: ${digest?.name}, '
       'signerName: $signerName, statedName: $statedName, '
       'signingTime: $signingTime, reason: $reason, location: $location, '
       'certificate: $certificate)';

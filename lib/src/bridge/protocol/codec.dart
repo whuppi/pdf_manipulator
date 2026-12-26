@@ -363,7 +363,19 @@ List<PdfSignatureInfo> decodeSignatures(Map<String, Object?> r) {
         m['status'],
         'signature status',
       ),
-      coversWholeDocument: m['coversWholeDocument']! as bool,
+      updatesAfterSigning: _enumByWireName(
+        PdfUpdatesAfterSigning.values,
+        m['updatesAfterSigning']! as String,
+        'updates after signing',
+      ),
+      permittedUpdates: m['permittedUpdates'] == null
+          ? null
+          : _enumByWireName(
+              PdfUpdatesAfterSigning.values,
+              m['permittedUpdates']! as String,
+              'permitted updates',
+            ),
+      signedSizeBytes: m['signedSizeBytes'] as int?,
       digest: digest == null
           ? null
           : _enumByWireName(PdfSignatureDigest.values, digest, 'digest'),

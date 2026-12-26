@@ -28,12 +28,19 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** `flattenForms` and `flattenAnnotations` no longer draw a signature field, which stays a field, signed or empty, where they drew its look and removed it → render the page if you need its picture
 - **Breaking:** `flattenForms` and `flattenAnnotations` throw `PdfFontMissing` for a value no font of the instance can draw, where they wrote `?` in its place → add a covering font to `PdfFonts.fallbacks`
 - **Breaking:** the web files are `pdf_manipulator_engine.js`, `pdf_manipulator_engine_manifest.json` and `pdf_manipulator_engine_bg.<n>.wasm` (`..._asyncify_bg.<n>.wasm`), where they were named `pdf_oxide`, and the native libraries carry the same name → run `flutter pub run pdf_manipulator:setup`, which removes the old files, and rename them in a service worker or host config
+- **Breaking:** `PdfSignatureInfo` is built with `updatesAfterSigning`, where it took `coversWholeDocument`, which is now read from it → pass `updatesAfterSigning: PdfUpdatesAfterSigning.none` where you passed `true`
+- Added `PdfSignatureInfo.updatesAfterSigning` (what was appended after the revision a signature covers), `permittedUpdates` (its DocMDP limit) and `signedSizeBytes` (where that revision ends)
 - Changed the operations that skip what they cannot read (`render`, `bitmap`, `extractImages`, text and search, open, compress and image reduction, save, resave and merge) to fail the whole job when what they would skip is past one of these limits; anything else they cannot read is skipped as before
 - Changed a file that points at itself to end in a typed error, where it could close the app
 - Added `isReadOnly` to `textField`, `checkbox`, `comboBox`, `radioGroup` and `pushButton` of the page builder: the person who opens the file cannot change a read-only field or click a read-only button
 - Changed the oldest browsers the web engine supports, now computed from what it calls: Chrome 92, Firefox 114 and Safari 15.4, with OPFS mode from Chrome 102, so a page on Chrome 92 to 101 needs the COOP and COEP headers or the Asyncify engine
 - Changed the first value set on each form field of a session to stop reading every field of the form, so filling a form of thousands of fields takes time in proportion to what you fill
 - Fixed `verifySignatures` accepting a forged copy of a signed file: content put beside a signature's `/Contents`, where no digest covers it, could change what the pages show, so a signature whose `/ByteRange` gap holds anything else is now invalid
+- Changed `verifySignatures` to answer `valid` when only later signatures and validation data follow a signature, and `changedAfterSigning` when anything else follows, even under a newer signature that covers it
+- Fixed a signature reading `valid` beside a reason, name or time written after it was signed; its dictionary must now stand inside the bytes it signs, or it is invalid
+- Fixed signatures in a file whose cross-reference table had to be rebuilt being judged valid; they are now `notChecked`
+- Fixed `signatures` missing a field that inherits its type or that the form does not list, and listing one signature twice when two fields share it
+- Fixed an encrypted save leaving the `/Contents` of any dictionary that had the two keys of a signature unencrypted, such as an annotation's note
 - Fixed two faults with encrypted files from other tools: a good signature in one read as invalid, and one whose update trailer writes its `/ID` as raw bytes failed to open with `PdfPasswordRequired`
 - Fixed reading and saving a document with thousands of pages under one node of its page tree taking time with the square of the page count
 - Changed the download of a release file to stop past 512 MiB or 15 minutes an attempt, and to refuse a redirect off https; the error that ends the build repeats why a download was refused

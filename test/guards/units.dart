@@ -94,6 +94,7 @@ const units = <String, String>{
   'rows': 'tally',
   'sampleRows': 'tally',
   'size': 'points',
+  'signedSizeBytes': 'bytes',
   'sizeBytes': 'bytes',
   'start': 'index',
   'to': 'index',

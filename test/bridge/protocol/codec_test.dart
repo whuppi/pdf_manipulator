@@ -294,7 +294,9 @@ void main() {
         'signatures': [
           {
             'status': 'valid',
-            'coversWholeDocument': true,
+            'updatesAfterSigning': 'none',
+            'permittedUpdates': 'formFilling',
+            'signedSizeBytes': 42,
             'digest': 'sha256',
             'signerName': 'Alice',
             'statedName': 'Alice A.',
@@ -312,7 +314,9 @@ void main() {
       expect(sigs, [
         PdfSignatureInfo(
           status: PdfSignatureStatus.valid,
-          coversWholeDocument: true,
+          updatesAfterSigning: PdfUpdatesAfterSigning.none,
+          permittedUpdates: PdfUpdatesAfterSigning.formFilling,
+          signedSizeBytes: 42,
           digest: PdfSignatureDigest.sha256,
           signerName: 'Alice',
           statedName: 'Alice A.',
@@ -333,13 +337,13 @@ void main() {
     test('absent keys stay null', () {
       final sigs = decodeSignatures({
         'signatures': [
-          {'status': 'notChecked', 'coversWholeDocument': false},
+          {'status': 'notChecked', 'updatesAfterSigning': 'other'},
         ],
       });
       expect(sigs, const [
         PdfSignatureInfo(
           status: PdfSignatureStatus.notChecked,
-          coversWholeDocument: false,
+          updatesAfterSigning: PdfUpdatesAfterSigning.other,
         ),
       ]);
     });

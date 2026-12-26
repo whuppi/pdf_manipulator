@@ -2133,6 +2133,210 @@ void registerDocTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
+    Future<Uint8List> signedOnce(Pdf pdf) =>
+        signWith(pdf, const PdfSigningCredentials.pem(testCertPem, testKeyPem));
+
+    /// The first signature's account of what followed it, and the document's.
+    Future<(PdfUpdatesAfterSigning, PdfDocumentSignatureStatus?)> after(
+      Pdf pdf,
+      Uint8List file,
+    ) async {
+      final doc = await pdf.open(PdfInput(src(file)));
+      addTearDown(doc.dispose);
+      final first = (await doc.signatures()).first;
+      final status = await doc.verifySignatures();
+      await doc.dispose();
+      return (first.updatesAfterSigning, status);
+    }
+
+    Future<Uint8List> signAgain(Pdf pdf, Uint8List file) async {
+      final sink = TestSink();
+      await pdf.sign(
+        PdfInput(src(file)),
+        sink,
+        credentials: const PdfSigningCredentials.pem(testCertPem, testKeyPem),
+      );
+      return sink.takeBytes();
+    }
+
+    Future<Uint8List> appended(
+      Pdf pdf,
+      Uint8List file,
+      Future<void> Function(PdfEditor editor) edit,
+    ) async {
+      final editor = await pdf.edit(PdfInput(src(file)));
+      addTearDown(editor.dispose);
+      await edit(editor);
+      final sink = TestSink();
+      await editor.save(sink, save: const PdfSave.incremental());
+      await editor.dispose();
+      return sink.takeBytes();
+    }
+
+    test('a fresh signature has nothing after it', () async {
+      final pdf = createPdf();
+      final signed = await signedOnce(pdf);
+      final doc = await pdf.open(PdfInput(src(signed)));
+      addTearDown(doc.dispose);
+      final signature = (await doc.signatures()).single;
+      expect(signature.updatesAfterSigning, PdfUpdatesAfterSigning.none);
+      expect(signature.coversWholeDocument, isTrue);
+      expect(signature.signedSizeBytes, signed.length);
+      expect(signature.permittedUpdates, isNull);
+      await doc.dispose();
+    }, timeout: t(1));
+
+    test('a validation store appended is validation data', () async {
+      final pdf = createPdf();
+      final signed = await signedOnce(pdf);
+      final catalog = catalogNumber(signed);
+      final body = objectBody(signed, catalog);
+      final updated = appendUpdate(signed, {
+        catalog: '${body.substring(0, body.lastIndexOf('>>'))} /DSS << >> >>',
+      });
+      expect(await after(pdf, updated), (
+        PdfUpdatesAfterSigning.validationData,
+        PdfDocumentSignatureStatus.valid,
+      ));
+    }, timeout: t(1));
+
+    test('a second signature is a signature, drawn or not', () async {
+      final pdf = createPdf();
+      final twice = await signAgain(pdf, await signedOnce(pdf));
+      expect(await after(pdf, twice), (
+        PdfUpdatesAfterSigning.signatures,
+        PdfDocumentSignatureStatus.valid,
+      ));
+      // Draws the second widget's box. Its own signature no longer holds,
+      // and the first one's account of the update is the same.
+      final text = latin1.decode(twice);
+      final at = text.lastIndexOf('/Rect [0 0 0 0]');
+      final drawn = Uint8List.fromList(twice)
+        ..setRange(at, at + 15, latin1.encode('/Rect [0 0 9 9]'));
+      final (updates, status) = await after(pdf, drawn);
+      expect(updates, PdfUpdatesAfterSigning.signatures);
+      expect(status, PdfDocumentSignatureStatus.invalid);
+    }, timeout: t(1));
+
+    test('a form filled after signing is not recognized', () async {
+      final pdf = createPdf();
+      final signed = await signAgain(pdf, fFormFields);
+      final filled = await appended(
+        pdf,
+        signed,
+        (editor) => editor
+            .field('fullname')
+            .setValue(const PdfFormFieldValue.text('Ada')),
+      );
+      expect(await after(pdf, filled), (
+        PdfUpdatesAfterSigning.other,
+        PdfDocumentSignatureStatus.changedAfterSigning,
+      ));
+    }, timeout: t(1));
+
+    test('an annotation added after signing is not recognized', () async {
+      final pdf = createPdf();
+      final signed = await signedOnce(pdf);
+      final page = pageNumber(signed);
+      final body = objectBody(signed, page);
+      final annotated = appendUpdate(signed, {
+        page: body.replaceFirst('/Annots [', '/Annots [90 0 R '),
+        90: '<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] >>',
+      });
+      expect(await after(pdf, annotated), (
+        PdfUpdatesAfterSigning.other,
+        PdfDocumentSignatureStatus.changedAfterSigning,
+      ));
+    }, timeout: t(1));
+
+    test('a page replaced and then signed again is a change', () async {
+      final pdf = createPdf();
+      final signed = await signedOnce(pdf);
+      final replaced = appendUpdate(signed, {
+        pageNumber(signed):
+            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>',
+      });
+      expect(await after(pdf, await signAgain(pdf, replaced)), (
+        PdfUpdatesAfterSigning.other,
+        PdfDocumentSignatureStatus.changedAfterSigning,
+      ));
+    }, timeout: t(1));
+
+    test('words changed after signing are not shown as signed', () async {
+      final pdf = createPdf();
+      final signed = await signedOnce(pdf);
+      final (id, body) = signatureObject(signed);
+      final forged = appendUpdate(signed, {
+        id: body.replaceFirst('/ByteRange', '/Reason (other) /ByteRange'),
+      });
+      final doc = await pdf.open(PdfInput(src(forged)));
+      addTearDown(doc.dispose);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.invalid);
+      final signature = (await doc.signatures()).single;
+      expect(signature.status, PdfSignatureStatus.invalid);
+      expect(signature.reason, isNot('other'));
+      await doc.dispose();
+    }, timeout: t(1));
+
+    test('a change then signed over is not an untouched file', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(await signedOnce(pdf))));
+      addTearDown(editor.dispose);
+      await editor.setMetadata((await editor.metadata()).copyWith(title: 'x'));
+      final changed = TestSink();
+      await editor.save(changed, save: const PdfSave.incremental());
+      await editor.dispose();
+      final twice = TestSink();
+      await pdf.sign(
+        PdfInput(src(changed.takeBytes())),
+        twice,
+        credentials: const PdfSigningCredentials.pem(testCertPem, testKeyPem),
+      );
+
+      final doc = await pdf.open(PdfInput(src(twice.takeBytes())));
+      addTearDown(doc.dispose);
+      expect(
+        await doc.verifySignatures(),
+        PdfDocumentSignatureStatus.changedAfterSigning,
+      );
+      await doc.dispose();
+    }, timeout: t(1));
+
+    test('a file whose table is rebuilt is not checked', () async {
+      final pdf = createPdf();
+      final signed = await signedOnce(pdf);
+      final broken = Uint8List.fromList([
+        ...signed,
+        ...'startxref\n999999999\n%%EOF\n'.codeUnits,
+      ]);
+      final doc = await pdf.open(PdfInput(src(broken)));
+      addTearDown(doc.dispose);
+      expect(
+        await doc.verifySignatures(),
+        PdfDocumentSignatureStatus.notChecked,
+      );
+      final signature = (await doc.signatures()).single;
+      expect(signature.status, PdfSignatureStatus.notChecked);
+      await doc.dispose();
+    }, timeout: t(1));
+
+    test('a signature the form no longer lists is still listed', () async {
+      final pdf = createPdf();
+      final signed = await signedOnce(pdf);
+      final unlisted = appendUpdate(signed, {
+        catalogNumber(signed):
+            '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] >> >>',
+      });
+      final doc = await pdf.open(PdfInput(src(unlisted)));
+      addTearDown(doc.dispose);
+      expect(await doc.signatures(), hasLength(1));
+      expect(
+        await doc.verifySignatures(),
+        PdfDocumentSignatureStatus.changedAfterSigning,
+      );
+      await doc.dispose();
+    }, timeout: t(1));
+
     test('a forgery whose signed bytes still match is invalid', () async {
       final pdf = createPdf();
       final signed = await signWith(
