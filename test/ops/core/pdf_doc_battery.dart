@@ -13,6 +13,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:image/image.dart' as img;
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
@@ -1718,6 +1719,94 @@ void registerDocTests(Pdf Function() createPdf) {
       }
     }
 
+    test(
+      'content an update deleted is not read, drawn or written back',
+      () async {
+        final pdf = createPdf();
+        final kept = _deletedByUpdate();
+        Matcher gone() => isNot(
+          anyOf(
+            contains('DELETEDSECRET'),
+            contains('DELETEDNOTE'),
+            contains('DELETEDVALUE'),
+          ),
+        );
+
+        final doc = await pdf.open(PdfInput(src(kept)));
+        addTearDown(doc.dispose);
+        expect(await doc.text(), allOf(gone(), contains('KEPTTEXT')));
+        expect((await doc.annotations(0)).map((a) => a.contents), isEmpty);
+        expect(
+          (await doc.formFields()).map((f) => '${f.value}').join(),
+          gone(),
+        );
+        final drawn = await doc.bitmap(0, size: const PdfRenderSize.dpi(72));
+        final pixels = img.decodePng(drawn.bytes)!;
+        expect(
+          pixels.every((p) => p.r == 255 && p.g == 255 && p.b == 255),
+          isTrue,
+          reason: 'a blank page',
+        );
+        await doc.dispose();
+
+        Future<void> writesNone(
+          String call,
+          Future<void> Function(TestSink sink) write,
+        ) async {
+          final sink = TestSink();
+          await write(sink);
+          final saved = sink.takeBytes();
+          expect(_allText(saved), gone(), reason: call);
+          expect(_allText(saved), contains('KEPTTEXT'), reason: call);
+        }
+
+        await writesNone(
+          'resave',
+          (sink) => pdf.resave(PdfInput(src(kept)), sink),
+        );
+        await writesNone(
+          'merge as the first input',
+          (sink) =>
+              pdf.merge([PdfInput(src(kept)), PdfInput(src(minimalPdf))], sink),
+        );
+        await writesNone(
+          'merge as a later input',
+          (sink) =>
+              pdf.merge([PdfInput(src(minimalPdf)), PdfInput(src(kept))], sink),
+        );
+        await writesNone('a save after an edit', (sink) async {
+          final editor = await pdf.edit(PdfInput(src(kept)));
+          addTearDown(editor.dispose);
+          await editor.rotatePages(by: PdfRotation.r90);
+          await editor.save(sink);
+          await editor.dispose();
+        });
+        for (final area in const [
+          PdfRect(x: 120, y: 80, width: 30, height: 10),
+          PdfRect(x: 5, y: 45, width: 190, height: 18),
+        ]) {
+          await writesNone(
+            'redact $area',
+            (sink) => pdf.editOnce(PdfInput(src(kept)), sink).redact(0, [area]),
+          );
+        }
+
+        // An incremental save keeps the old bytes, and its table says free.
+        final sink = TestSink();
+        final editor = await pdf.edit(PdfInput(src(kept)));
+        addTearDown(editor.dispose);
+        await editor.rotatePages(by: PdfRotation.r90);
+        await editor.save(sink, save: const PdfSave.incremental());
+        await editor.dispose();
+        final updated = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(updated.dispose);
+        expect(await updated.text(), allOf(gone(), contains('KEPTTEXT')));
+        expect(await updated.annotations(0), isEmpty);
+        await updated.dispose();
+      },
+      timeout: t(10),
+    );
+
     test('a ToUnicode map holding a byte that is no hex digit is read', () async {
       const map =
           'begincmap\n1 begincodespacerange <00> <FF> endcodespacerange\n'
@@ -2508,6 +2597,58 @@ Uint8List _xfaAndXmp({required String before}) {
     _stream('', '$before$template'),
     _stream('/Type /Metadata /Subtype /XML', '$before$packet'),
   ]);
+}
+
+/// [bytes] as text, with every stream that inflates beside it.
+String _allText(Uint8List bytes) {
+  final raw = latin1.decode(bytes);
+  final out = StringBuffer(raw);
+  for (final match in RegExp(r'stream\r?\n').allMatches(raw)) {
+    final end = raw.indexOf('endstream', match.end);
+    if (end < 0 || !raw.startsWith('x', match.end)) continue;
+    out.write(
+      latin1.decode(
+        const ZLibDecoder().decodeBytes(
+          Uint8List.sublistView(bytes, match.end, end),
+        ),
+      ),
+    );
+  }
+  return out.toString();
+}
+
+/// Two pages, whose first page's content, note and field widget a second
+/// section of the table marks free, their bodies still in the file and the
+/// page and field still naming them.
+Uint8List _deletedByUpdate() {
+  String line(String text) => 'BT /F1 12 Tf 10 50 Td ($text) Tj ET';
+  const fonts = '/Resources << /Font << /F1 5 0 R >> >>';
+  final objects = <String>[
+    '<< /Type /Catalog /Pages 2 0 R /AcroForm 6 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 10 0 R] /Count 2 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] $fonts /Contents 4 0 R /Annots [7 0 R 9 0 R] >>',
+    _stream('', line('DELETEDSECRET')),
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Fields [8 0 R] >>',
+    '<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents (DELETEDNOTE) >>',
+    '<< /FT /Tx /T (f) /Kids [9 0 R] >>',
+    '<< /Type /Annot /Subtype /Widget /Parent 8 0 R /Rect [40 10 90 30] /P 3 0 R /V (DELETEDVALUE) >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] $fonts /Contents 11 0 R >>',
+    _stream('', line('KEPTTEXT')),
+  ];
+  final base = _fileOf(objects);
+  final out = StringBuffer(latin1.decode(base));
+  final before = latin1.decode(base).lastIndexOf('\nxref\n') + 1;
+  final update = out.length;
+  out.write('xref\n');
+  for (final number in [4, 7, 9]) {
+    out.write('$number 1\n0000000000 00001 f \n');
+  }
+  out.write(
+    'trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Prev $before >>\n'
+    'startxref\n$update\n%%EOF\n',
+  );
+  return latin1.encode(out.toString());
 }
 
 Future<void> _openOnly(Pdf pdf, DataSource source) async {
