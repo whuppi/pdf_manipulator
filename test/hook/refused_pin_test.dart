@@ -1,5 +1,7 @@
 // What a refused release file leaves behind: its reason in the receipt, and in
 // the error that ends the build.
+//
+// io-exempt: serves a release file and reads the receipt the hook writes.
 
 @TestOn('vm')
 library;
