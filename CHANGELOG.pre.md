@@ -28,7 +28,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - **Breaking:** the web engine refuses to run on web files of another version than your app, or with no setup record, where 6.0.16-dev.0 only warned and 6.0.9 said nothing; the first operation throws `PdfUnsupported` naming the command → run `dart run pdf_manipulator:setup` after every upgrade and deploy `pdf_manipulator_setup.json` with the other files
 - **Breaking:** `convertToPdfA` returns a `PdfAConversionReport`, the level it claims and each fix with its kind and the clauses of the standard it cleared, where it returned nothing, and it never returns a file it has not claimed → read the result instead of validating the file, when the conversion is the last edit before the save and the save does not encrypt
 - **Breaking:** `PdfError` is no longer `sealed`, so a later release can add errors, has three new subtypes (`PdfFontMissing`, `PdfFontNotEmbeddable`, `PdfAConversionRefused`), and every subtype is `final` → give a `switch` expression over it a default and a `switch` statement a `default` that rethrows, since a statement still compiles without one, and do not extend or implement a subtype
-- **Breaking:** builder and office-import text a standard font cannot encode is drawn from `PdfConfig.fonts` in every path (paragraphs, tables, headers, watermarks, free text, form fields), where it was written as `?`, and a character no face covers throws `PdfFontMissing`, and a script that needs shaping throws `PdfUnsupported` → add a fallback that covers the text
+- **Breaking:** builder and office-import text a standard font cannot encode is drawn from `PdfConfig.fonts` in every path (paragraphs, tables, headers, watermarks, free text, form fields), where it was written as `?` (`convertFromOffice` also drew a blank box, or a straight quote for a curly one), and a character no face covers throws `PdfFontMissing`, and a script that needs shaping throws `PdfUnsupported` → add a fallback that covers the text
 - **Breaking:** `flattenAnnotations` flattens the stamps `addStamp` and `addImageStamp` added earlier in the same session too, and draws a field value set in it, where it left the stamps as annotations and drew the old value; an annotation added after it stays one → to keep a stamp live, add it after the flatten
 - **Breaking:** `flattenForms` and `flattenAnnotations` no longer draw a signature field, which stays a field, signed or empty, where they drew its look and removed it → render the page if you need its picture
 - **Breaking:** `flattenForms` and `flattenAnnotations` throw `PdfFontMissing` for a value no font of the instance can draw, where they wrote `?` in its place → add a covering font to `PdfFonts.fallbacks`
@@ -44,6 +44,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Changed the operations that skip what they cannot read (`render`, `bitmap`, `extractImages`, text and search, open, compress and image reduction, save, resave and merge) to fail the whole job when what they would skip is past one of these limits; anything else they cannot read is skipped as before
 - Changed a file that points at itself to end in a typed error, where it could close the app
 - Added `isReadOnly` to `textField`, `checkbox`, `comboBox`, `radioGroup` and `pushButton` of the page builder: the person who opens the file cannot change a read-only field or click a read-only button
+- Added the `sanitize` categories `.webLinks`, `.externalActions` and `.multimedia`, for web and mail links, actions that reach outside the document, and sound, movie, 3D and rich media
 - Changed `PdfRenderFormat.png()`, `.rgba()` and the `PdfStandardFonts` choices to compare by value, so ones built without `const` are equal, and a format prints its name
 - Added `fonts/OFL.txt`, the licences of the shipped faces, to what `dart run pdf_manipulator:setup` writes: add it to a precache list or file list of your own
 - Changed the web engine to download at `ensureInitialized()` or the first operation, where constructing a `Pdf` downloaded it
@@ -82,7 +83,6 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Fixed a signature reading `valid` beside a reason, name or time written after it was signed; its dictionary must now stand inside the bytes it signs, or it is invalid
 - Fixed signatures in a file whose cross-reference table had to be rebuilt being judged valid; they are now `notChecked`
 - Fixed `signatures` missing a field that inherits its type or that the form does not list, and listing one signature twice when two fields share it
-- Fixed an encrypted save leaving the `/Contents` of any dictionary that had the two keys of a signature unencrypted, such as an annotation's note
 - Fixed two faults with encrypted files from other tools: a good signature in one read as invalid, and one whose update trailer writes its `/ID` as raw bytes failed to open with `PdfPasswordRequired`
 - Fixed a file whose table had to be rebuilt answering with a different copy of an object after a large read, or with a stale copy from an object stream in place of the live one
 - Fixed a file whose page tree root counts fewer pages than it lists showing only the counted ones, and losing the rest on a save, as 6.x releases also do
@@ -103,9 +103,12 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Fixed a justified line, and a name with an accent drawn over its letter, being read out of order: their letters were placed points short of where they are drawn, or a whole word to the right; an accent TeX draws over its letter now reads as one accented letter
 - Fixed the text of pages with a `/Rotate`: on a half-turned page upright lines were joined and read out of order, and turned lines ran into one another
 - Fixed large fonts, such as CJK fonts in your document or in `PdfFonts`, and the images of a logo a page repeats, being read again at each use, which could make a few pages take half a minute
-- Fixed a search of some pages reading the whole document once for each page asked, a word drawn in two fonts that a search did not find, a whole-word search that missed `m²` or matched inside a Hindi word, and searches slow on pages of very many lines
+- Fixed a search of some pages reading the whole document once for each page asked, a word drawn in two fonts that a search did not find, and searches slow on pages of very many lines
 - Fixed a `sign`, `convertToOffice` or `convertXfaToAcroForm` that fails or is cancelled aborting its output twice
 - Fixed `removeFormField` not holding when the same save flattened: a later `flattenForms` drew the removed field's value into the page, and a flatten of another page kept the field, so removed data came back
+- Fixed `sanitize` leaving `javascript:` links, 3D scripts, media annotations, application private data and the metadata inside images in the file
+- Fixed `sanitize` leaving the scripts, metadata and files of appended pages, and failing the save beside a field value set in the same session
+- Changed `sanitize` with `.scripts` to throw `PdfUnsupported` for a form that is XFA alone and has a script, where it left the script in the file → run `convertXfaToAcroForm` first
 - Fixed `extractText`, `search` and `convertToOffice` dropping curly quotes and dashes, or giving control characters in their place, for a font that copies the codes of WinAnsiEncoding into Unicode or maps them to nothing, as many files made from Word do
 - Fixed Arial, Times New Roman and Courier New without `/Widths` being measured with one width for every character, which joined words in extracted text and misplaced glyphs in a render; `convertToPdfA` no longer gives a name such as `Arial-Black` or `ArialNarrow` a stand-in of other widths, and asks for its family
 - Fixed accented letters and symbols of Helvetica, Times and Arial without `/Widths` being measured with one default width, which joined or split words
@@ -114,7 +117,6 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Fixed `convertToPdfA` skipping a font written inline in a page's resources: it refused the file as if the font were missing, or, beside an indirect font of the same name, returned a file marked PDF/A with the inline one not embedded
 - Fixed `flattenAnnotations` and `flattenForms` of one page drawing each form field that has an appearance twice, one copy over the other, as released versions did
 - Changed `flattenForms` and `flattenAnnotations` to throw `PdfUnsupported` for a merged page that holds something to draw, where they returned and left it; [migration](https://github.com/whuppi/pdf_manipulator/blob/dev/docs/MIGRATION.md#a-flatten-of-a-merged-page)
-- Fixed a render with a large fallback font, such as a CJK face, copying and reading the whole font again for every glyph it drew
 - Fixed an unembedded ZapfDingbats, which drew only its disc and read several shapes as the wrong character, so a ticked box or radio button looked empty: every code, by number or glyph name, now draws its own shape with a thirteenth bundled face, about 23 KB, and reads as its own character
 - Fixed `pageImages` giving the old bounds of an image that `setImageBounds` moved earlier in the same session: it now lists the new ones
 - Fixed `flattenForms` and `flattenAnnotations` making a page that takes its fonts and images from the page tree lose them, so its text was drawn in another font or not at all
@@ -126,6 +128,8 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Fixed `addImagePage` making a wrongly sized page from a JPEG when no page size was named, as released versions did: 769 points wide, and as tall as the picture is wide
 - Changed a page that draws more than 100,000 images to be refused by `pageImages`, `setImageBounds`, `reduceImages` and `extractImages`, where a file of a few kilobytes could take all memory
 - Fixed builder text failing with `PdfFontMissing` on a character that draws nothing, and decomposed text (as macOS gives it) drawn with loose marks
+- Fixed a text field the page builder made with a default value opening without it, where it held the value only as its reset value
+- Fixed builder calls that were not awaited landing in another order than awaited ones, after a call with a link, a markup or field scripts
 - Fixed `reduceImages` mismeasuring the drawn size of an image inside a form whose `/Matrix` scales or turns it, so that it could downsample too much or too little
 - Fixed a JPEG painted much wider than it is tall, or the reverse, being decoded too small and stretched on its long side
 - Changed builder text with an emoji joined by U+200D, such as a family, to throw `PdfUnsupported`, since it needs shaping, where each part was drawn as a picture of its own
@@ -138,7 +142,6 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Fixed `redact` and `applyRedactions` on a page edited earlier in the same session: a background watermark was lost, or stayed in the file when it was under the box, and an added stamp under the box stayed; the redaction now takes the page as the edits left it
 - Fixed `redact` and `applyRedactions` leaving a copy of the removed content in places other pages share: the value of a field whose widget is written into the page, text of a tagged element inside its parent, and images and text another page lists but never shows → redact affected files again from their originals
 - Fixed `redact` and `applyRedactions` leaving the name and measures of a viewport under the box
-- Fixed `redact` and `applyRedactions` refusing a page that shows a blank glyph of a Type 3 font that states no box
 - Fixed `redact` with the box of a search hit missing the word on a page turned by 180 degrees, or whose text is drawn sideways, so the word stayed in the file → redact affected files again from their originals
 - Fixed `redact` and `applyRedactions` keeping text or a picture they judged at the wrong place: after codes a font states no width for, in a form that borrows its resources, in a stroked letter or a Type 3 glyph without a box, and in patterns, soft masks and shadings, which now throw `PdfUnsupported`
 - Fixed `redact` and `applyRedactions` leaving a field's value named by the form's calculation order, a form the page only inherits, and the tagged text of a form or image that went
@@ -152,13 +155,13 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Fixed a failed engine download being reported only as "no prebuilt": the build now names the URL and why
 - Fixed a source build writing into the package: it now compiles under your app's `.dart_tool`
 - Fixed a `Pdf` losing its fonts after a worker failed to start: the next operation installs them again
-- Fixed `dispose()` of a handle throwing `PdfCancelled` when its `Pdf` goes first, `compress` aborting its output twice, and a failed source or sink losing its exception (now `PdfIoFailed.cause`)
+- Fixed `dispose()` of a handle throwing `PdfCancelled` when its `Pdf` goes first and `compress` aborting its output twice
 - Fixed the web engine on a plain-http page (`TypeError` from the first `Pdf()`), OPFS saves kept in page memory until the handle closed, and a failed worker leaving its operation pending for ever
 - Fixed `PdfPages.from` naming other pages when its edit ran beside one that moved or removed pages, and the fonts of `PdfConfig.fonts` being sent again at every call that holds no handle
 - Fixed a native app aborting as it exited while the engine was still working, when the engine answered or asked for bytes after the Dart VM had shut down; 6.0.9 had the same fault
+- Fixed the engine's threads of an isolate that ended, such as at a hot restart, never being stopped
 - Fixed `addWatermark` with `layer: background` drawing non-ASCII text as other characters, turning darker as `opacity` fell and dropping the fonts of a page that inherits its resources: both layers now draw the same text at the asked opacity, and throw `PdfFontMissing` for a character no font has
 - Fixed `addStamp` with an `opacity` below 1 drawing a solid stamp, and `opacity: 0` drawing it too
-- Fixed `convertFromOffice` drawing a character the document's font lacks as a blank box, or a curly quote as a straight one: another font that has it draws it now, and when none does the import throws `PdfFontMissing`
 - Fixed a flatten of stamps or form fields on a page with a background watermark removing the watermark from that page
 - Fixed `flattenAnnotations` and `flattenForms` on a page that inherits its resources leaving the page's text with no font, so viewers drew it in another one or not at all, and a flatten of a page already flattened drawing over what the first one drew
 - Fixed `convertToPdfA` at `a1` claiming a file whose watermark, stamp or image added in the same session is translucent, which PDF/A-1 does not allow; it throws `PdfAConversionRefused` now
@@ -300,12 +303,6 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 ## 6.0.3-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
-- Added `sanitize(stripActions: true)`: removes the actions that are no script and reach outside the document or run something, such as opening an address or another file, starting a program or submitting a form; off by default, and links left with nothing to do go
-- Changed `sanitize(stripMetadata: true)` to also remove the private data of applications (`/PieceInfo`) and the metadata inside JPEG and JPEG 2000 images, such as EXIF, without encoding the pictures again
-- Changed `sanitize(stripJavaScript: true)` to also remove links to `javascript:` addresses, the scripts of 3D models and a form's XFA layer that has a script
-- Changed `sanitize` with `stripJavaScript` to throw `PdfUnsupported` for a form that is XFA alone and has a script, where it left the script in the file → run `convertXfaToAcroForm` first
-- Changed `sanitize(stripAttachments: true)` to also remove sound, movie, screen, 3D and rich media annotations, with what they play
-- Fixed `sanitize` leaving the scripts, metadata and files of appended pages, and failing the save beside a field value set in the same session; it now gives the same file wherever it stands among the edits
 - Fixed `sanitize` leaving JavaScript, attachments and metadata in every place but the document catalog — the `/AA` actions and JavaScript of pages, fields and links, file attachment annotations with their embedded files, and the XMP of images are removed too
 - Fixed a save after `redact` or `applyRedactions` writing a partly covered image without its stream length, which readers had to repair
 
