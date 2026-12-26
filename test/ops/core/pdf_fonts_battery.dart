@@ -531,6 +531,27 @@ void registerFontsTests(
         }, timeout: t(2));
       }
 
+      test('a flatten draws Greek and Cyrillic with the standard sans, no '
+          'fallback set', () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(formUtf16NamePdf)));
+        addTearDown(editor.dispose);
+        await editor
+            .field(_fieldName)
+            .setValue(PdfFormFieldValue.text('Привет κόσμε'));
+        await editor.flattenForms();
+        final sink = TestSink();
+        await editor.save(sink);
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        final text = await extractTextToString(
+          doc,
+          pages: const PdfPages.all(),
+        );
+        expect(text, contains('Привет'));
+        expect(text, contains('κόσμε'));
+      }, timeout: t(10));
+
       test('throws when no fallback covers them', () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(cjkListAndCaptionForm)));

@@ -1768,9 +1768,9 @@ Users speak capabilities, never cargo features. Core
 
 | Capability | Gates |
 |---|---|
-| `render` | page rasterization, image re-compression; carries the 12 Liberation faces (1.9 MB, brotli-compressed) and the ZapfDingbats face (23 KB) a font with no face on the machine is drawn with |
+| `render` | page rasterization, image re-compression; carries the 12 Liberation faces (1.9 MB, brotli-compressed) and the ZapfDingbats face (23 KB) a font with no face on the machine is drawn with, and the CJK CID→Unicode tables a CID font the file does not embed is drawn through |
 | `signatures` | signing + verification |
-| `pdfa` | PDF/A validation + conversion; with `render`, the conversion embeds the faces for Helvetica, Times, Courier and ZapfDingbats |
+| `pdfa` | PDF/A validation + conversion; a face of `PdfConfig.fonts` is embedded for a font the file does not embed, and with `render` the bundled faces for Helvetica, Times, Courier and ZapfDingbats |
 | `office` | PDF ↔ DOCX/PPTX/XLSX (gates the office_oxide crate; requires `extract`) |
 | `extract` | text extraction + search + page/document classification (includes the CJK CID→Unicode tables) |
 

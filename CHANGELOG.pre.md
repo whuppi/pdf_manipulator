@@ -39,6 +39,9 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed the web engine to download at `ensureInitialized()` or the first operation, where constructing a `Pdf` downloaded it
 - Changed the package download to 13 MB, from 24 MB: the vendored engines ship without their tests, docs and language bindings
 - Changed `convertToOffice` to throw `PdfUnsupported`, naming the limit, for an image over a size or scan limit, where it wrote the file without the image
+- Changed the message for a capability you left out to name it as `keep:` writes it, where it named a build flag of the engine
+- Fixed `convertToPdfA` under `keep: [pdfa]` refusing a font you gave in `PdfConfig.fonts`; it embeds it now
+- Fixed `render` without `extract` drawing the wrong characters for a Chinese, Japanese or Korean font the file does not embed; `render` grows by 0.9 MB
 - Changed the oldest browsers the web engine supports, now computed from what it calls: Chrome 92, Firefox 114 and Safari 15.4, with OPFS mode from Chrome 102, so a page on Chrome 92 to 101 needs the COOP and COEP headers or the Asyncify engine
 - Changed the Linux libraries, x64 and arm64, to need glibc 2.28, where 6.x releases needed 2.35; the systems are those Dart supports, and on arm64 the Dart SDK itself needs 2.34, as measured on Dart 3.14.0
 - Changed `keep: auto` in a pub workspace to keep the full engine unless `scan-dirs` names your code, so an app trimmed until now grows: name every member that calls the package in `scan-dirs`, relative to the workspace `pubspec.yaml`
