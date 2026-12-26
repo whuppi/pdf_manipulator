@@ -541,7 +541,8 @@ Upstream code and `tests/` never get a test of ours (in pdf_oxide). Every S1 reb
 has to carry such a test onto the next base tag, and the patch markers
 do not list it, so nobody sees what it costs.
 
-A Rust test of ours lives in fork-only code (`host/`), which is never rebased. There are
+A Rust test of ours lives in fork-only code (`host/`), which is never rebased. A file of
+ours outside `src/host/` holds no tests either. There are
 three kinds:
 
 - **Pure unit tests**, in a `#[cfg(test)]` module beside the code: the
