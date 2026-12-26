@@ -25,5 +25,5 @@ features=$("${dart[@]}" tool/keep_sets.dart features native "$id")
 
 echo "=== Rust: pdf_oxide, keep-set $id: $features,test-support ==="
 "${CARGO:-cargo}" nextest run --no-fail-fast --config-file tool/nextest.toml \
-  ${profile[@]+"${profile[@]}"} --manifest-path vendor/pdf_oxide/Cargo.toml \
+  ${profile[@]+"${profile[@]}"} --lib --tests --manifest-path vendor/pdf_oxide/Cargo.toml \
   --no-default-features --features "$features,test-support"
