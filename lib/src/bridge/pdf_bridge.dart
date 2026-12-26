@@ -38,6 +38,8 @@ import 'package:pdf_manipulator/src/types/pdf_task.dart';
 import 'package:pdf_manipulator/src/types/pdf_text_style.dart';
 import 'package:pdf_manipulator/src/types/pdf_xfa_info.dart';
 import 'package:pdf_manipulator/src/types/pdf_search_hit.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_category.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_report.dart';
 
 /// Abstract bridge. Only FFI-level methods.
 abstract class PdfBridge {
@@ -433,12 +435,8 @@ abstract class BridgeEditorHandle {
   /// reports what was removed.
   PdfTask<PdfRedactionReport> applyRedactions();
 
-  /// Strips metadata, JavaScript and/or attachments as asked.
-  PdfTask<void> sanitize({
-    required bool stripMetadata,
-    required bool stripJavaScript,
-    required bool stripAttachments,
-  });
+  /// Removes the [categories] of content and reports how much of each.
+  PdfTask<PdfSanitizeReport> sanitize(Set<PdfSanitizeCategory> categories);
 
   // ── Save ──
 

@@ -137,20 +137,22 @@ Each section covers one release that broke something, newest first; a release th
 12. [A switch over `PdfError`](#a-switch-over-pdferror) needs a default, and there are three more cases.
 13. [A signature field](#a-signature-field) stays a field through both flattens.
 14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
-15. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
-16. [The format of a render](#the-format-of-a-render) is a value you construct.
-17. [A `PdfRenderedPage` you build yourself](#a-pdfrenderedpage-you-build-yourself) names its fonts.
-18. [A flatten of a merged page](#a-flatten-of-a-merged-page) is refused, where it left the page's fields and annotations behind.
-19. [A source or sink that fails](#a-source-or-sink-that-fails) ends every operation with `PdfIoFailed`, a render and an extraction too.
-20. [A page builder you keep](#a-page-builder-you-keep) writes its own page only.
-21. [A photo placed from a file](#a-photo-placed-from-a-file) is shown the way up the camera took it.
-22. [A search hit's rectangle](#a-search-hits-rectangle) is the match, in the page's own space, where it was the run of text around it.
-23. [The result of a search](#the-result-of-a-search) holds the hits, at most 10,000 of them, and says when it cut.
-24. [A call from inside a source or sink](#a-call-from-inside-a-source-or-sink) on the same `Pdf` is refused.
-25. [The bounds of a turned image](#the-bounds-of-a-turned-image) are the box of what is drawn.
-26. [Checking signatures](#checking-signatures) answers a status, where it answered `true` or `false`.
-27. [A file past a limit](#a-file-past-a-limit) throws `PdfUnsupported`.
-28. [Answers that changed](#answers-that-changed) without a change to your code.
+15. [What a sanitize removes](#what-a-sanitize-removes) is a set you name, and both removal reports have new names.
+16. [The box of a search hit](#the-box-of-a-search-hit) is in the page's own space, on turned pages too.
+17. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
+18. [The format of a render](#the-format-of-a-render) is a value you construct.
+19. [A `PdfRenderedPage` you build yourself](#a-pdfrenderedpage-you-build-yourself) names its fonts.
+20. [A flatten of a merged page](#a-flatten-of-a-merged-page) is refused, where it left the page's fields and annotations behind.
+21. [A source or sink that fails](#a-source-or-sink-that-fails) ends every operation with `PdfIoFailed`, a render and an extraction too.
+22. [A page builder you keep](#a-page-builder-you-keep) writes its own page only.
+23. [A photo placed from a file](#a-photo-placed-from-a-file) is shown the way up the camera took it.
+24. [A search hit's rectangle](#a-search-hits-rectangle) is the match, in the page's own space, where it was the run of text around it.
+25. [The result of a search](#the-result-of-a-search) holds the hits, at most 10,000 of them, and says when it cut.
+26. [A call from inside a source or sink](#a-call-from-inside-a-source-or-sink) on the same `Pdf` is refused.
+27. [The bounds of a turned image](#the-bounds-of-a-turned-image) are the box of what is drawn.
+28. [Checking signatures](#checking-signatures) answers a status, where it answered `true` or `false`.
+29. [A file past a limit](#a-file-past-a-limit) throws `PdfUnsupported`.
+30. [Answers that changed](#answers-that-changed) without a change to your code.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -482,6 +484,73 @@ try {
 } on PdfFontMissing catch (missing) {
   print('add a fallback for ${missing.query.fontName} to PdfConfig.fonts');
 }
+```
+
+### What a sanitize removes
+
+**`sanitize`** — You name what goes, as a set of `PdfSanitizeCategory`, and get a `PdfSanitizeReport` with a count for each. It took three booleans, two of them true by default, so `sanitize(stripAttachments: true)` also removed the metadata and the scripts. A category removes what its name says and no more: an `/OpenAction` that jumps to a page, or an action on a page that is no script, now stays with `.scripts`.
+
+| Before | After |
+|---|---|
+| `sanitize()` | `sanitize({.metadata, .applicationData, .scripts})` |
+| `sanitize(stripAttachments: true)` | `sanitize({.metadata, .applicationData, .scripts, .attachments, .multimedia})` |
+| `sanitize(stripJavaScript: false)` | `sanitize({.metadata, .applicationData})` |
+| `sanitize(stripMetadata: false, stripAttachments: true)` | `sanitize({.scripts, .attachments, .multimedia})` |
+| `stripMetadata` | `.metadata` and `.applicationData` |
+| `stripJavaScript` | `.scripts` |
+| `stripAttachments` | `.attachments` and `.multimedia` |
+| everything | `sanitize(PdfSanitizeCategory.values.toSet())` |
+
+`.webLinks` and `.externalActions` are new: links to addresses, and actions that open a file or a program or send data.
+
+With `.scripts`, a form that is XFA alone and has a script throws `PdfUnsupported`, and nothing is removed, where the script stayed in the file. `doc.xfa` says whether a document has an XFA layer. Run `convertXfaToAcroForm` first, then sanitize its output. A form that has fields beside its XFA layer loses the layer and keeps the fields.
+
+Before:
+```dart
+await editor.sanitize(stripAttachments: true);
+```
+After:
+```dart
+final removed = await editor.sanitize({.metadata, .applicationData, .scripts, .attachments, .multimedia});
+print('${removed.removedCount} items removed');
+```
+
+**`PdfRedactionReport`** — The counts end in `Count` and say what happened in plain words. A new set, `unredactedParts`, lists the parts of the document that may repeat what was removed.
+
+| Before | After |
+|---|---|
+| `glyphsRemoved`, `imagesRemoved` | `removedGlyphCount`, `removedImageCount` |
+| `imagesModified`, `pathsPruned` | `changedImageCount`, `changedPathCount` |
+| `xobjectsSpecialized` | `copiedSharedObjectCount` |
+
+Before:
+```dart
+final report = await editor.applyRedactions();
+print('${report.glyphsRemoved} glyphs, ${report.imagesRemoved} images');
+```
+After:
+```dart
+final report = await editor.applyRedactions();
+print('${report.removedGlyphCount} glyphs, ${report.removedImageCount} images');
+if (report.unredactedParts.contains(PdfUnredactedPart.bookmarks)) {
+  print('check the bookmark titles');
+}
+```
+
+### The box of a search hit
+
+**`PdfSearchHit.bounds`** — The box is where the page draws the text, before `/Rotate` turns the page. On a page turned by 180 degrees it was in the turned page, and for text drawn sideways it lay flat where the text stands upright. It is now in the space that `redact`, `addStamp` and `setImageBounds` take, so you can pass it on as it is. If you turned the box yourself, stop. To draw it over a rendered page, use the formula in the documentation of `PdfRenderedPage`.
+
+Before:
+```dart
+final hits = await doc.search('secret');
+// On a page turned by 180 degrees the box had to be turned back first.
+await editor.redact(hits.first.page, [hits.first.bounds]);
+```
+After:
+```dart
+final hit = (await doc.search('secret')).hits.first;
+await editor.redact(hit.page, [hit.bounds]);
 ```
 
 ### The names of the shipped files
@@ -982,7 +1051,7 @@ Each table holds one area. The left column is the 5.0.1 name, the right column w
 | `PdfDoc.formField(name)` | find the field in `await doc.formFields()` |
 | `setFormFieldValue`, `setCheckboxFieldValue`, `removeFormField` and the other `setFormField…` | `editor.field(name).setValue(...)` and its siblings |
 | `resizeImage`, `repositionImage` | `setImageBounds(page, name, bounds)` |
-| `scrubMetadata`, `PdfSanitizeOptions` | `sanitize(stripMetadata:, stripJavaScript:, stripAttachments:)` |
+| `scrubMetadata`, `PdfSanitizeOptions` | `sanitize({.metadata, .applicationData})` |
 | `PdfInvalidArgument` | an `ArgumentError` or a `StateError` for your own mistake, `PdfEngineFailed` for an engine refusal |
 | `PdfSearchError`, `PdfExtractionFailed` | nothing threw them; delete their `catch` clauses |
 | `fieldKeystroke`, `fieldFormat`, `fieldValidate`, `fieldCalculate`, `linkUrl`, `linkPage` | the `scripts:` and `link:` arguments of the call that writes the field or text |
@@ -1073,7 +1142,7 @@ final report = await editor.applyRedactions();
 print('${report.glyphsRemoved} glyphs removed');
 ```
 
-From 7.0.0 the report also says which places outside the pages hold text a redaction leaves: `hasBookmarks`, `hasMetadata`, `hasAttachments` and `hasFormValues`. Its constructor requires them, so a test that builds a `PdfRedactionReport` has to pass them.
+From 7.0.0 the counts have new names, and the report says which parts of the document may repeat what was removed: see [What a sanitize removes](#what-a-sanitize-removes).
 
 ### New optional arguments
 

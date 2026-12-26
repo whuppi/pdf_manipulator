@@ -72,6 +72,9 @@ export 'src/types/pdf_radio_option.dart';
 export 'src/types/pdf_rect.dart';
 export 'src/types/pdf_redaction_overlay.dart' show PdfRedactionOverlay;
 export 'src/types/pdf_redaction_report.dart';
+export 'src/types/pdf_sanitize_category.dart';
+export 'src/types/pdf_sanitize_report.dart';
+export 'src/types/pdf_unredacted_part.dart';
 export 'src/types/pdf_render.dart'
     show
         PdfRenderFormat,

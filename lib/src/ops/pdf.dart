@@ -63,6 +63,8 @@ import 'package:pdf_manipulator/src/types/pdf_text_style.dart';
 import 'package:pdf_manipulator/src/types/pdf_xfa_info.dart';
 import 'package:pdf_manipulator/src/types/refused_argument.dart';
 import 'package:pdf_manipulator/src/types/pdf_search_hit.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_category.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_report.dart';
 
 part 'pdf_builder.dart';
 part 'pdf_doc.dart';

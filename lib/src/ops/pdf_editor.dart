@@ -165,8 +165,12 @@ base class PdfEditor extends PdfEdits {
   ///
   /// Bookmark titles, the document's metadata, its attached files and the
   /// letter outlines of an embedded font stay: [PdfEdits.redact] says what goes
-  /// and what stays, and [PdfEdits.sanitize] strips metadata and attached
+  /// and what stays, and [PdfEdits.sanitize] removes metadata and attached
   /// files.
+  ///
+  /// The content leaves the file when the edit is saved. A [PdfDocument] opened from
+  /// the same source goes on showing the original: open the saved file to show
+  /// or search the redacted one.
   PdfTask<PdfRedactionReport> applyRedactions() {
     KeepRecord.op('render');
     _check();

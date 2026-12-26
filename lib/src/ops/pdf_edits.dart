@@ -216,10 +216,16 @@ abstract base class PdfEdits {
   /// [ArgumentError].
   ///
   /// What goes is what the page holds there: text, images, drawings,
-  /// annotations and form fields with their values, and the alternate text of
-  /// each. The page also loses its thumbnail and private application data, and
-  /// the document its XFA form. A page the engine cannot read well enough to
-  /// tell what is under a rectangle throws [PdfUnsupported].
+  /// annotations and form fields with their values, the alternate text of
+  /// each, and a viewport over the rectangle with its measures. The page also
+  /// loses its thumbnail and private application data, and the document its
+  /// XFA form. A page the engine cannot read well enough to
+  /// tell what is under a rectangle throws [PdfUnsupported], which names the
+  /// page.
+  ///
+  /// The rectangles are in the page's own space, before `/Rotate` turns it, as
+  /// `PdfSearchHit.bounds` is. One that meets nothing is no error: check
+  /// [PdfRedactionReport.removedGlyphCount].
   ///
   /// Text is under a rectangle where its letters are, by the outlines of the
   /// font: a rectangle over the white space between two lines takes nothing,
@@ -242,9 +248,18 @@ abstract base class PdfEdits {
   ///
   /// Bookmark titles, the document's metadata and its attached files are not
   /// on the page and stay, even where they repeat a removed word: [sanitize]
-  /// strips metadata and attached files. An embedded font program stays as it
+  /// removes metadata and attached files. An embedded font program stays as it
   /// is, so it still holds the outlines of the removed letters. The report
-  /// says which of these places the document has.
+  /// says which of these places the document has, in
+  /// [PdfRedactionReport.unredactedParts].
+  ///
+  /// These stay too, and the report does not name them, so review them when
+  /// a removed word may stand there: the notes and authors of annotations
+  /// outside the rectangles, the names of link targets and the addresses of
+  /// links, the titles of article threads, the names of layers, page labels,
+  /// the metadata of document parts and the colour names of preseparated pages.
+  /// So does a word that another page draws, even through the same form: the
+  /// report is of the pages you redact.
   PdfTask<PdfRedactionReport> redact(
     int page,
     List<PdfRect> regions, {
@@ -364,21 +379,31 @@ abstract base class PdfEdits {
     }),
   );
 
-  /// Strips what [stripMetadata], [stripJavaScript] and [stripAttachments]
-  /// name: document, XMP and image metadata; document and field JavaScript
-  /// with `/OpenAction` and `/AA`; embedded files and file attachment
-  /// annotations.
-  PdfTask<void> sanitize({
-    bool stripMetadata = true,
-    bool stripJavaScript = true,
-    bool stripAttachments = false,
-  }) => _run(
-    (handle) => handle.sanitize(
-      stripMetadata: stripMetadata,
-      stripJavaScript: stripJavaScript,
-      stripAttachments: stripAttachments,
-    ),
-  );
+  /// Removes the [categories] of content from the whole document and reports
+  /// how much of each it removed.
+  ///
+  /// ```dart
+  /// final report = await editor.sanitize({.metadata, .scripts});
+  /// print(report.removedCounts[PdfSanitizeCategory.scripts]);
+  /// ```
+  ///
+  /// Pass `PdfSanitizeCategory.values.toSet()` for everything this version can
+  /// remove; later versions add categories. An empty set removes nothing.
+  ///
+  /// An action that goes leaves the others of its chain in place, and they run
+  /// in the same order.
+  ///
+  /// The call works the same before or after the other edits of a session:
+  /// pages appended later are saved as clean as the rest. What you set
+  /// yourself after it, with [setMetadata] or [addAttachment], stays.
+  ///
+  /// A form that has only an XFA layer cannot lose its scripts, since nothing of
+  /// the form would be left: with [PdfSanitizeCategory.scripts], or with
+  /// [PdfSanitizeCategory.externalActions] when it submits data, the call fails
+  /// with [PdfUnsupported] and nothing is removed. Run
+  /// `Pdf.convertXfaToAcroForm` first and sanitize its output.
+  PdfTask<PdfSanitizeReport> sanitize(Set<PdfSanitizeCategory> categories) =>
+      _run((handle) => handle.sanitize(categories));
 }
 
 /// The pages `keepPages` keeps, as the indices the engine keeps in order;

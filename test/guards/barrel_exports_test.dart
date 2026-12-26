@@ -163,6 +163,9 @@ const _pdfManipulator = <String>[
   'PdfRedactionOverlay',
   // src/types/pdf_redaction_report.dart
   'PdfRedactionReport',
+  'PdfSanitizeCategory',
+  'PdfSanitizeReport',
+  'PdfUnredactedPart',
   // src/types/pdf_render.dart
   'PdfRenderFormat',
   'PdfRenderSize',

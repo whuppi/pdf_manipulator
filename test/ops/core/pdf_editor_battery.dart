@@ -158,7 +158,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       await e2.dispose();
     }, timeout: t(1));
 
-    test('sanitize(stripMetadata) removes title and author', () async {
+    test('sanitize({metadata}) removes title and author', () async {
       final pdf = createPdf();
       // Prepare input with verified metadata (set+get is proven above),
       // then prove sanitize removes it SEMANTICALLY from the saved bytes.
@@ -182,7 +182,7 @@ void registerEditorTests(Pdf Function() createPdf) {
 
       final editor = await pdf.edit(PdfInput(src(metaPdf)));
       addTearDown(editor.dispose);
-      await editor.sanitize(stripMetadata: true, stripJavaScript: false);
+      await editor.sanitize({.metadata});
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
@@ -545,7 +545,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       ]);
       final report = await editor.applyRedactions();
       expect(
-        report.glyphsRemoved,
+        report.removedGlyphCount,
         greaterThan(0),
         reason: 'the report must reflect the glyphs the redaction destroyed',
       );
@@ -571,20 +571,20 @@ void registerEditorTests(Pdf Function() createPdf) {
         final report = await editor.applyRedactions();
         await editor.dispose();
         expect(report.regionCount, 2, reason: 'one box on each page');
-        expect(report.glyphsRemoved, 12, reason: 'SECRET, twice');
-        expect(report.imagesRemoved, 2, reason: 'the covered image, twice');
+        expect(report.removedGlyphCount, 12, reason: 'SECRET, twice');
+        expect(report.removedImageCount, 2, reason: 'the covered image, twice');
         expect(
-          report.imagesModified,
+          report.changedImageCount,
           2,
           reason: 'the half-covered image, twice',
         );
         expect(
-          report.pathsPruned,
+          report.changedPathCount,
           4,
           reason: 'the page fill and the form fill, twice',
         );
         expect(
-          report.xobjectsSpecialized,
+          report.copiedSharedObjectCount,
           2,
           reason: 'the straddling form, twice',
         );
@@ -592,32 +592,22 @@ void registerEditorTests(Pdf Function() createPdf) {
       timeout: t(1),
     );
 
-    test(
-      'sanitize(stripJavaScript: true) strips the OpenAction, keeps content',
-      () async {
-        final pdf = createPdf();
-        final editor = await pdf.edit(PdfInput(src(openActionJavaScriptPdf)));
-        addTearDown(editor.dispose);
-        await editor.sanitize(
-          stripMetadata: false,
-          stripJavaScript: true,
-          stripAttachments: false,
-        );
-        final sink = TestSink();
-        await editor.save(sink);
-        await editor.dispose();
-        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
-        addTearDown(doc.dispose);
-        expect(doc.pageCount, 1);
-        final text = await extractTextToString(
-          doc,
-          pages: const PdfPages.all(),
-        );
-        expect(text, contains('SANITIZE'));
-        await doc.dispose();
-      },
-      timeout: t(1),
-    );
+    test('sanitize({scripts}) removes the OpenAction, keeps content', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(openActionJavaScriptPdf)));
+      addTearDown(editor.dispose);
+      final removed = await editor.sanitize({.scripts});
+      expect(removed.removedCounts, {PdfSanitizeCategory.scripts: 1});
+      final sink = TestSink();
+      await editor.save(sink);
+      await editor.dispose();
+      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
+      expect(doc.pageCount, 1);
+      final text = await extractTextToString(doc, pages: const PdfPages.all());
+      expect(text, contains('SANITIZE'));
+      await doc.dispose();
+    }, timeout: t(1));
 
     for (final (name, source) in [
       ('', pagePrunePdf),
@@ -4830,7 +4820,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         final report = await editor.redact(page, [
           const PdfRect(x: 104, y: 145, width: 49, height: 20),
         ]);
-        expect(report.glyphsRemoved, 6, reason: 'SECRET, on page $page');
+        expect(report.removedGlyphCount, 6, reason: 'SECRET, on page $page');
       }
       final sink = TestSink();
       await editor.save(sink);
@@ -4853,54 +4843,47 @@ void registerEditorTests(Pdf Function() createPdf) {
       'a redaction reports which places outside the pages hold text',
       () async {
         const box = PdfRect(x: 15, y: 145, width: 65, height: 20);
-        // Bookmarks, metadata, attachments, form values.
-        final cases = <String, (Uint8List, List<bool>)>{
+        final cases = <String, (Uint8List, Set<PdfUnredactedPart>)>{
           'nothing but the field under the box': (
             textElsewherePdf(),
-            [false, false, false, false],
+            <PdfUnredactedPart>{},
           ),
           'bookmarks': (
             textElsewherePdf(bookmarks: true),
-            [true, false, false, false],
+            {PdfUnredactedPart.bookmarks},
           ),
           'a title': (
             textElsewherePdf(info: '/Title (SECRET)'),
-            [false, true, false, false],
+            {PdfUnredactedPart.metadata},
           ),
           'an entry of its own': (
             textElsewherePdf(info: '/Client (SECRET)'),
-            [false, true, false, false],
+            {PdfUnredactedPart.metadata},
           ),
           'an XMP packet': (
             textElsewherePdf(xmp: true),
-            [false, true, false, false],
+            {PdfUnredactedPart.metadata},
           ),
           'the maker alone': (
             textElsewherePdf(info: '/Producer (Tool) /ModDate (D:20200101)'),
-            [false, false, false, false],
+            <PdfUnredactedPart>{},
           ),
           'attached files': (
             textElsewherePdf(attachments: true),
-            [false, false, true, false],
+            {PdfUnredactedPart.attachments},
           ),
           'a field with a value': (
             textElsewherePdf(leftValue: 'SECRET'),
-            [false, false, false, true],
+            {PdfUnredactedPart.formValues},
           ),
         };
-        List<bool> places(PdfRedactionReport report) => [
-          report.hasBookmarks,
-          report.hasMetadata,
-          report.hasAttachments,
-          report.hasFormValues,
-        ];
         final pdf = createPdf();
         for (final MapEntry(key: name, value: (bytes, want)) in cases.entries) {
           final editor = await pdf.edit(PdfInput(src(bytes)));
           addTearDown(editor.dispose);
           final report = await editor.redact(0, [box]);
-          expect(report.glyphsRemoved, 6, reason: name);
-          expect(places(report), want, reason: name);
+          expect(report.removedGlyphCount, 6, reason: name);
+          expect(report.unredactedParts, want, reason: name);
           await editor.dispose();
         }
 
@@ -4921,24 +4904,283 @@ void registerEditorTests(Pdf Function() createPdf) {
         );
         addTearDown(editor.dispose);
         await editor.markRedaction(0, [box]);
-        expect(places(await editor.applyRedactions()), [
-          true,
-          true,
-          true,
-          true,
-        ]);
-        await editor.sanitize(stripAttachments: true);
+        expect((await editor.applyRedactions()).unredactedParts, {
+          PdfUnredactedPart.bookmarks,
+          PdfUnredactedPart.metadata,
+          PdfUnredactedPart.attachments,
+          PdfUnredactedPart.formValues,
+        });
+        await editor.sanitize({.metadata, .attachments});
         await editor.field('left').setValue(const PdfFormFieldValue.none());
-        expect(places(await editor.redact(0, [box])), [
-          true,
-          false,
-          false,
-          false,
-        ]);
+        expect((await editor.redact(0, [box])).unredactedParts, {
+          PdfUnredactedPart.bookmarks,
+        });
         await editor.dispose();
       },
       timeout: t(1),
     );
+
+    /// The saved file as text, one character a byte, with nothing packed.
+    Future<String> plainText(PdfEditorHandle editor) async {
+      final sink = TestSink();
+      await editor.save(
+        sink,
+        save: const PdfSave.full(
+          deflate: PdfDeflate.none,
+          garbageCollect: true,
+          useObjectStreams: false,
+        ),
+      );
+      return latin1.decode(sink.takeBytes());
+    }
+
+    test('redact leaves no copy in a field, a structure element, a list or a '
+        'viewport that the page does not own', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(redactionLeftoversPdf)));
+      addTearDown(editor.dispose);
+      for (final page in [0, 1]) {
+        final report = await editor.redact(page, [
+          const PdfRect(x: 15, y: 145, width: 60, height: 20),
+        ]);
+        expect(report.removedGlyphCount, 4, reason: 'WORD, on page $page');
+        expect(report.unredactedParts, contains(PdfUnredactedPart.hiddenPages));
+      }
+      final saved = await plainText(editor);
+      expect(
+        RegExp('SECRET-[A-Z]+').allMatches(saved).map((m) => m[0]),
+        <String>[],
+      );
+      expect('(PUBLIC)'.allMatches(saved), hasLength(2));
+      await editor.dispose();
+    }, timeout: t(1));
+
+    test('the box of a search hit is where the word is drawn, on a turned or '
+        'cropped page and for text drawn sideways', () async {
+      final pdf = createPdf();
+      for (final turn in [0, 90, 180, 270]) {
+        for (final crop in ['', '/CropBox [30 20 290 280]']) {
+          for (final isSideways in [false, true]) {
+            final reason = 'turned $turn, $crop, sideways $isSideways';
+            final source = turnedWordPdf(
+              page: '/Rotate $turn $crop',
+              isSideways: isSideways,
+            );
+            final doc = await pdf.open(PdfInput(src(source)));
+            addTearDown(doc.dispose);
+            final hit = (await doc.search('SECRET')).hits.single.bounds;
+            // As tall as the word is long when it runs up the page.
+            expect(hit.height > hit.width, isSideways, reason: reason);
+
+            // The formula of `PdfRenderedPage` puts the box over the word.
+            final info = (await doc.pageInfo()).single;
+            final drawn = await renderToMemory(doc, pages: PdfPages.single(0));
+            final page = img.decodePng(drawn.single.data)!;
+            final seen = info.cropBox ?? info.mediaBox;
+            final isQuarter = turn == 90 || turn == 270;
+            final scale = page.width / (isQuarter ? seen.height : seen.width);
+            (double, double) pixel(double x, double y) {
+              final (u, v) = (x - seen.x, y - seen.y);
+              final (px, py) = switch (turn) {
+                0 => (u, seen.height - v),
+                90 => (v, u),
+                180 => (seen.width - u, v),
+                _ => (seen.height - v, seen.width - u),
+              };
+              return (px * scale, py * scale);
+            }
+
+            final (x0, y0) = pixel(hit.x, hit.y);
+            final (x1, y1) = pixel(hit.x + hit.width, hit.y + hit.height);
+            var inside = 0;
+            for (var y = math.min(y0, y1).ceil(); y < math.max(y0, y1); y++) {
+              for (var x = math.min(x0, x1).ceil(); x < math.max(x0, x1); x++) {
+                if (page.getPixel(x, y).luminance < 128) inside++;
+              }
+            }
+            expect(inside, greaterThan(100), reason: '$reason: ink in the box');
+
+            final editor = await pdf.edit(PdfInput(src(source)));
+            addTearDown(editor.dispose);
+            final report = await editor.redact(0, [hit]);
+            expect(report.removedGlyphCount, 'SECRET'.length, reason: reason);
+            final saved = await plainText(editor);
+            expect(saved, isNot(contains('SECRET')), reason: reason);
+            expect(saved, contains('PUBLIC'), reason: reason);
+            await editor.dispose();
+            await doc.dispose();
+          }
+        }
+      }
+    }, timeout: t(2));
+
+    test('redact judges a word by what the file says, and names the page it '
+        'refuses', () async {
+      final pdf = createPdf();
+      const overWord = PdfRect(x: 15, y: 140, width: 85, height: 30);
+      for (final (shape, box) in [
+        ('width', const PdfRect(x: 200, y: 140, width: 90, height: 30)),
+        ('inherited', overWord),
+        ('order', overWord),
+        ('image', overWord),
+      ]) {
+        final editor = await pdf.edit(PdfInput(src(judgedRedactionPdf(shape))));
+        addTearDown(editor.dispose);
+        final report = await editor.redact(0, [box]);
+        // Two of the spaces before the wide word reach into its box.
+        expect(
+          report.removedGlyphCount,
+          shape == 'width' ? 8 : 6,
+          reason: shape,
+        );
+        if (shape == 'image') {
+          final images = await editor.pageImages(0);
+          expect(images.map((image) => image.name), ['Im1']);
+        }
+        final saved = await plainText(editor);
+        expect(saved, isNot(contains('SECRET')), reason: shape);
+        expect(saved, contains('PUBLIC'), reason: shape);
+        await editor.dispose();
+      }
+      final editor = await pdf.edit(PdfInput(src(judgedRedactionPdf('font'))));
+      addTearDown(editor.dispose);
+      await expectLater(
+        editor.redact(1, [overWord]),
+        throwsA(
+          isA<PdfUnsupported>().having(
+            (e) => '$e',
+            'the page',
+            contains('page 1'),
+          ),
+        ),
+      );
+      await editor.dispose();
+    }, timeout: t(1));
+
+    test('applyRedactions takes a mark written inside the page', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(judgedRedactionPdf('mark'))));
+      addTearDown(editor.dispose);
+      expect(await editor.redactionCount(0), 1);
+      final report = await editor.applyRedactions();
+      expect((report.regionCount, report.removedGlyphCount), (1, 6));
+      expect(await plainText(editor), isNot(contains('SECRET')));
+      await editor.dispose();
+    }, timeout: t(1));
+
+    group('sanitize', () {
+      Set<String> marks(String saved) => {
+        for (final match in RegExp(
+          '(JS|META|DATA|FILE|PLAY|WEB|OUT|KEPT)-[A-Z]+',
+        ).allMatches(saved))
+          match[0]!,
+      };
+      // The kind of content each mark stands in.
+      const kinds = {
+        'JS': PdfSanitizeCategory.scripts,
+        'META': PdfSanitizeCategory.metadata,
+        'DATA': PdfSanitizeCategory.applicationData,
+        'FILE': PdfSanitizeCategory.attachments,
+        'PLAY': PdfSanitizeCategory.multimedia,
+        'WEB': PdfSanitizeCategory.webLinks,
+        'OUT': PdfSanitizeCategory.externalActions,
+      };
+      const every = PdfSanitizeCategory.values;
+
+      test('removes what each category names and nothing else, and says how '
+          'much', () async {
+        final pdf = createPdf();
+        final all = marks(latin1.decode(sanitizePlacesPdf));
+        expect(all.map((mark) => mark.split('-').first).toSet(), {
+          ...kinds.keys,
+          'KEPT',
+        });
+        for (final categories in [
+          for (final category in every) {category},
+          every.toSet(),
+          <PdfSanitizeCategory>{},
+        ]) {
+          final editor = await pdf.edit(PdfInput(src(sanitizePlacesPdf)));
+          addTearDown(editor.dispose);
+          final report = await editor.sanitize(categories);
+          expect(report.removedCounts.keys, categories);
+          expect(report.removedCounts.values, everyElement(greaterThan(0)));
+          bool goes(String mark) =>
+              categories.contains(kinds[mark.split('-').first]) ||
+              // A model's script goes with the model, and a link to a script's
+              // address is a link.
+              (mark == 'JS-MODEL' &&
+                  categories.contains(PdfSanitizeCategory.multimedia)) ||
+              (mark == 'JS-LINK' &&
+                  categories.contains(PdfSanitizeCategory.webLinks));
+          expect(
+            marks(await plainText(editor)),
+            all.where((mark) => !goes(mark)).toSet(),
+            reason: '$categories',
+          );
+          await editor.dispose();
+        }
+      }, timeout: t(1));
+
+      test('saves the same whether it runs before or after a field is set or '
+          'pages are appended', () async {
+        final pdf = createPdf();
+        Future<void> clean(PdfEditorHandle editor) =>
+            editor.sanitize(every.toSet());
+        final steps = <String, Future<void> Function(PdfEditorHandle)>{
+          'a field': (e) =>
+              e.field('given').setValue(const PdfFormFieldValue.text('typed')),
+          'pages': (e) => e.appendPages(PdfInput(src(sanitizePlacesPdf))),
+        };
+        for (final MapEntry(key: name, value: step) in steps.entries) {
+          for (final order in [
+            [clean, step],
+            [step, clean],
+          ]) {
+            final editor = await pdf.edit(PdfInput(src(sanitizePlacesPdf)));
+            addTearDown(editor.dispose);
+            for (final edit in order) {
+              await edit(editor);
+            }
+            final saved = await plainText(editor);
+            expect(marks(saved), {'KEPT-SCAN', 'KEPT-JUMP'}, reason: name);
+            if (name == 'a field') expect(saved, contains('(typed)'));
+            if (name == 'pages') expect(saved, contains('/Count 2'));
+            await editor.dispose();
+          }
+        }
+      }, timeout: t(1));
+
+      test('refuses to empty a form that is XFA alone, and strips it once '
+          'converted', () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(scriptedXfaFormPdf)));
+        addTearDown(editor.dispose);
+        await expectLater(
+          editor.sanitize({.metadata, .scripts}),
+          throwsA(
+            isA<PdfUnsupported>().having(
+              (e) => '$e',
+              'names the call that goes first',
+              contains('convertXfaToAcroForm'),
+            ),
+          ),
+        );
+        await editor.dispose();
+        final converted = TestSink();
+        await pdf.convertXfaToAcroForm(
+          PdfInput(src(scriptedXfaFormPdf)),
+          converted,
+        );
+        final form = await pdf.edit(PdfInput(src(converted.takeBytes())));
+        addTearDown(form.dispose);
+        await form.sanitize({.metadata, .scripts});
+        final saved = await plainText(form);
+        expect(marks(saved), <String>{});
+        expect(saved, contains('given'));
+        await form.dispose();
+      }, timeout: t(1));
+    });
 
     test('redact removes the text and reports it', () async {
       final pdf = createPdf();
@@ -4948,7 +5190,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         const PdfRect(x: 90, y: 385, width: 200, height: 40),
       ]);
       expect(report.regionCount, 1);
-      expect(report.glyphsRemoved, greaterThan(0));
+      expect(report.removedGlyphCount, greaterThan(0));
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
@@ -5132,7 +5374,7 @@ void registerEditorTests(Pdf Function() createPdf) {
       final report = await pdf
           .editOnce(PdfInput(src(croppedPagePdf)), sink)
           .redact(0, [const PdfRect(x: 90, y: 385, width: 200, height: 40)]);
-      expect(report.glyphsRemoved, greaterThan(0));
+      expect(report.removedGlyphCount, greaterThan(0));
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
       addTearDown(doc.dispose);
       expect(

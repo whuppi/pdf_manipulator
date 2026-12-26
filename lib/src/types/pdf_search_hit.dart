@@ -34,6 +34,11 @@ final class PdfSearchHit {
   final int page;
 
   /// The smallest rectangle that holds every one of [rects].
+  ///
+  /// It is where the page draws the text: in
+  /// the page's own space, before `/Rotate` turns it, so `PdfEdits.redact` takes
+  /// it as it is. It is tall and narrow for text that runs up or down the page.
+  /// To draw it over a rendered page, see `PdfRenderedPage`.
   final PdfRect bounds;
 
   /// One rectangle for each line the match touches, from its first character

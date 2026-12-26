@@ -35,6 +35,9 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** a page builder throws `StateError` once the next page is added, where it wrote onto that next page → finish a page before you add another
 - **Breaking:** what a source, sink or sink factory throws is the `cause` of a `PdfIoFailed` in a render, `extractImages` and `extractText` too, where they threw it as it was → catch `PdfIoFailed` and read `cause`
 - **Breaking:** the web files are `pdf_manipulator_engine.js`, `pdf_manipulator_engine_manifest.json` and `pdf_manipulator_engine_bg.<n>.wasm` (`..._asyncify_bg.<n>.wasm`), where they were named `pdf_oxide`, and the native libraries carry the same name → run `dart run pdf_manipulator:setup`, which removes the old files, and rename them in a service worker or host config
+- **Breaking:** `PdfSearchHit.bounds` is where the page draws the text, before `/Rotate` turns it, on a page turned by 180 degrees and for text drawn sideways, where it was in the turned page or lay flat over upright text → remove your own correction for the turn
+- **Breaking:** `sanitize` takes a set of `PdfSanitizeCategory`, with no default, and returns a `PdfSanitizeReport`, where it took `stripMetadata`, `stripJavaScript` and `stripAttachments` → call `sanitize({.metadata, .applicationData, .scripts})` for `sanitize()`; the migration guide has the table
+- **Breaking:** the counts of `PdfRedactionReport` are `removedGlyphCount`, `removedImageCount`, `changedImageCount`, `changedPathCount` and `copiedSharedObjectCount`, where they were `glyphsRemoved`, `imagesRemoved`, `imagesModified`, `pathsPruned` and `xobjectsSpecialized` → use the new names
 - Changed the operations that skip what they cannot read (`render`, `bitmap`, `extractImages`, text and search, open, compress and image reduction, save, resave and merge) to fail the whole job when what they would skip is past one of these limits; anything else they cannot read is skipped as before
 - Changed a file that points at itself to end in a typed error, where it could close the app
 - Changed a signature whose `/ByteRange` gap holds anything but its `/Contents` string to count as invalid, where it was called valid
@@ -53,6 +56,8 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed a web render to fail with `PdfIoFailed` when a face in `fonts/` is not served within 30 seconds, where it held the worker for good
 - Changed the first operation of a `Pdf` on a page whose Content-Security-Policy blocks `blob:` to throw `PdfUnsupported`, where every job ended as cancelled: add `connect-src blob:`, or send the COOP and COEP headers
 - Changed the first text value set on each form field of a session to stop reading every field of the form, so filling thousands of text fields takes time in proportion to what you fill
+- Fixed a small file stopping `open`, `extractText`, `render`, `search`, `save` or `merge` forever on native, and failing them on the web, as 6.x releases also do; an object the file marks free now reads as the null object
+- Fixed a file whose table marks its compressed catalog and pages free failing to open as corrupted
 - Fixed reading and saving a document with thousands of pages under one node of its page tree taking time with the square of the page count
 - Changed the download of a release file to stop past 512 MiB or 15 minutes an attempt, and to refuse a redirect off https; the error that ends the build repeats why a download was refused
 - Changed a git ref with no pinned hash for its version to build from source, so it needs Rust, where it used the download with a warning
@@ -73,6 +78,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed a render with a large fallback font, such as a CJK face, copying and reading the whole font again for every glyph it drew
 - Fixed an unembedded ZapfDingbats, which drew only its disc and read several shapes as the wrong character, so a ticked box or radio button looked empty: every code, by number or glyph name, now draws its own shape with a thirteenth bundled face, about 23 KB, and reads as its own character
 - Fixed `pageImages` giving the old bounds of an image that `setImageBounds` moved earlier in the same session: it now lists the new ones
+- Fixed `flattenForms` and `flattenAnnotations` making a page that takes its fonts and images from the page tree lose them, so its text was drawn in another font or not at all
 - Fixed `flattenAnnotations` removing the links of a page where it drew another annotation; a flatten now removes only what it drew, so links, file attachments and other annotations that act or carry data stay
 - Fixed `flattenAnnotations` removing a `/Redact` annotation the document had, which redacted nothing; it stays pending, so call `applyRedactions` before flattening to remove what it covers
 - Fixed flattens drawing annotations and fields that are flagged Hidden or NoView, which showed what the author hid; they stay, still hidden
@@ -91,7 +97,16 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed `extractText` and `search` reading many characters of the standard Symbol font wrongly, such as `×` as `÷` and `∝` as `∞`, and arrows and set signs as accented letters; every code now reads as Adobe's encoding says, at Adobe's widths
 - Fixed `redact` and `applyRedactions` leaving a letter of an embedded Type 1 font, as in most TeX papers, when only its tip was under the box; the outlines are now read, and a page whose embedded font cannot be read throws `PdfUnsupported`, where it was redacted by a guess
 - Fixed `redact` and `applyRedactions` on a page edited earlier in the same session: a background watermark was lost, or stayed in the file when it was under the box, and an added stamp under the box stayed; the redaction now takes the page as the edits left it
-- Added `hasBookmarks`, `hasMetadata`, `hasAttachments` and `hasFormValues` to `PdfRedactionReport`: the places outside the pages that hold text, which a redaction leaves and which may repeat what it removed
+- Fixed `redact` and `applyRedactions` leaving a copy of the removed content in places other pages share: the value of a field whose widget is written into the page, text of a tagged element inside its parent, and images and text another page lists but never shows → redact affected files again from their originals
+- Fixed `redact` and `applyRedactions` leaving the name and measures of a viewport under the box
+- Fixed `redact` and `applyRedactions` refusing a page that shows a blank glyph of a Type 3 font that states no box
+- Fixed `redact` with the box of a search hit missing the word on a page turned by 180 degrees, or whose text is drawn sideways, so the word stayed in the file → redact affected files again from their originals
+- Fixed `redact` and `applyRedactions` keeping text or a picture they judged at the wrong place: after codes a font states no width for, in a form that borrows its resources, in a stroked letter or a Type 3 glyph without a box, and in patterns, soft masks and shadings, which now throw `PdfUnsupported`
+- Fixed `redact` and `applyRedactions` leaving a field's value named by the form's calculation order, a form the page only inherits, and the tagged text of a form or image that went
+- Fixed `applyRedactions` ignoring a `/Redact` annotation written inside the page, and applying one the session had removed
+- Fixed `pageImages` listing an image that a redaction of the session removed
+- Changed the `PdfUnsupported` of a redaction to name the page it refused
+- Added `PdfRedactionReport.unredactedParts`, the parts of the document that may repeat what a redaction removed: bookmarks, metadata, attachments, form values and hidden pages
 - Fixed `convertToPdfA` claiming, and `validatePdfA` passing, a file whose annotation appearances, forms or patterns draw with a font that is not embedded, such as a ticked box in ZapfDingbats or Helvetica: the conversion now embeds it, ZapfDingbats from the bundled face, or refuses, and the validator reports it
 - Fixed `cancel()` in Safari not stopping a running operation on a page without the COOP and COEP headers, where the task completed normally: `cancel()` now stops a running operation in Safari too, usually within a quarter of a second
 - Fixed OPFS mode failing on Chrome 102 to 107 and Safari 15.4 to 16.3, whose file handle methods return promises
@@ -264,6 +279,12 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 ## 6.0.3-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Added `sanitize(stripActions: true)`: removes the actions that are no script and reach outside the document or run something, such as opening an address or another file, starting a program or submitting a form; off by default, and links left with nothing to do go
+- Changed `sanitize(stripMetadata: true)` to also remove the private data of applications (`/PieceInfo`) and the metadata inside JPEG and JPEG 2000 images, such as EXIF, without encoding the pictures again
+- Changed `sanitize(stripJavaScript: true)` to also remove links to `javascript:` addresses, the scripts of 3D models and a form's XFA layer that has a script
+- Changed `sanitize` with `stripJavaScript` to throw `PdfUnsupported` for a form that is XFA alone and has a script, where it left the script in the file → run `convertXfaToAcroForm` first
+- Changed `sanitize(stripAttachments: true)` to also remove sound, movie, screen, 3D and rich media annotations, with what they play
+- Fixed `sanitize` leaving the scripts, metadata and files of appended pages, and failing the save beside a field value set in the same session; it now gives the same file wherever it stands among the edits
 - Fixed `sanitize` leaving JavaScript, attachments and metadata in every place but the document catalog — the `/AA` actions and JavaScript of pages, fields and links, file attachment annotations with their embedded files, and the XMP of images are removed too
 - Fixed a save after `redact` or `applyRedactions` writing a partly covered image without its stream length, which readers had to repair
 
