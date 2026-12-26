@@ -96,7 +96,7 @@ case "$1" in
     NDK_NM=$(find "$ANDROID_NDK_DIR/toolchains/llvm/prebuilt" \
       -name 'llvm-nm' -o -name 'llvm-nm.exe' 2>/dev/null | sed -n 1p)
     [ -n "$NDK_NM" ] || fail "NDK llvm-nm not found under $ANDROID_NDK_DIR"
-    unzip -o "$1" 'lib/*/libpdf_manipulator_engine.so' -d "$TMP" > /dev/null
+    bash "$(dirname "$0")/ci_tool.sh" tool/ci/unpack_zip.sh "$1" "$TMP" 'lib/*'
     checked=0
     while IFS= read -r so; do
       native_names "$so" > "$TMP/names"

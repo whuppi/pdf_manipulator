@@ -45,14 +45,7 @@ echo "  tool: $OBJDUMP"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-if command -v unzip &>/dev/null; then
-  unzip -o "$APK" 'lib/*' -d "$TMP" >/dev/null 2>&1 || true
-elif command -v 7z &>/dev/null; then
-  7z x "-o$TMP" "$APK" lib/ -y >/dev/null 2>&1 || true
-else
-  echo "Error: no unzip or 7z available to extract APK" >&2
-  exit 1
-fi
+bash "$(dirname "$0")/ci_tool.sh" tool/ci/unpack_zip.sh "$APK" "$TMP" 'lib/*'
 
 FAIL=0
 CHECKED=0

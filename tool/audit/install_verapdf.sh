@@ -20,7 +20,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 bash "$ROOT/tool/ci_tool.sh" tool/fetch_verified.sh "$URL" "$VERAPDF_SHA256_INSTALLER" "$WORK/installer.zip"
 mkdir "$WORK/unpacked"
-unzip -q "$WORK/installer.zip" -d "$WORK/unpacked"
+bash "$ROOT/tool/ci_tool.sh" tool/ci/unpack_zip.sh "$WORK/installer.zip" "$WORK/unpacked"
 
 INSTALLER="$(find "$WORK/unpacked" -name verapdf-install -type f | sed -n 1p)"
 [ -n "$INSTALLER" ] || { echo "verapdf-install not found in the installer archive" >&2; exit 1; }
