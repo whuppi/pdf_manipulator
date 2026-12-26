@@ -266,6 +266,8 @@ jobs:
         with:
           ref: '${{ needs.discover.outputs.tag }}'
           fetch-depth: 0
+          # The archive carries the engine's sources, which live in vendor/.
+          submodules: recursive
           persist-credentials: false
       - uses: whuppi/ci/actions/capabilities/fvm@v15.0.0
       # The archive is made here once: the changelog is built from what pub.dev
@@ -290,6 +292,8 @@ jobs:
           git add -A
           git commit -m "stamp: $TAG" --allow-empty
       - run: fvm dart pub get --no-example
+      - name: The archive holds every file a source build needs
+        run: make verify-tarball DART="fvm dart"
       - name: Pack the archive
         id: pack
         run: |
