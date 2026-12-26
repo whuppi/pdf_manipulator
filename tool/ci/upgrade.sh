@@ -147,7 +147,7 @@ verify_pinned() {
       echo "::error::verify-pinned: $tool $plat REPOINT, pinned $want now $got: $url" >&2; t=1
     fi
   done < <(asset_urls)
-  [ "$t" -eq 0 ] && { echo "verify-pinned: all pinned assets present and matching."; return 0; }
+  [ "$t" -eq 0 ] && { echo "verify-pinned: all pinned assets present and matching."; return 0; }  # passes: every pin matched
   echo "::error::verify-pinned: a pinned asset is gone or changed; do NOT bump, investigate" >&2
   return 1
 }
@@ -170,8 +170,8 @@ check_availability() {
 }
 
 # Each check runs alone, then exits.
-if [ "$MODE" = verify-pinned ]; then verify_pinned && exit 0; exit 1; fi
-if [ "$MODE" = check-availability ]; then check_availability && exit 0; exit 1; fi
+if [ "$MODE" = verify-pinned ]; then verify_pinned && exit 0; exit 1; fi  # passes: verify_pinned succeeded
+if [ "$MODE" = check-availability ]; then check_availability && exit 0; exit 1; fi  # passes: check_availability succeeded
 
 if [ "$MODE" = apply ]; then verify_pinned; fi
 

@@ -44,14 +44,14 @@ check_engine() {
   local dir=$1 host=$2 base
   base=$(fork_base_tag "$(basename "$dir")") || {
     bad=1
-    return 0
+    return 0  # passes: bad=1 already fails the run
   }
 
   # 1. tests added to upstream code
   local file now was
   while IFS= read -r file; do
     case "$file" in src/"$host"/*) continue ;; esac
-    [ -f "$dir/$file" ] || continue
+    [ -f "$dir/$file" ] || continue  # passes: a file the fork deleted holds no test
     now=$(count_tests < "$dir/$file")
     # A file the base does not hold is ours: it had none.
     was=$( { git -C "$dir" show "$base:$file" 2>/dev/null || true; } | count_tests)

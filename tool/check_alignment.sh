@@ -77,8 +77,8 @@ while IFS= read -r so; do
 done < <(find "$TMP/lib" \( -path '*/arm64-v8a/*.so' -o -path '*/x86_64/*.so' \) 2>/dev/null)
 
 if [ "$CHECKED" -eq 0 ]; then
-  echo "  No arm64-v8a or x86_64 .so files found in APK"
-  exit 0
+  echo "  No arm64-v8a or x86_64 .so files found in APK" >&2
+  exit 1
 fi
 
 if [ "$FAIL" -eq 1 ]; then

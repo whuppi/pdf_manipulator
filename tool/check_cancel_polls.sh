@@ -34,7 +34,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-[ -d vendor/pdf_oxide/src ] || exit 0
+[ -d vendor/pdf_oxide/src ] || { echo "vendor/pdf_oxide is missing: git submodule update --init" >&2; exit 1; }
 
 git -C vendor/pdf_oxide ls-files --cached --others --exclude-standard -z -- 'src/*.rs' \
   | python3 -I -c '

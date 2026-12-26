@@ -109,7 +109,7 @@ rm -f flutter_*.log
 
 if grep -q 'All tests passed' "$LOG"; then
     echo "=== Example web $MODE: All tests passed ==="
-    exit 0
+    exit 0  # passes: the log says every test passed
 else
     echo "=== Example web $MODE: FAILED ==="
     cat "$LOG"

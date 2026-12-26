@@ -31,7 +31,7 @@ above() {
   IFS=. read -r -a a <<< "$1"
   IFS=. read -r -a b <<< "$2"
   for i in 0 1 2; do
-    (( ${a[i]:-0} != ${b[i]:-0} )) && { (( ${a[i]:-0} > ${b[i]:-0} )); return; }
+    (( ${a[i]:-0} != ${b[i]:-0} )) && { (( ${a[i]:-0} > ${b[i]:-0} )); return; }  # passes: the status is the comparison's
   done
   return 1
 }
@@ -59,7 +59,7 @@ highest() {
 bad=0
 found=0
 for lib in "$release"/linux-*.so; do
-  [ -f "$lib" ] || continue
+  [ -f "$lib" ] || continue  # passes: no library at all fails at the end
   found=1
   name=$(basename "$lib")
   versions=$(needed "$lib") || { echo "::error::cannot read $lib" >&2; exit 1; }
@@ -68,7 +68,7 @@ for lib in "$release"/linux-*.so; do
   summary="needs glibc $glibc"
   check() {
     local family="$1" have="$2" limit="$3"
-    [ -n "$have" ] || return 0
+    [ -n "$have" ] || return 0  # passes: the library asks for no version of this family
     if above "$have" "$limit"; then
       echo "::error::$name needs $family $have, above the $limit the package supports" >&2
       bad=1

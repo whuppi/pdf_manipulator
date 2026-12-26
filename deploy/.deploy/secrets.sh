@@ -83,7 +83,7 @@ bws_set() {
 
 validate_env() {
     case "$1" in
-        dev|prod) return 0 ;;
+        dev|prod) return 0 ;;  # passes: a known env
         *) echo "Invalid env: $1 (use dev or prod)"; exit 1 ;;
     esac
 }

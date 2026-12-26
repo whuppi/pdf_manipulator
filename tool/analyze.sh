@@ -64,7 +64,7 @@ format_pkg() {
   for d in "$@"; do
     [ -e "$pkg_dir/$d" ] && targets+=("$d")
   done
-  [ ${#targets[@]} -eq 0 ] && return 0
+  [ ${#targets[@]} -eq 0 ] && { echo "nothing to format in $pkg_dir: none of $* is there" >&2; exit 1; }
   if [ -n "${CI:-}" ]; then
     ( cd "$pkg_dir" && $DART format --set-exit-if-changed "${targets[@]}" )
   else

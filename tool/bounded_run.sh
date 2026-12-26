@@ -24,4 +24,4 @@ watchdog=$!
 wait "$run"
 status=$?
 kill -KILL "-$watchdog" 2>/dev/null
-exit "$status"
+exit "$status"  # passes: the status is the command's own

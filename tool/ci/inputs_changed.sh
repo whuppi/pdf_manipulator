@@ -24,7 +24,7 @@ head="${4:?}"
 
 if [ -z "$base" ] || [ -z "${base//0/}" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
   echo true
-  exit 0
+  exit 0  # passes: an unknown base answers true, printed above
 fi
 
 patterns=$(yq ".on.${event}.paths[]" "$workflow")
@@ -52,7 +52,7 @@ while IFS= read -r pattern; do
   esac
   if [ "$hits" -gt 0 ]; then
     echo true
-    exit 0
+    exit 0  # passes: the answer is true, printed above
   fi
 done <<< "$patterns"
 echo false
