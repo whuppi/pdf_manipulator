@@ -87,7 +87,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Fixed a file whose table had to be rebuilt answering with a different copy of an object after a large read, or with a stale copy from an object stream in place of the live one
 - Fixed a file whose page tree root counts fewer pages than it lists showing only the counted ones, and losing the rest on a save, as 6.x releases also do
 - Fixed content that an update to a file had deleted being read and drawn, and being written back by a full save, `merge` or `redact`, as 6.x releases also do
-- Changed how a file that marks an object free is read: the object is null even when its bytes are still there, so a wrong free mark shows it blank, except in a table of 21-byte entries, where free marks are not believed, as other readers read it
+- Changed how a file that marks an object free is read: the object is null even when its bytes are still there, so a wrong free mark shows it blank, except in a table of 21-byte entries in a file with no updates, where a free mark that gives the object's exact position and generation is not believed
 - Fixed `merge`, `resave`, `render` and `formFields` failing on a file that lists a missing object at offset 0; it now reads as null
 - Fixed text extraction ending in an engine failure, and on the web stopping the engine, on a ToUnicode map that holds a byte that is not hex
 - Fixed an object whose header holds a comment failing to load

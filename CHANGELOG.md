@@ -58,7 +58,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Changed `flattenForms` and `flattenAnnotations` to throw `PdfUnsupported` for a merged page that holds something to draw, where they left it; [migration](https://github.com/whuppi/pdf_manipulator/blob/dev/docs/MIGRATION.md#a-flatten-of-a-merged-page)
 - Changed builder text with an emoji joined by U+200D, such as a family, to throw `PdfUnsupported`, since it needs shaping
 - Changed `render` to clip an annotation's appearance to its `/BBox`, as other readers do, so ink drawn outside its box no longer shows, and a stamp's border stays inside its bounds
-- Changed how a file that marks an object free is read: the object is null even when its bytes are still there, so a wrong free mark shows it blank, except in a table of 21-byte entries, where free marks are not believed, as other readers read it
+- Changed how a file that marks an object free is read: the object is null even when its bytes are still there, so a wrong free mark shows it blank, except in a table of 21-byte entries in a file with no updates, where a free mark that gives the object's exact position and generation is not believed
 - Changed `convertToPdfA` to draw a form field that has no appearance with `PdfConfig.fonts`, and to throw `PdfFontMissing` when they hold no face for its font
 - Changed `convertToPdfA` to convert an unembedded Arial, Helvetica, Times or Courier of a weight the bundled faces lack, such as Arial-Black, using the widths the file states
 - Changed `convertToPdfA` to work at level `a1`, saving PDF 1.4; a file with transparency or a JPEG 2000 image is refused
