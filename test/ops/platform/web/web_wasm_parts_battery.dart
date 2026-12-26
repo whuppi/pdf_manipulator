@@ -152,6 +152,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
 
       await server.begin(const []);
       final doc = await pdfOn().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       await doc.dispose();
       await server.settle();
       expect(
