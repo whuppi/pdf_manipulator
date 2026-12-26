@@ -774,7 +774,9 @@ String hookCargoTargetDir(
       final dir = marker.readAsStringSync().trim();
       if (dir.isNotEmpty && p.isAbsolute(dir)) {
         _log.info('cargo target dir overridden by ${marker.path}: $dir');
-        return dir;
+        // One spelling: the folder is part of the rustc flags, so another
+        // spelling of it (`/` on Windows) makes cargo compile everything again.
+        return p.normalize(dir);
       }
     }
   }

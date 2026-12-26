@@ -15,6 +15,7 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
@@ -37,6 +38,33 @@ final bool _hasSharedArrayBuffer = globalContext
 final bool _hasJspi = (globalContext['WebAssembly']! as JSObject)
     .hasProperty('Suspending'.toJS)
     .toDart;
+
+/// Whether this browser's workers have sync access handles, asked of a worker
+/// since a page cannot see them. Browsers older than the OPFS row of the
+/// support table (Chrome before 102) have none, and the tests then expect
+/// what the package documents for them.
+Future<bool> _workerHasSyncHandles() async {
+  final url = web.URL.createObjectURL(
+    web.Blob(
+      [
+        "postMessage('createSyncAccessHandle' in FileSystemFileHandle.prototype)"
+            .toJS,
+      ].toJS,
+      web.BlobPropertyBag(type: 'application/javascript'),
+    ),
+  );
+  final answer = Completer<bool>();
+  final worker = web.Worker(url.toJS);
+  worker.onmessage = (web.MessageEvent event) {
+    answer.complete((event.data! as JSBoolean).toDart);
+  }.toJS;
+  try {
+    return await answer.future;
+  } finally {
+    worker.terminate();
+    web.URL.revokeObjectURL(url);
+  }
+}
 
 /// Runs [body] on a page without JSPI: `WebAssembly.Suspending` is removed
 /// from this realm. Workers are other realms and keep theirs; auto-detection
@@ -127,15 +155,22 @@ void main() {
 
   test(
     'without JSPI and without SharedArrayBuffer, OPFS even when the app '
-    'shipped Asyncify, never asking for an Asyncify part',
+    'shipped Asyncify, never asking for an Asyncify part; Asyncify where a '
+    'worker has no sync access handle',
     () async {
+      final handles = await _workerHasSyncHandles();
       final server = await AuditedServer.start(const []);
       late PdfIoMode mode;
       await _withoutJspi(() async => mode = await _modeOf(server.workerUrl));
-      expect(mode, PdfIoMode.opfs);
+      expect(mode, handles ? PdfIoMode.opfs : PdfIoMode.asyncify);
       await server.settle();
-      expect(server.asked('$_asyncifyModule.0.wasm'), isEmpty);
-      expect(server.asked('$_asyncifyModule.1.wasm'), isEmpty);
+      expect(
+        server.asked('$_asyncifyModule.0.wasm'),
+        handles ? isEmpty : isNotEmpty,
+      );
+      if (handles) {
+        expect(server.asked('$_asyncifyModule.1.wasm'), isEmpty);
+      }
     },
     timeout: t(4),
     skip: _hasSharedArrayBuffer ? 'the page has SharedArrayBuffer' : false,
@@ -191,14 +226,33 @@ void main() {
     'a host that answers every unknown path with HTML and a manifest without '
     'the Asyncify entry never selects Asyncify or asks for one of its parts',
     () async {
+      final handles = await _workerHasSyncHandles();
       final server = await AuditedServer.start(
         const [],
         spa: true,
         manifestWithout: const [_asyncifyModule],
       );
-      late PdfIoMode mode;
-      await _withoutJspi(() async => mode = await _modeOf(server.workerUrl));
-      expect(mode, PdfIoMode.opfs);
+      if (handles) {
+        late PdfIoMode mode;
+        await _withoutJspi(() async => mode = await _modeOf(server.workerUrl));
+        expect(mode, PdfIoMode.opfs);
+      } else {
+        // Neither mode can run: a typed error, never a guess at Asyncify.
+        final pdf = Pdf(config: PdfConfig(webWorkerUrl: server.workerUrl));
+        await _withoutJspi(
+          () => expectLater(
+            pdf.ensureInitialized(),
+            throwsA(
+              isA<PdfUnsupported>().having(
+                (e) => e.message,
+                'message',
+                allOf(contains('opfs'), contains('asyncify')),
+              ),
+            ),
+          ),
+        );
+        await pdf.dispose();
+      }
       await server.settle();
       expect(server.asked('$_asyncifyModule.0.wasm'), isEmpty);
       expect(server.asked('$_asyncifyModule.1.wasm'), isEmpty);
@@ -250,9 +304,30 @@ void main() {
   );
 
   test(
-    'OPFS runs where the handle methods still return promises',
+    'OPFS runs where the handle methods still return promises; where there is '
+    'no sync access handle at all, OPFS asked by name is a typed error',
     () async {
       final server = await AuditedServer.start(const []);
+      if (!await _workerHasSyncHandles()) {
+        final forced = Pdf(
+          config: PdfConfig(
+            webWorkerUrl: server.workerUrl,
+            webIoMode: PdfIoMode.opfs,
+          ),
+        );
+        await expectLater(
+          forced.ensureInitialized(),
+          throwsA(
+            isA<PdfUnsupported>().having(
+              (e) => e.message,
+              'message',
+              contains('sync access handle'),
+            ),
+          ),
+        );
+        await forced.dispose();
+        return;
+      }
       final budget = WebExecutorBooter.transferBudget;
       WebExecutorBooter.transferBudget = 0; // every source is pre-copied
       addTearDown(() => WebExecutorBooter.transferBudget = budget);

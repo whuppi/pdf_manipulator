@@ -35,6 +35,20 @@ XMLHttpRequest.prototype.send = function (body) {
 };
 ''';
 
+/// [_hurriedWaits] in a browser whose synchronous `send` returns when it times
+/// out, with no response, instead of throwing (Firefox 114).
+const _silentTimeouts = '''
+const send = XMLHttpRequest.prototype.send;
+XMLHttpRequest.prototype.send = function (body) {
+  if (this.timeout > 1000) this.timeout = 1000;
+  try {
+    return send.call(this, body);
+  } catch (error) {
+    if (error.name !== 'TimeoutError') throw error;
+  }
+};
+''';
+
 void registerWebFacesTests({
   required String Function() workerUrl,
   required PdfIoMode mode,
@@ -161,28 +175,33 @@ void registerWebFacesTests({
       await restoreSuiteConfig();
     }, timeout: t(8));
 
-    test('a face file that outruns the wait is fetched on, so the next render '
-        'has it', () async {
-      final server = await AuditedServer.start(const []);
-      await server.begin(const [], slow: [_facePath(_sans)]);
-      await withWorkerPrelude(_hurriedWaits, () async {
-        final pdf = pdfOn(server);
-        await expectLater(
-          render(pdf, standardEncodingQuotesPdf),
-          throwsA(isA<PdfIoFailed>()),
+    for (final (label, prelude) in [
+      ('', _hurriedWaits),
+      (', where a timed-out send returns', _silentTimeouts),
+    ]) {
+      test('a face file that outruns the wait is fetched on, so the next '
+          'render has it$label', () async {
+        final server = await AuditedServer.start(const []);
+        await server.begin(const [], slow: [_facePath(_sans)]);
+        await withWorkerPrelude(prelude, () async {
+          final pdf = pdfOn(server);
+          await expectLater(
+            render(pdf, standardEncodingQuotesPdf),
+            throwsA(isA<PdfIoFailed>()),
+          );
+          await Future<void>.delayed(const Duration(seconds: 4));
+          await render(pdf, standardEncodingQuotesPdf);
+          await pdf.dispose();
+        });
+        await server.settle();
+        expect(
+          server.asked(_sans),
+          hasLength(2),
+          reason: 'the refused wait and the fetch that outlived it',
         );
-        await Future<void>.delayed(const Duration(seconds: 4));
-        await render(pdf, standardEncodingQuotesPdf);
-        await pdf.dispose();
-      });
-      await server.settle();
-      expect(
-        server.asked(_sans),
-        hasLength(2),
-        reason: 'the refused wait and the fetch that outlived it',
-      );
-      await restoreSuiteConfig();
-    }, timeout: t(20));
+        await restoreSuiteConfig();
+      }, timeout: t(20));
+    }
 
     for (final (label, fault) in [
       ('is missing', 'hide'),

@@ -280,9 +280,13 @@ self.addEventListener('message', (e) => {
 ''';
 
 /// Worker prelude: once armed by `xhrArm`, the first synchronous XHR send
-/// throws the TimeoutError a browser too busy to answer produces, and every
-/// send reports the timeout it was given.
-const _timesOutOnePoll = r'''
+/// times out as a browser too busy to answer does, and every send reports the
+/// timeout it was given. Most browsers throw a TimeoutError from it; where
+/// [returns], the send returns after the timeout with no response (status 0),
+/// as Firefox 114's does.
+String _timesOutOnePoll({required bool returns}) =>
+    '''
+const returns = $returns;
 let armed = false;
 let thrown = false;
 self.addEventListener('message', (e) => {
@@ -298,6 +302,11 @@ XMLHttpRequest.prototype.send = function (...args) {
   if (!thrown) {
     thrown = true;
     postMessage({ type: 'xhrTimeout' });
+    if (returns) {
+      const end = performance.now() + this.timeout;
+      while (performance.now() < end) {}
+      return;
+    }
     throw new DOMException('the poll timed out', 'TimeoutError');
   }
   return send.apply(this, args);
@@ -1796,56 +1805,68 @@ void registerWebLaneProtocolTests({
         expect(_ok((await second).bytes), isTrue);
       }, timeout: t(10));
 
-      test('a cancel poll that times out does not cancel the job', () async {
-        final raw = await _RawWorker.take(host, prelude: _timesOutOnePoll);
-        addTearDown(raw.close);
-        final url = web.URL.createObjectURL(web.Blob(<JSAny>[].toJS));
-        addTearDown(() => web.URL.revokeObjectURL(url));
-        const file = 'pdf_executor_poll';
-        raw.precopy(1, 1, file, fThousandPage);
-        await raw.waitFor(_is('opfsWriteAck'));
-        raw.exec(
-          1,
-          1,
-          _open(fThousandPage.length),
-          sourceLengths: [fThousandPage.length],
-          opfsFiles: [file],
-          keepSources: const [0],
-        );
-        final opened = await raw.waitFor(_is('result', jobId: 1));
-        final handle = peekResponseHandleId(_bytesOf(opened, 'data'))!;
+      for (final (label, returns) in [
+        ('', false),
+        (', where a timed-out send returns', true),
+      ]) {
+        test(
+          'a cancel poll that times out does not cancel the job$label',
+          () async {
+            final raw = await _RawWorker.take(
+              host,
+              prelude: _timesOutOnePoll(returns: returns),
+            );
+            addTearDown(raw.close);
+            final url = web.URL.createObjectURL(web.Blob(<JSAny>[].toJS));
+            addTearDown(() => web.URL.revokeObjectURL(url));
+            const file = 'pdf_executor_poll';
+            raw.precopy(1, 1, file, fThousandPage);
+            await raw.waitFor(_is('opfsWriteAck'));
+            raw.exec(
+              1,
+              1,
+              _open(fThousandPage.length),
+              sourceLengths: [fThousandPage.length],
+              opfsFiles: [file],
+              keepSources: const [0],
+            );
+            final opened = await raw.waitFor(_is('result', jobId: 1));
+            final handle = peekResponseHandleId(_bytesOf(opened, 'data'))!;
 
-        raw.post('xhrArm', {});
-        raw.exec(
-          1,
-          2,
-          bin.encodeRequest('extract', {
-            'handleId': handle,
-            'format': 'plainText',
-            'hasSink': true,
-          }),
-          holdGroupId: 1,
-          sinkCount: 1,
-          cancelUrl: url,
+            raw.post('xhrArm', {});
+            raw.exec(
+              1,
+              2,
+              bin.encodeRequest('extract', {
+                'handleId': handle,
+                'format': 'plainText',
+                'hasSink': true,
+              }),
+              holdGroupId: 1,
+              sinkCount: 1,
+              cancelUrl: url,
+            );
+            final done = await raw.waitFor(_is('result', jobId: 2));
+            expect(
+              raw.saw(_is('xhrTimeout')),
+              isTrue,
+              reason: 'no cancel poll ran: the job was too short to reach one',
+            );
+            final poll = raw.history.firstWhere(_is('xhrSend'));
+            expect(
+              _num(poll, 'timeout'),
+              greaterThan(0),
+              reason: 'the poll is a synchronous XHR without a timeout',
+            );
+            expect(
+              _ok(_bytesOf(done, 'data')),
+              isTrue,
+              reason: 'the poll that timed out cancelled the job',
+            );
+          },
+          timeout: t(15),
         );
-        final done = await raw.waitFor(_is('result', jobId: 2));
-        expect(
-          raw.saw(_is('xhrTimeout')),
-          isTrue,
-          reason: 'no cancel poll ran: the job was too short to reach one',
-        );
-        final poll = raw.history.firstWhere(_is('xhrSend'));
-        expect(
-          _num(poll, 'timeout'),
-          greaterThan(0),
-          reason: 'the poll is a synchronous XHR without a timeout',
-        );
-        expect(
-          _ok(_bytesOf(done, 'data')),
-          isTrue,
-          reason: 'the poll that timed out cancelled the job',
-        );
-      }, timeout: t(15));
+      }
     }
   });
 }

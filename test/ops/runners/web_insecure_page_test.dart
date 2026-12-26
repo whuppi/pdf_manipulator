@@ -51,8 +51,13 @@ void main() {
     _hide('storage');
   });
 
+  final hasJspi = (globalContext['WebAssembly']! as JSObject)
+      .hasProperty('Suspending'.toJS)
+      .toDart;
+
   for (final mode in [PdfIoMode.jspi, PdfIoMode.asyncify]) {
-    test('the first Pdf of the page runs a job in ${mode.name}', () async {
+    test('the first Pdf of the page runs a job in ${mode.name}, or says why it '
+        'cannot', () async {
       final pdf = Pdf(
         config: PdfConfig(
           webWorkerUrl: 'http://localhost:$port/web_assets/executor_worker.js',
@@ -60,6 +65,19 @@ void main() {
         ),
       );
       addTearDown(pdf.dispose);
+      if (mode == PdfIoMode.jspi && !hasJspi) {
+        await expectLater(
+          pdf.ensureInitialized(),
+          throwsA(
+            isA<PdfUnsupported>().having(
+              (e) => e.message,
+              'message',
+              contains('JSPI'),
+            ),
+          ),
+        );
+        return;
+      }
       final doc = await pdf.open(PdfInput(src(standard14TextPdf)));
       addTearDown(doc.dispose);
       expect(await extractTextToString(doc), isNotEmpty);
