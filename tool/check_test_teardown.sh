@@ -6,4 +6,6 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-exec "${DART:-dart}" run tool/test_teardown.dart check test
+: "${DART:=dart}"
+# Unquoted: the variable may hold two words, `fvm dart`.
+exec $DART run tool/test_teardown.dart check test

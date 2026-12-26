@@ -19,9 +19,10 @@ if ! awk -F'\t' -v id="$id" '$1 == id { found = 1 } END { exit !found }' tool/ke
   exit 64
 fi
 
-read -r -a dart <<< "${DART:-fvm dart}"
+DART="${DART:-fvm dart}"
 read -r -a profile <<< "${NEXTEST_ARGS:-}"
-features=$("${dart[@]}" tool/keep_sets.dart features native "$id")
+# Unquoted: the variable may hold two words, `fvm dart`.
+features=$($DART tool/keep_sets.dart features native "$id")
 
 echo "=== Rust: pdf_oxide, keep-set $id: $features,test-support ==="
 "${CARGO:-cargo}" nextest run --no-fail-fast --config-file tool/nextest.toml \
