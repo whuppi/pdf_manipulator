@@ -811,7 +811,7 @@ test-keep-set-run: export CARGO_PROFILE_DEV_OPT_LEVEL := 1
 test-keep-set-run: export CARGO_PROFILE_TEST_OPT_LEVEL := 1
 test-keep-set-run:
 	$(ensure_nextest)
-	@DART="$(DART)" CARGO="$(CARGO)" NEXTEST_PROFILE="$(NEXTEST_PROFILE)" bash tool/test_keep_set.sh "$(KEEP)"
+	@DART="$(DART)" CARGO="$(CARGO)" NEXTEST_ARGS="$(NEXTEST_PROFILE)" bash tool/test_keep_set.sh "$(KEEP)"
 
 test-rust-run:
 	$(ensure_nextest)

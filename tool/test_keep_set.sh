@@ -8,7 +8,7 @@
 # Usage: bash tool/test_keep_set.sh <id>
 # Env:   DART             the Dart to run tool/keep_sets.dart with
 #        CARGO            the cargo to run the tests with
-#        NEXTEST_PROFILE  extra nextest words, such as `--profile ci`
+#        NEXTEST_ARGS     extra nextest words, such as `--profile ci`
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -20,7 +20,7 @@ if ! awk -F'\t' -v id="$id" '$1 == id { found = 1 } END { exit !found }' tool/ke
 fi
 
 read -r -a dart <<< "${DART:-fvm dart}"
-read -r -a profile <<< "${NEXTEST_PROFILE:-}"
+read -r -a profile <<< "${NEXTEST_ARGS:-}"
 features=$("${dart[@]}" tool/keep_sets.dart features native "$id")
 
 echo "=== Rust: pdf_oxide, keep-set $id: $features,test-support ==="
