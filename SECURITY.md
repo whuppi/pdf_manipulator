@@ -8,6 +8,8 @@ Report privately via [GitHub Security Advisories](https://github.com/whuppi/pdf_
 
 - **Pre-built binary supply chain** — consumers get native binaries and web assets from GitHub Releases via the build hook and setup command. SHA-256 hashes in `lib/src/hook/asset_hashes.dart` verify integrity for all platforms. A compromised release asset or tampered hash file is a valid security report.
 
+  What the pinned hash protects: a release asset that was changed on GitHub, or on the way to your machine, is refused. What it does not: a party who can change this package (its hashes come with it), and the source build that follows a refused or failed download, which trusts the sources and the Rust crates it fetches. Whoever serves a download can also make it fail, so one download is bounded in size and time.
+
 - **Data leakage via the transport layer** — if the Dart↔engine bridge exposes data from one operation to another (e.g. a previous PDF's content leaking into a subsequent operation's output), that's a security issue.
 
 - **Crafted PDF input causing code execution or sandbox escape** — Rust's memory safety mitigates this, but if a crafted PDF achieves anything beyond a crash, report it here.

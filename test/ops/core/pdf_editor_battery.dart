@@ -726,8 +726,11 @@ void registerEditorTests(Pdf Function() createPdf) {
       final doc = await pdf.open(PdfInput(src(out)));
       addTearDown(doc.dispose);
       expect(doc.metadata.title, 'After signing');
-      expect(await doc.signatures(), isNotEmpty);
-      expect(await doc.verifySignatures(), isTrue);
+      expect((await doc.signatures()).single.status, PdfSignatureStatus.valid);
+      expect(
+        await doc.verifySignatures(),
+        PdfDocumentSignatureStatus.changedAfterSigning,
+      );
       await doc.dispose();
     }, timeout: t(2));
 
@@ -4839,7 +4842,7 @@ void registerEditorTests(Pdf Function() createPdf) {
     );
 
     /// The saved file as text, one character a byte, with nothing packed.
-    Future<String> plainText(PdfEditor editor) async {
+    Future<String> plainText(PdfEditorHandle editor) async {
       final sink = TestSink();
       await editor.save(
         sink,
@@ -4917,9 +4920,9 @@ void registerEditorTests(Pdf Function() createPdf) {
       test('saves the same whether it runs before or after a field is set or '
           'pages are appended', () async {
         final pdf = createPdf();
-        Future<void> strip(PdfEditor editor) =>
+        Future<void> strip(PdfEditorHandle editor) =>
             editor.sanitize(stripAttachments: true);
-        final steps = <String, List<Future<void> Function(PdfEditor)>>{
+        final steps = <String, List<Future<void> Function(PdfEditorHandle)>>{
           'a field': [
             (e) => e
                 .field('given')

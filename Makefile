@@ -1,4 +1,4 @@
-.PHONY: support support-write support-lock check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses bench bench-gate \
+.PHONY: support support-write support-lock check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses check-advisories bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm compile-natives \
        test test-pkg-native test-unit test-audit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
@@ -231,7 +231,7 @@ fixtures:
 # isNot(contains ...)), not per-file opt-outs, so they stay positional;
 # bytegrep-exempt is the per-line opt-out, and pdf_builder_battery is excluded
 # whole rather than marked 15 times.
-test-guards: check-notices check-licenses
+test-guards: check-notices check-licenses check-advisories
 	@$(DART) test $(TIMEOUT) test/guards -p vm --concurrency=1
 	@bash tool/ci_tool.sh tool/check_changelog_shape.sh
 	@bash tool/ci_tool.sh tool/ci/check_tracked.sh
@@ -301,6 +301,9 @@ check-notices:
 
 check-licenses:
 	@python3 -I tool/notices/generate.py deny
+
+check-advisories:
+	@python3 -I tool/notices/generate.py advisories
 
 # ═══════════════════════════════════════════════════════════════════
 # § 3 — Build (dev iteration)

@@ -106,7 +106,7 @@ every crate of the release's feature sets and targets, the Rust standard
 library, the bundled fonts and the Adobe CMap data. It
 is in Flutter's licence file format, so a Flutter app shows it on its licence
 page, and the release attaches the same bytes as `NOTICES.txt`. `make notices`
-writes it from `vendor/pdf_oxide/Cargo.lock`, `build.json`, `RUST_VERSION` in
+writes it from `engine/Cargo.lock`, `build.json`, `RUST_VERSION` in
 `tool/versions.env` and `tool/notices/notices.toml`, which also holds the
 licence allowlist, the crates whose package has no licence file and the
 fonts' checksums. Never edit `NOTICES` by hand.
@@ -137,6 +137,18 @@ The ZapfDingbats face, `PdfManipulatorDingbats-Regular.face`, is built from two 
 releases and Adobe's ZapfDingbats metrics by the fork's
 `tools/dingbats_face.py`, which names the releases and the commands; its licence
 is `src/compliance/fonts/LICENSE-Dingbats`.
+
+### Advisories and pre-releases
+
+`make check-advisories`, in `make test-guards`, reads the RustSec database
+against `engine/Cargo.lock`, the lock the release is built from: a
+vulnerability, an unmaintained crate or a yanked one fails. A row under
+`[advisories]` of `tool/notices/notices.toml` lets one through, with its
+reason.
+
+Two crates of the signature code are pre-releases, `cms` 0.3 and `pkcs12`
+0.2: `p12-keystore`, which reads PKCS#12 certificates, pins them, and neither
+has a release of that line. Move to the releases when `p12-keystore` does.
 
 ### Adding a fork
 

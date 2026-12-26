@@ -1559,6 +1559,130 @@ void registerDocTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
+    test('a page tree 300 levels deep opens, extracts and merges', () async {
+      final pdf = createPdf();
+      final deep = _chainOfPages(300);
+      final doc = await pdf.open(PdfInput(src(deep)));
+      addTearDown(doc.dispose);
+      expect(doc.pageCount, 300);
+      final last = await extractTextToString(doc, pages: PdfPages.single(299));
+      expect(last.trim(), 'leaf 299');
+      await doc.dispose();
+
+      final sink = TestSink();
+      await pdf.merge([PdfInput(src(deep)), PdfInput(src(minimalPdf))], sink);
+      final merged = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(merged.dispose);
+      expect(merged.pageCount, 301);
+      final kept = await extractTextToString(
+        merged,
+        pages: PdfPages.single(299),
+      );
+      expect(kept.trim(), 'leaf 299');
+      await merged.dispose();
+    }, timeout: t(3));
+
+    // ── Limits of the engine ──────────────────────────────────────
+
+    for (final (name, limit, bytes, run)
+        in <
+          (
+            String,
+            String,
+            Uint8List Function(),
+            Future<void> Function(Pdf, DataSource),
+          )
+        >[
+          (
+            'a row past the expansion limit',
+            '1024 MiB',
+            () => _onePage(
+              contentDict:
+                  '/Filter /FlateDecode '
+                  '/DecodeParms << /Predictor 12 /Columns 2000000000 >>',
+              content: 'xx',
+            ),
+            _renderFirst,
+          ),
+          (
+            'a JBIG2 page past its limit',
+            'JBIG2',
+            () => _imagePdf(
+              '/Width 100000 /Height 100000 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /JBIG2Decode',
+              'x',
+            ),
+            _extractImages,
+          ),
+          (
+            'objects nested 300 deep',
+            '256',
+            () => _onePage(catalog: '/Junk ${'[' * 300}${']' * 300}'),
+            _openOnly,
+          ),
+          (
+            'q nested past the limit',
+            'q nests deeper',
+            () => _onePage(content: 'q ' * 70000),
+            _renderFirst,
+          ),
+          (
+            'forms drawn past the draw limit',
+            'draws more than',
+            () => _formsDrawn(100001),
+            _renderFirst,
+          ),
+        ]) {
+      test('$name is PdfUnsupported naming the limit', () async {
+        final pdf = createPdf();
+        await expectLater(
+          run(pdf, src(bytes())),
+          throwsA(
+            isA<PdfUnsupported>().having(
+              (e) => e.message,
+              'message',
+              contains(limit),
+            ),
+          ),
+        );
+      }, timeout: t(10));
+    }
+
+    test('a page tagged 300 elements deep extracts and validates', () async {
+      final doc = await createPdf().open(PdfInput(src(_taggedDeep(300))));
+      addTearDown(doc.dispose);
+      final text = await extractTextToString(doc, pages: PdfPages.single(0));
+      expect(text.trim(), 'the paragraph');
+      final report = await doc.validatePdfA();
+      expect(report.errorCount, greaterThan(0));
+      await doc.dispose();
+    }, timeout: t(3));
+
+    // ── A freed object read beside an object stream ───────────────
+
+    // The engine looks up a freed object while it holds nothing it could wait
+    // on: each of these calls once never returned. The test's bound is what
+    // fails one that waits again.
+    for (final (place, trailer, page, resources) in const [
+      ('the info entry', '/Info 9 0 R', '/Contents 4 0 R', '<< >>'),
+      ('the content', '', '/Contents [4 0 R 9 0 R]', '<< >>'),
+      ('a form', '', '/Contents 4 0 R', '<< /XObject << /X 9 0 R >> >>'),
+      ('a font', '', '/Contents 4 0 R', '<< /Font << /F1 9 0 R >> >>'),
+      ('the annotations', '', '/Contents 4 0 R /Annots [9 0 R]', '<< >>'),
+      ('the catalog', '', '/Contents 4 0 R', '<< >>'),
+    ]) {
+      for (final MapEntry(key: call, value: run) in _calls.entries) {
+        test('$call answers when $place names a freed object', () async {
+          final bytes = _freedObject(
+            catalog: place == 'the catalog' ? '/Gone 9 0 R' : '',
+            trailer: trailer,
+            page: page,
+            resources: resources,
+          );
+          await run(createPdf(), () => src(bytes));
+        }, timeout: t(5));
+      }
+    }
+
     // ── Signatures ────────────────────────────────────────────────
 
     test('signatures empty for unsigned PDF', () async {
@@ -1568,10 +1692,10 @@ void registerDocTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
-    test('verifySignatures false for unsigned PDF', () async {
+    test('verifySignatures is null for unsigned PDF', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
       addTearDown(doc.dispose);
-      expect(await doc.verifySignatures(), isFalse);
+      expect(await doc.verifySignatures(), isNull);
       await doc.dispose();
     }, timeout: t(1));
 
@@ -1931,10 +2055,12 @@ void registerDocTests(Pdf Function() createPdf) {
       );
       final doc = await pdf.open(PdfInput(src(signed)));
       addTearDown(doc.dispose);
-      expect(await doc.verifySignatures(), isTrue);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
       final sigs = await doc.signatures();
       expect(sigs, hasLength(1));
-      expect(sigs.single.isValid, isTrue);
+      expect(sigs.single.status, PdfSignatureStatus.valid);
+      expect(sigs.single.digest, PdfSignatureDigest.sha256);
+      expect(sigs.single.signerName, isNotEmpty);
       expect(sigs.single.coversWholeDocument, isTrue);
       await doc.dispose();
     }, timeout: t(1));
@@ -1960,45 +2086,46 @@ void registerDocTests(Pdf Function() createPdf) {
       tampered[at + 7] = 0x35; // '4' -> '5'
       final doc = await pdf.open(PdfInput(src(tampered)));
       addTearDown(doc.dispose);
-      expect(await doc.verifySignatures(), isFalse);
-      expect((await doc.signatures()).single.isValid, isFalse);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.invalid);
+      final signature = (await doc.signatures()).single;
+      expect(signature.status, PdfSignatureStatus.invalid);
+      expect(signature.signerName, isNull);
       await doc.dispose();
     }, timeout: t(1));
 
-    test('unsigned document does not verify', () async {
+    test('an unsigned document has no verdict', () async {
       final pdf = createPdf();
       final doc = await pdf.open(PdfInput(src(minimalPdf)));
       addTearDown(doc.dispose);
-      expect(await doc.verifySignatures(), isFalse);
+      expect(await doc.verifySignatures(), isNull);
       expect(await doc.signatures(), isEmpty);
       await doc.dispose();
     }, timeout: t(1));
 
-    test(
-      'incremental save keeps the signature valid over its revision',
-      () async {
-        final pdf = createPdf();
-        final signed = await signWith(
-          pdf,
-          PdfSigningCredentials.pkcs12(src(testPkcs12), 'changeit'),
-        );
-        final editor = await pdf.edit(PdfInput(src(signed)));
-        addTearDown(editor.dispose);
-        await editor.setMetadata(
-          (await editor.metadata()).copyWith(title: 'x'),
-        );
-        final sink = TestSink();
-        await editor.save(sink, save: const PdfSave.incremental());
-        await editor.dispose();
+    test('an incremental save after signing is reported as a change', () async {
+      final pdf = createPdf();
+      final signed = await signWith(
+        pdf,
+        PdfSigningCredentials.pkcs12(src(testPkcs12), 'changeit'),
+      );
+      final editor = await pdf.edit(PdfInput(src(signed)));
+      addTearDown(editor.dispose);
+      await editor.setMetadata((await editor.metadata()).copyWith(title: 'x'));
+      final sink = TestSink();
+      await editor.save(sink, save: const PdfSave.incremental());
+      await editor.dispose();
 
-        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
-        addTearDown(doc.dispose);
-        expect(await doc.verifySignatures(), isTrue);
-        expect((await doc.signatures()).single.coversWholeDocument, isFalse);
-        await doc.dispose();
-      },
-      timeout: t(1),
-    );
+      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
+      expect(
+        await doc.verifySignatures(),
+        PdfDocumentSignatureStatus.changedAfterSigning,
+      );
+      final signature = (await doc.signatures()).single;
+      expect(signature.status, PdfSignatureStatus.valid);
+      expect(signature.coversWholeDocument, isFalse);
+      await doc.dispose();
+    }, timeout: t(1));
 
     test('a full rewrite after signing breaks the signature', () async {
       final pdf = createPdf();
@@ -2015,7 +2142,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
       addTearDown(doc.dispose);
-      expect(await doc.verifySignatures(), isFalse);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.invalid);
       await doc.dispose();
     }, timeout: t(1));
 
@@ -2027,7 +2154,7 @@ void registerDocTests(Pdf Function() createPdf) {
       );
       final doc = await pdf.open(PdfInput(src(signed)));
       addTearDown(doc.dispose);
-      expect(await doc.verifySignatures(), isTrue);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
       await doc.dispose();
     }, timeout: t(1));
   });
@@ -2087,6 +2214,228 @@ class _FailingOnWrite extends _ClosesCounted {
   Future<void> write(Uint8List chunk) async =>
       throw StateError('the sink refused the bytes');
 }
+
+/// A file whose page tree is a chain of [levels] `/Pages` nodes, each holding
+/// one page and the next node, as a tool that appends by wrapping the old root
+/// writes it. The box and the font are on the root alone.
+Uint8List _chainOfPages(int levels) {
+  final objects = <int, String>{
+    1: '<< /Type /Catalog /Pages 10 0 R >>',
+    2: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  };
+  for (var level = 0; level < levels; level++) {
+    final id = 10 + level * 3;
+    final below = level + 1 < levels ? ' ${id + 3} 0 R' : '';
+    final up = level == 0
+        ? '/MediaBox [0 0 200 200] /Resources << /Font << /F1 2 0 R >> >>'
+        : '/Parent ${id - 3} 0 R';
+    final content = 'BT /F1 12 Tf 10 100 Td (leaf $level) Tj ET';
+    objects[id] =
+        '<< /Type /Pages /Kids [${id + 1} 0 R$below] '
+        '/Count ${levels - level} $up >>';
+    objects[id + 1] =
+        '<< /Type /Page /Parent $id 0 R /Contents ${id + 2} 0 R >>';
+    objects[id + 2] =
+        '<< /Length ${content.length} >>\nstream\n$content\nendstream';
+  }
+  final out = StringBuffer('%PDF-1.7\n');
+  final offsets = <int, int>{};
+  for (final MapEntry(key: id, value: body) in objects.entries) {
+    offsets[id] = out.length;
+    out.write('$id 0 obj\n$body\nendobj\n');
+  }
+  final table = out.length;
+  out.write('xref\n0 3\n0000000000 65535 f \n');
+  for (var id = 1; id <= 2; id++) {
+    out.write('${'${offsets[id]}'.padLeft(10, '0')} 00000 n \n');
+  }
+  out.write('10 ${levels * 3}\n');
+  for (var id = 10; id < 10 + levels * 3; id++) {
+    out.write('${'${offsets[id]}'.padLeft(10, '0')} 00000 n \n');
+  }
+  out.write(
+    'trailer\n<< /Size ${10 + levels * 3} /Root 1 0 R >>\n'
+    'startxref\n$table\n%%EOF\n',
+  );
+  return latin1.encode(out.toString());
+}
+
+/// A page whose one paragraph sits [levels] `/Div` elements deep in the
+/// structure tree.
+Uint8List _taggedDeep(int levels) {
+  const content =
+      '/P << /MCID 0 >> BDC BT /F1 12 Tf 10 50 Td (the paragraph) Tj ET EMC';
+  final elements = [
+    for (var i = 0; i < levels; i++)
+      '<< /Type /StructElem /S /Div /P ${i == 0 ? 6 : 6 + i} 0 R /K ${8 + i} 0 R >>',
+  ];
+  return _fileOf([
+    '<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> /StructTreeRoot 6 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+    _stream('', content),
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Type /StructTreeRoot /K 7 0 R >>',
+    ...elements,
+    '<< /Type /StructElem /S /P /P ${6 + levels} 0 R /Pg 3 0 R /K 0 >>',
+  ]);
+}
+
+/// The calls of a document that read its objects, each on a fresh open.
+final _calls = <String, Future<void> Function(Pdf, DataSource Function())>{
+  'open': (pdf, source) => _openOnly(pdf, source()),
+  'extractText': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+    await extractTextToString(doc, pages: const PdfPages.all());
+  }),
+  'render': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+    await doc.bitmap(0, size: const PdfRenderSize.dpi(36));
+  }),
+  'search': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+    await doc.search('Hidden');
+  }),
+  'validatePdfA': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+    await doc.validatePdfA();
+  }),
+  'resave': (pdf, source) => pdf.resave(PdfInput(source()), TestSink()),
+  'merge as the first input': (pdf, source) =>
+      pdf.merge([PdfInput(source()), PdfInput(src(minimalPdf))], TestSink()),
+  'merge as a later input': (pdf, source) =>
+      pdf.merge([PdfInput(src(minimalPdf)), PdfInput(source())], TestSink()),
+};
+
+Future<void> _onDoc(
+  Pdf pdf,
+  DataSource source,
+  Future<void> Function(PdfDocument) run,
+) async {
+  final doc = await pdf.open(PdfInput(source));
+  try {
+    await run(doc);
+  } finally {
+    await doc.dispose();
+  }
+}
+
+/// A one-page file with an object stream, object 9 marked free and named from
+/// where the arguments put it.
+Uint8List _freedObject({
+  required String catalog,
+  required String trailer,
+  required String page,
+  required String resources,
+}) {
+  const content = 'BT /F1 12 Tf 10 10 Td (Hidden) Tj ET';
+  const members = '8 0 << /Kept true >>';
+  final objects = <String>[
+    '<< /Type /Catalog /Pages 2 0 R $catalog >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] $page /Resources $resources >>',
+    _stream('', content),
+    '<< /Type /ObjStm /N 1 /First 4 /Length 6 0 R >>\nstream\n$members\nendstream',
+    '${members.length}',
+  ];
+  final out = StringBuffer('%PDF-1.7\n');
+  final offsets = <int>[];
+  for (var i = 0; i < objects.length; i++) {
+    offsets.add(out.length);
+    out.write('${i + 1} 0 obj\n${objects[i]}\nendobj\n');
+  }
+  final table = out.length;
+  out.write('xref\n0 10\n0000000000 65535 f \n');
+  for (var number = 1; number < 10; number++) {
+    out.write(
+      number <= offsets.length
+          ? '${'${offsets[number - 1]}'.padLeft(10, '0')} 00000 n \n'
+          : '0000000000 00000 f \n',
+    );
+  }
+  out.write(
+    'trailer\n<< /Size 10 /Root 1 0 R $trailer >>\nstartxref\n$table\n%%EOF\n',
+  );
+  return latin1.encode(out.toString());
+}
+
+Future<void> _openOnly(Pdf pdf, DataSource source) async {
+  final doc = await pdf.open(PdfInput(source));
+  await doc.dispose();
+}
+
+Future<void> _renderFirst(Pdf pdf, DataSource source) async {
+  final doc = await pdf.open(PdfInput(source));
+  try {
+    await doc.bitmap(0, size: const PdfRenderSize.dpi(36));
+  } finally {
+    await doc.dispose();
+  }
+}
+
+Future<void> _extractImages(Pdf pdf, DataSource source) async {
+  final doc = await pdf.open(PdfInput(source));
+  try {
+    await extractedImages(doc, pages: const PdfPages.all());
+  } finally {
+    await doc.dispose();
+  }
+}
+
+/// The file of [objects], numbered from 1, the catalog first.
+Uint8List _fileOf(List<String> objects) {
+  final out = StringBuffer('%PDF-1.7\n');
+  final offsets = <int>[];
+  for (var i = 0; i < objects.length; i++) {
+    offsets.add(out.length);
+    out.write('${i + 1} 0 obj\n${objects[i]}\nendobj\n');
+  }
+  final table = out.length;
+  out.write('xref\n0 ${objects.length + 1}\n0000000000 65535 f \n');
+  for (final offset in offsets) {
+    out.write('${'$offset'.padLeft(10, '0')} 00000 n \n');
+  }
+  out.write(
+    'trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\n'
+    'startxref\n$table\n%%EOF\n',
+  );
+  return latin1.encode(out.toString());
+}
+
+String _stream(String dict, String data) =>
+    '<< $dict /Length ${data.length} >>\nstream\n$data\nendstream';
+
+Uint8List _onePage({
+  String catalog = '',
+  String content = '',
+  String contentDict = '',
+  String resources = '<< >>',
+  List<String> more = const [],
+}) => _fileOf([
+  '<< /Type /Catalog /Pages 2 0 R $catalog >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources $resources /Contents 4 0 R >>',
+  _stream(contentDict, content),
+  ...more,
+]);
+
+Uint8List _imagePdf(String image, String data) => _onePage(
+  content: '/Im0 Do',
+  resources: '<< /XObject << /Im0 5 0 R >> >>',
+  more: [_stream('/Type /XObject /Subtype /Image $image', data)],
+);
+
+/// A form that draws an empty form [times] times.
+Uint8List _formsDrawn(int times) => _onePage(
+  content: '/A Do',
+  resources: '<< /XObject << /A 5 0 R >> >>',
+  more: [
+    _stream(
+      '/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << /XObject << /B 6 0 R >> >>',
+      '/B Do ' * times,
+    ),
+    _stream(
+      '/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << >>',
+      '',
+    ),
+  ],
+);
 
 /// Finds [needle] in [haystack] at `at`.
 bool _matches(Uint8List haystack, int at, Uint8List needle) {

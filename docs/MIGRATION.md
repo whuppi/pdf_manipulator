@@ -139,6 +139,8 @@ Each section covers one release that broke something, newest first; a release th
 14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
 15. [A sanitize of an XFA form](#a-sanitize-of-an-xfa-form) that has no other fields throws `PdfUnsupported`.
 16. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
+17. [Checking signatures](#checking-signatures) answers a status, where it answered `true` or `false`.
+18. [A file past a limit](#a-file-past-a-limit) throws `PdfUnsupported`.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -470,6 +472,51 @@ After:
 web/pdf_manipulator/pdf_manipulator_engine.js
 web/pdf_manipulator/pdf_manipulator_engine_manifest.json
 web/pdf_manipulator/pdf_manipulator_engine_bg.0.wasm
+```
+
+### Checking signatures
+
+**`verifySignatures` and `PdfSignatureInfo`**: `verifySignatures` answers what the signatures say about the file as it is now, where it answered `true` for a file that was appended to after signing. `isValid` is `status`, which can also say the check was not made; `signerName` comes from the certificate, and the file's own claim is `statedName`. A `certificate` is filled, with the SHA-256 fingerprint to pin, and `PdfCertificateInfo.isValid` is gone.
+
+Before:
+```dart
+final ok = await doc.verifySignatures();
+final names = [
+  for (final s in await doc.signatures())
+    if (s.isValid) s.signerName,
+];
+```
+After:
+```dart
+final ok =
+    await doc.verifySignatures() == PdfDocumentSignatureStatus.valid;
+final names = [
+  for (final s in await doc.signatures())
+    if (s.status == PdfSignatureStatus.valid) s.signerName,
+];
+```
+
+### A file past a limit
+
+**`PdfUnsupported`**: a file that asks for more than the engine takes throws it, and the message names the limit: a stream, object or image that would expand past 1 GiB, a JBIG2 page past it, objects nested past 256 levels, `q` nested past 65,536, more than 100,000 draws inside a page's forms, or an xref table section of more than 1,000,000 entries in a file the engine cannot rebuild. A JBIG2 page past its limit was `PdfEngineFailed`; an app that showed "damaged file" or "internal error" for these can now say the file is too large for this engine.
+
+Before:
+```dart
+try {
+  await pdf.open(PdfInput(source));
+} on PdfEngineFailed {
+  print('internal error');
+}
+```
+After:
+```dart
+try {
+  await pdf.open(PdfInput(source));
+} on PdfUnsupported catch (e) {
+  print('too large for this engine: ${e.message}');
+} on PdfEngineFailed {
+  print('internal error');
+}
 ```
 
 ## From 5.0.1 to 6.0.0

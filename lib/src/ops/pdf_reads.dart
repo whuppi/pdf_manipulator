@@ -258,18 +258,27 @@ abstract base class PdfReads {
     return _run((handle) => handle.extractImages(sinkFor, pages: pages));
   }
 
-  /// Returns metadata for all digital signatures in the document.
+  /// Every signature of the document: what its check found, what the file
+  /// states, and the certificate whose key was checked. [verifySignatures]
+  /// says what they mean together, and lists what neither covers.
   PdfTask<List<PdfSignatureInfo>> signatures() {
     KeepRecord.op('signatures');
     return _run((handle) => handle.signatures());
   }
 
-  /// Whether the document has at least one signature and every
-  /// signature verifies: the digest of the bytes each one covers
-  /// matches, and the signer's key verifies it. Certificate trust and
-  /// revocation are not checked. A signature over an earlier revision
-  /// still counts; see [PdfSignatureInfo.coversWholeDocument].
-  PdfTask<bool> verifySignatures() {
+  /// What the signatures of the document say about the file as it is now,
+  /// or null when it has none.
+  ///
+  /// Not covered, whatever the answer:
+  ///
+  /// - what the signer saw before signing: a document prepared to show one
+  ///   thing and reveal another is signed honestly, and only the later update
+  ///   can be reported;
+  /// - the certification permissions a `/DocMDP` signature grants;
+  /// - trust in the certificate, and whether it was revoked: an app that must
+  ///   know who signed compares [PdfCertificateInfo.sha256Fingerprint];
+  /// - timestamps: no signing time is verified.
+  PdfTask<PdfDocumentSignatureStatus?> verifySignatures() {
     KeepRecord.op('signatures');
     return _run((handle) => handle.verifySignatures());
   }
