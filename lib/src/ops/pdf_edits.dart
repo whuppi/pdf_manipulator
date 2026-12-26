@@ -207,6 +207,37 @@ abstract base class PdfEdits {
   /// `PdfEditor.markRedaction` stay queued and are not applied. A failure
   /// leaves the page as it was and no mark queued. An empty [regions] throws
   /// [ArgumentError].
+  ///
+  /// What goes is what the page holds there: text, images, drawings,
+  /// annotations and form fields with their values, and the alternate text of
+  /// each. The page also loses its thumbnail and private application data, and
+  /// the document its XFA form. A page the engine cannot read well enough to
+  /// tell what is under a rectangle throws [PdfUnsupported].
+  ///
+  /// Text is under a rectangle where its letters are, by the outlines of the
+  /// font: a rectangle over the white space between two lines takes nothing,
+  /// and one that meets the letters of two lines, set tight, takes from both.
+  /// Along the line a letter is where it is drawn and the width it takes up, so
+  /// a rectangle over one italic letter also takes a neighbour that leans into
+  /// it.
+  ///
+  /// A page that shows text in an embedded font whose program cannot be read
+  /// throws [PdfUnsupported]: a damaged file, a program that never ends, or a
+  /// CID-keyed Type 1 program, which PDF has no place for. What another reader
+  /// draws for it is not known, so no rectangle is known to miss it.
+  ///
+  /// A font that is neither embedded nor one of the standard 14 has no outlines
+  /// to read, and a reader draws it with a face of its own choice. There a
+  /// letter counts from 0.3 of the font size under its baseline to the full
+  /// size above it, so a rectangle close to the next line can take from that
+  /// line too. Along the line it counts by its width alone: draw the rectangle
+  /// over the letters, not over the tip of an italic one that hangs past them.
+  ///
+  /// Bookmark titles, the document's metadata and its attached files are not
+  /// on the page and stay, even where they repeat a removed word: [sanitize]
+  /// strips metadata and attached files. An embedded font program stays as it
+  /// is, so it still holds the outlines of the removed letters. The report
+  /// says which of these places the document has.
   PdfTask<PdfRedactionReport> redact(
     int page,
     List<PdfRect> regions, {

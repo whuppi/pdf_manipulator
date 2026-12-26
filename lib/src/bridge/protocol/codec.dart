@@ -578,6 +578,10 @@ PdfRedactionReport decodeRedactionReport(Map<String, Object?> r) =>
       imagesRemoved: r['imagesRemoved'] as int? ?? 0,
       pathsPruned: r['pathsPruned'] as int? ?? 0,
       xobjectsSpecialized: r['xobjectsSpecialized'] as int? ?? 0,
+      hasBookmarks: r['hasBookmarks'] as bool? ?? false,
+      hasMetadata: r['hasMetadata'] as bool? ?? false,
+      hasAttachments: r['hasAttachments'] as bool? ?? false,
+      hasFormValues: r['hasFormValues'] as bool? ?? false,
     );
 
 /// Decodes the report of a `convertToPdfA` response: the level it claims and

@@ -224,15 +224,15 @@ core at once (prune glyphs, prune images, scrub font subsets) and stage the
 editor.applyRedactions()
   │  RegionSet = /Redact annots + regions queued by markRedaction
   │  destroy_regions_on_page()          ← the removal happens NOW
-  ├─→ redacted_content[page]      = the rewritten content bytes
-  └─→ redacted_orphan_ids        += object ids of the ORIGINAL /Contents
-                              ↓
+  └─→ redacted_pages[page]        = the regions, the report, and what the
+                              ↓       pass decided (copies, dropped annotations)
                         save_to_bytes()
-                          ├ redacted_content becomes the page's single new
-                          │ /Contents; the cosmetic overlay path is skipped
-                          └ redacted_orphan_ids are dropped BEFORE the
-                            reachability check — pre-redaction bytes can
-                            never be emitted, even if GC would keep them
+                          ├ the pass runs again from the source into the
+                          │ page's single new /Contents, and must decide
+                          │ the same; the cosmetic overlay path is skipped
+                          └ only objects the document still reaches are
+                            written, whatever the save options say, so an
+                            original stays exactly when kept content names it
 ```
 
 The asymmetry is deliberate. Ordinary mutations are additive or positional, so
@@ -1280,6 +1280,9 @@ vendor/pdf_oxide/src/
 │   ├── constants.rs                        ← buffer sizes, host I/O codes
 │   ├── incremental.rs                      ← append-only save: source bytes, then one update section
 │   ├── page_prune.rs                       ← what a full rewrite drops with dropped pages
+│   ├── redact_scrub.rs, redact_fonts.rs    ← what a redaction scrubs beside the content, and where a font puts its glyphs
+│   ├── state_fonts.rs                      ← the font an ExtGState sets, for extraction and redaction
+│   ├── text_elsewhere.rs                   ← which places outside the pages hold text, for the redaction report
 │   ├── positioned_write.rs                 ← CountingWriter, DigestWriter
 │   ├── sanitize_objects.rs                 ← what sanitize strips from every object but the catalog
 │   ├── sign.rs                             ← signing by one appended update section
@@ -1688,6 +1691,8 @@ this table summarizes what each patched file carries and why.
 
 | `editor/document_editor.rs` | State accessors, `merge_from_reader()` + shared merge core, zero-clone GC BFS that follows the save's page-prune plan (`host/page_prune.rs`: dropped pages, inner `/Pages` nodes and the dropped pages' own annotations are never written, kept pages are re-parented to the root with their inherited attributes, and destinations, outline items, links, `/OpenAction` and form fields that pointed at a dropped page are removed), `write_full_to_writer(PositionedWrite)` (function-wide streaming offsets), per-save page-ref cache, scoped destructive erase (`erase_regions_destructive`), appearance generation for AP-less annotation types, §12.5.5 appearance placement, `add_page_annotation()`, `all_media_boxes()`, image modifications applied in page space (`rewrite_content_stream_with_image_mods` composes with the enclosing CTM, matching `get_page_images`), `staged_or_source_object()` so the resource walk writes a staged XObject/ExtGState instead of the source copy (the sweep skips ids already written), form field properties reach the saved file (`flush_form_fields_to_modified_objects` writes every dirty wrapper's `/TU`, `/Rect`, `/MaxLen`, `/Q`, `/Ff`, `/MK`, `/BS`, `/DA`, not only `/V`) and `remove_deleted_form_fields_from_acroform` drops removed fields from `/Fields` and `/Annots`, `incremental_refusal()` / `incremental_value_only()` / `incremental_objects()` (what an append can carry, and the objects it appends), and the full-rewrite sweep never copies a source object stream or xref stream, and a full save of a source with no usable `/ID` writes one from the digest of the bytes it wrote |
 | `redaction/sanitize.rs` + `editor/document_editor.rs` | `collect_ref_ids` is crate-visible, and `sanitize_document_cancellable` runs `host/sanitize_objects.rs`'s `sanitize_object` over every object: sanitize strips JavaScript actions, `/AA`, attachments (`/EF`, `/AF`, FileAttachment annotations) and `/Metadata` from every object, not only the catalog |
+| `content/graphics_state.rs` + `extractors/text.rs` + `redaction/text_engine.rs` | The text operators and the glyph advance are methods of `GraphicsState`, read by the extractor and the redactor alike, so `q`/`Q`, `gs` and a Type 3 `/FontMatrix` mean the same to both. A rule of text placement goes there, never into one of the two |
+| `fonts/ink.rs` + `fonts/standard_widths.rs` | How far a glyph inks above and below its baseline, from the outlines of its font program, or from Adobe's AFM files for a standard font: the box a redaction tests, and the `ink` of a span. The advances of the standard fonts above ASCII |
 | `extractors/images.rs` | `PdfImageHandle::object_ref()` and `ctm()` — the identity and composed placement the host image reducer groups and measures by; `extract_image_from_xobject` returns a JPEG's file (`jpeg_file`) while `extract_image_from_xobject_at` decodes it from its stream (`decode_dct_stream`, the Adobe CMYK inversion read from the marker segments); the fax arm reads the line decoder; a palette, a CIDToGIDMap and raw samples are read to their declared length; an illegal bit depth declines its image |
 | `api/pdf_builder.rs` | `to_bytes` saves to memory, with no temporary file |
 | `xfa/parser.rs` | Packets are read as XML events from a reader |

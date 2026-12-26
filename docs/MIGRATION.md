@@ -1026,6 +1026,8 @@ final report = await editor.applyRedactions();
 print('${report.glyphsRemoved} glyphs removed');
 ```
 
+From 7.0.0 the report also says which places outside the pages hold text a redaction leaves: `hasBookmarks`, `hasMetadata`, `hasAttachments` and `hasFormValues`. Its constructor requires them, so a test that builds a `PdfRedactionReport` has to pass them.
+
 ### New optional arguments
 
 **`mergeFrom`** — `mergeFrom` gains `pages:` and `embedFile` gains `description:`, `mimeType:` and `relationship:`. A call without them works as before.

@@ -1867,6 +1867,7 @@ dependencies = [
  "qcms",
  "qrcode",
  "quick-xml",
+ "read-fonts 0.43.3",
  "regex",
  "rsa",
  "serde",

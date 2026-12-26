@@ -4785,6 +4785,125 @@ void registerEditorTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
+    test('redact removes a word placed by a restored state or a '
+        'graphics-state font', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(textStatePdf)));
+      addTearDown(editor.dispose);
+      for (final page in [0, 1]) {
+        final report = await editor.redact(page, [
+          const PdfRect(x: 104, y: 145, width: 49, height: 20),
+        ]);
+        expect(report.glyphsRemoved, 6, reason: 'SECRET, on page $page');
+      }
+      final sink = TestSink();
+      await editor.save(sink);
+      await editor.dispose();
+      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
+      for (final page in [0, 1]) {
+        final text = await extractTextToString(
+          doc,
+          pages: PdfPages.single(page),
+        );
+        expect(text, isNot(contains('SECRET')));
+        expect(text, contains('AAAAAAAAAA'), reason: 'the words beside it');
+        expect(text, contains('PUBLIC'));
+      }
+      await doc.dispose();
+    }, timeout: t(1));
+
+    test(
+      'a redaction reports which places outside the pages hold text',
+      () async {
+        const box = PdfRect(x: 15, y: 145, width: 65, height: 20);
+        // Bookmarks, metadata, attachments, form values.
+        final cases = <String, (Uint8List, List<bool>)>{
+          'nothing but the field under the box': (
+            textElsewherePdf(),
+            [false, false, false, false],
+          ),
+          'bookmarks': (
+            textElsewherePdf(bookmarks: true),
+            [true, false, false, false],
+          ),
+          'a title': (
+            textElsewherePdf(info: '/Title (SECRET)'),
+            [false, true, false, false],
+          ),
+          'an entry of its own': (
+            textElsewherePdf(info: '/Client (SECRET)'),
+            [false, true, false, false],
+          ),
+          'an XMP packet': (
+            textElsewherePdf(xmp: true),
+            [false, true, false, false],
+          ),
+          'the maker alone': (
+            textElsewherePdf(info: '/Producer (Tool) /ModDate (D:20200101)'),
+            [false, false, false, false],
+          ),
+          'attached files': (
+            textElsewherePdf(attachments: true),
+            [false, false, true, false],
+          ),
+          'a field with a value': (
+            textElsewherePdf(leftValue: 'SECRET'),
+            [false, false, false, true],
+          ),
+        };
+        List<bool> places(PdfRedactionReport report) => [
+          report.hasBookmarks,
+          report.hasMetadata,
+          report.hasAttachments,
+          report.hasFormValues,
+        ];
+        final pdf = createPdf();
+        for (final MapEntry(key: name, value: (bytes, want)) in cases.entries) {
+          final editor = await pdf.edit(PdfInput(src(bytes)));
+          addTearDown(editor.dispose);
+          final report = await editor.redact(0, [box]);
+          expect(report.glyphsRemoved, 6, reason: name);
+          expect(places(report), want, reason: name);
+          await editor.dispose();
+        }
+
+        // The report reads the document as it is now: what `sanitize` took out
+        // is gone, and a value set or cleared in the session counts.
+        final editor = await pdf.edit(
+          PdfInput(
+            src(
+              textElsewherePdf(
+                bookmarks: true,
+                info: '/Title (SECRET)',
+                xmp: true,
+                attachments: true,
+                leftValue: 'SECRET',
+              ),
+            ),
+          ),
+        );
+        addTearDown(editor.dispose);
+        await editor.markRedaction(0, [box]);
+        expect(places(await editor.applyRedactions()), [
+          true,
+          true,
+          true,
+          true,
+        ]);
+        await editor.sanitize(stripAttachments: true);
+        await editor.field('left').setValue(const PdfFormFieldValue.none());
+        expect(places(await editor.redact(0, [box])), [
+          true,
+          false,
+          false,
+          false,
+        ]);
+        await editor.dispose();
+      },
+      timeout: t(1),
+    );
+
     test('redact removes the text and reports it', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(croppedPagePdf)));
