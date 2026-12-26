@@ -391,12 +391,7 @@ jobs:
       - name: The archive is the one that was accepted
         env:
           ACCEPTED: ${{ needs.package.outputs.sha256 }}
-        run: |
-          got=$(shasum -a 256 < "$RUNNER_TEMP/accepted/pdf_manipulator.tar.gz" | cut -d' ' -f1)
-          if [ "$got" != "$ACCEPTED" ]; then
-            echo "::error::this archive's sha256 $got is not the accepted $ACCEPTED" >&2
-            exit 1
-          fi
+        run: bash tool/ci/release_check_archive.sh "$RUNNER_TEMP/accepted/pdf_manipulator.tar.gz" "$ACCEPTED"
       - name: Materialize pub.dev credentials
         env:
           PUB_CREDS: ${{ secrets.PUB_CREDENTIALS }}
