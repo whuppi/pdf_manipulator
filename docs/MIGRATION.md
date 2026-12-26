@@ -600,7 +600,7 @@ await editor.addImageStamp(source, bounds: rect); // the photo as the camera wro
 
 ### A search hit's rectangle
 
-**`PdfSearchHit.bounds`** — It is the rectangle of the characters that matched, in the page's own user space on every `/Rotate`, the frame `redact` takes; it was the box of the whole run of text the match touched, and on a rotated page partly in the displayed frame. The new `rects` has one rectangle for each line the match touches, and `bounds` holds them all. Code that redacted or highlighted `bounds` now covers the match alone: pass `rects` so that a match across two lines does not cover the text between them.
+**`PdfSearchHit.bounds`** — It is the rectangle of the characters that matched, in the page's own user space on every `/Rotate`, the frame `redact` takes; it was the box of the whole run of text the match touched, and on a rotated page partly in the displayed frame. The new `rects` has one rectangle for each line the match touches, as tall as the ink of the line from its descent to its ascent, and `bounds` holds them all. Code that redacted or highlighted `bounds` now covers the match alone: pass `rects` so that a match across two lines does not cover the text between them.
 
 Before:
 ```dart

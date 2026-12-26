@@ -38,7 +38,10 @@ final class PdfSearchHit {
 
   /// One rectangle for each line the match touches, from its first character
   /// on that line to its last, in the page's user space and made to be passed
-  /// to `redact`.
+  /// to `redact`. It reaches from the lowest to the highest ink of the line's
+  /// fonts, so it holds the descender of a `g` and the ascender of an `l`,
+  /// and at ordinary leading it does not reach the lines above and below. On
+  /// lines set solid it can lose a neighbour.
   final List<PdfRect> rects;
 
   @override

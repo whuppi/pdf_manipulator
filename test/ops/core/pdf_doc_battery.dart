@@ -653,6 +653,39 @@ void registerDocTests(Pdf Function() createPdf) {
       }
     }, timeout: t(1));
 
+    test('redacting a hit leaves the lines around it', () async {
+      final pdf = createPdf();
+      final built = TestSink();
+      await pdf.buildTo(built, (builder) async {
+        final page = await builder.addPage();
+        await page.setFont('Helvetica', 12);
+        for (final (line, text) in const [
+          'above above above',
+          'public SECRET public',
+          'below below below',
+        ].indexed) {
+          await page.moveTo(PdfPoint(72, 700 - 14.4 * line));
+          await page.text(text);
+        }
+      });
+      final bytes = built.takeBytes();
+      final doc = await pdf.open(PdfInput(src(bytes)));
+      final hit = (await doc.search('SECRET')).hits.single;
+      await doc.dispose();
+
+      final redacted = TestSink();
+      final editor = await pdf.edit(PdfInput(src(bytes)));
+      await editor.redact(hit.page, hit.rects);
+      await editor.save(redacted);
+      await editor.dispose();
+      final after = await pdf.open(PdfInput(src(redacted.takeBytes())));
+      addTearDown(after.dispose);
+      expect((await after.search('SECRET')).hits, isEmpty);
+      expect((await after.search('above')).hits, hasLength(3));
+      expect((await after.search('below')).hits, hasLength(3));
+      expect((await after.search('public')).hits, hasLength(2));
+    }, timeout: t(1));
+
     test('a search of some pages is one list in page order', () async {
       final doc = await createPdf().open(PdfInput(src(fThousandPage)));
       addTearDown(doc.dispose);
