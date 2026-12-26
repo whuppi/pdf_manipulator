@@ -475,14 +475,26 @@ function engineHasDoor() {
   return typeof wasm.execute_own_sources === 'function';
 }
 
+// An import that throws leaves the engine in the middle of a call; a failure
+// it can report is the host's I/O error.
+function neverThrows(hostImport) {
+  return (...args) => {
+    try {
+      return hostImport(...args);
+    } catch (_) {
+      return P.hostIoError;
+    }
+  };
+}
+
 async function ensureInit() {
   if (initialized) return;
 
-  self.host_read_at = hostReadAt;
-  self.host_write_chunk = hostWriteChunk;
-  self.host_cancelled = hostCancelled;
-  self.host_face_size = hostFaceSize;
-  self.host_face_read = hostFaceRead;
+  self.host_read_at = neverThrows(hostReadAt);
+  self.host_write_chunk = neverThrows(hostWriteChunk);
+  self.host_cancelled = neverThrows(hostCancelled);
+  self.host_face_size = neverThrows(hostFaceSize);
+  self.host_face_read = neverThrows(hostFaceRead);
 
   const jsModule = await import(wasmBaseUrl + 'pdf_manipulator_engine.js');
 
@@ -731,6 +743,13 @@ async function callLane(requestBytes, sourceLengthsPacked, heldCount, sinkCount,
     const result = new Uint8Array(wasm.memory.buffer, r0, r1).slice();
     wasm.executor_dealloc(r0, r1);
     return result;
+  } catch (err) {
+    // Whatever left the engine, a trap, a stack overflow (a RangeError or an
+    // InternalError, by the browser) or a host import that threw, no frame
+    // unwound: the instance keeps its borrows and its stack pointer.
+    const broken = err instanceof Error ? err : new Error(String(err));
+    broken.engineBroke = true;
+    throw broken;
   } finally {
     wasm.__wbindgen_add_to_stack_pointer(16);
   }
@@ -1381,10 +1400,11 @@ self.onmessage = async (e) => {
         // The host keeps or retires the worker by peak.
         self.postMessage({ type: 'result', lease, jobId: msg.jobId, data: owned, spool: spoolOut || undefined, retried: createRetried || undefined, mem: wasm.memory.buffer.byteLength, peak: heapPeak(), held: heldBytes() }, [owned]);
       } catch (err) {
-        // A wasm trap (a Rust panic compiles to `unreachable`) leaves the
-        // engine's state unusable. Report it as a trap, apart from every
-        // other failure, so the host ends the lane instead of reusing it.
-        const trap = err instanceof WebAssembly.RuntimeError;
+        // A failure inside the engine (a Rust panic compiles to
+        // `unreachable`) leaves its state unusable. Report it as a trap,
+        // apart from every other failure, so the host ends the lane instead
+        // of reusing it.
+        const trap = !!err.engineBroke || err instanceof WebAssembly.RuntimeError;
         self.postMessage({ type: 'error', lease, jobId: msg.jobId, message: err.message || String(err), trap: trap ? true : undefined, io: err.hostIo ? true : undefined, retried: createRetried || undefined, mem: wasm ? wasm.memory.buffer.byteLength : null, peak: wasm ? heapPeak() : null, held: heldBytes() });
       } finally {
         busy = null;

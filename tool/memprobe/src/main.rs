@@ -11,6 +11,7 @@
 //! `memprobe-<pid>` whose process is gone.
 
 mod alloc;
+mod bombs;
 mod wire;
 
 use std::fs::File;
@@ -1379,6 +1380,7 @@ fn run() -> Result<(), String> {
     let _ = std::fs::remove_file(&converted);
 
     convert_office(&failed, &dir)?;
+    bombs::run(&failed, &dir)?;
 
     // pageImages of a page whose forms multiply into ten million placements:
     // the listing is refused when it would hold more than 100,000, and holds

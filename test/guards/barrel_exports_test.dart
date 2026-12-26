@@ -174,7 +174,10 @@ const _pdfManipulator = <String>[
   'PdfSearchResults',
   // src/types/pdf_signature.dart
   'PdfCertificateInfo',
+  'PdfDocumentSignatureStatus',
+  'PdfSignatureDigest',
   'PdfSignatureInfo',
+  'PdfSignatureStatus',
   // src/types/pdf_split.dart
   'PdfSplitPart',
   'PdfSplitRule',

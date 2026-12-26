@@ -140,6 +140,24 @@ class _SlowSink implements DataSink {
   void close() {}
 }
 
+/// A catalog whose one entry is an array nested [levels] deep.
+Uint8List _deeplyNestedPdf(int levels) {
+  final catalog =
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Junk '
+      '${'[' * levels}${']' * levels} >>\nendobj\n';
+  const pages = '2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n';
+  const header = '%PDF-1.4\n';
+  final xref = header.length + catalog.length + pages.length;
+  String at(int offset) => '${'$offset'.padLeft(10, '0')} 00000 n \n';
+  return Uint8List.fromList(
+    ('$header$catalog$pages'
+            'xref\n0 3\n0000000000 65535 f \n'
+            '${at(header.length)}${at(header.length + catalog.length)}'
+            'trailer\n<< /Size 3 /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n')
+        .codeUnits,
+  );
+}
+
 Uint8List _open(DataSource source) => bin.encodeRequest('open', {
   'sourceLength': source.length,
   'password': null,
@@ -379,6 +397,45 @@ void registerRuntimeSafetyTests({PdfConfig? Function()? config}) {
       expect(_ok(next.bytes), isTrue, reason: 'a new lane serves');
       expect(host.executors, hasLength(2));
     }, timeout: t(10));
+
+    test('a stack overflow ends its lane, and the next job runs on a new one '
+        'with the answer a clean run gives', () async {
+      make(1);
+      final a = src(minimalPdf);
+      final clean = await router.execute(_open(a), sources: [a]);
+
+      final overflow = await router.execute(
+        bin.encodeRequest('testOverflow', {}),
+      );
+      if (_failure(overflow.bytes).contains('unknown op')) {
+        markTestSkipped(
+          'the engine was built without the test-support feature',
+        );
+        return;
+      }
+      expect(_ok(overflow.bytes), isFalse);
+
+      final b = src(minimalPdf);
+      final next = await router.execute(_open(b), sources: [b]);
+      expect(_ok(next.bytes), isTrue, reason: 'a new lane serves');
+      expect(next.bytes.length, clean.bytes.length);
+      expect(host.executors, hasLength(2));
+    }, timeout: t(10));
+
+    test(
+      'a file that nests 100,000 deep fails typed and the next job runs',
+      () async {
+        make(1);
+        final deep = src(_deeplyNestedPdf(100000));
+        final refused = await router.execute(_open(deep), sources: [deep]);
+        expect(_ok(refused.bytes), isFalse);
+
+        final b = src(minimalPdf);
+        final next = await router.execute(_open(b), sources: [b]);
+        expect(_ok(next.bytes), isTrue);
+      },
+      timeout: t(10),
+    );
 
     Future<int> openEditor(Router router) async {
       final source = src(minimalPdf);

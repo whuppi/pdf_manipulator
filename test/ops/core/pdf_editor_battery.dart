@@ -797,8 +797,11 @@ void registerEditorTests(Pdf Function() createPdf) {
       final doc = await pdf.open(PdfInput(src(out)));
       addTearDown(doc.dispose);
       expect(doc.metadata.title, 'After signing');
-      expect(await doc.signatures(), isNotEmpty);
-      expect(await doc.verifySignatures(), isTrue);
+      expect((await doc.signatures()).single.status, PdfSignatureStatus.valid);
+      expect(
+        await doc.verifySignatures(),
+        PdfDocumentSignatureStatus.changedAfterSigning,
+      );
       await doc.dispose();
     }, timeout: t(2));
 

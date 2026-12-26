@@ -63,8 +63,8 @@ void registerStandaloneTests(Pdf Function() createPdf) {
       expect(signed.length, greaterThan(minimalPdf.length));
       final sigs = await doc.signatures();
       expect(sigs, isNotEmpty);
-      expect(sigs.first.signerName, isNotNull);
       expect(sigs.first.signerName, isNotEmpty);
+      expect(sigs.first.certificate?.sha256Fingerprint, hasLength(64));
       await doc.dispose();
     }, timeout: t(1));
 
@@ -128,7 +128,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
             'signing must not replace the catalog — the outline tree '
             'the bookmarks read lives there',
       );
-      expect(await doc.verifySignatures(), isTrue);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
       await doc.dispose();
     }, timeout: t(1));
 
@@ -197,7 +197,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
             );
         }
       }
-      expect(await doc.verifySignatures(), isTrue);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
       await doc.dispose();
     }, timeout: t(1));
 
@@ -223,7 +223,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
         'Sig1',
         'Sig2',
       }, reason: 'the second signature must not replace the first field');
-      expect(await doc.verifySignatures(), isTrue);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
       expect(sigs.first.coversWholeDocument, isFalse);
       expect(sigs.last.coversWholeDocument, isTrue);
       await doc.dispose();
@@ -247,7 +247,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
       );
       final doc = await pdf.open(PdfInput(src(signed)));
       addTearDown(doc.dispose);
-      expect(await doc.verifySignatures(), isTrue);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
       await doc.dispose();
     }, timeout: t(1));
 
@@ -301,7 +301,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
         expect(sigs, hasLength(1));
         expect(sigs.single.reason, 'a (b) \\ c');
         expect(sigs.single.location, 'Zürich');
-        expect(await doc.verifySignatures(), isTrue);
+        expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
         await doc.dispose();
       },
       timeout: t(1),

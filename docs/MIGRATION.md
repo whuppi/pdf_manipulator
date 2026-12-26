@@ -148,7 +148,9 @@ Each section covers one release that broke something, newest first; a release th
 23. [The result of a search](#the-result-of-a-search) holds the hits, at most 10,000 of them, and says when it cut.
 24. [A call from inside a source or sink](#a-call-from-inside-a-source-or-sink) on the same `Pdf` is refused.
 25. [The bounds of a turned image](#the-bounds-of-a-turned-image) are the box of what is drawn.
-26. [Answers that changed](#answers-that-changed) without a change to your code.
+26. [Checking signatures](#checking-signatures) answers a status, where it answered `true` or `false`.
+27. [A file past a limit](#a-file-past-a-limit) throws `PdfUnsupported`.
+28. [Answers that changed](#answers-that-changed) without a change to your code.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -691,6 +693,51 @@ final editor = await pdf.edit(PdfInput(source));
 for (final image in await editor.pageImages(0)) {
   final b = image.bounds;
   await editor.setImageBounds(0, image, PdfRect(x: b.x, y: b.y, width: b.width / 2, height: b.height / 2));
+}
+```
+
+### Checking signatures
+
+**`verifySignatures` and `PdfSignatureInfo`**: `verifySignatures` answers what the signatures say about the file as it is now, where it answered `true` for a file that was appended to after signing. `isValid` is `status`, which can also say the check was not made; `signerName` comes from the certificate, and the file's own claim is `statedName`. A `certificate` is filled, with the SHA-256 fingerprint to pin, and `PdfCertificateInfo.isValid` is gone.
+
+Before:
+```dart
+final ok = await doc.verifySignatures();
+final names = [
+  for (final s in await doc.signatures())
+    if (s.isValid) s.signerName,
+];
+```
+After:
+```dart
+final ok =
+    await doc.verifySignatures() == PdfDocumentSignatureStatus.valid;
+final names = [
+  for (final s in await doc.signatures())
+    if (s.status == PdfSignatureStatus.valid) s.signerName,
+];
+```
+
+### A file past a limit
+
+**`PdfUnsupported`**: a file that asks for more than the engine takes throws it, and the message names the limit: a stream, object or image that would expand past 1 GiB, a JBIG2 page past it, objects nested past 256 levels, `q` nested past 65,536, more than 100,000 draws inside a page's forms, or an xref table section of more than 1,000,000 entries in a file the engine cannot rebuild. A JBIG2 page past its limit was `PdfEngineFailed`; an app that showed "damaged file" or "internal error" for these can now say the file is too large for this engine.
+
+Before:
+```dart
+try {
+  await pdf.open(PdfInput(source));
+} on PdfEngineFailed {
+  print('internal error');
+}
+```
+After:
+```dart
+try {
+  await pdf.open(PdfInput(source));
+} on PdfUnsupported catch (e) {
+  print('too large for this engine: ${e.message}');
+} on PdfEngineFailed {
+  print('internal error');
 }
 ```
 

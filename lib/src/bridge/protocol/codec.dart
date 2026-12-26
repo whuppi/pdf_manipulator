@@ -354,23 +354,55 @@ List<PdfSignatureInfo> decodeSignatures(Map<String, Object?> r) {
   final sigsRaw = r['signatures'] as List? ?? [];
   return sigsRaw.map((s) {
     final m = _asMap(s);
-    final secs = m['signingTime'] as int?;
+    DateTime? time(String key) {
+      final secs = m[key] as int?;
+      return secs == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(secs * 1000, isUtc: true);
+    }
+
+    final digest = m['digest'] as String?;
+    final fingerprint = m['certSha256'] as String?;
     return PdfSignatureInfo(
+      status: _enumByWireName(
+        PdfSignatureStatus.values,
+        m['status'],
+        'signature status',
+      ),
+      coversWholeDocument: m['coversWholeDocument']! as bool,
+      digest: digest == null
+          ? null
+          : _enumByWireName(PdfSignatureDigest.values, digest, 'digest'),
       signerName: m['signerName'] as String?,
+      statedName: m['statedName'] as String?,
       reason: m['reason'] as String?,
       location: m['location'] as String?,
-      signingTime: secs != null
-          ? DateTime.fromMillisecondsSinceEpoch(secs * 1000, isUtc: true)
-          : null,
-      isValid: m['isValid'] as bool? ?? false,
-      coversWholeDocument: m['coversWholeDocument'] as bool? ?? false,
+      signingTime: time('signingTime'),
+      certificate: fingerprint == null
+          ? null
+          : PdfCertificateInfo(
+              sha256Fingerprint: fingerprint,
+              subject: m['certSubject'] as String?,
+              issuer: m['certIssuer'] as String?,
+              serialNumber: m['certSerial'] as String?,
+              notBefore: time('certNotBefore'),
+              notAfter: time('certNotAfter'),
+            ),
     );
   }).toList();
 }
 
-/// Decodes the verify-signatures boolean result.
-bool decodeVerifySignatures(Map<String, Object?> r) =>
-    r['valid'] as bool? ?? false;
+/// Decodes what the document's signatures say; null when it has none.
+PdfDocumentSignatureStatus? decodeVerifySignatures(Map<String, Object?> r) {
+  final status = r['status'] as String?;
+  return status == null
+      ? null
+      : _enumByWireName(
+          PdfDocumentSignatureStatus.values,
+          status,
+          'signature status',
+        );
+}
 
 /// Decodes a PDF/A validation result.
 PdfValidationReport decodeValidationResult(Map<String, Object?> r) =>

@@ -207,7 +207,8 @@ String askWords(CodeConfig code) =>
     'link mode ${code.linkModePreference.name}';
 
 /// Why the build of [code] compiles: the release holds no file for it
-/// ([missing]), the download of [assetName] failed for [failure], the app asks
+/// ([missing]), the release's file was refused for having no pinned hash
+/// ([unpinned]), the download of [assetName] failed for [failure], the app asks
 /// for a library of its own ([custom]), or [version] is a source checkout.
 String sourceBuildReason(
   CodeConfig code, {
@@ -215,6 +216,7 @@ String sourceBuildReason(
   required String version,
   required bool custom,
   bool missing = false,
+  bool unpinned = false,
   String? failure,
 }) {
   final why = custom
@@ -225,6 +227,9 @@ String sourceBuildReason(
             'download from.'
       : missing
       ? 'The release v$version holds no $assetName.'
+      : unpinned
+      ? 'The file $assetName of release v$version was refused: no hash is '
+            'pinned for it.'
       : 'The download of $assetName from release v$version failed: $failure.';
   return 'Asked for ${askWords(code)}. $why';
 }

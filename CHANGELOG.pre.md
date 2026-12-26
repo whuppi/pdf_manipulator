@@ -10,6 +10,8 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 
 - **Action:** engine updated — web: re-run `dart run pdf_manipulator:setup` (native updates itself)
 - **Breaking:** `PdfRenderFormat` is a sealed class, where it was an enum, so a later release can add formats with options → write `const PdfRenderFormat.png()` or `.rgba()`, and use `PdfRenderFormat.all` where you used `values`
+- **Breaking:** a file that asks for more than the engine takes (a stream, object or image past 1 GiB, a JBIG2 page past it, objects nested past 256 levels, `q` nested past 65,536, more than 100,000 draws inside a page's forms, an unrebuildable xref table section of more than 1,000,000 entries) ends in `PdfUnsupported` naming the limit, where a JBIG2 page was `PdfEngineFailed` and the others could close the app → catch `PdfUnsupported` for "too large for this engine"
+- **Breaking:** `verifySignatures` answers a `PdfDocumentSignatureStatus`, or null for an unsigned file, where it answered `bool` and called a file appended to after signing valid; `PdfSignatureInfo.isValid` is `status`, `signerName` comes from the certificate with the file's claim in `statedName`, `digest` names the hash, and `certificate` is filled → compare with `PdfDocumentSignatureStatus.valid`
 - **Breaking:** `search` reads its query as plain text, where it read a regular expression, and an invalid expression throws a `FormatException` that carries it, where it threw `PdfEngineFailed` → pass `regex: true` to keep the old reading; `caseSensitive: false` and `wholeWord: true` are new
 - **Breaking:** a search hit's `bounds` is the characters that matched, in the page's own space on every `/Rotate`, where it was the box of the text run around them, partly in the displayed frame on rotated pages → pass the new `rects`, one rectangle for each line of the match, to `redact`
 - **Breaking:** `search` returns a `PdfSearchResults`, where it returned a list, and gives at most 10,000 hits unless `limit` says another number or `null` → read `hits`, and `isTruncated` for whether there were more
@@ -33,6 +35,9 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** a page builder throws `StateError` once the next page is added, where it wrote onto that next page → finish a page before you add another
 - **Breaking:** what a source, sink or sink factory throws is the `cause` of a `PdfIoFailed` in a render, `extractImages` and `extractText` too, where they threw it as it was → catch `PdfIoFailed` and read `cause`
 - **Breaking:** the web files are `pdf_manipulator_engine.js`, `pdf_manipulator_engine_manifest.json` and `pdf_manipulator_engine_bg.<n>.wasm` (`..._asyncify_bg.<n>.wasm`), where they were named `pdf_oxide`, and the native libraries carry the same name → run `dart run pdf_manipulator:setup`, which removes the old files, and rename them in a service worker or host config
+- Changed the operations that skip what they cannot read (`render`, `bitmap`, `extractImages`, text and search, open, compress and image reduction, save, resave and merge) to fail the whole job when what they would skip is past one of these limits; anything else they cannot read is skipped as before
+- Changed a file that points at itself to end in a typed error, where it could close the app
+- Changed a signature whose `/ByteRange` gap holds anything but its `/Contents` string to count as invalid, where it was called valid
 - Added `isReadOnly` to `textField`, `checkbox`, `comboBox`, `radioGroup` and `pushButton` of the page builder: the person who opens the file cannot change a read-only field or click a read-only button
 - Changed `PdfRenderFormat.png()`, `.rgba()` and the `PdfStandardFonts` choices to compare by value, so ones built without `const` are equal, and a format prints its name
 - Added `fonts/OFL.txt`, the licences of the shipped faces, to what `dart run pdf_manipulator:setup` writes: add it to a precache list or file list of your own
@@ -48,6 +53,10 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed a web render to fail with `PdfIoFailed` when a face in `fonts/` is not served within 30 seconds, where it held the worker for good
 - Changed the first operation of a `Pdf` on a page whose Content-Security-Policy blocks `blob:` to throw `PdfUnsupported`, where every job ended as cancelled: add `connect-src blob:`, or send the COOP and COEP headers
 - Changed the first text value set on each form field of a session to stop reading every field of the form, so filling thousands of text fields takes time in proportion to what you fill
+- Fixed reading and saving a document with thousands of pages under one node of its page tree taking time with the square of the page count
+- Changed the download of a release file to stop past 512 MiB or 15 minutes an attempt, and to refuse a redirect off https; the error that ends the build repeats why a download was refused
+- Changed a git ref with no pinned hash for its version to build from source, so it needs Rust, where it used the download with a warning
+- Fixed an object being cut short, and lost, when a string or a comment inside it holds `endobj`
 - Changed flattening a form of thousands of fields to take time in proportion to its fields, where it grew with their square
 - Changed `render` to clip an annotation's appearance to its `/BBox`, as the standard and other readers do, so ink an annotation draws outside its box no longer shows; a stamp's border and label now stay inside its bounds, where half the border was lost on flatten
 - Changed `convertToPdfA` to convert an unembedded Arial, Helvetica, Times or Courier in a weight or width the bundled faces lack (Helvetica-Narrow, Arial-Black), when the file states its widths: the nearest face is scaled to them, and `PdfAConversionReport.fontSubstitutions` names it; a font of any other family still throws `PdfFontMissing`

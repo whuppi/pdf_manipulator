@@ -20,6 +20,7 @@ typedef ReceiptAsk = ({
   Map<String, String> target,
   ResolveRung rung,
   bool verified,
+  String? refused,
 });
 
 /// Writes [asks] into [dir], replacing the receipt of an earlier run. It only
@@ -33,6 +34,7 @@ void writeReceipt(Directory dir, List<ReceiptAsk> asks) {
           ...ask.target,
           'rung': ask.rung.name,
           'verified': ask.verified,
+          if (ask.refused != null) 'refused': ask.refused,
         },
     ],
   });

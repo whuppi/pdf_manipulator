@@ -1,6 +1,6 @@
 # The one input of NOTICES and of the licence wall (tool/notices/generate.py).
 # Read by `make notices`, `make check-notices` and `make check-licenses`; the
-# crate list itself comes from vendor/pdf_oxide/Cargo.lock, the engine's
+# crate list itself comes from engine/Cargo.lock, the engine's
 # feature sets from build.json and the Rust version from tool/versions.env.
 
 # Every licence the engine may be built under, in the order cargo-about
@@ -8,6 +8,13 @@
 # allows exactly this set. A crate under any other licence fails
 # `make check-licenses` until someone reads its terms and adds the licence
 # here.
+# Advisories `make check-advisories` lets through, each with why and the date
+# it fails again. Drop a row the day its reason ends.
+[advisories]
+ignored = [
+    { id = "RUSTSEC-2026-0543", expiry = "2027-04-01", reason = "chrono is unmaintained (jiff and time replace it); the engine formats the current time with it in three places and parses nothing a file says" },
+]
+
 [licenses]
 accepted = [
   "MIT",

@@ -1414,7 +1414,14 @@ class _DocTabState extends State<_DocTab>
                       onRun: () => runTask(
                         'Verify',
                         () => doc.verifySignatures(),
-                        done: (ok) => ok ? 'Valid ✓' : 'Invalid or none ✗',
+                        done: (status) => switch (status) {
+                          null => 'Not signed',
+                          PdfDocumentSignatureStatus.valid => 'Valid ✓',
+                          PdfDocumentSignatureStatus.changedAfterSigning =>
+                            'Changed after signing',
+                          PdfDocumentSignatureStatus.invalid => 'Invalid ✗',
+                          _ => 'Not checked',
+                        },
                       ),
                     ),
                     _Section('Validation'),

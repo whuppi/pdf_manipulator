@@ -21,13 +21,12 @@
 // ═══════════════════════════════════════════════════════════════════
 //
 //   1. CACHED    — existing file, only with a PROOF: hash match, or
-//                  no-hash-AND-no-sources (nothing better exists).
+//                  a dev build (no release) with no sources.
 //                  When vendor sources are present and there is no
 //                  hash, this step always falls through — freshness
 //                  is cargo's question, never file-existence.
-//   2. DOWNLOAD  — fetch from GitHub Releases; verified against the
-//                  pinned hash at download time (or used with a loud
-//                  warning when neither hash nor source exists) → cache
+//   2. DOWNLOAD  — fetch from GitHub Releases; used only when it
+//                  matches the pinned hash → cache
 //   3. COMPILE   — vendor/pdf_oxide/ exists → cargo (native and
 //                  wasm; wasm adds the bindgen_runner crate) → use it
 //   4. SUBMODULE — .gitmodules exists → git init recursive → compile
@@ -220,13 +219,14 @@ Future<void> _resolveNative({
       expectedHash: custom ? null : assetHashes[assetName],
       version: effectiveVersion,
       packageRoot: packageRoot,
-      onRung: (rung, {required verified}) =>
+      onRung: (rung, {required verified, refused}) =>
           writeReceipt(Directory.fromUri(buildInput.outputDirectory), [
             (
               asset: assetName,
               target: _receiptTarget(buildInput.config.code),
               rung: rung,
               verified: verified,
+              refused: refused,
             ),
           ]),
       compile: (File d, DownloadFailure? failure) {
@@ -256,6 +256,7 @@ Future<void> _resolveNative({
             custom: custom,
             missing: failure?.missing ?? false,
             failure: failure?.reason,
+            unpinned: failure?.unpinned ?? false,
           ),
         );
       },
@@ -381,13 +382,18 @@ Future<int> resolveWeb({
   }
 }
 
-ReceiptAsk _webAsk(String asset, ResolveRung rung, {required bool verified}) =>
-    (
-      asset: asset,
-      target: const {'os': 'web', 'arch': 'wasm32', 'sdk': '-', 'link': '-'},
-      rung: rung,
-      verified: verified,
-    );
+ReceiptAsk _webAsk(
+  String asset,
+  ResolveRung rung, {
+  required bool verified,
+  String? refused,
+}) => (
+  asset: asset,
+  target: const {'os': 'web', 'arch': 'wasm32', 'sdk': '-', 'link': '-'},
+  rung: rung,
+  verified: verified,
+  refused: refused,
+);
 
 /// Stages the release's files that are not current, the manifest last: it is
 /// only good once every part it lists is.
@@ -422,8 +428,9 @@ Future<void> _stageDefaultWeb({
           version: version,
           packageRoot: packageRoot,
           force: resolve,
-          onRung: (rung, {required verified}) =>
-              asks.add(_webAsk(assetName, rung, verified: verified)),
+          onRung: (rung, {required verified, refused}) => asks.add(
+            _webAsk(assetName, rung, verified: verified, refused: refused),
+          ),
           compile: (File d, DownloadFailure? _) => _copyBuilt(
             packageRoot: packageRoot,
             localName: localName,

@@ -51,7 +51,8 @@ final class PdfCorrupted extends PdfError {
   final Object? cause;
 }
 
-/// The PDF engine encountered an internal error.
+/// The PDF engine encountered an internal error. A file that asks for more
+/// than the engine takes is never one: that is [PdfUnsupported].
 final class PdfEngineFailed extends PdfError {
   /// Creates an engine error.
   const PdfEngineFailed(super.message, {this.cause});
@@ -89,6 +90,22 @@ final class PdfNotFound extends PdfError {
 }
 
 /// The requested operation is not supported by this engine.
+///
+/// A file that asks for more than the engine takes is one of these, and the
+/// message names the limit:
+///
+/// - a stream, object or decoded image that would expand past 1024 MiB,
+///   counted as it is held: a 20,000 x 20,000 RGB page renders, extracts
+///   and reduces;
+/// - a JBIG2 page past the same size;
+/// - objects nested past 256 levels, though such a file is valid;
+/// - `q` operators nested past 65,536;
+/// - a page that draws more than 100,000 times inside its forms;
+/// - an xref table section of more than 1,000,000 entries, in a file the
+///   engine cannot rebuild.
+///
+/// A file that is wrong in itself, such as a reference to itself, is
+/// [PdfCorrupted].
 final class PdfUnsupported extends PdfError {
   /// Creates an unsupported-operation error.
   const PdfUnsupported(super.message);
