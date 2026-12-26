@@ -102,7 +102,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed an XFA form or XMP metadata that follows a stray closing tag not being read
 - Fixed a valid PDF being refused or read with wrong bytes, rarely, on ARM devices
 - Fixed a name with a non-ASCII byte, such as a font named with é, changing in every full save, merge and conversion
-- Fixed `keep: auto` dropping what an app calls, such as office conversion, `bitmap` and `text`; it cannot see the text you draw, so keep `render` for Greek, or imports through another package's re-export
+- Fixed `keep: auto` dropping what an app calls, such as office conversion, `bitmap` and `text`; it cannot see the text you draw, so keep `render` for Greek, and it cannot see an import that comes only through another package
 - Fixed a trimmed build answering `signatures()` with an empty list, or `reduceImages` with an empty report; both now throw
 - Fixed a `Pdf` losing its fonts after a worker failed to start
 - Fixed reading and saving a document with thousands of pages under one node of its page tree taking far too long
