@@ -49,13 +49,18 @@ class _SharedEditorHandle extends BridgeEditorHandle {
     String editOp,
     DataSource data, [
     Map<String, Object?> extra = const {},
-  ]) => _exec(
-    EngineOp.editorMutate,
-    {'editOp': editOp, 'sourceLength': data.length, ...extra},
-    sources: [data],
-    // The editor reads the source when it saves; the channel lives until the
-    // editor is disposed.
-    keepSources: {0},
+  ]) => PdfTask.group(
+    // In the task, so that a source with no length fails it and not the call.
+    (hook) async => hook.guard(
+      _exec(
+        EngineOp.editorMutate,
+        {'editOp': editOp, 'sourceLength': sourceLength(data), ...extra},
+        sources: [data],
+        // The editor reads the source when it saves; the channel lives until
+        // the editor is disposed.
+        keepSources: {0},
+      ),
+    ),
   );
 
   /// Runs [run] with the wire arguments of [pages].
@@ -146,7 +151,7 @@ class _SharedEditorHandle extends BridgeEditorHandle {
           _exec(
             EngineOp.editorMergeFrom,
             {
-              'sourceLength': from.source.length,
+              'sourceLength': sourceLength(from.source),
               ..._mergePages(pages),
               if (from.password != null) 'password': from.password,
             },

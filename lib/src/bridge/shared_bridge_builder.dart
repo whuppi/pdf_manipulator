@@ -88,17 +88,26 @@ class _SharedBuilderHandle extends BridgeBuilderHandle {
     Map<String, Object?> args,
     DataSource source,
   ) => _inOrder(
-    () => _bridge
-        ._execKeepSource(
-          op,
-          {'handleId': _handleId, ...args},
-          source: source,
-          scope: scope,
-        )
-        .map((res) {
-          _heldResourceId ??= res.resourceId;
-          return res.map;
-        }),
+    // In the task, so that a source with no length fails it and not the call.
+    () => PdfTask.group(
+      (hook) async => hook.guard(
+        _bridge
+            ._execKeepSource(
+              op,
+              {
+                'handleId': _handleId,
+                'sourceLength': sourceLength(source),
+                ...args,
+              },
+              source: source,
+              scope: scope,
+            )
+            .map((res) {
+              _heldResourceId ??= res.resourceId;
+              return res.map;
+            }),
+      ),
+    ),
   );
 
   PdfTask<Map<String, Object?>> _exec(EngineOp op, Map<String, Object?> args) =>
@@ -133,7 +142,6 @@ class _SharedBuilderHandle extends BridgeBuilderHandle {
   }) => _addingPage(
     (number) =>
         _holdingSource(EngineOp.builderAddImagePage, {
-          'sourceLength': imageData.length,
           if (page.size case PdfImagePageSizeFixed(:final size)) ...{
             'width': size.width,
             'height': size.height,
@@ -307,7 +315,6 @@ class _SharedPageBuilderHandle extends BridgePageBuilderHandle {
     String? altText,
   }) => _builder._holdingSource(EngineOp.builderPageOp, {
     'pageOp': (altText == null ? PageOp.imageArtifact : PageOp.image).wire,
-    'sourceLength': imageData.length,
     ...codec.encodeRectArgs(bounds),
     if (altText != null) 'altText': altText,
   }, imageData);

@@ -98,6 +98,39 @@ class _LateSource implements DataSource {
   void close() {}
 }
 
+/// A source whose `length` cannot be asked.
+class _NoLengthSource extends TestSource {
+  _NoLengthSource(super.data);
+
+  @override
+  int get length => throw const _DiskFull();
+}
+
+/// A source that fails to close.
+class _NoCloseSource extends TestSource {
+  _NoCloseSource(super.data);
+
+  @override
+  void close() => throw const _DiskFull();
+}
+
+/// Every door that opens an input, writing into the sink when it writes.
+Map<String, Future<void> Function(PdfInput input, DataSink sink)> _doors(
+  Pdf pdf,
+) => {
+  'readOnce': (input, _) => pdf.readOnce(input).text(),
+  'open': (input, _) async => (await pdf.open(input)).dispose(),
+  'editOnce': (input, sink) => pdf.editOnce(input, sink).addWatermark('x'),
+  'rewrite': (input, sink) => pdf.rewrite(input, sink, (editor) async {}),
+  'merge': (input, sink) =>
+      pdf.merge([PdfInput(TestSource(minimalPdf)), input], sink),
+  'compress': (input, sink) => pdf.compress(input, sink),
+  'split': (input, _) =>
+      pdf.split(input, (_) => TestSink(), by: const PdfSplitRule.every(1)),
+  'convertToOffice': (input, sink) =>
+      pdf.convertToOffice(input, sink, format: PdfOfficeFormat.docx),
+};
+
 /// A [PdfIoFailed] that carries [cause] and names it in its message.
 Matcher _failedWith(Object cause) => isA<PdfIoFailed>()
     .having((e) => e.cause, 'cause', cause)
@@ -105,6 +138,71 @@ Matcher _failedWith(Object cause) => isA<PdfIoFailed>()
 
 void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
   group('source failure', () {
+    for (final (label, input) in <(String, PdfInput Function())>[
+      (
+        'the input cannot open',
+        () => PdfInput.owning(() => throw const _DiskFull()),
+      ),
+      ('the source has no length', () => PdfInput(_NoLengthSource(minimalPdf))),
+      (
+        'the owned source cannot close',
+        () => PdfInput.owning(() => _NoCloseSource(minimalPdf)),
+      ),
+    ]) {
+      test('$label: every door fails with PdfIoFailed', () async {
+        final pdf = createPdf();
+        for (final MapEntry(key: door, value: run) in _doors(pdf).entries) {
+          await expectLater(
+            Future(() => run(input(), TestSink())),
+            throwsA(_failedWith(const _DiskFull())),
+            reason: door,
+          );
+        }
+      }, timeout: t(20));
+    }
+
+    test(
+      'a source with no length fails the calls that take one bare',
+      () async {
+        final pdf = createPdf();
+        DataSource bare() => _NoLengthSource(minimalPdf);
+        final calls = <String, Future<void> Function()>{
+          'convertFromOffice': () => pdf.convertFromOffice(
+            bare(),
+            TestSink(),
+            format: PdfOfficeFormat.docx,
+          ),
+          'imagesToPdf': () => pdf.imagesToPdf([bare()], TestSink()),
+          'sign, its certificate': () => pdf.sign(
+            PdfInput(TestSource(minimalPdf)),
+            TestSink(),
+            credentials: PdfSigningCredentials.pkcs12(bare(), 'password'),
+          ),
+        };
+        final editor = await pdf.edit(PdfInput(TestSource(minimalPdf)));
+        addTearDown(editor.dispose);
+        final builder = await pdf.build();
+        addTearDown(builder.dispose);
+        final page = await builder.addPage();
+        const box = PdfRect(x: 72, y: 72, width: 72, height: 72);
+        calls.addAll({
+          'addImageStamp': () => editor.addImageStamp(bare(), bounds: box),
+          'addAttachment': () => editor.addAttachment('a.txt', bare()),
+          'addImagePage': () => builder.addImagePage(bare()),
+          'a page image': () => page.image(bare(), box),
+        });
+        for (final MapEntry(key: call, value: run) in calls.entries) {
+          // Called outside the future: the call itself must not throw.
+          await expectLater(
+            run(),
+            throwsA(_failedWith(const _DiskFull())),
+            reason: call,
+          );
+        }
+      },
+      timeout: t(10),
+    );
+
     test(
       'a source whose first read fails makes open fail with PdfIoFailed',
       () async {

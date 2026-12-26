@@ -474,7 +474,16 @@ class Pdf {
   }) {
     _check();
     KeepRecord.op('office');
-    return _bridge.convertFromOffice(document, output, format: format);
+    return _withInput(
+      PdfInput(document),
+      output,
+      (source, hook) => _bridge.convertFromOffice(
+        source,
+        output,
+        format: format,
+        scope: hook,
+      ),
+    );
   }
 
   /// Converts the XFA form in [input] into a plain AcroForm document written

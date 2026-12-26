@@ -126,6 +126,26 @@ project() {
   fi
 }
 
+# Only a `dart` block under a Before: or After: label of a section is compiled;
+# any other Dart block would be proven by nothing, so it is refused.
+unproven=$(awk '
+  /^## / { section = 1 }
+  !open && (/^## / || /^\*\*/) { label = 0; next }
+  !open && /^(Before|After):$/ { label = 1; next }
+  !open && /^[ \t]*```/ {
+    open = 1
+    if ($0 ~ /^[ \t]*```[ \t]*dart/ && !(section && label && $0 == "```dart"))
+      print FILENAME ":" NR ": a Dart block with no Before: or After: label is compiled by nothing"
+    label = 0; next
+  }
+  open && /^[ \t]*```[ \t]*$/ { open = 0 }
+' "$guide")
+if [ -n "$unproven" ]; then
+  echo "$unproven"
+  echo "Put the label on the line above the block, inside a \`From X to Y\` section."
+  exit 1
+fi
+
 bad=0
 sections=0
 while IFS= read -r heading; do

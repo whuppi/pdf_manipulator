@@ -209,7 +209,7 @@ That's the shape of every **edit**: input in, sink out. Reading is the other sha
 Most jobs are one thing on one file. `readOnce` asks one question; `editOnce` makes one change and saves it:
 
 ```dart
-final text = await pdf.readOnce(PdfFile(File('report.pdf'))).text();
+print(await pdf.readOnce(PdfFile(File('report.pdf'))).text());
 
 final output = await FileSink.open(File('draft.pdf'));
 await pdf.editOnce(PdfFile(File('report.pdf')), output).addWatermark('DRAFT');
@@ -229,7 +229,7 @@ Keep the task in a variable: `await` it as usual, and `cancel()` it to stop earl
 final task = pdf.merge([firstPdf, secondPdf], output); // starts running
 try {
   await task;
-  final merged = output.takeBytes(); // success
+  print(output.takeBytes().length); // success
 } on PdfCancelled {
   // cancelled — the Pdf and everything else keep working
 }
@@ -400,7 +400,7 @@ Highlights below; every method and full signature lives in the [API reference](h
 final hits = await pdf.read(input, (doc) async {
   print('${doc.pageCount} pages · encrypted: ${doc.encryption != null}');
 
-  final text = await doc.text();
+  print(await doc.text());
   for (final field in await doc.formFields()) {
     print('${field.name}: ${field.kind.name} = ${field.value}');
   }

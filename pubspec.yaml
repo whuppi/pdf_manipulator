@@ -78,6 +78,9 @@ dev_dependencies:
   # nowhere.
   pdf: ^3.12.0
 
+  # The README's HTTP source sample, under test/doc_samples/, imports it.
+  http: ^1.2.0
+
   # Test runner
   test: ^1.31.1
 

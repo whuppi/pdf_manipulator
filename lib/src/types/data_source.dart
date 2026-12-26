@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/host_failure.dart';
 
 /// Random-access bytes: a file, a buffer, an HTTP range reader, a Blob.
 ///
@@ -18,7 +19,8 @@ import 'package:pdf_manipulator/src/types/errors.dart';
 /// On web a source of up to 16 MiB per lane is copied once into the worker
 /// when the job starts, and that copy is what the job reads.
 abstract interface class DataSource {
-  /// Total size in bytes.
+  /// Total size in bytes. What it throws fails the call with [PdfIoFailed],
+  /// as what [readAt] throws does.
   int get length;
 
   /// Answers the bytes from [offset] to `offset + count`, or to the end
@@ -47,7 +49,9 @@ abstract interface class DataSource {
   FutureOr<Uint8List> readAt(int offset, int count);
 
   /// Releases whatever the source holds (a file handle, a connection).
-  /// Idempotent. A source that holds nothing implements it as a no-op.
+  /// Idempotent. A source that holds nothing implements it as a no-op. What
+  /// it throws when the library calls it, on a source an owning input made,
+  /// fails the call with [PdfIoFailed] too.
   FutureOr<void> close();
 }
 
@@ -67,7 +71,7 @@ Future<Uint8List> readExactly(DataSource source, int offset, int count) async {
       cause: e,
     );
   }
-  final length = source.length;
+  final length = sourceLength(source);
   final expected = max(0, min(count, length - offset));
   if (bytes.length != expected) {
     throw PdfIoFailed(
@@ -83,7 +87,7 @@ Future<Uint8List> readExactly(DataSource source, int offset, int count) async {
 /// whole (a font file).
 Future<Uint8List> readAllBytes(DataSource source) async {
   const bite = 1024 * 1024;
-  final length = source.length;
+  final length = sourceLength(source);
   final whole = Uint8List(length);
   for (var offset = 0; offset < length; offset += bite) {
     final count = length - offset < bite ? length - offset : bite;

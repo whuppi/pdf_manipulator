@@ -157,14 +157,16 @@ class SharedBridge extends PdfBridge {
   /// before it completes with the error.
   PdfTask<H> _openHandle<H>(
     EngineOp op,
-    Map<String, Object?> args,
     OpenedPdfInput input,
     H Function(Map<String, Object?> map, int? resourceId) build,
   ) {
     final hook = CancelHook();
     final future = () async {
       try {
-        final req = bin.encodeRequest(op.wire, args);
+        final req = bin.encodeRequest(op.wire, {
+          'sourceLength': sourceLength(input.source),
+          'password': input.password,
+        });
         final res = await _transport.execute(
           req,
           sources: [input.source],
@@ -187,7 +189,6 @@ class SharedBridge extends PdfBridge {
   @override
   PdfTask<BridgeDocHandle> open(OpenedPdfInput input) => _openHandle(
     EngineOp.open,
-    {'sourceLength': input.source.length, 'password': input.password},
     input,
     (map, resourceId) =>
         _SharedDocHandle(this, map['handleId'] as int, map, resourceId, input),
@@ -207,7 +208,7 @@ class SharedBridge extends PdfBridge {
     CancelHook? scope,
   }) => PdfTask.group((hook) async {
     final args = <String, Object?>{
-      'sourceLength': source.length,
+      'sourceLength': sourceLength(source),
       'reason': reason,
       'location': location,
       // The engine has no clock on the web; the signing time comes from here.
@@ -242,7 +243,7 @@ class SharedBridge extends PdfBridge {
   }) => _exec(
     EngineOp.convertTo,
     {
-      'sourceLength': source.length,
+      'sourceLength': sourceLength(source),
       'format': codec.putEnum(format),
       'password': password,
     },
@@ -259,7 +260,7 @@ class SharedBridge extends PdfBridge {
     CancelHook? scope,
   }) => _exec(
     EngineOp.convertXfaToAcroForm,
-    {'sourceLength': source.length, 'password': password},
+    {'sourceLength': sourceLength(source), 'password': password},
     sources: [source],
     sinks: [output],
     scope: scope,
@@ -270,11 +271,13 @@ class SharedBridge extends PdfBridge {
     DataSource document,
     DataSink output, {
     required PdfOfficeFormat format,
+    CancelHook? scope,
   }) => _exec(
     EngineOp.convertToPdf,
-    {'sourceLength': document.length, 'format': codec.putEnum(format)},
+    {'sourceLength': sourceLength(document), 'format': codec.putEnum(format)},
     sources: [document],
     sinks: [output],
+    scope: scope,
   );
 
   // ══════════════════════════════════════════════════════════════════
@@ -284,7 +287,6 @@ class SharedBridge extends PdfBridge {
   @override
   PdfTask<BridgeEditorHandle> openEditor(OpenedPdfInput input) => _openHandle(
     EngineOp.editorOpen,
-    {'sourceLength': input.source.length, 'password': input.password},
     input,
     (map, resourceId) => _SharedEditorHandle(
       this,
