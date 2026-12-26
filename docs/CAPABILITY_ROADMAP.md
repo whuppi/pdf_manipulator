@@ -109,7 +109,7 @@ changes one.
 | Add attachment | `edit_embed_file` | `addAttachment` | DONE — after save, `attachments` reads back the name, the description, the mime type and the declared size, and `extractAttachment` returns its bytes; checked by `pdfdetach -list` and `-save` in `make test-audit ONLY=decorate` |
 | Crop margins | `edit_crop_margins` | `cropMargins` | DONE; checked by `pdfinfo -box` in `make test-audit ONLY=decorate` |
 | Set image bounds | `edit_set_image_bounds` | `setImageBounds` | DONE — `pageImages` supplies the XObject name, its `formPath` and the same `PdfRect`; a placement the page no longer has throws `PdfNotFound`; an image a form draws moves on copies of the forms on its path, for that page alone; verified through `pageImages` after save |
-| Sanitize document | `edit_sanitize` | `sanitize` | DONE — `stripMetadata`, `stripJavaScript` and `stripAttachments`, the same wherever the call stands in a session; actions that are not JavaScript stay; the scrub of the metadata alone is `sanitize(stripJavaScript: false)` |
+| Sanitize document | `edit_sanitize` | `sanitize` | DONE — `sanitize(Set<PdfSanitizeCategory>)` with seven categories, the same wherever the call stands in a session, and a `PdfSanitizeReport` of what each removed |
 
 ---
 
@@ -129,7 +129,7 @@ queues redactions and edits form fields. The handle saves and disposes.
 | Append pages of another PDF | `merge_document` | `appendPages` | DONE — the appended document's `/AcroForm /Fields` come with its pages, so `formFields` lists `fullname` and `agree` after appending a form to `minimalPdf`; appending page `[1]` of `fThreePageMarkers` to `minimalPdf` gives 2 pages whose page 1 extracts `MARKER-TWO` and neither other marker; an out-of-range index throws `PdfEngineFailed` |
 | Mark a redaction | `edit_add_redaction` | `markRedaction` | DONE — queues one mark per region |
 | Count queued marks of a page | `edit_redaction_count` | `redactionCount` | DONE |
-| Apply queued redactions | `edit_apply_redactions` | `applyRedactions` | DONE — destroys the content now and returns a `PdfRedactionReport` (`glyphsRemoved > 0` and the redacted text gone after save) |
+| Apply queued redactions | `edit_apply_redactions` | `applyRedactions` | DONE — destroys the content now and returns a `PdfRedactionReport` (`removedGlyphCount > 0` and the redacted text gone after save) |
 | Clear queued redactions | `edit_clear_redactions` | `clearRedactions` | DONE — drops every queued mark and leaves what `redact` removed |
 | Save | `edit_save_with_options` | `PdfEditorHandle.save` | DONE — `PdfSave.full()` by default, streamed to a `DataSink` |
 | Save and encrypt or decrypt | `edit_save_with_options` | `PdfSave.full(encryption:)` | DONE — `PdfEncryption.password` encrypts, `PdfEncryption.remove()` strips, `PdfEncryption.keep()` is the default |

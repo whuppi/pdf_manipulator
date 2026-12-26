@@ -137,10 +137,11 @@ Each section covers one release that broke something, newest first; a release th
 12. [A switch over `PdfError`](#a-switch-over-pdferror) has three more cases.
 13. [A signature field](#a-signature-field) stays a field through both flattens.
 14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
-15. [A sanitize of an XFA form](#a-sanitize-of-an-xfa-form) that has no other fields throws `PdfUnsupported`.
+15. [What a sanitize removes](#what-a-sanitize-removes) is a set you name, and both removal reports have new names.
 16. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
 17. [Checking signatures](#checking-signatures) answers a status, where it answered `true` or `false`.
 18. [A file past a limit](#a-file-past-a-limit) throws `PdfUnsupported`.
+19. [The box of a search hit](#the-box-of-a-search-hit) is in the page's own space, on turned pages too.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -443,18 +444,71 @@ try {
 }
 ```
 
-### A sanitize of an XFA form
+### What a sanitize removes
 
-**`sanitize`** — With `stripJavaScript`, its default, it throws `PdfUnsupported` for a form that is XFA alone and has a script, where it left the script in the file. Such a form has no other fields, so removing the script would leave nothing of it. `doc.xfa` says whether a document has an XFA layer. Convert the form first, then open the output and sanitize it. A form that has fields beside its XFA layer loses the layer and keeps the fields.
+**`sanitize`** — You name what goes, as a set of `PdfSanitizeCategory`, and get a `PdfSanitizeReport` with a count for each. It took three booleans, two of them true by default, so `sanitize(stripAttachments: true)` also removed the metadata and the scripts. A category removes what its name says and no more: an `/OpenAction` that jumps to a page, or an action on a page that is no script, now stays with `.scripts`.
+
+| Before | After |
+|---|---|
+| `sanitize()` | `sanitize({.metadata, .applicationData, .scripts})` |
+| `sanitize(stripAttachments: true)` | `sanitize({.metadata, .applicationData, .scripts, .attachments, .multimedia})` |
+| `sanitize(stripJavaScript: false)` | `sanitize({.metadata, .applicationData})` |
+| `sanitize(stripMetadata: false, stripAttachments: true)` | `sanitize({.scripts, .attachments, .multimedia})` |
+| `stripMetadata` | `.metadata` and `.applicationData` |
+| `stripJavaScript` | `.scripts` |
+| `stripAttachments` | `.attachments` and `.multimedia` |
+| everything | `sanitize(PdfSanitizeCategory.values.toSet())` |
+
+`.webLinks` and `.externalActions` are new: links to addresses, and actions that open a file or a program or send data.
+
+With `.scripts`, a form that is XFA alone and has a script throws `PdfUnsupported`, and nothing is removed, where the script stayed in the file. `doc.xfa` says whether a document has an XFA layer. Run `convertXfaToAcroForm` first, then sanitize its output. A form that has fields beside its XFA layer loses the layer and keeps the fields.
 
 Before:
 ```dart
-await editor.sanitize(); // an XFA form kept its scripts
+await editor.sanitize(stripAttachments: true);
 ```
 After:
 ```dart
-await pdf.convertXfaToAcroForm(PdfInput(source), output);
-// Open what was written to `output`, and sanitize that.
+final removed = await editor.sanitize({.metadata, .applicationData, .scripts, .attachments, .multimedia});
+print('${removed.removedCount} items removed');
+```
+
+**`PdfRedactionReport`** — The counts end in `Count` and say what happened in plain words. A new set, `unredactedParts`, lists the parts of the document that may repeat what was removed.
+
+| Before | After |
+|---|---|
+| `glyphsRemoved`, `imagesRemoved` | `removedGlyphCount`, `removedImageCount` |
+| `imagesModified`, `pathsPruned` | `changedImageCount`, `changedPathCount` |
+| `xobjectsSpecialized` | `copiedSharedObjectCount` |
+
+Before:
+```dart
+final report = await editor.applyRedactions();
+print('${report.glyphsRemoved} glyphs, ${report.imagesRemoved} images');
+```
+After:
+```dart
+final report = await editor.applyRedactions();
+print('${report.removedGlyphCount} glyphs, ${report.removedImageCount} images');
+if (report.unredactedParts.contains(PdfUnredactedPart.bookmarks)) {
+  print('check the bookmark titles');
+}
+```
+
+### The box of a search hit
+
+**`PdfSearchHit.bounds`** — The box is where the page draws the text, before `/Rotate` turns the page. On a page turned by 180 degrees it was in the turned page, and for text drawn sideways it lay flat where the text stands upright. It is now in the space that `redact`, `addStamp` and `setImageBounds` take, so you can pass it on as it is. If you turned the box yourself, stop. To draw it over a rendered page, use the formula in the documentation of `PdfRenderedPage`.
+
+Before:
+```dart
+final hits = await doc.search('secret');
+// On a page turned by 180 degrees the box had to be turned back first.
+await editor.redact(hits.first.page, [hits.first.bounds]);
+```
+After:
+```dart
+final hits = await doc.search('secret');
+await editor.redact(hits.first.page, [hits.first.bounds]);
 ```
 
 ### The names of the shipped files
@@ -737,7 +791,7 @@ Each table holds one area. The left column is the 5.0.1 name, the right column w
 | `PdfDoc.formField(name)` | find the field in `await doc.formFields()` |
 | `setFormFieldValue`, `setCheckboxFieldValue`, `removeFormField` and the other `setFormField…` | `editor.field(name).setValue(...)` and its siblings |
 | `resizeImage`, `repositionImage` | `setImageBounds(page, name, bounds)` |
-| `scrubMetadata`, `PdfSanitizeOptions` | `sanitize(stripMetadata:, stripJavaScript:, stripAttachments:)` |
+| `scrubMetadata`, `PdfSanitizeOptions` | `sanitize({.metadata, .applicationData})` |
 | `PdfInvalidArgument` | an `ArgumentError` or a `StateError` for your own mistake, `PdfEngineFailed` for an engine refusal |
 | `PdfSearchError`, `PdfExtractionFailed` | nothing threw them; delete their `catch` clauses |
 | `fieldKeystroke`, `fieldFormat`, `fieldValidate`, `fieldCalculate`, `linkUrl`, `linkPage` | the `scripts:` and `link:` arguments of the call that writes the field or text |
@@ -828,7 +882,7 @@ final report = await editor.applyRedactions();
 print('${report.glyphsRemoved} glyphs removed');
 ```
 
-From 7.0.0 the report also says which places outside the pages hold text a redaction leaves: `hasBookmarks`, `hasMetadata`, `hasAttachments` and `hasFormValues`. Its constructor requires them, so a test that builds a `PdfRedactionReport` has to pass them.
+From 7.0.0 the counts have new names, and the report says which parts of the document may repeat what was removed: see [What a sanitize removes](#what-a-sanitize-removes).
 
 ### New optional arguments
 

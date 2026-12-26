@@ -449,7 +449,7 @@ What you can edit:
 | Marks | `addWatermark`, `addStamp`, `addImageStamp`, `addAttachment` (with description, mime type and relationship) |
 | Forms | `editor.field(name)` ¹, `flattenForms`, `flattenAnnotations` (each takes `pages:`) |
 | Images and fonts | `pageImages` ¹ with `setImageBounds`, `reduceImages`, `unembedStandardFonts` |
-| Removal | `redact`, `markRedaction` / `applyRedactions` / `clearRedactions` ¹, `sanitize` (metadata, scripts, attached files and media) |
+| Removal | `redact`, `markRedaction` / `applyRedactions` / `clearRedactions` ¹, `sanitize` (metadata, application data, scripts, attachments, multimedia, web links, external actions) |
 | Document | `setMetadata`, `convertToPdfA` |
 | Read back ¹ | `pageCount`, `version`, `isModified`, `metadata`, `pageInfo` |
 
@@ -490,12 +490,12 @@ await editor.redact(0, [PdfRect(x: 72, y: 700, width: 200, height: 20)]); // gon
 await editor.markRedaction(0, [PdfRect(x: 72, y: 650, width: 200, height: 20)]);
 print(await editor.redactionCount(0)); // pending marks on this page
 final report = await editor.applyRedactions();
-print('${report.glyphsRemoved} glyphs and ${report.imagesRemoved} images removed');
+print('${report.removedGlyphCount} glyphs and ${report.removedImageCount} images removed');
 ```
 
 A black box is drawn over each region by default: `overlay: PdfRedactionOverlay.fill(PdfColor.red)` for another colour, `PdfRedactionOverlay.none()` for no box. An image under a region keeps a black patch where its pixels were removed, whatever the overlay.
 
-A redaction removes what the page holds under the region: text, images, drawings, annotations, viewports, and form fields with their values. A page the engine can't read well enough to tell what is there throws `PdfUnsupported`, and nothing is redacted. Bookmark titles, the document's metadata and its attached files are not on the page, so they stay even when they repeat a removed word: `sanitize(stripAttachments: true)` strips the metadata and the attached files. An embedded font program stays as it is, so it still holds the outlines of the removed letters. Titles of article threads, layer names, page labels and the metadata of document parts stay too, and no flag names them. The report says which of the other places the document has: `hasBookmarks`, `hasMetadata`, `hasAttachments`, and `hasFormValues` for the fields that are left.
+A redaction removes what the page holds under the region: text, images, drawings, annotations, viewports, and form fields with their values. A page the engine can't read well enough to tell what is there throws `PdfUnsupported`, and nothing is redacted. Bookmark titles, the document's metadata and its attached files are not on the page, so they stay even when they repeat a removed word: `sanitize({.metadata, .attachments})` removes them. An embedded font program stays as it is, so it still holds the outlines of the removed letters. `report.unredactedParts` lists the parts of this document that may repeat what you removed: `bookmarks`, `metadata`, `attachments`, `formValues` of the fields that are left and `hiddenPages` outside the page tree. It is empty when there are none. Layer names, page labels, link addresses, notes on other pages and the titles of article threads are not read.
 
 ### Build from scratch
 
@@ -650,7 +650,7 @@ Every call, one line each, grouped like the sections above. In the table:
 | **Removal** | |
 | redact a region for good | `await e.redact(0, [region])` |
 | erase a region and draw no box | `await e.redact(0, [region], overlay: .none())` |
-| remove the metadata, scripts or attached files | `await e.sanitize(stripAttachments: true)` |
+| remove metadata, scripts, attached files, links | `await e.sanitize({.metadata, .scripts, .attachments, .webLinks})` |
 | **Signatures and standards** | |
 | list the signatures | `await doc.signatures()` |
 | verify the signatures | `await doc.verifySignatures()` |

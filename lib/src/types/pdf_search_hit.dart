@@ -18,7 +18,10 @@ final class PdfSearchHit {
   /// Zero-based page index where the match was found.
   final int page;
 
-  /// Bounding rectangle of the match on the page.
+  /// The box round the text that holds the match, where the page draws it: in
+  /// the page's own space, before `/Rotate` turns it, so `PdfEdits.redact` takes
+  /// it as it is. It is tall and narrow for text that runs up or down the page.
+  /// To draw it over a rendered page, see `PdfRenderedPage`.
   final PdfRect bounds;
 
   @override

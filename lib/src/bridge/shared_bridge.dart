@@ -39,6 +39,8 @@ import 'package:pdf_manipulator/src/types/pdf_search_hit.dart';
 import 'package:pdf_manipulator/src/bridge/pdf_bridge.dart';
 import 'package:pdf_manipulator/src/bridge/pdf_transport.dart';
 import 'package:pdf_manipulator/src/types/pdf_task.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_category.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_report.dart';
 
 import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart' as bin;
 import 'package:pdf_manipulator/src/bridge/protocol/codec.dart' as codec;

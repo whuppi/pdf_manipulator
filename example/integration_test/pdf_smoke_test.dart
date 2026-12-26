@@ -812,9 +812,9 @@ void main() {
     await saved.dispose();
   });
 
-  testWidgets('editor sanitize (strip metadata)', (t) async {
+  testWidgets('editor sanitize (metadata)', (t) async {
     final e = await pdf.edit(PdfInput(_src(minimalPdf)));
-    await e.sanitize(stripMetadata: true, stripJavaScript: false);
+    await e.sanitize({PdfSanitizeCategory.metadata});
     final sink = MemorySink();
     await e.save(sink);
     await e.dispose();

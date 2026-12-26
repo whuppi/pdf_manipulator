@@ -35,6 +35,9 @@ import 'package:pdf_manipulator/src/types/pdf_signature.dart';
 import 'package:pdf_manipulator/src/types/pdf_wire.dart';
 import 'package:pdf_manipulator/src/types/pdf_xfa_info.dart';
 import 'package:pdf_manipulator/src/types/pdf_search_hit.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_category.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_report.dart';
+import 'package:pdf_manipulator/src/types/pdf_unredacted_part.dart';
 
 // ════════════════════════════════════════════════════════════════════
 // RESPONSE DECODING — Map<String, Object?> from the wire → Dart types
@@ -608,16 +611,27 @@ Map<String, Object?> encodePages(PdfPages pages) => switch (pages) {
 PdfRedactionReport decodeRedactionReport(Map<String, Object?> r) =>
     PdfRedactionReport(
       regionCount: r['regions'] as int? ?? 0,
-      glyphsRemoved: r['glyphsRemoved'] as int? ?? 0,
-      imagesModified: r['imagesModified'] as int? ?? 0,
-      imagesRemoved: r['imagesRemoved'] as int? ?? 0,
-      pathsPruned: r['pathsPruned'] as int? ?? 0,
-      xobjectsSpecialized: r['xobjectsSpecialized'] as int? ?? 0,
-      hasBookmarks: r['hasBookmarks'] as bool? ?? false,
-      hasMetadata: r['hasMetadata'] as bool? ?? false,
-      hasAttachments: r['hasAttachments'] as bool? ?? false,
-      hasFormValues: r['hasFormValues'] as bool? ?? false,
+      removedGlyphCount: r['removedGlyphCount'] as int? ?? 0,
+      changedImageCount: r['changedImageCount'] as int? ?? 0,
+      removedImageCount: r['removedImageCount'] as int? ?? 0,
+      changedPathCount: r['changedPathCount'] as int? ?? 0,
+      copiedSharedObjectCount: r['copiedSharedObjectCount'] as int? ?? 0,
+      unredactedParts: {
+        for (final part in r['unredactedParts'] as List<Object?>? ?? const [])
+          _enumByWireName(PdfUnredactedPart.values, part, 'unredacted part'),
+      },
     );
+
+/// Decodes the report of a `sanitize` response: the count of each of the
+/// [categories] asked for.
+PdfSanitizeReport decodeSanitizeReport(
+  Set<PdfSanitizeCategory> categories,
+  Map<String, Object?> r,
+) => PdfSanitizeReport(
+  removedCounts: {
+    for (final category in categories) category: r[category.wire] as int? ?? 0,
+  },
+);
 
 /// Decodes the report of a `convertToPdfA` response: the level it claims and
 /// the fixes it made.

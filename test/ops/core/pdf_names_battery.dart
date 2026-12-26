@@ -182,7 +182,7 @@ void registerNamesTests(Pdf Function() createPdf) {
           const PdfRect(x: 60, y: 700, width: 100, height: 40),
         ]);
         final report = await editor.applyRedactions();
-        expect(report.glyphsRemoved, greaterThan(0));
+        expect(report.removedGlyphCount, greaterThan(0));
         final sink = TestSink();
         await editor.save(sink);
         await editor.dispose();

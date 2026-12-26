@@ -302,7 +302,11 @@ fn run(op: &str, fixture: &str) -> Result<(), Failure> {
         ("sanitize", "scripted") => {
             let mut editor = editor(gen::scripted(size::SANITIZE_ANNOTATIONS).finish())?;
             mark();
-            dispatch::edit_sanitize(&mut editor, true, true, true, &cancel).map_err(fail("sanitize"))?;
+            dispatch::edit_sanitize(
+                &mut editor,
+                &["metadata", "applicationData", "scripts", "attachments", "multimedia"],
+                &cancel,
+            ).map_err(fail("sanitize"))?;
             save(&mut editor, &cancel)?;
             mark();
         },

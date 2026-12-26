@@ -12244,8 +12244,10 @@ final Uint8List redactionLeftoversPdf = () {
 }();
 
 /// One page with a text field `given`, and a mark in every place a sanitize
-/// strips: `JS-` in a script, `META-` in metadata, `FILE-` in a file or media.
-/// `KEPT-URI` is the address of a link and `KEPT-SCAN` the picture of a JPEG.
+/// removes: `JS-` in a script, `META-` in metadata, `DATA-` in a program's own
+/// data, `FILE-` in a file, `PLAY-` in media, `WEB-` in an address and `OUT-` in
+/// an action that reaches outside. `KEPT-SCAN` is the picture of a JPEG and
+/// `KEPT-JUMP` a jump that an action chains after one that goes.
 final Uint8List sanitizePlacesPdf = () {
   String segment(int marker, String data) =>
       '\u00FF${String.fromCharCode(marker)}\u0000'
@@ -12253,12 +12255,12 @@ final Uint8List sanitizePlacesPdf = () {
   return _offsetPdf([
     // 1: catalog
     '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /XFA 5 0 R >> '
-        '/PieceInfo << /App << /Private (META-PIECE) >> >> /Metadata 6 0 R >>',
+        '/PieceInfo << /App << /Private (DATA-CATALOG) >> >> /Metadata 6 0 R >>',
     // 2: page tree
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     // 3: page
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /AA << /O << /S /JavaScript /JS (JS-PAGE) >> >> '
-        '/PieceInfo << /App << /Private (META-PAGEPIECE) >> >> /Annots [4 0 R 7 0 R 8 0 R 9 0 R 10 0 R 13 0 R] '
+        '/PieceInfo << /App << /Private (DATA-PAGE) >> >> /Annots [4 0 R 7 0 R 8 0 R 9 0 R 10 0 R 13 0 R 16 0 R 17 0 R 18 0 R] '
         '/Resources << /XObject << /Im0 12 0 R >> >> >>',
     // 4: the field and its widget
     '<< /Type /Annot /Subtype /Widget /FT /Tx /T (given) /V (v) /Rect [10 10 50 20] '
@@ -12273,10 +12275,10 @@ final Uint8List sanitizePlacesPdf = () {
     // 7 to 9: links
     '<< /Type /Annot /Subtype /Link /Rect [10 30 50 40] /A << /S /URI /URI (javascript:JS-LINK) >> >>',
     '<< /Type /Annot /Subtype /Link /Rect [10 50 50 60] /PA << /S /JavaScript /JS (JS-PA) >> >>',
-    '<< /Type /Annot /Subtype /Link /Rect [10 70 50 80] /A << /S /URI /URI (KEPT-URI) >> >>',
+    '<< /Type /Annot /Subtype /Link /Rect [10 70 50 80] /A << /S /URI /URI (WEB-ADDRESS) >> >>',
     // 10 and 11: a sound
     '<< /Type /Annot /Subtype /Sound /Rect [10 90 50 100] /Sound 11 0 R >>',
-    _streamBody('/R 8000', 'FILE-SOUND'),
+    _streamBody('/R 8000', 'PLAY-SOUND'),
     // 12: a JPEG with metadata inside it
     _streamBody(
       '/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray '
@@ -12286,8 +12288,15 @@ final Uint8List sanitizePlacesPdf = () {
     ),
     // 13 and 14: a 3D model with a script
     '<< /Type /Annot /Subtype /3D /Rect [10 110 50 120] /3DD 14 0 R >>',
-    _streamBody('/Type /3D /Subtype /U3D /OnInstantiate 15 0 R', 'FILE-MODEL'),
+    _streamBody('/Type /3D /Subtype /U3D /OnInstantiate 15 0 R', 'PLAY-MODEL'),
     _streamBody('', 'JS-MODEL'),
+    // 16 to 18: an attached file, a program and another document
+    '<< /Type /Annot /Subtype /FileAttachment /Rect [10 130 50 140] '
+        '/FS << /Type /Filespec /F (a) /EF << /F 19 0 R >> >> >>',
+    '<< /Type /Annot /Subtype /Link /Rect [10 150 50 160] /A << /S /Launch /F (OUT-PROGRAM) '
+        '/Next << /S /GoTo /D [3 0 R /Fit] /Note (KEPT-JUMP) >> >> >>',
+    '<< /Type /Annot /Subtype /Link /Rect [10 170 50 180] /A << /S /GoToR /F (OUT-FILE) >> >>',
+    _streamBody('/Type /EmbeddedFile', 'FILE-ATTACHED'),
   ]);
 }();
 
@@ -12311,3 +12320,133 @@ final Uint8List scriptedXfaFormPdf = _offsetPdf([
     ),
   ),
 ]);
+
+/// One page of 300 by 300 points that shows `SECRET` and, away from it,
+/// `PUBLIC`, with [page] in its dictionary. With [isSideways] the word runs up
+/// the page, as a landscape page that `/Rotate` turns upright is written.
+Uint8List turnedWordPdf({
+  String page = '',
+  bool isSideways = false,
+}) => _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R '
+      '/Resources << /Font << /F1 5 0 R >> >> $page >>',
+  // 4: content
+  _streamBody(
+    '',
+    'BT /F1 20 Tf ${isSideways ? '0 1 -1 0 200 150' : '1 0 0 1 150 200'} Tm (SECRET) Tj '
+        '1 0 0 1 40 60 Tm (PUBLIC) Tj ET',
+  ),
+  // 5: font
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+]);
+
+/// One page with `SECRET` drawn at (20, 150) in a way that a redaction can judge
+/// wrongly, and `PUBLIC` at (20, 60).
+///
+/// - `width`: thirty codes that the font's `/Widths` leaves out stand before the
+///   word, which `/MissingWidth` puts at 207.
+/// - `inherited`: a form draws both words, and only the page tree names it.
+/// - `order`: a field under the word, named by the form's calculation order.
+/// - `mark`: a `/Redact` annotation over the word, written inside `/Annots`.
+/// - `image`: an image under the word, and one beside `PUBLIC`.
+/// - `font`: the word is in a font the engine cannot place, on a second page.
+Uint8List judgedRedactionPdf(String shape) {
+  const word = 'BT /F1 12 Tf 1 0 0 1 20 150 Tm (SECRET) Tj ET\n';
+  const public = 'BT /F1 12 Tf 1 0 0 1 20 60 Tm (PUBLIC) Tj ET\n';
+  const own =
+      '/Resources << /Font << /F1 5 0 R >> /XObject << /Im0 6 0 R /Im1 7 0 R >> >>';
+  final spaces = ' ' * 30;
+  final widths = List.filled(26, 700).join(' ');
+  final (catalog, tree, page, content, font, six, seven) = switch (shape) {
+    'width' => (
+      '',
+      '',
+      own,
+      'BT /F1 12 Tf 1 0 0 1 20 150 Tm (A${spaces}SECRET) Tj ET\n'
+          'BT /F1 12 Tf 1 0 0 1 20 60 Tm (PUBLIC) Tj ET\n',
+      '<< /Type /Font /Subtype /TrueType /BaseFont /Helvetica /Encoding /WinAnsiEncoding '
+          '/FirstChar 65 /LastChar 90 /Widths [$widths] '
+          '/FontDescriptor << /Type /FontDescriptor /MissingWidth 500 >> >>',
+      '<< >>',
+      '<< >>',
+    ),
+    'inherited' => (
+      '',
+      '/Resources << /XObject << /Fm 6 0 R >> >>',
+      '',
+      '/Fm Do\n',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      _streamBody(
+        '/Type /XObject /Subtype /Form /BBox [0 0 300 300] /Resources << /Font << /F1 5 0 R >> >>',
+        '$word$public',
+      ),
+      '<< >>',
+    ),
+    'order' => (
+      '/AcroForm << /Fields [6 0 R] /CO [6 0 R] >>',
+      '',
+      '$own /Annots [7 0 R]',
+      '$word$public',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      '<< /FT /Tx /T (total) /V (SECRET) /Kids [7 0 R] >>',
+      '<< /Type /Annot /Subtype /Widget /Parent 6 0 R /Rect [20 145 70 165] >>',
+    ),
+    'mark' => (
+      '',
+      '',
+      '$own /Annots [<< /Type /Annot /Subtype /Redact /Rect [15 140 100 170] >>]',
+      '$word$public',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      '<< >>',
+      '<< >>',
+    ),
+    'image' => (
+      '',
+      '',
+      own,
+      'q 60 0 0 20 20 145 cm /Im0 Do Q q 9 0 0 9 200 20 cm /Im1 Do Q $word$public',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      _streamBody(
+        '/Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8',
+        'AB',
+      ),
+      _streamBody(
+        '/Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8',
+        'CD',
+      ),
+    ),
+    'font' => (
+      '',
+      '',
+      own,
+      '$word$public',
+      '<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Unknown >>',
+      '<< >>',
+      '<< >>',
+    ),
+    _ => throw ArgumentError.value(shape, 'shape'),
+  };
+  return _offsetPdf([
+    // 1: catalog
+    '<< /Type /Catalog /Pages 2 0 R $catalog >>',
+    // 2: page tree; the second page is blank before the one the shape is on
+    shape == 'font'
+        ? '<< /Type /Pages /Kids [8 0 R 3 0 R] /Count 2 >>'
+        : '<< /Type /Pages /Kids [3 0 R] /Count 1 $tree >>',
+    // 3 and 4: the page and its content
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R $page >>',
+    _streamBody('', content),
+    // 5: font
+    font,
+    // 6 and 7: what the shape needs
+    six,
+    seven,
+    // 8: a blank page
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>',
+  ]);
+}

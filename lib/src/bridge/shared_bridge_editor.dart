@@ -457,15 +457,11 @@ class _SharedEditorHandle extends BridgeEditorHandle {
     {'editOp': 'applyRedactions'},
   ).map(codec.decodeRedactionReport);
   @override
-  PdfTask<void> sanitize({
-    required bool stripMetadata,
-    required bool stripJavaScript,
-    required bool stripAttachments,
-  }) => _mutate('sanitize', {
-    'metadata': stripMetadata,
-    'javascript': stripJavaScript,
-    'embeddedFiles': stripAttachments,
-  });
+  PdfTask<PdfSanitizeReport> sanitize(Set<PdfSanitizeCategory> categories) =>
+      _exec(EngineOp.editorMutate, {
+        'editOp': 'sanitize',
+        'categories': codec.putEnums(categories),
+      }).map((r) => codec.decodeSanitizeReport(categories, r));
 
   // ── Save ──
 

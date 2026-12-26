@@ -18,6 +18,8 @@ import 'package:pdf_manipulator/src/types/pdf_rect.dart';
 import 'package:pdf_manipulator/src/types/pdf_redaction_overlay.dart';
 import 'package:pdf_manipulator/src/types/pdf_render.dart';
 import 'package:pdf_manipulator/src/types/pdf_signature.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_category.dart';
+import 'package:pdf_manipulator/src/types/pdf_unredacted_part.dart';
 import 'package:pdf_manipulator/src/bridge/protocol/codec.dart';
 import 'package:test/test.dart';
 
@@ -589,30 +591,41 @@ void main() {
     });
   });
 
+  group('decodeSanitizeReport', () {
+    test('counts every category asked for, and no other', () {
+      final r = decodeSanitizeReport(
+        {PdfSanitizeCategory.scripts, PdfSanitizeCategory.webLinks},
+        {'scripts': 3, 'metadata': 9},
+      );
+      expect(r.removedCounts, {
+        PdfSanitizeCategory.scripts: 3,
+        PdfSanitizeCategory.webLinks: 0,
+      });
+      expect(r.removedCount, 3);
+    });
+  });
+
   group('decodeRedactionReport', () {
     test('parses every count and every place that holds text', () {
       final r = decodeRedactionReport({
         'regions': 1,
-        'glyphsRemoved': 2,
-        'imagesModified': 3,
-        'imagesRemoved': 4,
-        'pathsPruned': 5,
-        'xobjectsSpecialized': 6,
-        'hasBookmarks': true,
-        'hasMetadata': false,
-        'hasAttachments': true,
-        'hasFormValues': false,
+        'removedGlyphCount': 2,
+        'changedImageCount': 3,
+        'removedImageCount': 4,
+        'changedPathCount': 5,
+        'copiedSharedObjectCount': 6,
+        'unredactedParts': ['bookmarks', 'hiddenPages'],
       });
       expect(r.regionCount, 1);
-      expect(r.glyphsRemoved, 2);
-      expect(r.imagesModified, 3);
-      expect(r.imagesRemoved, 4);
-      expect(r.pathsPruned, 5);
-      expect(r.xobjectsSpecialized, 6);
-      expect(r.hasBookmarks, isTrue);
-      expect(r.hasMetadata, isFalse);
-      expect(r.hasAttachments, isTrue);
-      expect(r.hasFormValues, isFalse);
+      expect(r.removedGlyphCount, 2);
+      expect(r.changedImageCount, 3);
+      expect(r.removedImageCount, 4);
+      expect(r.changedPathCount, 5);
+      expect(r.copiedSharedObjectCount, 6);
+      expect(r.unredactedParts, {
+        PdfUnredactedPart.bookmarks,
+        PdfUnredactedPart.hiddenPages,
+      });
     });
   });
 

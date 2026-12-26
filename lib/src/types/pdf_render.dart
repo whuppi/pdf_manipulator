@@ -156,6 +156,20 @@ final class PdfRenderTarget {
 /// the image written, and what the render learned while it drew the page.
 /// The render returns it once the page's sink is closed; the sink factory
 /// gets a [PdfRenderTarget] before, which holds only what was known then.
+///
+/// To draw a [PdfRect] of the page over the image, take the box the page shows,
+/// `box`: the part of `PdfPageInfo.cropBox` inside its media box, or the media
+/// box when it has none. With `u = x - box.x`, `v = y - box.y`, and `s` the
+/// pixels of a point, which is [width] divided by the width of `box`, or by its
+/// height on a page turned by a quarter, a point of the page is at this pixel,
+/// counted from the top left:
+///
+/// | `PdfPageInfo.rotation` | across | down |
+/// |---|---|---|
+/// | r0 | `u * s` | `(box.height - v) * s` |
+/// | r90 | `v * s` | `u * s` |
+/// | r180 | `(box.width - u) * s` | `v * s` |
+/// | r270 | `(box.height - v) * s` | `(box.width - u) * s` |
 @immutable
 final class PdfRenderedPage {
   /// Creates a rendered-page descriptor.

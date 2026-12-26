@@ -2237,10 +2237,7 @@ class _EditorTabState extends State<_EditorTab>
                       title: 'Scrub metadata',
                       loading: loading,
                       onRun: () => _edit('Scrub', (e) async {
-                        await e.sanitize(
-                          stripMetadata: true,
-                          stripJavaScript: false,
-                        );
+                        await e.sanitize({PdfSanitizeCategory.metadata});
                         return _saveEditor(e);
                       }),
                     ),

@@ -28,6 +28,9 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** `flattenForms` and `flattenAnnotations` no longer draw a signature field, which stays a field, signed or empty, where they drew its look and removed it → render the page if you need its picture
 - **Breaking:** `flattenForms` and `flattenAnnotations` throw `PdfFontMissing` for a value no font of the instance can draw, where they wrote `?` in its place → add a covering font to `PdfFonts.fallbacks`
 - **Breaking:** the web files are `pdf_manipulator_engine.js`, `pdf_manipulator_engine_manifest.json` and `pdf_manipulator_engine_bg.<n>.wasm` (`..._asyncify_bg.<n>.wasm`), where they were named `pdf_oxide`, and the native libraries carry the same name → run `flutter pub run pdf_manipulator:setup`, which removes the old files, and rename them in a service worker or host config
+- **Breaking:** `PdfSearchHit.bounds` is where the page draws the text, before `/Rotate` turns it, on a page turned by 180 degrees and for text drawn sideways, where it was in the turned page or lay flat over upright text → remove your own correction for the turn
+- **Breaking:** `sanitize` takes a set of `PdfSanitizeCategory`, with no default, and returns a `PdfSanitizeReport`, where it took `stripMetadata`, `stripJavaScript` and `stripAttachments` → call `sanitize({.metadata, .applicationData, .scripts})` for `sanitize()`; the migration guide has the table
+- **Breaking:** the counts of `PdfRedactionReport` are `removedGlyphCount`, `removedImageCount`, `changedImageCount`, `changedPathCount` and `copiedSharedObjectCount`, where they were `glyphsRemoved`, `imagesRemoved`, `imagesModified`, `pathsPruned` and `xobjectsSpecialized` → use the new names
 - Changed the operations that skip what they cannot read (`render`, `bitmap`, `extractImages`, text and search, open, compress and image reduction, save, resave and merge) to fail the whole job when what they would skip is past one of these limits; anything else they cannot read is skipped as before
 - Changed a file that points at itself to end in a typed error, where it could close the app
 - Changed a signature whose `/ByteRange` gap holds anything but its `/Contents` string to count as invalid, where it was called valid
@@ -45,6 +48,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed a `sign`, `convertToOffice` or `convertXfaToAcroForm` that fails or is cancelled aborting its output twice
 - Fixed an unembedded ZapfDingbats, which drew only its disc and read several shapes as the wrong character, so a ticked box or radio button looked empty: every code, by number or glyph name, now draws its own shape with a thirteenth bundled face, about 23 KB, and reads as its own character
 - Fixed `pageImages` giving the old bounds of an image that `setImageBounds` moved earlier in the same session: it now lists the new ones
+- Fixed `flattenForms` and `flattenAnnotations` making a page that takes its fonts and images from the page tree lose them, so its text was drawn in another font or not at all
 - Fixed `flattenAnnotations` removing the links of a page where it drew another annotation; a flatten now removes only what it drew, so links, file attachments and other annotations that act or carry data stay
 - Fixed `flattenAnnotations` removing a `/Redact` annotation the document had, which redacted nothing; it stays pending, so call `applyRedactions` before flattening to remove what it covers
 - Fixed flattens drawing annotations and fields that are flagged Hidden or NoView, which showed what the author hid; they stay, still hidden
@@ -58,7 +62,13 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed `redact` and `applyRedactions` leaving a copy of the removed content in places other pages share: the value of a field whose widget is written into the page, text of a tagged element inside its parent, and images and text another page lists but never shows → redact affected files again from their originals
 - Fixed `redact` and `applyRedactions` leaving the name and measures of a viewport under the box
 - Fixed `redact` and `applyRedactions` refusing a page that shows a blank glyph of a Type 3 font that states no box
-- Added `hasBookmarks`, `hasMetadata`, `hasAttachments` and `hasFormValues` to `PdfRedactionReport`: the places outside the pages that hold text, which a redaction leaves and which may repeat what it removed
+- Fixed `redact` with the box of a search hit missing the word on a page turned by 180 degrees, or whose text is drawn sideways, so the word stayed in the file → redact affected files again from their originals
+- Fixed `redact` and `applyRedactions` keeping text or a picture they judged at the wrong place: after codes a font states no width for, in a form that borrows its resources, in a stroked letter or a Type 3 glyph without a box, and in patterns, soft masks and shadings, which now throw `PdfUnsupported`
+- Fixed `redact` and `applyRedactions` leaving a field's value named by the form's calculation order, a form the page only inherits, and the tagged text of a form or image that went
+- Fixed `applyRedactions` ignoring a `/Redact` annotation written inside the page, and applying one the session had removed
+- Fixed `pageImages` listing an image that a redaction of the session removed
+- Changed the `PdfUnsupported` of a redaction to name the page it refused
+- Added `PdfRedactionReport.unredactedParts`, the parts of the document that may repeat what a redaction removed: bookmarks, metadata, attachments, form values and hidden pages
 - Fixed `convertToPdfA` claiming, and `validatePdfA` passing, a file whose annotation appearances, forms or patterns draw with a font that is not embedded, such as a ticked box in ZapfDingbats or Helvetica: the conversion now embeds it, ZapfDingbats from the bundled face, or refuses, and the validator reports it
 - Fixed `cancel()` in Safari not stopping a running operation on a page without the COOP and COEP headers, where the task completed normally: `cancel()` now stops a running operation in Safari too, usually within a quarter of a second
 - Fixed OPFS mode failing on Chrome 102 to 107 and Safari 15.4 to 16.3, whose file handle methods return promises
@@ -213,6 +223,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 ## 6.0.3-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Added `sanitize(stripActions: true)`: removes the actions that are no script and reach outside the document or run something, such as opening an address or another file, starting a program or submitting a form; off by default, and links left with nothing to do go
 - Changed `sanitize(stripMetadata: true)` to also remove the private data of applications (`/PieceInfo`) and the metadata inside JPEG and JPEG 2000 images, such as EXIF, without encoding the pictures again
 - Changed `sanitize(stripJavaScript: true)` to also remove links to `javascript:` addresses, the scripts of 3D models and a form's XFA layer that has a script
 - Changed `sanitize` with `stripJavaScript` to throw `PdfUnsupported` for a form that is XFA alone and has a script, where it left the script in the file → run `convertXfaToAcroForm` first
