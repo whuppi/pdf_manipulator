@@ -485,6 +485,46 @@ void registerStandaloneTests(Pdf Function() createPdf) {
 
     // ── Convert ──
 
+    for (final format in PdfOfficeFormat.values) {
+      for (final (what, source, names) in [
+        ('a JPEG of too many scans', cmykScanLimitPdf, 'scans'),
+        ('an image of too many bytes', indexedSizeLimitPdf, 'limit'),
+      ]) {
+        test(
+          'convertToOffice ${format.name} refuses $what',
+          () => expectLater(
+            createPdf().convertToOffice(
+              PdfInput(src(source)),
+              TestSink(),
+              format: format,
+            ),
+            throwsA(
+              isA<PdfUnsupported>().having(
+                (e) => e.message,
+                'message',
+                contains(names),
+              ),
+            ),
+          ),
+          timeout: t(1),
+        );
+      }
+
+      test(
+        'convertToOffice ${format.name} leaves out an image it cannot decode',
+        () async {
+          final sink = TestSink();
+          await createPdf().convertToOffice(
+            PdfInput(src(cmykNoScanPdf)),
+            sink,
+            format: format,
+          );
+          expect(sink.takeBytes().take(2), [0x50, 0x4B]);
+        },
+        timeout: t(1),
+      );
+    }
+
     test('convertToOffice DOCX produces valid ZIP', () async {
       final pdf = createPdf();
       final sink = TestSink();
