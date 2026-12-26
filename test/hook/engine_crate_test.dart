@@ -86,10 +86,13 @@ void main() {
   });
 
   test('the build remaps the folders of the building machine', () {
+    // In the folders and the home variable of the system the test runs on.
+    final home = p.normalize('/home/me');
+    final root = p.join(home, '.pub-cache', 'pkg');
     final args = remapPathArgs(
-      packageRoot: Uri.directory('/home/me/.pub-cache/pkg'),
+      packageRoot: Uri.directory(root),
       targetDir: '/tmp/build/target',
-      environment: {'HOME': '/home/me'},
+      environment: {Platform.isWindows ? 'USERPROFILE' : 'HOME': home},
     );
     expect(args.first, '--config');
     final value = args.last;
@@ -98,11 +101,11 @@ void main() {
         .cast<String>();
     // rustc applies the last prefix that matches: the broad ones come first.
     expect(flags, [
-      '--remap-path-prefix=/home/me=home',
-      '--remap-path-prefix=${p.join('/home/me', '.cargo')}=cargo',
+      '--remap-path-prefix=$home=home',
+      '--remap-path-prefix=${p.join(home, '.cargo')}=cargo',
       '--remap-path-prefix=/tmp/build/target=target',
-      '--remap-path-prefix=/home/me/.pub-cache/pkg=pdf_manipulator',
-      '--remap-path-prefix=${p.join('/home/me/.pub-cache/pkg', 'vendor')}=',
+      '--remap-path-prefix=$root=pdf_manipulator',
+      '--remap-path-prefix=${p.join(root, 'vendor')}=',
     ]);
   });
 }
