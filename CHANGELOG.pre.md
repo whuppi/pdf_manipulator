@@ -91,8 +91,6 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed the web engine on a plain-http page (`TypeError` from the first `Pdf()`), OPFS saves kept in page memory until the handle closed, and a failed worker leaving its operation pending for ever
 - Fixed `PdfPages.from` naming other pages when its edit ran beside one that moved or removed pages, and the fonts of `PdfConfig.fonts` being sent again at every call that holds no handle
 - Fixed a native app aborting as it exited while the engine was still working, when the engine answered or asked for bytes after the Dart VM had shut down; 6.0.9 had the same fault
-- Fixed a justified line, and a name with an accent drawn over its letter, being read out of order: their letters were placed points short of where they are drawn, or a whole word to the right
-- Fixed a search of some pages reading the whole document once for each page asked, a word drawn in two fonts that a search did not find, a whole-word search that missed `m²` or matched inside a Hindi word, and searches slow on pages of very many lines
 - Fixed `addWatermark` with `layer: background` drawing non-ASCII text as other characters, turning darker as `opacity` fell and dropping the fonts of a page that inherits its resources: both layers now draw the same text at the asked opacity, and throw `PdfFontMissing` for a character no font has
 - Fixed `addStamp` with an `opacity` below 1 drawing a solid stamp, and `opacity: 0` drawing it too
 - Fixed `convertFromOffice` drawing a character the document's font lacks as a blank box, or a curly quote as a straight one: another font that has it draws it now, and when none does the import throws `PdfFontMissing`
