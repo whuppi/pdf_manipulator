@@ -108,7 +108,7 @@ mod size {
     pub const ANNOTATIONS: usize = 10_000;
     /// Annotations of the sanitize case, each carrying a script or an embedded file the pass strips.
     pub const SANITIZE_ANNOTATIONS: usize = 10_000;
-    pub const OUTLINE: usize = 500;
+    pub const OUTLINE: usize = 6_000;
     /// A stamp costs a page parse and a staged annotation each.
     pub const STAMP_PAGES: usize = 1_000;
     /// Save, transform and restore triples on the one page of an image listing.
