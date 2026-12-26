@@ -24,10 +24,12 @@ int catalogNumber(Uint8List file) => int.parse(
   RegExp(r'/Root (\d+) 0 R').allMatches(latin1.decode(file)).last[1]!,
 );
 
-/// The number of [file]'s newest page object.
+/// The number of [file]'s newest page object. The match starts at a line: a
+/// signed file holds thousands of zeros, and each digit of them would
+/// otherwise start a match of its own.
 int pageNumber(Uint8List file) => int.parse(
   RegExp(
-    r'(\d+) 0 obj\s*<<(?:(?!endobj)[\s\S])*?/Type\s*/Page(?![a-zA-Z])',
+    r'(?:^|\n)(\d+) 0 obj\s*<<(?:(?!endobj)[\s\S])*?/Type\s*/Page(?![a-zA-Z])',
   ).allMatches(latin1.decode(file)).last[1]!,
 );
 
