@@ -102,7 +102,12 @@ abstract base class PdfReads {
   /// 10,000 by default, and every one with `limit: null`.
   /// [PdfSearchResults.isTruncated] says that there were more, and pages after
   /// the last hit that was looked for are not read. A [limit] below 1 throws
-  /// [ArgumentError].
+  /// [ArgumentError]. With `limit: null` every hit is held in memory at once,
+  /// about 0.5 KB a hit while the results cross from the engine: a search for
+  /// a common letter in a book holds hundreds of megabytes.
+  ///
+  /// A match of the space between two runs of text alone, which no glyph
+  /// draws, is no hit.
   ///
   /// Each hit's [PdfSearchHit.rects] are in the page's own user space, so
   /// they can be passed to `PdfEditor.redact` as they are.

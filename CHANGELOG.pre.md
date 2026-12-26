@@ -48,6 +48,9 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed the first text value set on each form field of a session to stop reading every field of the form, so filling thousands of text fields takes time in proportion to what you fill
 - Changed flattening a form of thousands of fields to take time in proportion to its fields, where it grew with their square
 - Changed `convertToPdfA` to read a document's fonts once, where it walked every page again for each font it embedded, so a document with many fonts converts faster
+- Fixed a justified line, and a name with an accent drawn over its letter, being read out of order: their letters were placed points short of where they are drawn, or a whole word to the right; an accent TeX draws over its letter now reads as one accented letter
+- Fixed the text of pages with a `/Rotate`: on a half-turned page upright lines were joined and read out of order, and turned lines ran into one another
+- Fixed a search of some pages reading the whole document once for each page asked, a word drawn in two fonts that a search did not find, a whole-word search that missed `m²` or matched inside a Hindi word, and searches slow on pages of very many lines
 - Fixed a `sign`, `convertToOffice` or `convertXfaToAcroForm` that fails or is cancelled aborting its output twice
 - Fixed `removeFormField` not holding when the same save flattened: a later `flattenForms` drew the removed field's value into the page, and a flatten of another page kept the field, so removed data came back
 - Fixed the font subsets the engine embeds for Helvetica, Times and Courier being named `+Unknown`: each now keeps the name of its face after the tag, such as `+LiberationSans`
