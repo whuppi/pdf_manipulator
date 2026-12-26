@@ -4838,6 +4838,40 @@ void registerEditorTests(Pdf Function() createPdf) {
       timeout: t(1),
     );
 
+    /// The saved file as text, one character a byte, with nothing packed.
+    Future<String> plainText(PdfEditor editor) async {
+      final sink = TestSink();
+      await editor.save(
+        sink,
+        save: const PdfSave.full(
+          deflate: PdfDeflate.none,
+          garbageCollect: true,
+          useObjectStreams: false,
+        ),
+      );
+      return latin1.decode(sink.takeBytes());
+    }
+
+    test('redact leaves no copy in a field, a structure element, a list or a '
+        'viewport that the page does not own', () async {
+      final pdf = createPdf();
+      final editor = await pdf.edit(PdfInput(src(redactionLeftoversPdf)));
+      addTearDown(editor.dispose);
+      for (final page in [0, 1]) {
+        final report = await editor.redact(page, [
+          const PdfRect(x: 15, y: 145, width: 60, height: 20),
+        ]);
+        expect(report.glyphsRemoved, 4, reason: 'WORD, on page $page');
+      }
+      final saved = await plainText(editor);
+      expect(
+        RegExp('SECRET-[A-Z]+').allMatches(saved).map((m) => m[0]),
+        <String>[],
+      );
+      expect('(PUBLIC)'.allMatches(saved), hasLength(2));
+      await editor.dispose();
+    }, timeout: t(1));
+
     test('redact removes the text and reports it', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(croppedPagePdf)));

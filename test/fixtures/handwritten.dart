@@ -12189,3 +12189,56 @@ final Uint8List escapedNamesPdf = _offsetPdf([
   // 8: its CMap
   _streamBody('', _toUnicodeCmap('1 beginbfchar\n<21> <0059>\nendbfchar')),
 ]);
+
+/// Two pages, each with a word at (20, 150) under a box the test redacts and
+/// `PUBLIC` below it, and each secret in a place the page does not own: a
+/// field whose widget is written inside `/Annots`, a structure element written
+/// inside its parent, the lists of marked content both pages share, a viewport
+/// over the word, and a hidden template page. The first page shows a blank
+/// Type 3 glyph that states no box.
+final Uint8List redactionLeftoversPdf = () {
+  String page(int content, String extra) =>
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] '
+      '/Contents $content 0 R /Resources 7 0 R $extra >>';
+  String content(int page, String extra) => _streamBody(
+    '',
+    '/Span /MC$page BDC BT /F1 12 Tf 1 0 0 1 20 150 Tm (WORD) Tj ET EMC\n'
+        'BT /F1 12 Tf 1 0 0 1 20 60 Tm (PUBLIC) Tj $extra ET',
+  );
+  return _offsetPdf([
+    // 1: catalog
+    '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [9 0 R] >> '
+        '/StructTreeRoot 10 0 R /Names << /Templates << /Names [(t) 12 0 R] >> >> >>',
+    // 2: page tree
+    '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+    // 3 and 4: the pages
+    page(
+      5,
+      '/Annots [<< /Type /Annot /Subtype /Widget /Parent 9 0 R /Rect [20 145 60 165] >>] '
+      '/VP [<< /BBox [10 140 90 170] /Name (SECRET-VIEWPORT) >>]',
+    ),
+    page(6, ''),
+    // 5 and 6: their content
+    content(0, '/T3 12 Tf 1 0 0 1 200 60 Tm ( ) Tj'),
+    content(1, ''),
+    // 7: the resources both name
+    '<< /Font << /F1 8 0 R /T3 13 0 R >> /Properties << '
+        '/MC0 << /MCID 0 /ActualText (SECRET-FIRSTLIST) >> '
+        '/MC1 << /ActualText (SECRET-SECONDLIST) >> >> >>',
+    // 8: font
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    // 9: the field
+    '<< /FT /Tx /T (name) /V (SECRET-VALUE) /DV (SECRET-DEFAULT) >>',
+    // 10 and 11: the structure tree, and an element with one written inside it
+    '<< /Type /StructTreeRoot /K 11 0 R >>',
+    '<< /Type /StructElem /S /P /P 10 0 R /Pg 3 0 R '
+        '/K [<< /S /Span /K 0 /ActualText (SECRET-ACTUAL) /Alt (SECRET-ALT) >>] >>',
+    // 12: a page of no page tree
+    '<< /Type /Template /MediaBox [0 0 300 300] >>',
+    // 13 and 14: a Type 3 font of one blank glyph
+    '<< /Type /Font /Subtype /Type3 /FontBBox [0 0 0 0] /FontMatrix [0.001 0 0 0.001 0 0] '
+        '/FirstChar 32 /LastChar 32 /Widths [500] /Encoding << /Differences [32 /space] >> '
+        '/CharProcs << /space 14 0 R >> >>',
+    _streamBody('', '500 0 d0'),
+  ]);
+}();

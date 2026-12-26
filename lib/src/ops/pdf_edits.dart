@@ -204,9 +204,10 @@ abstract base class PdfEdits {
   /// [ArgumentError].
   ///
   /// What goes is what the page holds there: text, images, drawings,
-  /// annotations and form fields with their values, and the alternate text of
-  /// each. The page also loses its thumbnail and private application data, and
-  /// the document its XFA form. A page the engine cannot read well enough to
+  /// annotations and form fields with their values, the alternate text of
+  /// each, and a viewport over the rectangle with its measures. The page also
+  /// loses its thumbnail and private application data, and the document its
+  /// XFA form. A page the engine cannot read well enough to
   /// tell what is under a rectangle throws [PdfUnsupported].
   ///
   /// Text is under a rectangle where its letters are, by the outlines of the
@@ -233,6 +234,11 @@ abstract base class PdfEdits {
   /// strips metadata and attached files. An embedded font program stays as it
   /// is, so it still holds the outlines of the removed letters. The report
   /// says which of these places the document has.
+  ///
+  /// These stay too, and no flag of the report names them, so review them when
+  /// a removed word may stand there: the titles of article threads, the names
+  /// of layers, page labels, the metadata of document parts (`/DPart`) and the
+  /// colour names of preseparated pages (`/SeparationInfo`).
   PdfTask<PdfRedactionReport> redact(
     int page,
     List<PdfRect> regions, {
