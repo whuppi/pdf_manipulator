@@ -47,8 +47,9 @@ Future<Uint8List> _signed(Ctx ctx, {required bool pkcs12}) async {
   return sink.takeBytes();
 }
 
-Future<bool> _verify(Ctx ctx, Uint8List bytes) =>
-    ctx.pdf.read(input(bytes), (doc) => doc.verifySignatures());
+Future<bool> _verify(Ctx ctx, Uint8List bytes) async =>
+    await ctx.pdf.read(input(bytes), (doc) => doc.verifySignatures()) ==
+    PdfDocumentSignatureStatus.valid;
 
 /// openssl's verdict over the signed bytes and the signature, taken from the
 /// file alone: the exit code, or a reason the inputs could not be built.

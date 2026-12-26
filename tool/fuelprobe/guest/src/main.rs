@@ -16,6 +16,7 @@ use pdf_oxide::cancel::CancelCheck;
 use pdf_oxide::document::PdfDocument;
 use pdf_oxide::editor::{DocumentEditor, SaveOptions};
 use pdf_oxide::host::dispatch;
+use pdf_oxide::host::font_env::{self, FontEnv, StandardFaces};
 use pdf_oxide::host::positioned_write::CountingWriter;
 use pdf_oxide::host::probe;
 
@@ -29,6 +30,8 @@ const CASES: &[(&str, &str)] = &[
     ("extractAll", "form"),
     ("search", "pages"),
     ("search", "text"),
+    ("extractRows", "10000"),
+    ("extractRows", "20000"),
     ("render", "paths"),
     ("render", "bigpage"),
     ("render", "pages"),
@@ -61,9 +64,11 @@ const CASES: &[(&str, &str)] = &[
     ("pageImages", "long"),
     ("render", "knockout"),
     ("render", "type3"),
+    ("render", "type3Clipped"),
     ("render", "inlineImage"),
     ("render", "knockoutPaints"),
     ("buildImage", "png"),
+    ("render", "fallback"),
 ];
 
 /// The fixtures' sizes, each chosen so the op does well over 10^9 units of
@@ -87,6 +92,9 @@ mod size {
     pub const BIGPAGE: u32 = 1_500;
     pub const BIGPAGE_PATHS: usize = 2_000;
     pub const RENDER_PAGES: usize = 50;
+    /// A caller's face as large as a CJK one, and the pages it draws.
+    pub const FALLBACK_BYTES: usize = 12 << 20;
+    pub const FALLBACK_PAGES: usize = 4;
     pub const EXTRACT_IMAGES: usize = 600;
     pub const IMAGES: usize = 6_000;
     pub const IMAGE_SIDE: u32 = 32;
@@ -106,13 +114,15 @@ mod size {
     /// Save, transform and restore triples on the one page of an image listing.
     pub const LONG_PAGE_TRIPLES: usize = 300_000;
     /// Triples of the page whose image a bounds change moves: its save deflates the page again
-    /// at level 9, about five times the work of reading it (t-576), so the case is sized to fail
+    /// at level 9, about five times the work of reading it, so the case is sized to fail
     /// without its poll and to stay well under `MAX_TOTAL` with it.
     pub const SET_IMAGE_TRIPLES: usize = 100_000;
     /// Triples of the one page a conversion to DOCX reads: its layout passes cost far more than a listing does.
     pub const CONVERT_TRIPLES: usize = 100_000;
     /// Triples of the form or glyph a render reads whole.
     pub const WHOLE_FORM_TRIPLES: usize = 300_000;
+    /// Lines of 100 Type 3 glyphs under a page clip.
+    pub const CLIPPED_GLYPH_LINES: usize = 100;
     /// Lines of text in the form `extractAll form` reads: its reading order is one partition of them all.
     pub const FORM_TEXT_LINES: usize = 20_000;
     /// Side of the one inline image of a render: several megabytes of data.
@@ -197,7 +207,7 @@ fn run(op: &str, fixture: &str) -> Result<(), Failure> {
         },
         ("setImageBounds", "long") => {
             let mut editor = editor(gen::long_page_image(size::SET_IMAGE_TRIPLES).finish())?;
-            dispatch::edit_set_image_bounds(&mut editor, 0, "Im0", 30.0, 30.0, 40.0, 40.0)
+            dispatch::edit_set_image_bounds(&mut editor, 0, &[], "Im0", 30.0, 30.0, 40.0, 40.0)
                 .map_err(fail("setImageBounds"))?;
             mark();
             save(&mut editor, &cancel)?;
@@ -211,11 +221,27 @@ fn run(op: &str, fixture: &str) -> Result<(), Failure> {
             dispatch::convert_to_format(&document, "docx").map_err(fail("convert"))?;
             mark();
         },
+        // One page of many rows, a run to a row: the pass that snaps each run
+        // to its row costs what its rows cost, twice for twice the rows.
+        ("extractRows", rows) => {
+            let rows: usize = rows.parse().map_err(|_| format!("no rows {rows}"))?;
+            let mut content = String::from("BT /F1 2 Tf ");
+            for row in 0..rows {
+                content.push_str(&format!("1 0 0 1 10 {} Tm (row {row}) Tj ", 3 * (rows - row)));
+            }
+            content.push_str("ET");
+            let mut shell = Shell::new();
+            shell.page((600, 3 * rows as u32 + 10), content.as_bytes(), "", "");
+            let document = doc(shell.finish())?;
+            mark();
+            document.extract_text(0).map_err(fail("extract"))?;
+            mark();
+        },
         ("search", fixture) => {
             let bytes = text_or_pages(fixture)?;
             let mut document = doc(bytes)?;
             mark();
-            dispatch::search_text(&mut document, "kappa", None, &cancel).map_err(fail("search"))?;
+            dispatch::search_text(&mut document, "kappa", dispatch::SearchMode::default(), None, &cancel).map_err(fail("search"))?;
             mark();
         },
         ("render", "paths") => {
@@ -233,6 +259,12 @@ fn run(op: &str, fixture: &str) -> Result<(), Failure> {
             let pages: Vec<usize> = (0..size::RENDER_PAGES).collect();
             let bytes = gen::pages(size::RENDER_PAGES, size::PAGE_LINES).finish();
             render(bytes, &pages, 72, &cancel)?;
+        },
+        ("render", "fallback") => {
+            let face = probe::padded_face("ZapfDingbats", size::FALLBACK_BYTES).ok_or("no bundled face")?;
+            font_env::install(FontEnv::new(StandardFaces::Bundled, Vec::new(), vec![face.into()]));
+            let pages: Vec<usize> = (0..size::FALLBACK_PAGES).collect();
+            render(gen::dingbats(size::FALLBACK_PAGES).finish(), &pages, 72, &cancel)?;
         },
         ("extractImages", "images") => {
             let bytes = gen::images(size::EXTRACT_IMAGES, size::IMAGE_SIDE, 100, false).finish();
@@ -302,7 +334,11 @@ fn run(op: &str, fixture: &str) -> Result<(), Failure> {
         ("sanitize", "scripted") => {
             let mut editor = editor(gen::scripted(size::SANITIZE_ANNOTATIONS).finish())?;
             mark();
-            dispatch::edit_sanitize(&mut editor, true, true, true, &cancel).map_err(fail("sanitize"))?;
+            dispatch::edit_sanitize(
+                &mut editor,
+                &["metadata", "applicationData", "scripts", "attachments", "multimedia"],
+                &cancel,
+            ).map_err(fail("sanitize"))?;
             save(&mut editor, &cancel)?;
             mark();
         },
@@ -393,6 +429,7 @@ fn run(op: &str, fixture: &str) -> Result<(), Failure> {
         },
         ("render", "knockout") => render(gen::knockout_form(size::WHOLE_FORM_TRIPLES).finish(), &[0], 72, &cancel)?,
         ("render", "type3") => render(gen::type3_glyph(size::WHOLE_FORM_TRIPLES).finish(), &[0], 72, &cancel)?,
+        ("render", "type3Clipped") => render(gen::type3_clipped(size::CLIPPED_GLYPH_LINES).finish(), &[0], 72, &cancel)?,
         ("render", "inlineImage") => render(gen::inline_image(size::INLINE_IMAGE_SIDE).finish(), &[0], 72, &cancel)?,
         ("render", "knockoutPaints") => render(gen::knockout_paints(size::KNOCKOUT_PAINTS).finish(), &[0], 72, &cancel)?,
         ("buildImage", "png") => {

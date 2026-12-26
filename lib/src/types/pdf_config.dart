@@ -1,17 +1,23 @@
 import 'package:pdf_manipulator/src/types/errors.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
+import 'package:pdf_manipulator/src/types/pdf_fonts.dart';
 
 /// Configuration for a PDF engine instance.
 final class PdfConfig {
   /// Creates a PDF configuration.
-  const PdfConfig({this.webWorkerUrl, this.webIoMode, this.concurrency});
+  const PdfConfig({
+    this.webWorkerUrl,
+    this.webIoMode,
+    this.concurrency,
+    this.fonts = const PdfFonts(),
+  });
 
   /// Custom worker JS URL for web. Ignored on native.
   final String? webWorkerUrl;
 
   /// Force a specific web I/O mode. Ignored on native. Null = auto-detect.
   /// A mode the browser cannot run, or the Asyncify mode when the app did not
-  /// ship the Asyncify wasm (no entry for it in `pdf_oxide_manifest.json`),
+  /// ship the Asyncify wasm (no entry for it in `pdf_manipulator_engine_manifest.json`),
   /// throws [PdfUnsupported] when the instance initializes; there is no silent
   /// fallback.
   ///
@@ -28,13 +34,18 @@ final class PdfConfig {
   /// cap never errors.
   final int? concurrency;
 
+  /// The fonts the instance draws and embeds text with. The default is the
+  /// bundled standard faces and no others: the machine's fonts are never read.
+  final PdfFonts fonts;
+
   @override
   bool operator ==(Object other) =>
       other is PdfConfig &&
       other.webWorkerUrl == webWorkerUrl &&
       other.webIoMode == webIoMode &&
-      other.concurrency == concurrency;
+      other.concurrency == concurrency &&
+      other.fonts == fonts;
 
   @override
-  int get hashCode => Object.hash(webWorkerUrl, webIoMode, concurrency);
+  int get hashCode => Object.hash(webWorkerUrl, webIoMode, concurrency, fonts);
 }

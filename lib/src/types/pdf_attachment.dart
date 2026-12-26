@@ -42,6 +42,9 @@ final class PdfAttachment {
 
 /// How an embedded file relates to the document that carries it
 /// (ISO 32000-2 associated files).
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfAttachmentRelationship implements PdfWire {
   /// The original source the document was made from.
   source('source'),

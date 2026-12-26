@@ -17,7 +17,7 @@ ensure_target() {
   # targets — only the directory actually existing proves installation.
   libdir=$(rustc --print target-libdir --target "$1" 2>/dev/null)
   if [ -n "$libdir" ] && [ -d "$libdir" ]; then
-    return 0
+    return 0  # passes: the target is installed
   fi
   if command -v rustup >/dev/null 2>&1; then
     echo "  Installing Rust target: $1"
@@ -26,7 +26,7 @@ ensure_target() {
       echo "Error: rustup target add $1 failed." >&2
       exit 1
     }
-    return
+    return  # passes: rustup added the target, or the script ended above
   fi
   echo "Error: Rust target '$1' is not installed and rustup is not" >&2
   echo "available to add it. Install the target through your Rust" >&2
@@ -46,7 +46,7 @@ provide_tool() {
   local installer="$1"; shift
   if [ -n "${CI:-}" ]; then
     "$installer"
-    return
+    return  # passes: the status is the installer's own
   fi
   echo "Error: required tool not found. Install it:" >&2
   local line
@@ -61,7 +61,7 @@ provide_tool() {
 # for tools CI genuinely has to fetch.
 require_present() {
   local cmd="$1"; shift
-  command -v "$cmd" >/dev/null 2>&1 && return 0
+  command -v "$cmd" >/dev/null 2>&1 && return 0  # passes: the tool is there
   echo "Error: '$cmd' not found. Install it:" >&2
   local line
   for line in "$@"; do echo "  $line" >&2; done
@@ -72,14 +72,14 @@ require_present() {
 # engine (the engine builds on RUST_VERSION). CI installs it; a developer is
 # told the command, as for any tool the dev installs.
 ensure_toolchain() {
-  rustup run "$1" rustc --version >/dev/null 2>&1 && return 0
+  rustup run "$1" rustc --version >/dev/null 2>&1 && return 0  # passes: the toolchain is installed
   if [ -n "${CI:-}" ] && command -v rustup >/dev/null 2>&1; then
     echo "  Installing Rust toolchain: $1"
     rustup toolchain install "$1" --profile minimal || {
       echo "Error: rustup toolchain install $1 failed." >&2
       exit 1
     }
-    return 0
+    return 0  # passes: rustup installed it, or the script ended above
   fi
   echo "Error: Rust $1 is not installed. Install it:" >&2
   echo "  rustup toolchain install $1 --profile minimal" >&2
@@ -106,6 +106,45 @@ json_get() {
     echo "Error: '$expr' not found in $file" >&2
     exit 1
   }
+}
+
+# The upstream tag vendor/<fork> was cut from, made present in that checkout.
+# A patch branch names it (`<name>/X.Y.Z-patches`). On any other branch, and
+# on CI's detached checkout, build.json names pdf_oxide's and
+# tool/fork_notices.tsv every other fork's. CI's submodules are shallow and
+# hold no tags, so a missing one is fetched. No base, or a tag that cannot be
+# fetched, fails: a check without its base would pass whatever it was given.
+#   tag=$(fork_base_tag pdf_oxide)
+fork_base_tag() {
+  local fork="$1" root="${PKG_ROOT:-.}" dir branch tag
+  dir="$root/vendor/$fork"
+  # Without its own .git, git would answer for the package around it.
+  if [ ! -e "$dir/.git" ]; then
+    echo "vendor/$fork: not checked out, so it has no base tag: git submodule update --init vendor/$fork" >&2
+    return 1
+  fi
+  branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD) || return 1
+  if [[ "$branch" == */*-patches ]]; then
+    branch="${branch##*/}"
+    tag="v${branch%-patches}"
+  elif [ "$fork" = pdf_oxide ]; then
+    tag=$(json_get '.baseTag' "$root/build.json") || return 1
+  else
+    tag=$(awk -F'\t' -v path="vendor/$fork" \
+      '$1 == path { print $2; found = 1; exit } END { exit !found }' \
+      "$root/tool/fork_notices.tsv") || {
+      echo "vendor/$fork: no base tag for it in tool/fork_notices.tsv" >&2
+      return 1
+    }
+  fi
+  if ! git -C "$dir" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+    git -C "$dir" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 \
+      fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag" || {
+      echo "vendor/$fork: no tag $tag, its base, and it could not be fetched" >&2
+      return 1
+    }
+  fi
+  echo "$tag"
 }
 
 # sha256 of a file. GNU coreutils ships sha256sum; macOS ships

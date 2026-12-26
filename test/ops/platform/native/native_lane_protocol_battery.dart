@@ -22,10 +22,12 @@ import 'package:pdf_manipulator/src/runtime/native/bindings.dart' as bindings;
 import 'package:pdf_manipulator/src/runtime/native/lease.dart'
     show NativeExecutor, NativeLease;
 import 'package:pdf_manipulator/src/runtime/wire_peek.dart';
-import 'package:pdf_manipulator/src/types/data_source.dart';
 import 'package:test/test.dart';
 
+import 'package:pdf_manipulator/pdf_manipulator.dart';
+
 import '../../../fixtures/handwritten.dart';
+import '../../../fixtures/latin_subset_font.dart';
 import '../../../harness/slow_source.dart';
 import '../../../harness/test_source_sink.dart';
 import '../../../harness/timeouts.dart';
@@ -62,8 +64,66 @@ Job _job(
   keepSources: keep,
 );
 
+/// Waits for the threads that were told to end, up to five seconds.
+Future<int> _liveOnceAtMost(int limit) async {
+  for (var i = 0; i < 500 && bindings.executorLiveCount() > limit; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  return bindings.executorLiveCount();
+}
+
+void _registerDisposedWhileStarting() {
+  test(
+    'a Pdf with fonts disposed during its first call keeps no executor',
+    () async {
+      Pdf build(DataSource font) => Pdf(
+        config: PdfConfig(fonts: PdfFonts(fallbacks: [PdfFont(font)])),
+      );
+      final warm = build(src(latinSubsetFont));
+      await (await warm.open(PdfInput(src(minimalPdf)))).dispose();
+      await warm.dispose();
+      final before = await _liveOnceAtMost(8);
+      for (var i = 0; i < 20; i++) {
+        late final Pdf pdf;
+        // Disposed from inside the read of the fonts, so the dispose lands
+        // while the instance starts.
+        pdf = build(
+          _FontReadHook(latinSubsetFont, () => unawaited(pdf.dispose())),
+        );
+        await expectLater(
+          pdf.open(PdfInput(src(minimalPdf))),
+          throwsA(isA<PdfCancelled>()),
+        );
+      }
+      expect(await _liveOnceAtMost(before + 4), lessThanOrEqualTo(before + 4));
+    },
+    timeout: t(30),
+  );
+}
+
+/// The bytes of a font, calling [onRead] at each read.
+class _FontReadHook implements DataSource {
+  _FontReadHook(Uint8List bytes, this.onRead) : _data = TestSource(bytes);
+
+  final TestSource _data;
+  final void Function() onRead;
+
+  @override
+  int get length => _data.length;
+
+  @override
+  Uint8List readAt(int offset, int count) {
+    onRead();
+    return _data.readAt(offset, count);
+  }
+
+  @override
+  void close() {}
+}
+
 void registerNativeLaneProtocolTests() {
   group('native lane protocol', () {
+    _registerDisposedWhileStarting();
     late NativeExecutor executor;
     late NativeLease lane;
 

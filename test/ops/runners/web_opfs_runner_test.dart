@@ -13,6 +13,7 @@ import '../../harness/test_source_sink.dart';
 import '../core/pdf_doc_battery.dart';
 import '../core/pdf_editor_battery.dart';
 import '../core/pdf_form_battery.dart';
+import '../core/pdf_fonts_battery.dart';
 import '../core/pdf_form_encoding_battery.dart';
 import '../core/pdf_held_sources_battery.dart';
 import '../core/pdf_kept_encryption_battery.dart';
@@ -43,11 +44,13 @@ import '../stress/pdf_standalone_stress_battery.dart';
 import '../stress/pdf_builder_stress_battery.dart';
 import '../stress/pdf_instance_stress_battery.dart';
 import '../platform/web/web_asyncify_assets_battery.dart';
+import '../platform/web/web_faces_battery.dart';
 import '../platform/web/web_wasm_parts_battery.dart';
 import '../platform/web/web_cancel_channel_battery.dart';
 import '../platform/web/web_backing_battery.dart';
 import '../platform/web/web_large_offset_battery.dart';
 import '../platform/web/web_lane_protocol_battery.dart';
+import '../platform/web/web_old_files_battery.dart';
 import '../platform/web/web_runtime_battery.dart';
 import '../../harness/timeouts.dart';
 
@@ -78,6 +81,7 @@ void main() {
 
   test('verify I/O mode is opfs', () async {
     final doc = await pdf.open(PdfInput(src(minimalPdf)));
+    addTearDown(doc.dispose);
     await doc.dispose();
     expect(pdf.ioMode, PdfIoMode.opfs);
   }, timeout: t(1));
@@ -87,8 +91,29 @@ void main() {
 
   registerDocTests(() => pdf);
   registerEditorTests(() => pdf);
-  registerFormEncodingTests(() => pdf);
+  registerFormEncodingTests(
+    () => pdf,
+    createPdfWithFonts: (fonts) => Pdf(
+      config: PdfConfig(
+        webWorkerUrl:
+            'http://localhost:$serverPort/web_assets/executor_worker.js',
+        webIoMode: PdfIoMode.opfs,
+        fonts: fonts,
+      ),
+    ),
+  );
   registerHeldSourceTests(() => pdf);
+  registerFontsTests(
+    () => pdf,
+    createPdfWithFonts: (fonts) => Pdf(
+      config: PdfConfig(
+        webWorkerUrl:
+            'http://localhost:$serverPort/web_assets/executor_worker.js',
+        webIoMode: PdfIoMode.opfs,
+        fonts: fonts,
+      ),
+    ),
+  );
   registerKeptEncryptionTests(() => pdf);
   registerLzwTests(() => pdf);
   registerNamesTests(() => pdf);
@@ -153,12 +178,13 @@ void main() {
     ),
   );
 
-  PdfConfig executorConfig() => PdfConfig(
+  PdfConfig executorConfig({PdfFonts fonts = const PdfFonts()}) => PdfConfig(
     webWorkerUrl: 'http://localhost:$serverPort/web_assets/executor_worker.js',
     webIoMode: PdfIoMode.opfs,
+    fonts: fonts,
   );
   registerExecutorTests(
-    () => Pdf(config: executorConfig()),
+    ({fonts = const PdfFonts()}) => Pdf(config: executorConfig(fonts: fonts)),
     config: executorConfig,
     memBytes: (executor) => (executor as WebExecutor).memBytes,
   );
@@ -191,6 +217,12 @@ void main() {
 
   registerWebWasmPartsTests(mode: PdfIoMode.opfs);
 
+  registerWebFacesTests(
+    workerUrl: () =>
+        'http://localhost:$serverPort/web_assets/executor_worker.js',
+    mode: PdfIoMode.opfs,
+  );
+
   registerWebLargeOffsetTests(
     () => pdf,
     skip: 'OPFS pre-copies its sources: a 4 GiB source would be copied to disk',
@@ -212,6 +244,10 @@ void main() {
   );
 
   // LAST on purpose: its residue check sweeps the whole suite.
+  registerOldWebFilesTests(
+    serverUrl: () => 'http://localhost:$serverPort',
+    mode: PdfIoMode.opfs,
+  );
   registerWebPlatformTests(
     workerUrl: () =>
         'http://localhost:$serverPort/web_assets/executor_worker.js',

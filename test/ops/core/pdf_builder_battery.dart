@@ -8,6 +8,7 @@
 
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as img;
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
 
@@ -22,6 +23,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('create → text → save → verify text in output', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage(PdfPageSize.points(612, 792));
       await page.text('Hello World');
       final sink = TestSink();
@@ -29,6 +31,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       await builder.dispose();
       final output = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       expect(
         await extractTextToString(doc, pages: const PdfPages.all()),
@@ -41,6 +44,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('create → setMetadata → save → verify metadata', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       await builder.setMetadata(
         const PdfMetadata(
           title: 'Custom Builder Title',
@@ -54,6 +58,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       await builder.dispose();
       final output = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
       final asString = String.fromCharCodes(output);
@@ -70,6 +75,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       // argument and exercises the default.
       Future<Uint8List> buildAndSave(bool? deflate) async {
         final builder = await pdf.build();
+        addTearDown(builder.dispose);
         final page = await builder.addPage();
         for (var i = 0; i < 40; i++) {
           await page.paragraph(sentence);
@@ -97,12 +103,14 @@ void registerBuilderTests(Pdf Function() createPdf) {
         reason: 'the default save must Flate-compress its streams',
       );
       final zippedDoc = await pdf.open(PdfInput(src(zipped)));
+      addTearDown(zippedDoc.dispose);
       final zippedText = await extractTextToString(
         zippedDoc,
         pages: const PdfPages.all(),
       );
       await zippedDoc.dispose();
       final plainDoc = await pdf.open(PdfInput(src(plain)));
+      addTearDown(plainDoc.dispose);
       final plainText = await extractTextToString(
         plainDoc,
         pages: const PdfPages.all(),
@@ -116,8 +124,77 @@ void registerBuilderTests(Pdf Function() createPdf) {
       expect(zippedText, contains('The quick brown fox'));
     }, timeout: t(3));
 
+    test('a page the builder has moved past refuses to write', () async {
+      final builder = await createPdf().build();
+      addTearDown(builder.dispose);
+      final first = await builder.addPage();
+      await first.text('on the first page');
+      final second = await builder.addPage();
+      expect(() => first.text('late'), throwsStateError);
+      expect(() => first.paragraph('late'), throwsStateError);
+      expect(
+        () => first.text('late', link: PdfLink.url('https://example.com')),
+        throwsStateError,
+      );
+      expect(
+        () => first.image(
+          src(minimalPng),
+          const PdfRect(x: 0, y: 0, width: 10, height: 10),
+        ),
+        throwsStateError,
+      );
+      await second.text('on the second page');
+      final linked = second.text(
+        'a link',
+        link: PdfLink.url('https://example.com'),
+      );
+      await linked;
+      final sink = TestSink();
+      await builder.save(sink);
+      await builder.dispose();
+      final doc = await createPdf().open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
+      expect(
+        await extractTextToString(doc, pages: const PdfPages.single(0)),
+        allOf(contains('first page'), isNot(contains('late'))),
+      );
+      expect(
+        await extractTextToString(doc, pages: const PdfPages.single(1)),
+        contains('second page'),
+      );
+    }, timeout: t(3));
+
+    test('calls that are not awaited land where awaited ones do', () async {
+      final pdf = createPdf();
+      Future<List<PdfRect>> linkRects({required bool awaited}) async {
+        final builder = await pdf.build();
+        addTearDown(builder.dispose);
+        final page = await builder.addPage();
+        final linked = page.text(
+          'the linked words',
+          link: const PdfLink.url('https://example.com'),
+        );
+        if (awaited) await linked;
+        final plain = page.text('a second line of other words');
+        if (awaited) await plain;
+        final next = builder.addPage();
+        await Future.wait([linked, plain]);
+        await next;
+        final sink = TestSink();
+        await builder.save(sink);
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        return [for (final link in await doc.annotations(0)) link.bounds!];
+      }
+
+      final expected = await linkRects(awaited: true);
+      expect(expected, hasLength(1));
+      expect(await linkRects(awaited: false), expected);
+    }, timeout: t(5));
+
     test('double dispose is safe', () async {
       final builder = await createPdf().build();
+      addTearDown(builder.dispose);
       await builder.dispose();
       await builder.dispose();
     }, timeout: t(1));
@@ -128,6 +205,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       await pdf.imagesToPdf([src(minimalPng)], sink);
       final output = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
       expect(output.length, greaterThan(minimalPdf.length));
@@ -144,6 +222,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
         ),
       );
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       final pages = await doc.pageInfo();
       expect(pages[0].width, closeTo(200, 2));
@@ -156,11 +235,13 @@ void registerBuilderTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final builder = await pdf.build();
+        addTearDown(builder.dispose);
         await builder.addImagePage(src(minimalPng));
         final sink = TestSink();
         await builder.save(sink);
         await builder.dispose();
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 1);
         final pages = await doc.pageInfo();
         expect(
@@ -174,9 +255,62 @@ void registerBuilderTests(Pdf Function() createPdf) {
       timeout: t(1),
     );
 
+    test('addImagePage shows a turned photo the way up it was taken', () async {
+      final pdf = createPdf();
+      final builder = await pdf.build();
+      addTearDown(builder.dispose);
+      await builder.addImagePage(src(sidewaysRedBlueJpeg));
+      final sink = TestSink();
+      await builder.save(sink);
+      await builder.dispose();
+      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
+      final page = (await renderToMemory(
+        doc,
+        pages: const PdfPages.all(),
+        size: const PdfRenderSize.dpi(72),
+        format: const PdfRenderFormat.rgba(),
+      )).single;
+      expect((page.width, page.height), (8, 16));
+      List<int> pixel(int x, int y) {
+        final at = (y * page.width + x) * 4;
+        return page.data.sublist(at, at + 3);
+      }
+
+      final top = pixel(4, 3);
+      final bottom = pixel(4, 12);
+      expect(top[0], greaterThan(200), reason: 'red on top: $top');
+      expect(top[2], lessThan(60), reason: 'red on top: $top');
+      expect(bottom[2], greaterThan(200), reason: 'blue below: $bottom');
+      expect(bottom[0], lessThan(60), reason: 'blue below: $bottom');
+      await doc.dispose();
+    }, timeout: t(1));
+
+    test(
+      'addImagePage sizes the page to a camera photo, wider than tall',
+      () async {
+        final photo = img.encodeJpg(img.Image(width: 4032, height: 3024));
+        final pdf = createPdf();
+        final builder = await pdf.build();
+        addTearDown(builder.dispose);
+        await builder.addImagePage(src(photo));
+        final sink = TestSink();
+        await builder.save(sink);
+        await builder.dispose();
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        final pages = await doc.pageInfo();
+        expect(pages[0].width, closeTo(4032, 2));
+        expect(pages[0].height, closeTo(3024, 2));
+        await doc.dispose();
+      },
+      timeout: t(2),
+    );
+
     test('addImagePage takes the size and the margin it is told', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       await builder.addImagePage(
         src(minimalPng),
         page: const PdfImagePage(
@@ -189,6 +323,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       await builder.save(sink);
       await builder.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final pages = await doc.pageInfo();
       expect(pages[0].width, closeTo(200, 2));
       expect(pages[0].height, closeTo(300, 2));
@@ -198,6 +333,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('multiple pages have correct count', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       for (var i = 0; i < 3; i++) {
         final page = await builder.addPage(PdfPageSize.points(612, 792));
         await page.text('Page ${i + 1}');
@@ -206,6 +342,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       await builder.save(sink);
       await builder.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 3);
       await doc.dispose();
     }, timeout: t(1));
@@ -213,12 +350,14 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('addPage with no size creates an A4 page', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.text('A4');
       final sink = TestSink();
       await builder.save(sink);
       await builder.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       final pages = await doc.pageInfo();
       expect(pages[0].width, closeTo(595, 2));
@@ -229,12 +368,14 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('addPage with the Letter size creates correct dimensions', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage(PdfPageSize.letter());
       await page.text('Letter');
       final sink = TestSink();
       await builder.save(sink);
       await builder.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       final pages = await doc.pageInfo();
       expect(pages[0].width, closeTo(612, 2));
@@ -245,12 +386,14 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('addPage custom dimensions', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage(PdfPageSize.points(400, 300));
       await page.text('Custom');
       final sink = TestSink();
       await builder.save(sink);
       await builder.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final pages = await doc.pageInfo();
       expect(pages[0].width, closeTo(400, 2));
       expect(pages[0].height, closeTo(300, 2));
@@ -262,6 +405,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final builder = await pdf.build();
+        addTearDown(builder.dispose);
         final page = await builder.addPage();
         await page.heading(1, 'Test Heading');
         await page.space(10);
@@ -271,6 +415,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
         await builder.save(sink);
         await builder.dispose();
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         final text = await extractTextToString(
           doc,
           pages: const PdfPages.all(),
@@ -285,6 +430,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('font changes affect output', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.setFont('Courier', 24);
       await page.text('Courier text');
@@ -298,6 +444,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('watermark embeds text', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.text('Content');
       await page.watermark('BUILDERMARK');
@@ -307,11 +454,13 @@ void registerBuilderTests(Pdf Function() createPdf) {
       // The builder watermark is an ANNOTATION — invisible to plain
       // extraction. Flatten it into content; then it must extract.
       final e = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(e.dispose);
       await e.flattenAnnotations();
       final flatSink = TestSink();
       await e.save(flatSink);
       await e.dispose();
       final doc = await pdf.open(PdfInput(src(flatSink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(
         await extractTextToString(doc, pages: const PdfPages.all()),
         contains('BUILDERMARK'),
@@ -325,6 +474,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('image produces output larger than text-only', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.text('Before image');
       await page.image(
@@ -341,6 +491,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
         'stays usable', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       final garbage = Uint8List.fromList(const [1, 2, 3, 4, 5, 6, 7, 8]);
       const rect = PdfRect(x: 50, y: 500, width: 100, height: 100);
@@ -358,6 +509,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       await builder.save(sink);
       await builder.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(
         await extractTextToString(doc, pages: const PdfPages.all()),
         contains('after the failed image'),
@@ -371,6 +523,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       // reports the real transform from the content stream.
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.image(
         src(minimalPng),
@@ -381,6 +534,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       await builder.dispose();
 
       final editor = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(editor.dispose);
       final images = await editor.pageImages(0);
       await editor.dispose();
       expect(images, hasLength(1));
@@ -393,6 +547,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('textField embeds field name', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.textField(
         'myfield',
@@ -407,6 +562,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('checkbox embeds field name', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.checkbox(
         'mycheckbox',
@@ -421,6 +577,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('comboBox embeds field name and options', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.comboBox(
         'mycombo',
@@ -437,6 +594,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('radioGroup lists as a radio field with its selected value', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.radioGroup('size', const [
         PdfRadioOption('small', PdfRect(x: 50, y: 700, width: 14, height: 14)),
@@ -451,6 +609,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       await builder.dispose();
       final built = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(built)));
+      addTearDown(doc.dispose);
       final fields = {for (final f in await doc.formFields()) f.name: f};
       expect(fields.keys, containsAll(['size', 'colour']));
       expect(fields['size']!.kind, PdfFormFieldKind.radioGroup);
@@ -464,12 +623,14 @@ void registerBuilderTests(Pdf Function() createPdf) {
 
       // Setting a radio group's value takes the option name.
       final editor = await pdf.edit(PdfInput(src(built)));
+      addTearDown(editor.dispose);
       await editor.field('size').setValue(PdfFormFieldValue.text('small'));
       await editor.field('colour').setValue(PdfFormFieldValue.text('blue'));
       final resaved = TestSink();
       await editor.save(resaved);
       await editor.dispose();
       final reopened = await pdf.open(PdfInput(src(resaved.takeBytes())));
+      addTearDown(reopened.dispose);
       final after = {for (final f in await reopened.formFields()) f.name: f};
       expect(
         after['size']!.value,
@@ -487,6 +648,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final builder = await pdf.build();
+        addTearDown(builder.dispose);
         final page = await builder.addPage();
         await page.radioGroup('picksNo', const [
           PdfRadioOption('Yes', PdfRect(x: 50, y: 700, width: 14, height: 14)),
@@ -505,6 +667,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
         await builder.save(sink);
         await builder.dispose();
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         final fields = {for (final f in await doc.formFields()) f.name: f};
         expect(
           fields['picksNo']!.value,
@@ -530,6 +693,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('a url link produces valid PDF with annotation', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.text(
         'Click here',
@@ -540,6 +704,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       await builder.dispose();
       final output = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       final annotations = await doc.annotations(0);
       expect(
@@ -557,6 +722,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('footnote embeds note text', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.text('Main text');
       await page.footnote('1', 'Footnote content here');
@@ -564,6 +730,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       await builder.save(sink);
       await builder.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(
         await extractTextToString(doc, pages: const PdfPages.all()),
         contains('Footnote content'),
@@ -574,12 +741,14 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('columns embeds column text', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.columns(2, 10, 'Column text for testing');
       final sink = TestSink();
       await builder.save(sink);
       await builder.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(
         await extractTextToString(doc, pages: const PdfPages.all()),
         contains('Column text'),
@@ -590,6 +759,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('adding a second page creates two pages', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final first = await builder.addPage();
       await first.text('Page 1');
       final second = await builder.addPage();
@@ -598,6 +768,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       await builder.save(sink);
       await builder.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       await doc.dispose();
     }, timeout: t(1));
@@ -607,6 +778,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final builder = await pdf.build();
+        addTearDown(builder.dispose);
         final first = await builder.addPage(PdfPageSize.points(300, 400));
         await first.text('one');
         final second = await builder.addPage(PdfPageSize.points(300, 400));
@@ -615,6 +787,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
         await builder.save(sink);
         await builder.dispose();
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 2);
         for (final page in await doc.pageInfo()) {
           expect(page.width, closeTo(300, 2));
@@ -628,6 +801,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('newline separates the surrounding text', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.text('Before');
       await page.newline();
@@ -636,6 +810,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       await builder.save(sink);
       await builder.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(text, contains('Before'));
       expect(text, contains('After'));
@@ -645,6 +820,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('setMetadata carries the subject and the keywords', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       await builder.setMetadata(
         const PdfMetadata(subject: 'Test Subject', keywords: 'a, b, c'),
       );
@@ -662,6 +838,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final builder = await pdf.build();
+        addTearDown(builder.dispose);
         await builder.setMetadata(
           PdfMetadata(
             creator: 'pdf_manipulator',
@@ -687,6 +864,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('pushButton embeds field name', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.pushButton(
         'mybtn',
@@ -702,6 +880,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('signatureField embeds field name', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.signatureField(
         'mysig',
@@ -716,6 +895,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('a keystroke script embeds the action script', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.textField(
         'actionfield',
@@ -734,6 +914,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
         reason: 'the action script must land on the field',
       );
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -741,6 +922,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('a format script embeds the action script', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.textField(
         'actionfield',
@@ -759,6 +941,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
         reason: 'the action script must land on the field',
       );
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -766,6 +949,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('a validate script embeds the action script', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.textField(
         'actionfield',
@@ -784,6 +968,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
         reason: 'the action script must land on the field',
       );
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -791,6 +976,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('a calculate script embeds the action script', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await page.textField(
         'actionfield',
@@ -809,6 +995,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
         reason: 'the action script must land on the field',
       );
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       await doc.dispose();
     }, timeout: t(1));
@@ -816,6 +1003,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('a page link produces valid output', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final p1 = await builder.addPage();
       await p1.text('Page 1', link: const PdfLink.page(1));
       final p2 = await builder.addPage();
@@ -833,6 +1021,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       );
       expect(String.fromCharCodes(output), contains('/Fit'));
       final doc = await pdf.open(PdfInput(src(output)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       final annotations = await doc.annotations(0);
       expect(
@@ -855,6 +1044,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       bool deflate = true,
     }) async {
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       await content(page);
       final sink = TestSink();
@@ -994,6 +1184,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
     test('table refuses a row whose length differs from the columns', () async {
       final pdf = createPdf();
       final builder = await pdf.build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       expect(
         () => page.table(
@@ -1058,6 +1249,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
 
     test('table refuses a row without one cell per column', () async {
       final builder = await createPdf().build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       expect(
         () => page.table(
@@ -1076,6 +1268,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
 
     test('table refuses a rowSpan above the options\' max row span', () async {
       final builder = await createPdf().build();
+      addTearDown(builder.dispose);
       final page = await builder.addPage();
       expect(
         () => page.table(
@@ -1094,6 +1287,7 @@ void registerBuilderTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final builder = await pdf.build();
+        addTearDown(builder.dispose);
         final page = await builder.addPage();
         expect(
           () => page.table(

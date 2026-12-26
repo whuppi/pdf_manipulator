@@ -1,0 +1,3717 @@
+{
+  "flutter": {
+    "ref": "080d98a0314d1ea7de80d9d9f577a4b6feb08f2e",
+    "cards": {
+      "Android": {
+        "arch": "x64, Arm32, Arm64",
+        "supported": "24 to 37"
+      },
+      "iOS": {
+        "arch": "Arm64",
+        "supported": "15 to 27"
+      },
+      "Windows": {
+        "arch": "x64, Arm64",
+        "supported": "10, 11"
+      },
+      "macOS": {
+        "arch": "x64, Arm64",
+        "supported": "Monterey (12) to Golden Gate (27)"
+      },
+      "Debian (Linux)": {
+        "arch": "x64, Arm64",
+        "supported": "10 to 13"
+      },
+      "Ubuntu (Linux)": {
+        "arch": "x64, Arm64",
+        "supported": "20.04 LTS to 24.04 LTS"
+      },
+      "Chrome": {
+        "arch": "JavaScript, WebAssembly",
+        "supported": "[Latest 2](https://chromereleases.googleblog.com/search/label/Stable%20updates)"
+      },
+      "Firefox": {
+        "arch": "JavaScript, WebAssembly (147+ with opt-in)",
+        "supported": "[Latest 2](https://www.mozilla.org/en-US/firefox/releases/)"
+      },
+      "Safari": {
+        "arch": "JavaScript, WebAssembly (26.2+ with opt-in)",
+        "supported": "15.6 and newer"
+      },
+      "Edge": {
+        "arch": "JavaScript, WebAssembly",
+        "supported": "[Latest 2](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnote-stable-channel)"
+      }
+    }
+  },
+  "ranges": {
+    "chrome": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "69",
+        "webassembly.non-trapping-float-to-int-conversions": "75",
+        "webassembly.bulk-memory-operations": "75",
+        "api.Worker.Worker.ecmascript_modules": "80",
+        "api.FileReaderSync": "7",
+        "api.TransformStream": "67",
+        "webassembly.api.compileStreaming_static": "60",
+        "api.Crypto.getRandomValues": "11",
+        "api.TextDecoder": "38"
+      }
+    },
+    "chrome-android": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "69",
+        "webassembly.non-trapping-float-to-int-conversions": "75",
+        "webassembly.bulk-memory-operations": "75",
+        "api.Worker.Worker.ecmascript_modules": "80",
+        "api.FileReaderSync": "18",
+        "api.TransformStream": "67",
+        "webassembly.api.compileStreaming_static": "60",
+        "api.Crypto.getRandomValues": "18",
+        "api.TextDecoder": "38"
+      }
+    },
+    "firefox": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "62",
+        "webassembly.non-trapping-float-to-int-conversions": "64",
+        "webassembly.bulk-memory-operations": "79",
+        "api.Worker.Worker.ecmascript_modules": "114",
+        "api.FileReaderSync": "8",
+        "api.TransformStream": "102",
+        "webassembly.api.compileStreaming_static": "58",
+        "api.Crypto.getRandomValues": "21",
+        "api.TextDecoder": "19"
+      }
+    },
+    "safari": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "14.1",
+        "webassembly.non-trapping-float-to-int-conversions": "15.1",
+        "webassembly.bulk-memory-operations": "15.1",
+        "api.Worker.Worker.ecmascript_modules": "15",
+        "api.FileReaderSync": "6",
+        "api.TransformStream": "14.1",
+        "webassembly.api.compileStreaming_static": "15",
+        "api.Crypto.getRandomValues": "5",
+        "api.TextDecoder": "10.1"
+      }
+    },
+    "safari-ios": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "14.5",
+        "webassembly.non-trapping-float-to-int-conversions": "15.1",
+        "webassembly.bulk-memory-operations": "15.1",
+        "api.Worker.Worker.ecmascript_modules": "15",
+        "api.FileReaderSync": "6",
+        "api.TransformStream": "14.5",
+        "webassembly.api.compileStreaming_static": "15",
+        "api.Crypto.getRandomValues": "5",
+        "api.TextDecoder": "10.3"
+      }
+    },
+    "edge": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "18",
+        "webassembly.non-trapping-float-to-int-conversions": "18",
+        "webassembly.bulk-memory-operations": "79",
+        "api.Worker.Worker.ecmascript_modules": "80",
+        "api.FileReaderSync": "12",
+        "api.TransformStream": "79",
+        "webassembly.api.compileStreaming_static": "16",
+        "api.Crypto.getRandomValues": "12",
+        "api.TextDecoder": "79"
+      }
+    },
+    "samsung-internet": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "10.0",
+        "webassembly.non-trapping-float-to-int-conversions": "11.0",
+        "webassembly.bulk-memory-operations": "11.0",
+        "api.Worker.Worker.ecmascript_modules": "13.0",
+        "api.FileReaderSync": "1.0",
+        "api.TransformStream": "9.0",
+        "webassembly.api.compileStreaming_static": "8.0",
+        "api.Crypto.getRandomValues": "1.0",
+        "api.TextDecoder": "3.0"
+      }
+    },
+    "chrome-opfs": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "69",
+        "webassembly.non-trapping-float-to-int-conversions": "75",
+        "webassembly.bulk-memory-operations": "75",
+        "api.Worker.Worker.ecmascript_modules": "80",
+        "api.FileReaderSync": "7",
+        "api.TransformStream": "67",
+        "webassembly.api.compileStreaming_static": "60",
+        "api.Crypto.getRandomValues": "11",
+        "api.TextDecoder": "38",
+        "api.FileSystemFileHandle.createSyncAccessHandle": "102",
+        "api.StorageManager.getDirectory": "86",
+        "api.FileSystemDirectoryHandle.removeEntry": "86"
+      }
+    },
+    "chrome-jspi": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "69",
+        "webassembly.non-trapping-float-to-int-conversions": "75",
+        "webassembly.bulk-memory-operations": "75",
+        "api.Worker.Worker.ecmascript_modules": "80",
+        "api.FileReaderSync": "7",
+        "api.TransformStream": "67",
+        "webassembly.api.compileStreaming_static": "60",
+        "api.Crypto.getRandomValues": "11",
+        "api.TextDecoder": "38",
+        "webassembly.api.Suspending": "137"
+      }
+    },
+    "chrome-atomics": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "69",
+        "webassembly.non-trapping-float-to-int-conversions": "75",
+        "webassembly.bulk-memory-operations": "75",
+        "api.Worker.Worker.ecmascript_modules": "80",
+        "api.FileReaderSync": "7",
+        "api.TransformStream": "67",
+        "webassembly.api.compileStreaming_static": "60",
+        "api.Crypto.getRandomValues": "11",
+        "api.TextDecoder": "38",
+        "javascript.builtins.SharedArrayBuffer": "68",
+        "javascript.builtins.Atomics.wait": "68"
+      }
+    },
+    "firefox-opfs": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "62",
+        "webassembly.non-trapping-float-to-int-conversions": "64",
+        "webassembly.bulk-memory-operations": "79",
+        "api.Worker.Worker.ecmascript_modules": "114",
+        "api.FileReaderSync": "8",
+        "api.TransformStream": "102",
+        "webassembly.api.compileStreaming_static": "58",
+        "api.Crypto.getRandomValues": "21",
+        "api.TextDecoder": "19",
+        "api.FileSystemFileHandle.createSyncAccessHandle": "111",
+        "api.StorageManager.getDirectory": "111",
+        "api.FileSystemDirectoryHandle.removeEntry": "111"
+      }
+    },
+    "firefox-jspi": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "62",
+        "webassembly.non-trapping-float-to-int-conversions": "64",
+        "webassembly.bulk-memory-operations": "79",
+        "api.Worker.Worker.ecmascript_modules": "114",
+        "api.FileReaderSync": "8",
+        "api.TransformStream": "102",
+        "webassembly.api.compileStreaming_static": "58",
+        "api.Crypto.getRandomValues": "21",
+        "api.TextDecoder": "19",
+        "webassembly.api.Suspending": "153"
+      }
+    },
+    "firefox-atomics": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "62",
+        "webassembly.non-trapping-float-to-int-conversions": "64",
+        "webassembly.bulk-memory-operations": "79",
+        "api.Worker.Worker.ecmascript_modules": "114",
+        "api.FileReaderSync": "8",
+        "api.TransformStream": "102",
+        "webassembly.api.compileStreaming_static": "58",
+        "api.Crypto.getRandomValues": "21",
+        "api.TextDecoder": "19",
+        "javascript.builtins.SharedArrayBuffer": "79",
+        "javascript.builtins.Atomics.wait": "78"
+      }
+    },
+    "safari-opfs": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "14.1",
+        "webassembly.non-trapping-float-to-int-conversions": "15.1",
+        "webassembly.bulk-memory-operations": "15.1",
+        "api.Worker.Worker.ecmascript_modules": "15",
+        "api.FileReaderSync": "6",
+        "api.TransformStream": "14.1",
+        "webassembly.api.compileStreaming_static": "15",
+        "api.Crypto.getRandomValues": "5",
+        "api.TextDecoder": "10.1",
+        "api.FileSystemFileHandle.createSyncAccessHandle": "15.2",
+        "api.StorageManager.getDirectory": "15.2",
+        "api.FileSystemDirectoryHandle.removeEntry": "15.2"
+      }
+    },
+    "safari-jspi": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "14.1",
+        "webassembly.non-trapping-float-to-int-conversions": "15.1",
+        "webassembly.bulk-memory-operations": "15.1",
+        "api.Worker.Worker.ecmascript_modules": "15",
+        "api.FileReaderSync": "6",
+        "api.TransformStream": "14.1",
+        "webassembly.api.compileStreaming_static": "15",
+        "api.Crypto.getRandomValues": "5",
+        "api.TextDecoder": "10.1",
+        "webassembly.api.Suspending": "27"
+      }
+    },
+    "safari-atomics": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "14.1",
+        "webassembly.non-trapping-float-to-int-conversions": "15.1",
+        "webassembly.bulk-memory-operations": "15.1",
+        "api.Worker.Worker.ecmascript_modules": "15",
+        "api.FileReaderSync": "6",
+        "api.TransformStream": "14.1",
+        "webassembly.api.compileStreaming_static": "15",
+        "api.Crypto.getRandomValues": "5",
+        "api.TextDecoder": "10.1",
+        "javascript.builtins.SharedArrayBuffer": "15.2",
+        "javascript.builtins.Atomics.wait": "15.2"
+      }
+    },
+    "safari-ios-opfs": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "14.5",
+        "webassembly.non-trapping-float-to-int-conversions": "15.1",
+        "webassembly.bulk-memory-operations": "15.1",
+        "api.Worker.Worker.ecmascript_modules": "15",
+        "api.FileReaderSync": "6",
+        "api.TransformStream": "14.5",
+        "webassembly.api.compileStreaming_static": "15",
+        "api.Crypto.getRandomValues": "5",
+        "api.TextDecoder": "10.3",
+        "api.FileSystemFileHandle.createSyncAccessHandle": "15.2",
+        "api.StorageManager.getDirectory": "15.2",
+        "api.FileSystemDirectoryHandle.removeEntry": "15.2"
+      }
+    },
+    "safari-ios-jspi": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "14.5",
+        "webassembly.non-trapping-float-to-int-conversions": "15.1",
+        "webassembly.bulk-memory-operations": "15.1",
+        "api.Worker.Worker.ecmascript_modules": "15",
+        "api.FileReaderSync": "6",
+        "api.TransformStream": "14.5",
+        "webassembly.api.compileStreaming_static": "15",
+        "api.Crypto.getRandomValues": "5",
+        "api.TextDecoder": "10.3",
+        "webassembly.api.Suspending": "27"
+      }
+    },
+    "safari-ios-atomics": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "14.5",
+        "webassembly.non-trapping-float-to-int-conversions": "15.1",
+        "webassembly.bulk-memory-operations": "15.1",
+        "api.Worker.Worker.ecmascript_modules": "15",
+        "api.FileReaderSync": "6",
+        "api.TransformStream": "14.5",
+        "webassembly.api.compileStreaming_static": "15",
+        "api.Crypto.getRandomValues": "5",
+        "api.TextDecoder": "10.3",
+        "javascript.builtins.SharedArrayBuffer": "15.2",
+        "javascript.builtins.Atomics.wait": "15.2"
+      }
+    },
+    "chrome-android-opfs": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "69",
+        "webassembly.non-trapping-float-to-int-conversions": "75",
+        "webassembly.bulk-memory-operations": "75",
+        "api.Worker.Worker.ecmascript_modules": "80",
+        "api.FileReaderSync": "18",
+        "api.TransformStream": "67",
+        "webassembly.api.compileStreaming_static": "60",
+        "api.Crypto.getRandomValues": "18",
+        "api.TextDecoder": "38",
+        "api.FileSystemFileHandle.createSyncAccessHandle": "109",
+        "api.StorageManager.getDirectory": "109",
+        "api.FileSystemDirectoryHandle.removeEntry": "109"
+      }
+    },
+    "chrome-android-jspi": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "69",
+        "webassembly.non-trapping-float-to-int-conversions": "75",
+        "webassembly.bulk-memory-operations": "75",
+        "api.Worker.Worker.ecmascript_modules": "80",
+        "api.FileReaderSync": "18",
+        "api.TransformStream": "67",
+        "webassembly.api.compileStreaming_static": "60",
+        "api.Crypto.getRandomValues": "18",
+        "api.TextDecoder": "38",
+        "webassembly.api.Suspending": "137"
+      }
+    },
+    "chrome-android-atomics": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "69",
+        "webassembly.non-trapping-float-to-int-conversions": "75",
+        "webassembly.bulk-memory-operations": "75",
+        "api.Worker.Worker.ecmascript_modules": "80",
+        "api.FileReaderSync": "18",
+        "api.TransformStream": "67",
+        "webassembly.api.compileStreaming_static": "60",
+        "api.Crypto.getRandomValues": "18",
+        "api.TextDecoder": "38",
+        "javascript.builtins.SharedArrayBuffer": "89",
+        "javascript.builtins.Atomics.wait": "89"
+      }
+    },
+    "edge-opfs": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "18",
+        "webassembly.non-trapping-float-to-int-conversions": "18",
+        "webassembly.bulk-memory-operations": "79",
+        "api.Worker.Worker.ecmascript_modules": "80",
+        "api.FileReaderSync": "12",
+        "api.TransformStream": "79",
+        "webassembly.api.compileStreaming_static": "16",
+        "api.Crypto.getRandomValues": "12",
+        "api.TextDecoder": "79",
+        "api.FileSystemFileHandle.createSyncAccessHandle": "102",
+        "api.StorageManager.getDirectory": "86",
+        "api.FileSystemDirectoryHandle.removeEntry": "86"
+      }
+    },
+    "edge-jspi": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "18",
+        "webassembly.non-trapping-float-to-int-conversions": "18",
+        "webassembly.bulk-memory-operations": "79",
+        "api.Worker.Worker.ecmascript_modules": "80",
+        "api.FileReaderSync": "12",
+        "api.TransformStream": "79",
+        "webassembly.api.compileStreaming_static": "16",
+        "api.Crypto.getRandomValues": "12",
+        "api.TextDecoder": "79",
+        "webassembly.api.Suspending": "137"
+      }
+    },
+    "edge-atomics": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "18",
+        "webassembly.non-trapping-float-to-int-conversions": "18",
+        "webassembly.bulk-memory-operations": "79",
+        "api.Worker.Worker.ecmascript_modules": "80",
+        "api.FileReaderSync": "12",
+        "api.TransformStream": "79",
+        "webassembly.api.compileStreaming_static": "16",
+        "api.Crypto.getRandomValues": "12",
+        "api.TextDecoder": "79",
+        "javascript.builtins.SharedArrayBuffer": "79",
+        "javascript.builtins.Atomics.wait": "79"
+      }
+    },
+    "samsung-internet-opfs": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "10.0",
+        "webassembly.non-trapping-float-to-int-conversions": "11.0",
+        "webassembly.bulk-memory-operations": "11.0",
+        "api.Worker.Worker.ecmascript_modules": "13.0",
+        "api.FileReaderSync": "1.0",
+        "api.TransformStream": "9.0",
+        "webassembly.api.compileStreaming_static": "8.0",
+        "api.Crypto.getRandomValues": "1.0",
+        "api.TextDecoder": "3.0",
+        "api.FileSystemFileHandle.createSyncAccessHandle": "21.0",
+        "api.StorageManager.getDirectory": "21.0",
+        "api.FileSystemDirectoryHandle.removeEntry": "21.0"
+      }
+    },
+    "samsung-internet-jspi": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "10.0",
+        "webassembly.non-trapping-float-to-int-conversions": "11.0",
+        "webassembly.bulk-memory-operations": "11.0",
+        "api.Worker.Worker.ecmascript_modules": "13.0",
+        "api.FileReaderSync": "1.0",
+        "api.TransformStream": "9.0",
+        "webassembly.api.compileStreaming_static": "8.0",
+        "api.Crypto.getRandomValues": "1.0",
+        "api.TextDecoder": "3.0",
+        "webassembly.api.Suspending": "30.0"
+      }
+    },
+    "samsung-internet-atomics": {
+      "phrase": "",
+      "arch": "WebAssembly",
+      "features": {
+        "webassembly.sign-extension-operations": "10.0",
+        "webassembly.non-trapping-float-to-int-conversions": "11.0",
+        "webassembly.bulk-memory-operations": "11.0",
+        "api.Worker.Worker.ecmascript_modules": "13.0",
+        "api.FileReaderSync": "1.0",
+        "api.TransformStream": "9.0",
+        "webassembly.api.compileStreaming_static": "8.0",
+        "api.Crypto.getRandomValues": "1.0",
+        "api.TextDecoder": "3.0",
+        "javascript.builtins.SharedArrayBuffer": "15.0",
+        "javascript.builtins.Atomics.wait": "15.0"
+      }
+    }
+  },
+  "sources": {
+    "bcd": "8.1.13"
+  },
+  "calls": [
+    {
+      "call": "web argument BlobPropertyBag.type -",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web argument FileSystemGetDirectoryOptions.create FileSystemDirectoryHandle.getDirectoryHandle",
+      "key": "api.FileSystemDirectoryHandle.getDirectoryHandle",
+      "note": "no data of its own; takes the version of FileSystemDirectoryHandle.getDirectoryHandle",
+      "since": {
+        "chrome": "86",
+        "chrome_android": "109",
+        "firefox": "111",
+        "safari": "15.2",
+        "safari_ios": "15.2",
+        "edge": "86",
+        "samsunginternet_android": "21.0"
+      }
+    },
+    {
+      "call": "web argument FileSystemRemoveOptions.recursive FileSystemDirectoryHandle.removeEntry",
+      "key": "api.FileSystemDirectoryHandle.removeEntry",
+      "note": "no data of its own; takes the version of FileSystemDirectoryHandle.removeEntry",
+      "since": {
+        "chrome": "86",
+        "chrome_android": "109",
+        "firefox": "111",
+        "safari": "15.2",
+        "safari_ios": "15.2",
+        "edge": "86",
+        "samsunginternet_android": "21.0"
+      }
+    },
+    {
+      "call": "web argument LockOptions.ifAvailable LockManager.request",
+      "key": "api.LockManager.request",
+      "note": "no data of its own; takes the version of LockManager.request",
+      "since": {
+        "chrome": "69",
+        "chrome_android": "69",
+        "firefox": "96",
+        "safari": "15.4",
+        "safari_ios": "15.4",
+        "edge": "79",
+        "samsunginternet_android": "10.0"
+      }
+    },
+    {
+      "call": "web argument RequestInit.cache -",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web argument RequestInit.signal -",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web argument WorkerOptions.type -",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web construct AbortController",
+      "key": "api.AbortController.AbortController",
+      "since": {
+        "chrome": "66",
+        "chrome_android": "66",
+        "firefox": "57",
+        "safari": "12.1",
+        "safari_ios": "12.2",
+        "edge": "16",
+        "samsunginternet_android": "9.0"
+      }
+    },
+    {
+      "call": "web construct Blob",
+      "key": "api.Blob.Blob",
+      "since": {
+        "chrome": "20",
+        "chrome_android": "25",
+        "firefox": "13",
+        "safari": "6",
+        "safari_ios": "6",
+        "edge": "12",
+        "samsunginternet_android": "1.5"
+      }
+    },
+    {
+      "call": "web construct BlobPropertyBag",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web construct EventStreamProvider",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web construct FileSystemGetDirectoryOptions",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web construct FileSystemRemoveOptions",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web construct LockOptions",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web construct ReadableStream",
+      "key": "api.ReadableStream.ReadableStream",
+      "since": {
+        "chrome": "52",
+        "chrome_android": "52",
+        "firefox": "65",
+        "safari": "10.1",
+        "safari_ios": "10.3",
+        "edge": "79",
+        "samsunginternet_android": "6.0"
+      }
+    },
+    {
+      "call": "web construct RequestInit",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web construct URL",
+      "key": "api.URL.URL",
+      "since": {
+        "chrome": "19",
+        "chrome_android": "25",
+        "firefox": "26",
+        "safari": "14.1",
+        "safari_ios": "14.5",
+        "edge": "12",
+        "samsunginternet_android": "1.5"
+      }
+    },
+    {
+      "call": "web construct Worker",
+      "key": "api.Worker.Worker",
+      "since": {
+        "chrome": "4",
+        "chrome_android": "18",
+        "firefox": "3.5",
+        "safari": "4",
+        "safari_ios": "5",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
+      "call": "web construct WorkerOptions",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web member AbortController.abort",
+      "key": "api.AbortController.abort",
+      "since": {
+        "chrome": "66",
+        "chrome_android": "66",
+        "firefox": "57",
+        "safari": "12.1",
+        "safari_ios": "12.2",
+        "edge": "16",
+        "samsunginternet_android": "9.0"
+      }
+    },
+    {
+      "call": "web member AbortController.signal",
+      "key": "api.AbortController.signal",
+      "since": {
+        "chrome": "66",
+        "chrome_android": "66",
+        "firefox": "57",
+        "safari": "12.1",
+        "safari_ios": "12.2",
+        "edge": "16",
+        "samsunginternet_android": "9.0"
+      }
+    },
+    {
+      "call": "web member AbortSignal.aborted",
+      "key": "api.AbortSignal.aborted",
+      "since": {
+        "chrome": "66",
+        "chrome_android": "66",
+        "firefox": "57",
+        "safari": "11.1",
+        "safari_ios": "11.3",
+        "edge": "16",
+        "samsunginternet_android": "9.0"
+      }
+    },
+    {
+      "call": "web member Blob.arrayBuffer",
+      "key": "api.Blob.arrayBuffer",
+      "since": {
+        "chrome": "76",
+        "chrome_android": "76",
+        "firefox": "69",
+        "safari": "14",
+        "safari_ios": "14.5",
+        "edge": "79",
+        "samsunginternet_android": "12.0"
+      }
+    },
+    {
+      "call": "web member Blob.size",
+      "key": "api.Blob.size",
+      "since": {
+        "chrome": "5",
+        "chrome_android": "18",
+        "firefox": "4",
+        "safari": "6",
+        "safari_ios": "6",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
+      "call": "web member Blob.slice",
+      "key": "api.Blob.slice",
+      "since": {
+        "chrome": "21",
+        "chrome_android": "25",
+        "firefox": "13",
+        "safari": "7",
+        "safari_ios": "7",
+        "edge": "12",
+        "samsunginternet_android": "1.5"
+      }
+    },
+    {
+      "call": "web member Crypto.subtle",
+      "key": "api.Crypto.subtle",
+      "since": {
+        "chrome": "37",
+        "chrome_android": "37",
+        "firefox": "34",
+        "safari": "11",
+        "safari_ios": "11",
+        "edge": "12",
+        "samsunginternet_android": "3.0"
+      }
+    },
+    {
+      "call": "web member Event.preventDefault",
+      "key": "api.Event.preventDefault",
+      "since": {
+        "chrome": "1",
+        "chrome_android": "18",
+        "firefox": "1",
+        "safari": "1",
+        "safari_ios": "1",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
+      "call": "web member EventStreamProvider.forTarget",
+      "note": "a member of an object with no data of its own"
+    },
+    {
+      "call": "web member FileSystemDirectoryHandle.getDirectoryHandle",
+      "key": "api.FileSystemDirectoryHandle.getDirectoryHandle",
+      "since": {
+        "chrome": "86",
+        "chrome_android": "109",
+        "firefox": "111",
+        "safari": "15.2",
+        "safari_ios": "15.2",
+        "edge": "86",
+        "samsunginternet_android": "21.0"
+      }
+    },
+    {
+      "call": "web member FileSystemDirectoryHandle.removeEntry",
+      "key": "api.FileSystemDirectoryHandle.removeEntry",
+      "since": {
+        "chrome": "86",
+        "chrome_android": "109",
+        "firefox": "111",
+        "safari": "15.2",
+        "safari_ios": "15.2",
+        "edge": "86",
+        "samsunginternet_android": "21.0"
+      }
+    },
+    {
+      "call": "web member Location.href",
+      "key": "api.Location.href",
+      "since": {
+        "chrome": "1",
+        "chrome_android": "18",
+        "firefox": "1",
+        "safari": "1",
+        "safari_ios": "1",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
+      "call": "web member LockManager.request",
+      "key": "api.LockManager.request",
+      "since": {
+        "chrome": "69",
+        "chrome_android": "69",
+        "firefox": "96",
+        "safari": "15.4",
+        "safari_ios": "15.4",
+        "edge": "79",
+        "samsunginternet_android": "10.0"
+      }
+    },
+    {
+      "call": "web member MessageEvent.data",
+      "key": "api.MessageEvent.data",
+      "since": {
+        "chrome": "2",
+        "chrome_android": "18",
+        "firefox": "3",
+        "safari": "4",
+        "safari_ios": "3.2",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
+      "call": "web member Navigator.hardwareConcurrency",
+      "key": "api.Navigator.hardwareConcurrency",
+      "since": {
+        "chrome": "37",
+        "chrome_android": "37",
+        "firefox": "48",
+        "safari": "15.4",
+        "safari_ios": "15.4",
+        "edge": "15",
+        "samsunginternet_android": "3.0"
+      }
+    },
+    {
+      "call": "web member Navigator.storage",
+      "key": "api.Navigator.storage",
+      "since": {
+        "chrome": "55",
+        "chrome_android": "55",
+        "firefox": "57",
+        "safari": "15.2",
+        "safari_ios": "15.2",
+        "edge": "79",
+        "samsunginternet_android": "6.0"
+      }
+    },
+    {
+      "call": "web member ReadableStream.getReader",
+      "key": "api.ReadableStream.getReader",
+      "since": {
+        "chrome": "43",
+        "chrome_android": "43",
+        "firefox": "65",
+        "safari": "10.1",
+        "safari_ios": "10.3",
+        "edge": "14",
+        "samsunginternet_android": "4.0"
+      }
+    },
+    {
+      "call": "web member ReadableStreamDefaultController.close",
+      "key": "api.ReadableStreamDefaultController.close",
+      "since": {
+        "chrome": "52",
+        "chrome_android": "52",
+        "firefox": "65",
+        "safari": "10",
+        "safari_ios": "10",
+        "edge": "79",
+        "samsunginternet_android": "6.0"
+      }
+    },
+    {
+      "call": "web member ReadableStreamDefaultController.enqueue",
+      "key": "api.ReadableStreamDefaultController.enqueue",
+      "since": {
+        "chrome": "52",
+        "chrome_android": "52",
+        "firefox": "65",
+        "safari": "10",
+        "safari_ios": "10",
+        "edge": "79",
+        "samsunginternet_android": "6.0"
+      }
+    },
+    {
+      "call": "web member ReadableStreamDefaultController.error",
+      "key": "api.ReadableStreamDefaultController.error",
+      "since": {
+        "chrome": "52",
+        "chrome_android": "52",
+        "firefox": "65",
+        "safari": "10",
+        "safari_ios": "10",
+        "edge": "79",
+        "samsunginternet_android": "6.0"
+      }
+    },
+    {
+      "call": "web member ReadableStreamDefaultReader.read",
+      "key": "api.ReadableStreamDefaultReader.read",
+      "since": {
+        "chrome": "43",
+        "chrome_android": "43",
+        "firefox": "65",
+        "safari": "10",
+        "safari_ios": "10",
+        "edge": "79",
+        "samsunginternet_android": "4.0"
+      }
+    },
+    {
+      "call": "web member ReadableStreamReadResult.done",
+      "note": "a member of an object with no data of its own"
+    },
+    {
+      "call": "web member ReadableStreamReadResult.value",
+      "note": "a member of an object with no data of its own"
+    },
+    {
+      "call": "web member Response.body",
+      "key": "api.Response.body",
+      "since": {
+        "chrome": "43",
+        "chrome_android": "43",
+        "firefox": "65",
+        "safari": "10.1",
+        "safari_ios": "10.3",
+        "edge": "14",
+        "samsunginternet_android": "4.0"
+      }
+    },
+    {
+      "call": "web member Response.ok",
+      "key": "api.Response.ok",
+      "since": {
+        "chrome": "42",
+        "chrome_android": "42",
+        "firefox": "39",
+        "safari": "10.1",
+        "safari_ios": "10.3",
+        "edge": "14",
+        "samsunginternet_android": "4.0"
+      }
+    },
+    {
+      "call": "web member Response.status",
+      "key": "api.Response.status",
+      "since": {
+        "chrome": "40",
+        "chrome_android": "40",
+        "firefox": "39",
+        "safari": "10.1",
+        "safari_ios": "10.3",
+        "edge": "14",
+        "samsunginternet_android": "4.0"
+      }
+    },
+    {
+      "call": "web member Response.text",
+      "key": "api.Response.text",
+      "since": {
+        "chrome": "42",
+        "chrome_android": "42",
+        "firefox": "39",
+        "safari": "10.1",
+        "safari_ios": "10.3",
+        "edge": "14",
+        "samsunginternet_android": "4.0"
+      }
+    },
+    {
+      "call": "web member StorageManager.getDirectory",
+      "key": "api.StorageManager.getDirectory",
+      "since": {
+        "chrome": "86",
+        "chrome_android": "109",
+        "firefox": "111",
+        "safari": "15.2",
+        "safari_ios": "15.2",
+        "edge": "86",
+        "samsunginternet_android": "21.0"
+      }
+    },
+    {
+      "call": "web member SubtleCrypto.digest",
+      "key": "api.SubtleCrypto.digest",
+      "since": {
+        "chrome": "41",
+        "chrome_android": "41",
+        "firefox": "34",
+        "safari": "7",
+        "safari_ios": "7",
+        "edge": "79",
+        "samsunginternet_android": "4.0"
+      }
+    },
+    {
+      "call": "web member URL.href",
+      "key": "api.URL.href",
+      "since": {
+        "chrome": "32",
+        "chrome_android": "32",
+        "firefox": "22",
+        "safari": "10",
+        "safari_ios": "10",
+        "edge": "13",
+        "samsunginternet_android": "2.0"
+      }
+    },
+    {
+      "call": "web member Window.location",
+      "key": "api.Window.location",
+      "since": {
+        "chrome": "1",
+        "chrome_android": "18",
+        "firefox": "1",
+        "safari": "1",
+        "safari_ios": "1",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
+      "call": "web member Window.navigator",
+      "key": "api.Window.navigator",
+      "since": {
+        "chrome": "1",
+        "chrome_android": "18",
+        "firefox": "1",
+        "safari": "1",
+        "safari_ios": "1",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
+      "call": "web member Worker.postMessage",
+      "key": "api.Worker.postMessage",
+      "since": {
+        "chrome": "2",
+        "chrome_android": "18",
+        "firefox": "3.5",
+        "safari": "4",
+        "safari_ios": "5",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
+      "call": "web member Worker.terminate",
+      "key": "api.Worker.terminate",
+      "since": {
+        "chrome": "2",
+        "chrome_android": "18",
+        "firefox": "3.5",
+        "safari": "4",
+        "safari_ios": "5",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
+      "call": "web name SharedArrayBuffer",
+      "note": "a name of the language"
+    },
+    {
+      "call": "web name Suspending",
+      "note": "a name of the language"
+    },
+    {
+      "call": "web name fetch",
+      "key": "api.fetch",
+      "since": {
+        "chrome": "42",
+        "chrome_android": "42",
+        "firefox": "39",
+        "safari": "10.1",
+        "safari_ios": "10.3",
+        "edge": "14",
+        "samsunginternet_android": "4.0"
+      }
+    },
+    {
+      "call": "web name keys",
+      "key": "api.FileSystemDirectoryHandle.keys",
+      "since": {
+        "chrome": "86",
+        "chrome_android": "109",
+        "firefox": "111",
+        "safari": "15.2",
+        "safari_ios": "15.2",
+        "edge": "86",
+        "samsunginternet_android": "21.0"
+      }
+    },
+    {
+      "call": "web name next",
+      "note": "a name of the language"
+    },
+    {
+      "call": "web need javascript.builtins.Array.at",
+      "key": "javascript.builtins.Array.at",
+      "note": "the JavaScript that Dart compiles calls it where an async function rethrows",
+      "since": {
+        "chrome": "92",
+        "chrome_android": "92",
+        "firefox": "90",
+        "safari": "15.4",
+        "safari_ios": "15.4",
+        "edge": "92",
+        "samsunginternet_android": "16.0"
+      }
+    },
+    {
+      "call": "web need javascript.builtins.Promise.allSettled",
+      "key": "javascript.builtins.Promise.allSettled",
+      "note": "executor_worker.js waits for its housekeeping",
+      "since": {
+        "chrome": "76",
+        "chrome_android": "76",
+        "firefox": "71",
+        "safari": "13",
+        "safari_ios": "13",
+        "edge": "79",
+        "samsunginternet_android": "12.0"
+      }
+    },
+    {
+      "call": "web need javascript.operators.import",
+      "key": "javascript.operators.import",
+      "note": "the worker loads pdf_manipulator_engine.js with import()",
+      "since": {
+        "chrome": "63",
+        "chrome_android": "63",
+        "firefox": "67",
+        "safari": "11.1",
+        "safari_ios": "11.3",
+        "edge": "79",
+        "samsunginternet_android": "8.0"
+      }
+    },
+    {
+      "call": "web need javascript.operators.nullish_coalescing",
+      "key": "javascript.operators.nullish_coalescing",
+      "note": "executor_worker.js",
+      "since": {
+        "chrome": "80",
+        "chrome_android": "80",
+        "firefox": "72",
+        "safari": "13.1",
+        "safari_ios": "13.4",
+        "edge": "80",
+        "samsunginternet_android": "13.0"
+      }
+    },
+    {
+      "call": "web need javascript.operators.optional_chaining",
+      "key": "javascript.operators.optional_chaining",
+      "note": "executor_worker.js",
+      "since": {
+        "chrome": "80",
+        "chrome_android": "80",
+        "firefox": "74",
+        "safari": "13.1",
+        "safari_ios": "13.4",
+        "edge": "80",
+        "samsunginternet_android": "13.0"
+      }
+    },
+    {
+      "call": "web static URL.createObjectURL",
+      "key": "api.URL.createObjectURL_static",
+      "since": {
+        "chrome": "19",
+        "chrome_android": "25",
+        "firefox": "19",
+        "safari": "6",
+        "safari_ios": "6",
+        "edge": "12",
+        "samsunginternet_android": "1.5"
+      }
+    },
+    {
+      "call": "web static URL.revokeObjectURL",
+      "key": "api.URL.revokeObjectURL_static",
+      "since": {
+        "chrome": "19",
+        "chrome_android": "25",
+        "firefox": "19",
+        "safari": "6",
+        "safari_ios": "6",
+        "edge": "12",
+        "samsunginternet_android": "1.5"
+      }
+    },
+    {
+      "call": "web type AbortController",
+      "key": "api.AbortController",
+      "since": {
+        "chrome": "66",
+        "chrome_android": "66",
+        "firefox": "57",
+        "safari": "12.1",
+        "safari_ios": "12.2",
+        "edge": "16",
+        "samsunginternet_android": "9.0"
+      }
+    },
+    {
+      "call": "web type AbortSignal",
+      "key": "api.AbortSignal",
+      "since": {
+        "chrome": "66",
+        "chrome_android": "66",
+        "firefox": "57",
+        "safari": "11.1",
+        "safari_ios": "11.3",
+        "edge": "16",
+        "samsunginternet_android": "9.0"
+      }
+    },
+    {
+      "call": "web type Blob",
+      "key": "api.Blob",
+      "since": {
+        "chrome": "5",
+        "chrome_android": "18",
+        "firefox": "4",
+        "safari": "6",
+        "safari_ios": "6",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
+      "call": "web type BlobPropertyBag",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web type Crypto",
+      "key": "api.Crypto",
+      "since": {
+        "chrome": "11",
+        "chrome_android": "18",
+        "firefox": "21",
+        "safari": "5",
+        "safari_ios": "5",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
+      "call": "web type Event",
+      "key": "api.Event",
+      "since": {
+        "chrome": "1",
+        "chrome_android": "18",
+        "firefox": "1",
+        "safari": "1",
+        "safari_ios": "1",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
+      "call": "web type EventStreamProvider",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web type FileSystemDirectoryHandle",
+      "key": "api.FileSystemDirectoryHandle",
+      "since": {
+        "chrome": "86",
+        "chrome_android": "109",
+        "firefox": "111",
+        "safari": "15.2",
+        "safari_ios": "15.2",
+        "edge": "86",
+        "samsunginternet_android": "21.0"
+      }
+    },
+    {
+      "call": "web type FileSystemGetDirectoryOptions",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web type FileSystemRemoveOptions",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web type Lock",
+      "key": "api.Lock",
+      "since": {
+        "chrome": "69",
+        "chrome_android": "69",
+        "firefox": "96",
+        "safari": "15.4",
+        "safari_ios": "15.4",
+        "edge": "79",
+        "samsunginternet_android": "10.0"
+      }
+    },
+    {
+      "call": "web type LockManager",
+      "key": "api.LockManager",
+      "since": {
+        "chrome": "69",
+        "chrome_android": "69",
+        "firefox": "96",
+        "safari": "15.4",
+        "safari_ios": "15.4",
+        "edge": "79",
+        "samsunginternet_android": "10.0"
+      }
+    },
+    {
+      "call": "web type LockOptions",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web type MessageEvent",
+      "key": "api.MessageEvent",
+      "since": {
+        "chrome": "2",
+        "chrome_android": "18",
+        "firefox": "3",
+        "safari": "4",
+        "safari_ios": "3.2",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
+      "call": "web type ReadableStream",
+      "key": "api.ReadableStream",
+      "since": {
+        "chrome": "43",
+        "chrome_android": "43",
+        "firefox": "65",
+        "safari": "10.1",
+        "safari_ios": "10.3",
+        "edge": "14",
+        "samsunginternet_android": "4.0"
+      }
+    },
+    {
+      "call": "web type ReadableStreamDefaultController",
+      "key": "api.ReadableStreamDefaultController",
+      "since": {
+        "chrome": "52",
+        "chrome_android": "52",
+        "firefox": "65",
+        "safari": "10",
+        "safari_ios": "10",
+        "edge": "79",
+        "samsunginternet_android": "6.0"
+      }
+    },
+    {
+      "call": "web type ReadableStreamDefaultReader",
+      "key": "api.ReadableStreamDefaultReader",
+      "since": {
+        "chrome": "43",
+        "chrome_android": "43",
+        "firefox": "65",
+        "safari": "10",
+        "safari_ios": "10",
+        "edge": "79",
+        "samsunginternet_android": "4.0"
+      }
+    },
+    {
+      "call": "web type RequestInit",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web type Response",
+      "key": "api.Response",
+      "since": {
+        "chrome": "42",
+        "chrome_android": "42",
+        "firefox": "39",
+        "safari": "10.1",
+        "safari_ios": "10.3",
+        "edge": "14",
+        "samsunginternet_android": "4.0"
+      }
+    },
+    {
+      "call": "web type URL",
+      "key": "api.URL",
+      "since": {
+        "chrome": "32",
+        "chrome_android": "32",
+        "firefox": "19",
+        "safari": "7",
+        "safari_ios": "7",
+        "edge": "12",
+        "samsunginternet_android": "2.0"
+      }
+    },
+    {
+      "call": "web type Worker",
+      "key": "api.Worker",
+      "since": {
+        "chrome": "2",
+        "chrome_android": "18",
+        "firefox": "3.5",
+        "safari": "4",
+        "safari_ios": "5",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
+      "call": "web type WorkerOptions",
+      "note": "an options object, no data of its own"
+    }
+  ],
+  "engines": {
+    "chrome": {
+      "1": {
+        "engine": "WebKit",
+        "engine_version": "528"
+      },
+      "10": {
+        "engine": "WebKit",
+        "engine_version": "534.16"
+      },
+      "100": {
+        "engine": "Blink",
+        "engine_version": "100"
+      },
+      "101": {
+        "engine": "Blink",
+        "engine_version": "101"
+      },
+      "102": {
+        "engine": "Blink",
+        "engine_version": "102"
+      },
+      "103": {
+        "engine": "Blink",
+        "engine_version": "103"
+      },
+      "104": {
+        "engine": "Blink",
+        "engine_version": "104"
+      },
+      "105": {
+        "engine": "Blink",
+        "engine_version": "105"
+      },
+      "106": {
+        "engine": "Blink",
+        "engine_version": "106"
+      },
+      "107": {
+        "engine": "Blink",
+        "engine_version": "107"
+      },
+      "108": {
+        "engine": "Blink",
+        "engine_version": "108"
+      },
+      "109": {
+        "engine": "Blink",
+        "engine_version": "109"
+      },
+      "11": {
+        "engine": "WebKit",
+        "engine_version": "534.24"
+      },
+      "110": {
+        "engine": "Blink",
+        "engine_version": "110"
+      },
+      "111": {
+        "engine": "Blink",
+        "engine_version": "111"
+      },
+      "112": {
+        "engine": "Blink",
+        "engine_version": "112"
+      },
+      "113": {
+        "engine": "Blink",
+        "engine_version": "113"
+      },
+      "114": {
+        "engine": "Blink",
+        "engine_version": "114"
+      },
+      "115": {
+        "engine": "Blink",
+        "engine_version": "115"
+      },
+      "116": {
+        "engine": "Blink",
+        "engine_version": "116"
+      },
+      "117": {
+        "engine": "Blink",
+        "engine_version": "117"
+      },
+      "118": {
+        "engine": "Blink",
+        "engine_version": "118"
+      },
+      "119": {
+        "engine": "Blink",
+        "engine_version": "119"
+      },
+      "12": {
+        "engine": "WebKit",
+        "engine_version": "534.30"
+      },
+      "120": {
+        "engine": "Blink",
+        "engine_version": "120"
+      },
+      "121": {
+        "engine": "Blink",
+        "engine_version": "121"
+      },
+      "122": {
+        "engine": "Blink",
+        "engine_version": "122"
+      },
+      "123": {
+        "engine": "Blink",
+        "engine_version": "123"
+      },
+      "124": {
+        "engine": "Blink",
+        "engine_version": "124"
+      },
+      "125": {
+        "engine": "Blink",
+        "engine_version": "125"
+      },
+      "126": {
+        "engine": "Blink",
+        "engine_version": "126"
+      },
+      "127": {
+        "engine": "Blink",
+        "engine_version": "127"
+      },
+      "128": {
+        "engine": "Blink",
+        "engine_version": "128"
+      },
+      "129": {
+        "engine": "Blink",
+        "engine_version": "129"
+      },
+      "13": {
+        "engine": "WebKit",
+        "engine_version": "535.1"
+      },
+      "130": {
+        "engine": "Blink",
+        "engine_version": "130"
+      },
+      "131": {
+        "engine": "Blink",
+        "engine_version": "131"
+      },
+      "132": {
+        "engine": "Blink",
+        "engine_version": "132"
+      },
+      "133": {
+        "engine": "Blink",
+        "engine_version": "133"
+      },
+      "134": {
+        "engine": "Blink",
+        "engine_version": "134"
+      },
+      "135": {
+        "engine": "Blink",
+        "engine_version": "135"
+      },
+      "136": {
+        "engine": "Blink",
+        "engine_version": "136"
+      },
+      "137": {
+        "engine": "Blink",
+        "engine_version": "137"
+      },
+      "138": {
+        "engine": "Blink",
+        "engine_version": "138"
+      },
+      "139": {
+        "engine": "Blink",
+        "engine_version": "139"
+      },
+      "14": {
+        "engine": "WebKit",
+        "engine_version": "535.1"
+      },
+      "140": {
+        "engine": "Blink",
+        "engine_version": "140"
+      },
+      "141": {
+        "engine": "Blink",
+        "engine_version": "141"
+      },
+      "142": {
+        "engine": "Blink",
+        "engine_version": "142"
+      },
+      "143": {
+        "engine": "Blink",
+        "engine_version": "143"
+      },
+      "144": {
+        "engine": "Blink",
+        "engine_version": "144"
+      },
+      "145": {
+        "engine": "Blink",
+        "engine_version": "145"
+      },
+      "146": {
+        "engine": "Blink",
+        "engine_version": "146"
+      },
+      "147": {
+        "engine": "Blink",
+        "engine_version": "147"
+      },
+      "148": {
+        "engine": "Blink",
+        "engine_version": "148"
+      },
+      "149": {
+        "engine": "Blink",
+        "engine_version": "149"
+      },
+      "15": {
+        "engine": "WebKit",
+        "engine_version": "535.2"
+      },
+      "150": {
+        "engine": "Blink",
+        "engine_version": "150"
+      },
+      "151": {
+        "engine": "Blink",
+        "engine_version": "151"
+      },
+      "152": {
+        "engine": "Blink",
+        "engine_version": "152"
+      },
+      "153": {
+        "engine": "Blink",
+        "engine_version": "153"
+      },
+      "154": {
+        "engine": "Blink",
+        "engine_version": "154"
+      },
+      "155": {
+        "engine": "Blink",
+        "engine_version": "155"
+      },
+      "156": {
+        "engine": "Blink",
+        "engine_version": "156"
+      },
+      "157": {
+        "engine": "Blink",
+        "engine_version": "157"
+      },
+      "158": {
+        "engine": "Blink",
+        "engine_version": "158"
+      },
+      "159": {
+        "engine": "Blink",
+        "engine_version": "159"
+      },
+      "16": {
+        "engine": "WebKit",
+        "engine_version": "535.7"
+      },
+      "160": {
+        "engine": "Blink",
+        "engine_version": "160"
+      },
+      "161": {
+        "engine": "Blink",
+        "engine_version": "161"
+      },
+      "162": {
+        "engine": "Blink",
+        "engine_version": "162"
+      },
+      "17": {
+        "engine": "WebKit",
+        "engine_version": "535.11"
+      },
+      "18": {
+        "engine": "WebKit",
+        "engine_version": "535.19"
+      },
+      "19": {
+        "engine": "WebKit",
+        "engine_version": "536.5"
+      },
+      "2": {
+        "engine": "WebKit",
+        "engine_version": "530"
+      },
+      "20": {
+        "engine": "WebKit",
+        "engine_version": "536.10"
+      },
+      "21": {
+        "engine": "WebKit",
+        "engine_version": "537.1"
+      },
+      "22": {
+        "engine": "WebKit",
+        "engine_version": "537.4"
+      },
+      "23": {
+        "engine": "WebKit",
+        "engine_version": "537.11"
+      },
+      "24": {
+        "engine": "WebKit",
+        "engine_version": "537.17"
+      },
+      "25": {
+        "engine": "WebKit",
+        "engine_version": "537.22"
+      },
+      "26": {
+        "engine": "WebKit",
+        "engine_version": "537.31"
+      },
+      "27": {
+        "engine": "WebKit",
+        "engine_version": "537.36"
+      },
+      "28": {
+        "engine": "Blink",
+        "engine_version": "28"
+      },
+      "29": {
+        "engine": "Blink",
+        "engine_version": "29"
+      },
+      "3": {
+        "engine": "WebKit",
+        "engine_version": "532"
+      },
+      "30": {
+        "engine": "Blink",
+        "engine_version": "30"
+      },
+      "31": {
+        "engine": "Blink",
+        "engine_version": "31"
+      },
+      "32": {
+        "engine": "Blink",
+        "engine_version": "32"
+      },
+      "33": {
+        "engine": "Blink",
+        "engine_version": "33"
+      },
+      "34": {
+        "engine": "Blink",
+        "engine_version": "34"
+      },
+      "35": {
+        "engine": "Blink",
+        "engine_version": "35"
+      },
+      "36": {
+        "engine": "Blink",
+        "engine_version": "36"
+      },
+      "37": {
+        "engine": "Blink",
+        "engine_version": "37"
+      },
+      "38": {
+        "engine": "Blink",
+        "engine_version": "38"
+      },
+      "39": {
+        "engine": "Blink",
+        "engine_version": "39"
+      },
+      "4": {
+        "engine": "WebKit",
+        "engine_version": "532.5"
+      },
+      "40": {
+        "engine": "Blink",
+        "engine_version": "40"
+      },
+      "41": {
+        "engine": "Blink",
+        "engine_version": "41"
+      },
+      "42": {
+        "engine": "Blink",
+        "engine_version": "42"
+      },
+      "43": {
+        "engine": "Blink",
+        "engine_version": "43"
+      },
+      "44": {
+        "engine": "Blink",
+        "engine_version": "44"
+      },
+      "45": {
+        "engine": "Blink",
+        "engine_version": "45"
+      },
+      "46": {
+        "engine": "Blink",
+        "engine_version": "46"
+      },
+      "47": {
+        "engine": "Blink",
+        "engine_version": "47"
+      },
+      "48": {
+        "engine": "Blink",
+        "engine_version": "48"
+      },
+      "49": {
+        "engine": "Blink",
+        "engine_version": "49"
+      },
+      "5": {
+        "engine": "WebKit",
+        "engine_version": "533"
+      },
+      "50": {
+        "engine": "Blink",
+        "engine_version": "50"
+      },
+      "51": {
+        "engine": "Blink",
+        "engine_version": "51"
+      },
+      "52": {
+        "engine": "Blink",
+        "engine_version": "52"
+      },
+      "53": {
+        "engine": "Blink",
+        "engine_version": "53"
+      },
+      "54": {
+        "engine": "Blink",
+        "engine_version": "54"
+      },
+      "55": {
+        "engine": "Blink",
+        "engine_version": "55"
+      },
+      "56": {
+        "engine": "Blink",
+        "engine_version": "56"
+      },
+      "57": {
+        "engine": "Blink",
+        "engine_version": "57"
+      },
+      "58": {
+        "engine": "Blink",
+        "engine_version": "58"
+      },
+      "59": {
+        "engine": "Blink",
+        "engine_version": "59"
+      },
+      "6": {
+        "engine": "WebKit",
+        "engine_version": "534.3"
+      },
+      "60": {
+        "engine": "Blink",
+        "engine_version": "60"
+      },
+      "61": {
+        "engine": "Blink",
+        "engine_version": "61"
+      },
+      "62": {
+        "engine": "Blink",
+        "engine_version": "62"
+      },
+      "63": {
+        "engine": "Blink",
+        "engine_version": "63"
+      },
+      "64": {
+        "engine": "Blink",
+        "engine_version": "64"
+      },
+      "65": {
+        "engine": "Blink",
+        "engine_version": "65"
+      },
+      "66": {
+        "engine": "Blink",
+        "engine_version": "66"
+      },
+      "67": {
+        "engine": "Blink",
+        "engine_version": "67"
+      },
+      "68": {
+        "engine": "Blink",
+        "engine_version": "68"
+      },
+      "69": {
+        "engine": "Blink",
+        "engine_version": "69"
+      },
+      "7": {
+        "engine": "WebKit",
+        "engine_version": "534.7"
+      },
+      "70": {
+        "engine": "Blink",
+        "engine_version": "70"
+      },
+      "71": {
+        "engine": "Blink",
+        "engine_version": "71"
+      },
+      "72": {
+        "engine": "Blink",
+        "engine_version": "72"
+      },
+      "73": {
+        "engine": "Blink",
+        "engine_version": "73"
+      },
+      "74": {
+        "engine": "Blink",
+        "engine_version": "74"
+      },
+      "75": {
+        "engine": "Blink",
+        "engine_version": "75"
+      },
+      "76": {
+        "engine": "Blink",
+        "engine_version": "76"
+      },
+      "77": {
+        "engine": "Blink",
+        "engine_version": "77"
+      },
+      "78": {
+        "engine": "Blink",
+        "engine_version": "78"
+      },
+      "79": {
+        "engine": "Blink",
+        "engine_version": "79"
+      },
+      "8": {
+        "engine": "WebKit",
+        "engine_version": "534.10"
+      },
+      "80": {
+        "engine": "Blink",
+        "engine_version": "80"
+      },
+      "81": {
+        "engine": "Blink",
+        "engine_version": "81"
+      },
+      "83": {
+        "engine": "Blink",
+        "engine_version": "83"
+      },
+      "84": {
+        "engine": "Blink",
+        "engine_version": "84"
+      },
+      "85": {
+        "engine": "Blink",
+        "engine_version": "85"
+      },
+      "86": {
+        "engine": "Blink",
+        "engine_version": "86"
+      },
+      "87": {
+        "engine": "Blink",
+        "engine_version": "87"
+      },
+      "88": {
+        "engine": "Blink",
+        "engine_version": "88"
+      },
+      "89": {
+        "engine": "Blink",
+        "engine_version": "89"
+      },
+      "9": {
+        "engine": "WebKit",
+        "engine_version": "534.13"
+      },
+      "90": {
+        "engine": "Blink",
+        "engine_version": "90"
+      },
+      "91": {
+        "engine": "Blink",
+        "engine_version": "91"
+      },
+      "92": {
+        "engine": "Blink",
+        "engine_version": "92"
+      },
+      "93": {
+        "engine": "Blink",
+        "engine_version": "93"
+      },
+      "94": {
+        "engine": "Blink",
+        "engine_version": "94"
+      },
+      "95": {
+        "engine": "Blink",
+        "engine_version": "95"
+      },
+      "96": {
+        "engine": "Blink",
+        "engine_version": "96"
+      },
+      "97": {
+        "engine": "Blink",
+        "engine_version": "97"
+      },
+      "98": {
+        "engine": "Blink",
+        "engine_version": "98"
+      },
+      "99": {
+        "engine": "Blink",
+        "engine_version": "99"
+      }
+    },
+    "chrome_android": {
+      "100": {
+        "engine": "Blink",
+        "engine_version": "100"
+      },
+      "101": {
+        "engine": "Blink",
+        "engine_version": "101"
+      },
+      "102": {
+        "engine": "Blink",
+        "engine_version": "102"
+      },
+      "103": {
+        "engine": "Blink",
+        "engine_version": "103"
+      },
+      "104": {
+        "engine": "Blink",
+        "engine_version": "104"
+      },
+      "105": {
+        "engine": "Blink",
+        "engine_version": "105"
+      },
+      "106": {
+        "engine": "Blink",
+        "engine_version": "106"
+      },
+      "107": {
+        "engine": "Blink",
+        "engine_version": "107"
+      },
+      "108": {
+        "engine": "Blink",
+        "engine_version": "108"
+      },
+      "109": {
+        "engine": "Blink",
+        "engine_version": "109"
+      },
+      "110": {
+        "engine": "Blink",
+        "engine_version": "110"
+      },
+      "111": {
+        "engine": "Blink",
+        "engine_version": "111"
+      },
+      "112": {
+        "engine": "Blink",
+        "engine_version": "112"
+      },
+      "113": {
+        "engine": "Blink",
+        "engine_version": "113"
+      },
+      "114": {
+        "engine": "Blink",
+        "engine_version": "114"
+      },
+      "115": {
+        "engine": "Blink",
+        "engine_version": "115"
+      },
+      "116": {
+        "engine": "Blink",
+        "engine_version": "116"
+      },
+      "117": {
+        "engine": "Blink",
+        "engine_version": "117"
+      },
+      "118": {
+        "engine": "Blink",
+        "engine_version": "118"
+      },
+      "119": {
+        "engine": "Blink",
+        "engine_version": "119"
+      },
+      "120": {
+        "engine": "Blink",
+        "engine_version": "120"
+      },
+      "121": {
+        "engine": "Blink",
+        "engine_version": "121"
+      },
+      "122": {
+        "engine": "Blink",
+        "engine_version": "122"
+      },
+      "123": {
+        "engine": "Blink",
+        "engine_version": "123"
+      },
+      "124": {
+        "engine": "Blink",
+        "engine_version": "124"
+      },
+      "125": {
+        "engine": "Blink",
+        "engine_version": "125"
+      },
+      "126": {
+        "engine": "Blink",
+        "engine_version": "126"
+      },
+      "127": {
+        "engine": "Blink",
+        "engine_version": "127"
+      },
+      "128": {
+        "engine": "Blink",
+        "engine_version": "128"
+      },
+      "129": {
+        "engine": "Blink",
+        "engine_version": "129"
+      },
+      "130": {
+        "engine": "Blink",
+        "engine_version": "130"
+      },
+      "131": {
+        "engine": "Blink",
+        "engine_version": "131"
+      },
+      "132": {
+        "engine": "Blink",
+        "engine_version": "132"
+      },
+      "133": {
+        "engine": "Blink",
+        "engine_version": "133"
+      },
+      "134": {
+        "engine": "Blink",
+        "engine_version": "134"
+      },
+      "135": {
+        "engine": "Blink",
+        "engine_version": "135"
+      },
+      "136": {
+        "engine": "Blink",
+        "engine_version": "136"
+      },
+      "137": {
+        "engine": "Blink",
+        "engine_version": "137"
+      },
+      "138": {
+        "engine": "Blink",
+        "engine_version": "138"
+      },
+      "139": {
+        "engine": "Blink",
+        "engine_version": "139"
+      },
+      "140": {
+        "engine": "Blink",
+        "engine_version": "140"
+      },
+      "141": {
+        "engine": "Blink",
+        "engine_version": "141"
+      },
+      "142": {
+        "engine": "Blink",
+        "engine_version": "142"
+      },
+      "143": {
+        "engine": "Blink",
+        "engine_version": "143"
+      },
+      "144": {
+        "engine": "Blink",
+        "engine_version": "144"
+      },
+      "145": {
+        "engine": "Blink",
+        "engine_version": "145"
+      },
+      "146": {
+        "engine": "Blink",
+        "engine_version": "146"
+      },
+      "147": {
+        "engine": "Blink",
+        "engine_version": "147"
+      },
+      "148": {
+        "engine": "Blink",
+        "engine_version": "148"
+      },
+      "149": {
+        "engine": "Blink",
+        "engine_version": "149"
+      },
+      "150": {
+        "engine": "Blink",
+        "engine_version": "150"
+      },
+      "151": {
+        "engine": "Blink",
+        "engine_version": "151"
+      },
+      "152": {
+        "engine": "Blink",
+        "engine_version": "152"
+      },
+      "153": {
+        "engine": "Blink",
+        "engine_version": "153"
+      },
+      "154": {
+        "engine": "Blink",
+        "engine_version": "154"
+      },
+      "155": {
+        "engine": "Blink",
+        "engine_version": "155"
+      },
+      "156": {
+        "engine": "Blink",
+        "engine_version": "156"
+      },
+      "157": {
+        "engine": "Blink",
+        "engine_version": "157"
+      },
+      "158": {
+        "engine": "Blink",
+        "engine_version": "158"
+      },
+      "159": {
+        "engine": "Blink",
+        "engine_version": "159"
+      },
+      "160": {
+        "engine": "Blink",
+        "engine_version": "160"
+      },
+      "161": {
+        "engine": "Blink",
+        "engine_version": "161"
+      },
+      "162": {
+        "engine": "Blink",
+        "engine_version": "162"
+      },
+      "18": {
+        "engine": "WebKit",
+        "engine_version": "535.19"
+      },
+      "25": {
+        "engine": "WebKit",
+        "engine_version": "537.22"
+      },
+      "26": {
+        "engine": "WebKit",
+        "engine_version": "537.31"
+      },
+      "27": {
+        "engine": "WebKit",
+        "engine_version": "537.36"
+      },
+      "28": {
+        "engine": "Blink",
+        "engine_version": "28"
+      },
+      "29": {
+        "engine": "Blink",
+        "engine_version": "29"
+      },
+      "30": {
+        "engine": "Blink",
+        "engine_version": "30"
+      },
+      "31": {
+        "engine": "Blink",
+        "engine_version": "31"
+      },
+      "32": {
+        "engine": "Blink",
+        "engine_version": "32"
+      },
+      "33": {
+        "engine": "Blink",
+        "engine_version": "33"
+      },
+      "34": {
+        "engine": "Blink",
+        "engine_version": "34"
+      },
+      "35": {
+        "engine": "Blink",
+        "engine_version": "35"
+      },
+      "36": {
+        "engine": "Blink",
+        "engine_version": "36"
+      },
+      "37": {
+        "engine": "Blink",
+        "engine_version": "37"
+      },
+      "38": {
+        "engine": "Blink",
+        "engine_version": "38"
+      },
+      "39": {
+        "engine": "Blink",
+        "engine_version": "39"
+      },
+      "40": {
+        "engine": "Blink",
+        "engine_version": "40"
+      },
+      "41": {
+        "engine": "Blink",
+        "engine_version": "41"
+      },
+      "42": {
+        "engine": "Blink",
+        "engine_version": "42"
+      },
+      "43": {
+        "engine": "Blink",
+        "engine_version": "43"
+      },
+      "44": {
+        "engine": "Blink",
+        "engine_version": "44"
+      },
+      "45": {
+        "engine": "Blink",
+        "engine_version": "45"
+      },
+      "46": {
+        "engine": "Blink",
+        "engine_version": "46"
+      },
+      "47": {
+        "engine": "Blink",
+        "engine_version": "47"
+      },
+      "48": {
+        "engine": "Blink",
+        "engine_version": "48"
+      },
+      "49": {
+        "engine": "Blink",
+        "engine_version": "49"
+      },
+      "50": {
+        "engine": "Blink",
+        "engine_version": "50"
+      },
+      "51": {
+        "engine": "Blink",
+        "engine_version": "51"
+      },
+      "52": {
+        "engine": "Blink",
+        "engine_version": "52"
+      },
+      "53": {
+        "engine": "Blink",
+        "engine_version": "53"
+      },
+      "54": {
+        "engine": "Blink",
+        "engine_version": "54"
+      },
+      "55": {
+        "engine": "Blink",
+        "engine_version": "55"
+      },
+      "56": {
+        "engine": "Blink",
+        "engine_version": "56"
+      },
+      "57": {
+        "engine": "Blink",
+        "engine_version": "57"
+      },
+      "58": {
+        "engine": "Blink",
+        "engine_version": "58"
+      },
+      "59": {
+        "engine": "Blink",
+        "engine_version": "59"
+      },
+      "60": {
+        "engine": "Blink",
+        "engine_version": "60"
+      },
+      "61": {
+        "engine": "Blink",
+        "engine_version": "61"
+      },
+      "62": {
+        "engine": "Blink",
+        "engine_version": "62"
+      },
+      "63": {
+        "engine": "Blink",
+        "engine_version": "63"
+      },
+      "64": {
+        "engine": "Blink",
+        "engine_version": "64"
+      },
+      "65": {
+        "engine": "Blink",
+        "engine_version": "65"
+      },
+      "66": {
+        "engine": "Blink",
+        "engine_version": "66"
+      },
+      "67": {
+        "engine": "Blink",
+        "engine_version": "67"
+      },
+      "68": {
+        "engine": "Blink",
+        "engine_version": "68"
+      },
+      "69": {
+        "engine": "Blink",
+        "engine_version": "69"
+      },
+      "70": {
+        "engine": "Blink",
+        "engine_version": "70"
+      },
+      "71": {
+        "engine": "Blink",
+        "engine_version": "71"
+      },
+      "72": {
+        "engine": "Blink",
+        "engine_version": "72"
+      },
+      "73": {
+        "engine": "Blink",
+        "engine_version": "73"
+      },
+      "74": {
+        "engine": "Blink",
+        "engine_version": "74"
+      },
+      "75": {
+        "engine": "Blink",
+        "engine_version": "75"
+      },
+      "76": {
+        "engine": "Blink",
+        "engine_version": "76"
+      },
+      "77": {
+        "engine": "Blink",
+        "engine_version": "77"
+      },
+      "78": {
+        "engine": "Blink",
+        "engine_version": "78"
+      },
+      "79": {
+        "engine": "Blink",
+        "engine_version": "79"
+      },
+      "80": {
+        "engine": "Blink",
+        "engine_version": "80"
+      },
+      "81": {
+        "engine": "Blink",
+        "engine_version": "81"
+      },
+      "83": {
+        "engine": "Blink",
+        "engine_version": "83"
+      },
+      "84": {
+        "engine": "Blink",
+        "engine_version": "84"
+      },
+      "85": {
+        "engine": "Blink",
+        "engine_version": "85"
+      },
+      "86": {
+        "engine": "Blink",
+        "engine_version": "86"
+      },
+      "87": {
+        "engine": "Blink",
+        "engine_version": "87"
+      },
+      "88": {
+        "engine": "Blink",
+        "engine_version": "88"
+      },
+      "89": {
+        "engine": "Blink",
+        "engine_version": "89"
+      },
+      "90": {
+        "engine": "Blink",
+        "engine_version": "90"
+      },
+      "91": {
+        "engine": "Blink",
+        "engine_version": "91"
+      },
+      "92": {
+        "engine": "Blink",
+        "engine_version": "92"
+      },
+      "93": {
+        "engine": "Blink",
+        "engine_version": "93"
+      },
+      "94": {
+        "engine": "Blink",
+        "engine_version": "94"
+      },
+      "95": {
+        "engine": "Blink",
+        "engine_version": "95"
+      },
+      "96": {
+        "engine": "Blink",
+        "engine_version": "96"
+      },
+      "97": {
+        "engine": "Blink",
+        "engine_version": "97"
+      },
+      "98": {
+        "engine": "Blink",
+        "engine_version": "98"
+      },
+      "99": {
+        "engine": "Blink",
+        "engine_version": "99"
+      }
+    },
+    "edge": {
+      "100": {
+        "engine": "Blink",
+        "engine_version": "100"
+      },
+      "101": {
+        "engine": "Blink",
+        "engine_version": "101"
+      },
+      "102": {
+        "engine": "Blink",
+        "engine_version": "102"
+      },
+      "103": {
+        "engine": "Blink",
+        "engine_version": "103"
+      },
+      "104": {
+        "engine": "Blink",
+        "engine_version": "104"
+      },
+      "105": {
+        "engine": "Blink",
+        "engine_version": "105"
+      },
+      "106": {
+        "engine": "Blink",
+        "engine_version": "106"
+      },
+      "107": {
+        "engine": "Blink",
+        "engine_version": "107"
+      },
+      "108": {
+        "engine": "Blink",
+        "engine_version": "108"
+      },
+      "109": {
+        "engine": "Blink",
+        "engine_version": "109"
+      },
+      "110": {
+        "engine": "Blink",
+        "engine_version": "110"
+      },
+      "111": {
+        "engine": "Blink",
+        "engine_version": "111"
+      },
+      "112": {
+        "engine": "Blink",
+        "engine_version": "112"
+      },
+      "113": {
+        "engine": "Blink",
+        "engine_version": "113"
+      },
+      "114": {
+        "engine": "Blink",
+        "engine_version": "114"
+      },
+      "115": {
+        "engine": "Blink",
+        "engine_version": "115"
+      },
+      "116": {
+        "engine": "Blink",
+        "engine_version": "116"
+      },
+      "117": {
+        "engine": "Blink",
+        "engine_version": "117"
+      },
+      "118": {
+        "engine": "Blink",
+        "engine_version": "118"
+      },
+      "119": {
+        "engine": "Blink",
+        "engine_version": "119"
+      },
+      "12": {
+        "engine": "EdgeHTML",
+        "engine_version": "12"
+      },
+      "120": {
+        "engine": "Blink",
+        "engine_version": "120"
+      },
+      "121": {
+        "engine": "Blink",
+        "engine_version": "121"
+      },
+      "122": {
+        "engine": "Blink",
+        "engine_version": "122"
+      },
+      "123": {
+        "engine": "Blink",
+        "engine_version": "123"
+      },
+      "124": {
+        "engine": "Blink",
+        "engine_version": "124"
+      },
+      "125": {
+        "engine": "Blink",
+        "engine_version": "125"
+      },
+      "126": {
+        "engine": "Blink",
+        "engine_version": "126"
+      },
+      "127": {
+        "engine": "Blink",
+        "engine_version": "127"
+      },
+      "128": {
+        "engine": "Blink",
+        "engine_version": "128"
+      },
+      "129": {
+        "engine": "Blink",
+        "engine_version": "129"
+      },
+      "13": {
+        "engine": "EdgeHTML",
+        "engine_version": "13"
+      },
+      "130": {
+        "engine": "Blink",
+        "engine_version": "130"
+      },
+      "131": {
+        "engine": "Blink",
+        "engine_version": "131"
+      },
+      "132": {
+        "engine": "Blink",
+        "engine_version": "132"
+      },
+      "133": {
+        "engine": "Blink",
+        "engine_version": "133"
+      },
+      "134": {
+        "engine": "Blink",
+        "engine_version": "134"
+      },
+      "135": {
+        "engine": "Blink",
+        "engine_version": "135"
+      },
+      "136": {
+        "engine": "Blink",
+        "engine_version": "136"
+      },
+      "137": {
+        "engine": "Blink",
+        "engine_version": "137"
+      },
+      "138": {
+        "engine": "Blink",
+        "engine_version": "138"
+      },
+      "139": {
+        "engine": "Blink",
+        "engine_version": "139"
+      },
+      "14": {
+        "engine": "EdgeHTML",
+        "engine_version": "14"
+      },
+      "140": {
+        "engine": "Blink",
+        "engine_version": "140"
+      },
+      "141": {
+        "engine": "Blink",
+        "engine_version": "141"
+      },
+      "142": {
+        "engine": "Blink",
+        "engine_version": "142"
+      },
+      "143": {
+        "engine": "Blink",
+        "engine_version": "143"
+      },
+      "144": {
+        "engine": "Blink",
+        "engine_version": "144"
+      },
+      "145": {
+        "engine": "Blink",
+        "engine_version": "145"
+      },
+      "146": {
+        "engine": "Blink",
+        "engine_version": "146"
+      },
+      "147": {
+        "engine": "Blink",
+        "engine_version": "147"
+      },
+      "148": {
+        "engine": "Blink",
+        "engine_version": "148"
+      },
+      "149": {
+        "engine": "Blink",
+        "engine_version": "149"
+      },
+      "15": {
+        "engine": "EdgeHTML",
+        "engine_version": "15"
+      },
+      "150": {
+        "engine": "Blink",
+        "engine_version": "150"
+      },
+      "151": {
+        "engine": "Blink",
+        "engine_version": "151"
+      },
+      "152": {
+        "engine": "Blink",
+        "engine_version": "152"
+      },
+      "153": {
+        "engine": "Blink",
+        "engine_version": "153"
+      },
+      "154": {
+        "engine": "Blink",
+        "engine_version": "154"
+      },
+      "155": {
+        "engine": "Blink",
+        "engine_version": "155"
+      },
+      "156": {
+        "engine": "Blink",
+        "engine_version": "156"
+      },
+      "157": {
+        "engine": "Blink",
+        "engine_version": "157"
+      },
+      "158": {
+        "engine": "Blink",
+        "engine_version": "158"
+      },
+      "159": {
+        "engine": "Blink",
+        "engine_version": "159"
+      },
+      "16": {
+        "engine": "EdgeHTML",
+        "engine_version": "16"
+      },
+      "160": {
+        "engine": "Blink",
+        "engine_version": "160"
+      },
+      "161": {
+        "engine": "Blink",
+        "engine_version": "161"
+      },
+      "17": {
+        "engine": "EdgeHTML",
+        "engine_version": "17"
+      },
+      "18": {
+        "engine": "EdgeHTML",
+        "engine_version": "18"
+      },
+      "79": {
+        "engine": "Blink",
+        "engine_version": "79"
+      },
+      "80": {
+        "engine": "Blink",
+        "engine_version": "80"
+      },
+      "81": {
+        "engine": "Blink",
+        "engine_version": "81"
+      },
+      "83": {
+        "engine": "Blink",
+        "engine_version": "83"
+      },
+      "84": {
+        "engine": "Blink",
+        "engine_version": "84"
+      },
+      "85": {
+        "engine": "Blink",
+        "engine_version": "85"
+      },
+      "86": {
+        "engine": "Blink",
+        "engine_version": "86"
+      },
+      "87": {
+        "engine": "Blink",
+        "engine_version": "87"
+      },
+      "88": {
+        "engine": "Blink",
+        "engine_version": "88"
+      },
+      "89": {
+        "engine": "Blink",
+        "engine_version": "89"
+      },
+      "90": {
+        "engine": "Blink",
+        "engine_version": "90"
+      },
+      "91": {
+        "engine": "Blink",
+        "engine_version": "91"
+      },
+      "92": {
+        "engine": "Blink",
+        "engine_version": "92"
+      },
+      "93": {
+        "engine": "Blink",
+        "engine_version": "93"
+      },
+      "94": {
+        "engine": "Blink",
+        "engine_version": "94"
+      },
+      "95": {
+        "engine": "Blink",
+        "engine_version": "95"
+      },
+      "96": {
+        "engine": "Blink",
+        "engine_version": "96"
+      },
+      "97": {
+        "engine": "Blink",
+        "engine_version": "97"
+      },
+      "98": {
+        "engine": "Blink",
+        "engine_version": "98"
+      },
+      "99": {
+        "engine": "Blink",
+        "engine_version": "99"
+      }
+    },
+    "safari": {
+      "1": {
+        "engine": "WebKit",
+        "engine_version": "85"
+      },
+      "1.1": {
+        "engine": "WebKit",
+        "engine_version": "100"
+      },
+      "1.2": {
+        "engine": "WebKit",
+        "engine_version": "125"
+      },
+      "1.3": {
+        "engine": "WebKit",
+        "engine_version": "312"
+      },
+      "10": {
+        "engine": "WebKit",
+        "engine_version": "602.1.50"
+      },
+      "10.1": {
+        "engine": "WebKit",
+        "engine_version": "603.2.1"
+      },
+      "11": {
+        "engine": "WebKit",
+        "engine_version": "604.2.4"
+      },
+      "11.1": {
+        "engine": "WebKit",
+        "engine_version": "605.1.33"
+      },
+      "12": {
+        "engine": "WebKit",
+        "engine_version": "606.1.36"
+      },
+      "12.1": {
+        "engine": "WebKit",
+        "engine_version": "607.1.40"
+      },
+      "13": {
+        "engine": "WebKit",
+        "engine_version": "608.2.11"
+      },
+      "13.1": {
+        "engine": "WebKit",
+        "engine_version": "609.1.20"
+      },
+      "14": {
+        "engine": "WebKit",
+        "engine_version": "610.1.28"
+      },
+      "14.1": {
+        "engine": "WebKit",
+        "engine_version": "611.1.21"
+      },
+      "15": {
+        "engine": "WebKit",
+        "engine_version": "612.1.27"
+      },
+      "15.1": {
+        "engine": "WebKit",
+        "engine_version": "612.2.9"
+      },
+      "15.2": {
+        "engine": "WebKit",
+        "engine_version": "612.3.6"
+      },
+      "15.3": {
+        "engine": "WebKit",
+        "engine_version": "612.4.9"
+      },
+      "15.4": {
+        "engine": "WebKit",
+        "engine_version": "613.1.17"
+      },
+      "15.5": {
+        "engine": "WebKit",
+        "engine_version": "613.2.7"
+      },
+      "15.6": {
+        "engine": "WebKit",
+        "engine_version": "613.3.9"
+      },
+      "16": {
+        "engine": "WebKit",
+        "engine_version": "614.1.25"
+      },
+      "16.1": {
+        "engine": "WebKit",
+        "engine_version": "614.2.9"
+      },
+      "16.2": {
+        "engine": "WebKit",
+        "engine_version": "614.3.7"
+      },
+      "16.3": {
+        "engine": "WebKit",
+        "engine_version": "614.4.6"
+      },
+      "16.4": {
+        "engine": "WebKit",
+        "engine_version": "615.1.26"
+      },
+      "16.5": {
+        "engine": "WebKit",
+        "engine_version": "615.2.9"
+      },
+      "16.6": {
+        "engine": "WebKit",
+        "engine_version": "615.3.12"
+      },
+      "17": {
+        "engine": "WebKit",
+        "engine_version": "616.1.27"
+      },
+      "17.1": {
+        "engine": "WebKit",
+        "engine_version": "616.2.9"
+      },
+      "17.2": {
+        "engine": "WebKit",
+        "engine_version": "617.1.17"
+      },
+      "17.3": {
+        "engine": "WebKit",
+        "engine_version": "617.2.4"
+      },
+      "17.4": {
+        "engine": "WebKit",
+        "engine_version": "618.1.15"
+      },
+      "17.5": {
+        "engine": "WebKit",
+        "engine_version": "618.2.12"
+      },
+      "17.6": {
+        "engine": "WebKit",
+        "engine_version": "618.3.11"
+      },
+      "18": {
+        "engine": "WebKit",
+        "engine_version": "619.1.26"
+      },
+      "18.1": {
+        "engine": "WebKit",
+        "engine_version": "619.2.8"
+      },
+      "18.2": {
+        "engine": "WebKit",
+        "engine_version": "620.1.16"
+      },
+      "18.3": {
+        "engine": "WebKit",
+        "engine_version": "620.2.4"
+      },
+      "18.4": {
+        "engine": "WebKit",
+        "engine_version": "621.1.15"
+      },
+      "18.5": {
+        "engine": "WebKit",
+        "engine_version": "621.2.5"
+      },
+      "18.6": {
+        "engine": "WebKit",
+        "engine_version": "621.3.11"
+      },
+      "2": {
+        "engine": "WebKit",
+        "engine_version": "412"
+      },
+      "26": {
+        "engine": "WebKit",
+        "engine_version": "622.1.22"
+      },
+      "26.1": {
+        "engine": "WebKit",
+        "engine_version": "622.2.11"
+      },
+      "26.2": {
+        "engine": "WebKit",
+        "engine_version": "623.1.14"
+      },
+      "26.3": {
+        "engine": "WebKit",
+        "engine_version": "623.2.7"
+      },
+      "26.4": {
+        "engine": "WebKit",
+        "engine_version": "624.1.16"
+      },
+      "26.5": {
+        "engine": "WebKit",
+        "engine_version": "624.2.5"
+      },
+      "26.6": {
+        "engine": "WebKit",
+        "engine_version": "624.4.5"
+      },
+      "27": {
+        "engine": "WebKit",
+        "engine_version": "625.1.29"
+      },
+      "27.1": {
+        "engine": "WebKit",
+        "engine_version": "625.1.29"
+      },
+      "27.2": {
+        "engine": "WebKit",
+        "engine_version": "625.2.8"
+      },
+      "27.3": {
+        "engine": "WebKit",
+        "engine_version": "626.1.29"
+      },
+      "3": {
+        "engine": "WebKit",
+        "engine_version": "523.10"
+      },
+      "3.1": {
+        "engine": "WebKit",
+        "engine_version": "525.13"
+      },
+      "4": {
+        "engine": "WebKit",
+        "engine_version": "530.17"
+      },
+      "5": {
+        "engine": "WebKit",
+        "engine_version": "533.16"
+      },
+      "5.1": {
+        "engine": "WebKit",
+        "engine_version": "534.48"
+      },
+      "6": {
+        "engine": "WebKit",
+        "engine_version": "536.25"
+      },
+      "7": {
+        "engine": "WebKit",
+        "engine_version": "537.71"
+      },
+      "8": {
+        "engine": "WebKit",
+        "engine_version": "538.35"
+      },
+      "9": {
+        "engine": "WebKit",
+        "engine_version": "601.1.56"
+      },
+      "9.1": {
+        "engine": "WebKit",
+        "engine_version": "601.5.17"
+      }
+    },
+    "safari_ios": {
+      "1": {
+        "engine": "WebKit",
+        "engine_version": "522.11"
+      },
+      "10": {
+        "engine": "WebKit",
+        "engine_version": "602.1.50"
+      },
+      "10.3": {
+        "engine": "WebKit",
+        "engine_version": "603.2.1"
+      },
+      "11": {
+        "engine": "WebKit",
+        "engine_version": "604.2.4"
+      },
+      "11.3": {
+        "engine": "WebKit",
+        "engine_version": "605.1.33"
+      },
+      "12": {
+        "engine": "WebKit",
+        "engine_version": "606.1.36"
+      },
+      "12.2": {
+        "engine": "WebKit",
+        "engine_version": "607.1.40"
+      },
+      "13": {
+        "engine": "WebKit",
+        "engine_version": "608.2.11"
+      },
+      "13.4": {
+        "engine": "WebKit",
+        "engine_version": "609.1.20"
+      },
+      "14": {
+        "engine": "WebKit",
+        "engine_version": "610.1.28"
+      },
+      "14.5": {
+        "engine": "WebKit",
+        "engine_version": "611.1.21"
+      },
+      "15": {
+        "engine": "WebKit",
+        "engine_version": "612.1.27"
+      },
+      "15.1": {
+        "engine": "WebKit",
+        "engine_version": "612.2.9"
+      },
+      "15.2": {
+        "engine": "WebKit",
+        "engine_version": "612.3.6"
+      },
+      "15.3": {
+        "engine": "WebKit",
+        "engine_version": "612.4.9"
+      },
+      "15.4": {
+        "engine": "WebKit",
+        "engine_version": "613.1.17"
+      },
+      "15.5": {
+        "engine": "WebKit",
+        "engine_version": "613.2.7"
+      },
+      "15.6": {
+        "engine": "WebKit",
+        "engine_version": "613.3.9"
+      },
+      "16": {
+        "engine": "WebKit",
+        "engine_version": "614.1.25"
+      },
+      "16.1": {
+        "engine": "WebKit",
+        "engine_version": "614.2.9"
+      },
+      "16.2": {
+        "engine": "WebKit",
+        "engine_version": "614.3.7"
+      },
+      "16.3": {
+        "engine": "WebKit",
+        "engine_version": "614.4.6"
+      },
+      "16.4": {
+        "engine": "WebKit",
+        "engine_version": "615.1.26"
+      },
+      "16.5": {
+        "engine": "WebKit",
+        "engine_version": "615.2.9"
+      },
+      "16.6": {
+        "engine": "WebKit",
+        "engine_version": "615.3.12"
+      },
+      "17": {
+        "engine": "WebKit",
+        "engine_version": "616.1.27"
+      },
+      "17.1": {
+        "engine": "WebKit",
+        "engine_version": "616.2.9"
+      },
+      "17.2": {
+        "engine": "WebKit",
+        "engine_version": "617.1.17"
+      },
+      "17.3": {
+        "engine": "WebKit",
+        "engine_version": "617.2.4"
+      },
+      "17.4": {
+        "engine": "WebKit",
+        "engine_version": "618.1.15"
+      },
+      "17.5": {
+        "engine": "WebKit",
+        "engine_version": "618.2.12"
+      },
+      "17.6": {
+        "engine": "WebKit",
+        "engine_version": "618.3.11"
+      },
+      "18": {
+        "engine": "WebKit",
+        "engine_version": "619.1.26"
+      },
+      "18.1": {
+        "engine": "WebKit",
+        "engine_version": "619.2.8"
+      },
+      "18.2": {
+        "engine": "WebKit",
+        "engine_version": "620.1.16"
+      },
+      "18.3": {
+        "engine": "WebKit",
+        "engine_version": "620.2.4"
+      },
+      "18.4": {
+        "engine": "WebKit",
+        "engine_version": "621.1.15"
+      },
+      "18.5": {
+        "engine": "WebKit",
+        "engine_version": "621.2.5"
+      },
+      "18.6": {
+        "engine": "WebKit",
+        "engine_version": "621.3.11"
+      },
+      "2": {
+        "engine": "WebKit",
+        "engine_version": "525.18"
+      },
+      "26": {
+        "engine": "WebKit",
+        "engine_version": "622.1.22"
+      },
+      "26.1": {
+        "engine": "WebKit",
+        "engine_version": "622.2.11"
+      },
+      "26.2": {
+        "engine": "WebKit",
+        "engine_version": "623.1.14"
+      },
+      "26.3": {
+        "engine": "WebKit",
+        "engine_version": "623.2.7"
+      },
+      "26.4": {
+        "engine": "WebKit",
+        "engine_version": "624.1.16"
+      },
+      "26.5": {
+        "engine": "WebKit",
+        "engine_version": "624.2.5"
+      },
+      "26.6": {
+        "engine": "WebKit",
+        "engine_version": "624.4.5"
+      },
+      "27": {
+        "engine": "WebKit",
+        "engine_version": "625.1.29"
+      },
+      "27.1": {
+        "engine": "WebKit",
+        "engine_version": "625.1.29"
+      },
+      "27.2": {
+        "engine": "WebKit",
+        "engine_version": "625.2.8"
+      },
+      "27.3": {
+        "engine": "WebKit",
+        "engine_version": "626.1.29"
+      },
+      "3": {
+        "engine": "WebKit",
+        "engine_version": "528.18"
+      },
+      "3.2": {
+        "engine": "WebKit",
+        "engine_version": "531.21"
+      },
+      "4": {
+        "engine": "WebKit",
+        "engine_version": "532.9"
+      },
+      "4.2": {
+        "engine": "WebKit",
+        "engine_version": "533.17"
+      },
+      "5": {
+        "engine": "WebKit",
+        "engine_version": "534.46"
+      },
+      "6": {
+        "engine": "WebKit",
+        "engine_version": "536.26"
+      },
+      "7": {
+        "engine": "WebKit",
+        "engine_version": "537.51"
+      },
+      "8": {
+        "engine": "WebKit",
+        "engine_version": "600.1.4"
+      },
+      "9": {
+        "engine": "WebKit",
+        "engine_version": "601.1.56"
+      },
+      "9.3": {
+        "engine": "WebKit",
+        "engine_version": "601.5.17"
+      }
+    },
+    "samsunginternet_android": {
+      "1.0": {
+        "engine": "WebKit",
+        "engine_version": "535.19"
+      },
+      "1.5": {
+        "engine": "Blink",
+        "engine_version": "28"
+      },
+      "1.6": {
+        "engine": "Blink",
+        "engine_version": "28"
+      },
+      "10.0": {
+        "engine": "Blink",
+        "engine_version": "71"
+      },
+      "10.2": {
+        "engine": "Blink",
+        "engine_version": "71"
+      },
+      "11.0": {
+        "engine": "Blink",
+        "engine_version": "75"
+      },
+      "11.2": {
+        "engine": "Blink",
+        "engine_version": "75"
+      },
+      "12.0": {
+        "engine": "Blink",
+        "engine_version": "79"
+      },
+      "12.1": {
+        "engine": "Blink",
+        "engine_version": "79"
+      },
+      "13.0": {
+        "engine": "Blink",
+        "engine_version": "83"
+      },
+      "13.2": {
+        "engine": "Blink",
+        "engine_version": "83"
+      },
+      "14.0": {
+        "engine": "Blink",
+        "engine_version": "87"
+      },
+      "14.2": {
+        "engine": "Blink",
+        "engine_version": "87"
+      },
+      "15.0": {
+        "engine": "Blink",
+        "engine_version": "90"
+      },
+      "16.0": {
+        "engine": "Blink",
+        "engine_version": "92"
+      },
+      "16.2": {
+        "engine": "Blink",
+        "engine_version": "92"
+      },
+      "17.0": {
+        "engine": "Blink",
+        "engine_version": "96"
+      },
+      "18.0": {
+        "engine": "Blink",
+        "engine_version": "99"
+      },
+      "18.1": {
+        "engine": "Blink",
+        "engine_version": "99"
+      },
+      "19.0": {
+        "engine": "Blink",
+        "engine_version": "102"
+      },
+      "19.1": {
+        "engine": "Blink",
+        "engine_version": "102"
+      },
+      "2.0": {
+        "engine": "Blink",
+        "engine_version": "34"
+      },
+      "2.1": {
+        "engine": "Blink",
+        "engine_version": "34"
+      },
+      "20.0": {
+        "engine": "Blink",
+        "engine_version": "106"
+      },
+      "21.0": {
+        "engine": "Blink",
+        "engine_version": "110"
+      },
+      "22.0": {
+        "engine": "Blink",
+        "engine_version": "111"
+      },
+      "23.0": {
+        "engine": "Blink",
+        "engine_version": "115"
+      },
+      "24.0": {
+        "engine": "Blink",
+        "engine_version": "117"
+      },
+      "25.0": {
+        "engine": "Blink",
+        "engine_version": "121"
+      },
+      "26.0": {
+        "engine": "Blink",
+        "engine_version": "122"
+      },
+      "27.0": {
+        "engine": "Blink",
+        "engine_version": "125"
+      },
+      "28.0": {
+        "engine": "Blink",
+        "engine_version": "130"
+      },
+      "29.0": {
+        "engine": "Blink",
+        "engine_version": "136"
+      },
+      "3.0": {
+        "engine": "Blink",
+        "engine_version": "38"
+      },
+      "3.2": {
+        "engine": "Blink",
+        "engine_version": "38"
+      },
+      "30.0": {
+        "engine": "Blink",
+        "engine_version": "143"
+      },
+      "31.0": {
+        "engine": "Blink",
+        "engine_version": "148"
+      },
+      "4.0": {
+        "engine": "Blink",
+        "engine_version": "44"
+      },
+      "4.2": {
+        "engine": "Blink",
+        "engine_version": "44"
+      },
+      "5.0": {
+        "engine": "Blink",
+        "engine_version": "51"
+      },
+      "5.2": {
+        "engine": "Blink",
+        "engine_version": "51"
+      },
+      "5.4": {
+        "engine": "Blink",
+        "engine_version": "51"
+      },
+      "6.0": {
+        "engine": "Blink",
+        "engine_version": "56"
+      },
+      "6.2": {
+        "engine": "Blink",
+        "engine_version": "56"
+      },
+      "6.4": {
+        "engine": "Blink",
+        "engine_version": "56"
+      },
+      "7.0": {
+        "engine": "Blink",
+        "engine_version": "59"
+      },
+      "7.2": {
+        "engine": "Blink",
+        "engine_version": "59"
+      },
+      "7.4": {
+        "engine": "Blink",
+        "engine_version": "59"
+      },
+      "8.0": {
+        "engine": "Blink",
+        "engine_version": "63"
+      },
+      "8.2": {
+        "engine": "Blink",
+        "engine_version": "63"
+      },
+      "9.0": {
+        "engine": "Blink",
+        "engine_version": "67"
+      },
+      "9.2": {
+        "engine": "Blink",
+        "engine_version": "67"
+      },
+      "9.4": {
+        "engine": "Blink",
+        "engine_version": "67"
+      }
+    }
+  }
+}

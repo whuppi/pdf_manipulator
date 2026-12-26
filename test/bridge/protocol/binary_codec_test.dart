@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart';
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/pdf_validation_issue.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -271,6 +272,79 @@ void main() {
       );
     });
 
+    test('kind 10 font missing carries the op and the query', () {
+      expect(
+        () => decodeResponse(
+          _buildErrorResponse(
+            10,
+            'no font',
+            extra: {
+              'op': 'convertToPdfA',
+              'fontName': 'Brand Sans',
+              'bold': true,
+              'italic': false,
+              'sampleText': 'abc',
+            },
+          ),
+        ),
+        throwsA(
+          isA<PdfFontMissing>()
+              .having((e) => e.op, 'op', 'convertToPdfA')
+              .having(
+                (e) => e.query,
+                'query',
+                const PdfFontQuery(
+                  fontName: 'Brand Sans',
+                  isBold: true,
+                  sampleText: 'abc',
+                ),
+              ),
+        ),
+      );
+    });
+
+    test('kind 12 font not embeddable carries the op, font and reason', () {
+      expect(
+        () => decodeResponse(
+          _buildErrorResponse(
+            12,
+            'no',
+            extra: {
+              'op': 'flattenForms',
+              'fontName': 'Brand Sans',
+              'reason': 'its licence forbids embedding it in a file',
+            },
+          ),
+        ),
+        throwsA(
+          isA<PdfFontNotEmbeddable>()
+              .having((e) => e.op, 'op', 'flattenForms')
+              .having((e) => e.fontName, 'fontName', 'Brand Sans')
+              .having((e) => e.reason, 'reason', contains('forbids')),
+        ),
+      );
+    });
+
+    test('kind 11 PDF/A refused carries the issues', () {
+      expect(
+        () => decodeResponse(
+          _buildErrorResponse(
+            11,
+            'refused',
+            extra: {
+              'issues': ['one', 'two'],
+            },
+          ),
+        ),
+        throwsA(
+          isA<PdfAConversionRefused>().having((e) => e.issues, 'issues', const [
+            PdfValidationIssue(message: 'one'),
+            PdfValidationIssue(message: 'two'),
+          ]),
+        ),
+      );
+    });
+
     test('unknown kind falls back to PdfEngineFailed', () {
       expect(
         () => decodeResponse(_buildErrorResponse(200, 'mystery')),
@@ -505,6 +579,14 @@ void _addValue(BytesBuilder buf, Object value) {
       for (final n in v) {
         final bd = ByteData(4)..setInt32(0, n, Endian.little);
         buf.add(bd.buffer.asUint8List());
+      }
+    case final List<String> v:
+      buf.addByte(9);
+      _addU32(buf, v.length);
+      for (final s in v) {
+        final sb = utf8.encode(s);
+        _addU32(buf, sb.length);
+        buf.add(sb);
       }
     case final List<Map<String, Object?>> v:
       buf.addByte(10);

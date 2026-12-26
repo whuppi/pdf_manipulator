@@ -21,7 +21,7 @@ cd "$(dirname "$0")/.."
 
 status=0
 for dir in vendor/pdf_oxide vendor/tiny_skia vendor/ttf_parser; do
-[ -d "$dir" ] || continue
+[ -d "$dir" ] || { echo "$dir is missing: git submodule update --init" >&2; exit 1; }
 
 git -C "$dir" ls-files --cached --others --exclude-standard -z \
   | python3 -I -c '

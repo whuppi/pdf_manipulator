@@ -12,7 +12,7 @@
 /// final doc = await pdf.open(PdfInput(source));
 /// print('${doc.pageCount} pages');
 /// final text = await doc.text();
-/// final hits = await doc.search('hello');
+/// final found = await doc.search('hello');
 /// await doc.dispose();
 ///
 /// // One-call operations
@@ -37,6 +37,8 @@ export 'src/types/pdf_config.dart';
 export 'src/types/pdf_document_info.dart';
 export 'src/types/pdf_enums.dart';
 export 'src/types/pdf_field_scripts.dart';
+export 'src/types/pdf_fonts.dart'
+    show PdfFont, PdfFontFamily, PdfFonts, PdfStandardFonts;
 export 'src/types/pdf_form_field.dart';
 export 'src/types/pdf_image_info.dart';
 export 'src/types/pdf_image_page.dart' show PdfImagePage, PdfImagePageSize;
@@ -48,6 +50,7 @@ export 'src/types/pdf_link.dart' show PdfLink, PdfMarkup;
 export 'src/types/pdf_matrix.dart';
 export 'src/types/pdf_metadata.dart';
 export 'src/types/pdf_page_info.dart';
+export 'src/types/pdf_pdfa_conversion_report.dart';
 export 'src/types/pdf_page_size.dart' show PdfPageSize;
 export 'src/types/pdf_pages.dart' show PdfPageOrder, PdfPages;
 export 'src/types/pdf_params.dart'
@@ -69,8 +72,16 @@ export 'src/types/pdf_radio_option.dart';
 export 'src/types/pdf_rect.dart';
 export 'src/types/pdf_redaction_overlay.dart' show PdfRedactionOverlay;
 export 'src/types/pdf_redaction_report.dart';
+export 'src/types/pdf_sanitize_category.dart';
+export 'src/types/pdf_sanitize_report.dart';
+export 'src/types/pdf_unredacted_part.dart';
 export 'src/types/pdf_render.dart'
-    show PdfRenderFormat, PdfRenderSize, PdfRenderedPage;
+    show
+        PdfRenderFormat,
+        PdfRenderSize,
+        PdfRenderTarget,
+        PdfRenderedPage,
+        PdfSubstitutedFont;
 export 'src/types/pdf_search_hit.dart';
 export 'src/types/pdf_signature.dart';
 export 'src/types/pdf_split.dart' show PdfSplitPart, PdfSplitRule;
@@ -78,6 +89,7 @@ export 'src/types/pdf_stroke.dart';
 export 'src/types/pdf_table.dart';
 export 'src/types/pdf_task.dart' show PdfTask;
 export 'src/types/pdf_text_style.dart';
+export 'src/types/pdf_validation_issue.dart';
 export 'src/types/pdf_xfa_info.dart';
 
 // Ready-made sources & sinks. Memory-backed helpers ship here (pure

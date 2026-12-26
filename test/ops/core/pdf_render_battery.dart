@@ -86,6 +86,7 @@ void registerRenderTests(Pdf Function() createPdf) {
   group('render', () {
     test('the default size is 150 dpi: a letter page is 1275 x 1650', () async {
       final doc = await createPdf().open(PdfInput(src(letterPdf)));
+      addTearDown(doc.dispose);
       final pages = await renderToMemory(doc, pages: const PdfPages.single(0));
       expect(pages.single.width, 1275);
       expect(pages.single.height, 1650);
@@ -96,6 +97,7 @@ void registerRenderTests(Pdf Function() createPdf) {
 
     test('dpi and fit size the page from the page box', () async {
       final doc = await createPdf().open(PdfInput(src(letterPdf)));
+      addTearDown(doc.dispose);
       Future<RenderedBytes> one(PdfRenderSize size) async =>
           (await renderToMemory(
             doc,
@@ -124,6 +126,7 @@ void registerRenderTests(Pdf Function() createPdf) {
 
     test('bitmap returns the page as a PNG of the stated size', () async {
       final doc = await createPdf().open(PdfInput(src(letterPdf)));
+      addTearDown(doc.dispose);
       final bitmap = await doc.bitmap(0, size: const PdfRenderSize.dpi(72));
       expect(bitmap.page, 0);
       expect((bitmap.width, bitmap.height), (612, 792));
@@ -156,6 +159,7 @@ void registerRenderTests(Pdf Function() createPdf) {
       'rgba rows are the PNG decoded: straight alpha, top to bottom',
       () async {
         final doc = await createPdf().open(PdfInput(src(fTwoPageMarkers)));
+        addTearDown(doc.dispose);
         const size = PdfRenderSize.fit(maxWidth: 220, maxHeight: 220);
         final png = await renderToMemory(
           doc,
@@ -166,7 +170,7 @@ void registerRenderTests(Pdf Function() createPdf) {
           doc,
           pages: const PdfPages.single(0),
           size: size,
-          format: PdfRenderFormat.rgba,
+          format: const PdfRenderFormat.rgba(),
         );
         final bitmap = _decode(png.single.data);
         expect(
@@ -188,11 +192,12 @@ void registerRenderTests(Pdf Function() createPdf) {
 
     test('a blank page is white in every pixel, alpha opaque', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       final rgba = await renderToMemory(
         doc,
         pages: const PdfPages.single(0),
         size: const PdfRenderSize.dpi(36),
-        format: PdfRenderFormat.rgba,
+        format: const PdfRenderFormat.rgba(),
       );
       expect(rgba.single.data.every((b) => b == 255), isTrue);
       await doc.dispose();
@@ -200,9 +205,10 @@ void registerRenderTests(Pdf Function() createPdf) {
 
     test('the factory sees the size before any byte is written', () async {
       final doc = await createPdf().open(PdfInput(src(fThreePageMarkers)));
+      addTearDown(doc.dispose);
       final journal = <String>[];
       final sinks = <_JournalSink>[];
-      final seen = <PdfRenderedPage>[];
+      final seen = <PdfRenderTarget>[];
       final pages = await doc.render(
         (page) {
           seen.add(page);
@@ -214,7 +220,12 @@ void registerRenderTests(Pdf Function() createPdf) {
         pages: const PdfPages.all(),
         size: const PdfRenderSize.fit(maxWidth: 160, maxHeight: 160),
       );
-      expect(pages, seen);
+      // The target holds what was known before a pixel; the returned page
+      // adds what only its end knew, so the two share page and size.
+      expect(
+        pages.map((p) => (p.page, p.width, p.height)),
+        seen.map((t) => (t.page, t.width, t.height)),
+      );
       expect(pages.map((p) => p.page), [0, 1, 2]);
       for (var i = 0; i < 3; i++) {
         final firstEvent = journal.indexWhere((e) => e.startsWith('p$i '));
@@ -236,6 +247,7 @@ void registerRenderTests(Pdf Function() createPdf) {
       'every sink is closed once, after its page and in page order',
       () async {
         final doc = await createPdf().open(PdfInput(src(fThreePageMarkers)));
+        addTearDown(doc.dispose);
         final journal = <String>[];
         final sinks = <_JournalSink>[];
         await doc.render(
@@ -264,6 +276,7 @@ void registerRenderTests(Pdf Function() createPdf) {
 
     test('writes are at most 256 KiB, in order, one at a time', () async {
       final doc = await createPdf().open(PdfInput(src(letterPdf)));
+      addTearDown(doc.dispose);
       final sinks = <_JournalSink>[];
       final pages = await doc.render(
         (page) {
@@ -272,7 +285,7 @@ void registerRenderTests(Pdf Function() createPdf) {
           return sink;
         },
         pages: const PdfPages.single(0),
-        format: PdfRenderFormat.rgba,
+        format: const PdfRenderFormat.rgba(),
       );
       final sink = sinks.single;
       expect(sink.bytes.length, pages.single.width * pages.single.height * 4);
@@ -289,6 +302,7 @@ void registerRenderTests(Pdf Function() createPdf) {
       'a sink that throws ends the render with its error, sinks closed',
       () async {
         final doc = await createPdf().open(PdfInput(src(fThreePageMarkers)));
+        addTearDown(doc.dispose);
         final sinks = <_JournalSink>[];
         await expectLater(
           doc.render(
@@ -304,7 +318,7 @@ void registerRenderTests(Pdf Function() createPdf) {
             pages: const PdfPages.all(),
             size: const PdfRenderSize.fit(maxWidth: 160, maxHeight: 160),
           ),
-          throwsA(isA<_SinkBoom>()),
+          throwsA(failedBy(isA<_SinkBoom>())),
           reason: 'the caller error, not the engine echo of it',
         );
         expect(sinks, hasLength(2), reason: 'page 2 never started');
@@ -317,6 +331,7 @@ void registerRenderTests(Pdf Function() createPdf) {
 
     test('a factory that throws ends the render with its error', () async {
       final doc = await createPdf().open(PdfInput(src(fTwoPageMarkers)));
+      addTearDown(doc.dispose);
       var calls = 0;
       await expectLater(
         doc.render(
@@ -327,7 +342,7 @@ void registerRenderTests(Pdf Function() createPdf) {
           pages: const PdfPages.all(),
           size: const PdfRenderSize.fit(maxWidth: 160, maxHeight: 160),
         ),
-        throwsA(isA<_SinkBoom>()),
+        throwsA(failedBy(isA<_SinkBoom>())),
       );
       expect(calls, 1);
       await doc.dispose();
@@ -337,6 +352,7 @@ void registerRenderTests(Pdf Function() createPdf) {
       'a page past the end is PdfPageOutOfRange and opens no sink',
       () async {
         final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+        addTearDown(doc.dispose);
         var opened = 0;
         await expectLater(
           doc.render((page) {
@@ -355,6 +371,7 @@ void registerRenderTests(Pdf Function() createPdf) {
       'a cancel keeps the pages delivered and closes the page in flight',
       () async {
         final doc = await createPdf().open(PdfInput(src(fThreePageMarkers)));
+        addTearDown(doc.dispose);
         final sinks = <_JournalSink>[];
         late final PdfTask<List<PdfRenderedPage>> task;
         task = doc.render(
@@ -417,6 +434,7 @@ void registerRenderTests(Pdf Function() createPdf) {
 
     test('the factory may be async', () async {
       final doc = await createPdf().open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       final sink = MemorySink();
       await doc.render(
         (page) async {

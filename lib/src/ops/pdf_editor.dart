@@ -10,7 +10,9 @@ part of 'pdf.dart';
 
 /// A mutable PDF editor — what a [Pdf.rewrite] body edits: every edit of
 /// [PdfEdits] plus reads of the document as the edits have left it. The
-/// library saves it when the body returns.
+/// library saves it when the body returns. Each edit applies to the document
+/// as the edits before it left it; an edit made later is not touched by an
+/// earlier one.
 base class PdfEditor extends PdfEdits {
   /// Internal constructor — use [Pdf.edit] to create instances.
   @internal
@@ -91,12 +93,15 @@ base class PdfEditor extends PdfEdits {
 
   /// Lists the images placed on [page] (0-based): each one's resource
   /// [PdfImagePlacement.name], its placement [PdfImagePlacement.bounds] in points
-  /// and the full [PdfImagePlacement.transform]. The name is what
-  /// [PdfEdits.setImageBounds] takes. A page with no images returns an empty
-  /// list; a page index out of range throws [PdfPageOutOfRange]. An image
-  /// that a form XObject draws is not listed: only the images the page's own
-  /// content draws are, since those are the ones [PdfEdits.setImageBounds] can
-  /// move.
+  /// and the full [PdfImagePlacement.transform], as the edits so far have left
+  /// them. [PdfEdits.setImageBounds] takes the placement itself. A
+  /// page with no images returns an empty list; a page index out of range
+  /// throws [PdfPageOutOfRange]. An image that a form XObject draws is listed
+  /// with the names of the forms that lead to it, and one placement is listed
+  /// for each time the page draws it.
+  ///
+  /// [PdfImagePlacement.bounds] are the box of the image as drawn on the page,
+  /// however it is turned or flipped.
   PdfTask<List<PdfImagePlacement>> pageImages(int page) {
     _check();
     return _handle.pageImages(page);
@@ -117,6 +122,10 @@ base class PdfEditor extends PdfEdits {
   /// box by default; `PdfRedactionOverlay.none()` draws nothing, so the mark
   /// erases. The engine draws no text over a redaction. An empty [regions]
   /// throws [ArgumentError].
+  ///
+  /// A mark covers what the page holds there, not a bookmark title, the
+  /// document's metadata or an attached file that repeats it:
+  /// [PdfEdits.redact] says what goes and what stays.
   PdfTask<void> markRedaction(
     int page,
     List<PdfRect> regions, {
@@ -153,6 +162,15 @@ base class PdfEditor extends PdfEdits {
 
   /// Permanently applies all pending redaction marks, removing content,
   /// and reports what was removed.
+  ///
+  /// Bookmark titles, the document's metadata, its attached files and the
+  /// letter outlines of an embedded font stay: [PdfEdits.redact] says what goes
+  /// and what stays, and [PdfEdits.sanitize] removes metadata and attached
+  /// files.
+  ///
+  /// The content leaves the file when the edit is saved. A [PdfDocument] opened from
+  /// the same source goes on showing the original: open the saved file to show
+  /// or search the redacted one.
   PdfTask<PdfRedactionReport> applyRedactions() {
     KeepRecord.op('render');
     _check();

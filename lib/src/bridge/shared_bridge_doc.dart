@@ -62,7 +62,7 @@ class _SharedDocHandle extends BridgeDocHandle {
     final fmt = codec.putEnum(format);
     return PdfTask.group((hook) async {
       // The first error [output] threw: the engine fails its write with an
-      // echo of it, and the caller's error is the one that ends the op.
+      // echo of it, and the caller's error is the cause of what ends the op.
       ({Object error, StackTrace stack})? failure;
       try {
         if (pages is PdfPagesAll) {
@@ -89,7 +89,10 @@ class _SharedDocHandle extends BridgeDocHandle {
             ),
           );
           if (failure case final failure?) {
-            Error.throwWithStackTrace(failure.error, failure.stack);
+            Error.throwWithStackTrace(
+              hostFailureError(failure.error),
+              failure.stack,
+            );
           }
           return;
         }
@@ -99,45 +102,40 @@ class _SharedDocHandle extends BridgeDocHandle {
               _exec(EngineOp.extract, {'format': fmt, 'page': page}),
             ),
           );
-          await output.write(utf8.encode(text));
+          await callingHost(() => output.write(utf8.encode(text)));
         }
-      } catch (error) {
+      } catch (error, stack) {
         // The engine's sink is the library's; the text went to [output]. A
         // sink that threw made the engine fail its write: the caller's error
         // is the cause, the engine's is its echo.
         final cause = failure;
-        await (scope ?? hook).abortSinks([output], cause?.error ?? error);
-        if (cause != null) {
-          Error.throwWithStackTrace(cause.error, cause.stack);
-        }
-        rethrow;
+        final ended = cause == null ? error : hostFailureError(cause.error);
+        await (scope ?? hook).abortSinks([output], ended);
+        Error.throwWithStackTrace(ended, cause?.stack ?? stack);
       }
     });
   }
 
   @override
-  PdfTask<List<PdfSearchHit>> search({
+  PdfTask<PdfSearchResults> search({
     required String query,
     required PdfPages pages,
+    required bool regex,
+    required bool caseSensitive,
+    required bool wholeWord,
+    required int? limit,
   }) {
-    return PdfTask.group((hook) async {
-      if (pages is PdfPagesAll) {
-        return codec.decodeSearchHits(
-          await hook.guard(_exec(EngineOp.search, {'query': query})),
-        );
-      }
-      final all = <PdfSearchHit>[];
-      for (final page in _pageList(pages)) {
-        all.addAll(
-          codec.decodeSearchHits(
-            await hook.guard(
-              _exec(EngineOp.search, {'query': query, 'page': page}),
-            ),
-          ),
-        );
-      }
-      return all;
-    });
+    final mode = <String, Object?>{
+      'query': query,
+      'regex': regex,
+      'caseInsensitive': !caseSensitive,
+      'wholeWord': wholeWord,
+      if (limit != null) 'limit': limit,
+    };
+    return _exec(EngineOp.search, {
+      ...mode,
+      if (pages is! PdfPagesAll) 'pageIndices': _pageList(pages),
+    }).map(codec.decodeSearchResults);
   }
 
   /// The engine writes each page as a header, data frames and an end frame;
@@ -147,7 +145,7 @@ class _SharedDocHandle extends BridgeDocHandle {
   /// closes the sink of the page in flight; pages already delivered stand.
   @override
   PdfTask<List<PdfRenderedPage>> render(
-    FutureOr<DataSink> Function(PdfRenderedPage page) sinkFor, {
+    FutureOr<DataSink> Function(PdfRenderTarget target) sinkFor, {
     required PdfPages pages,
     required PdfRenderSize size,
     required PdfRenderFormat format,
@@ -160,6 +158,7 @@ class _SharedDocHandle extends BridgeDocHandle {
     },
     sinkFor,
     codec.decodeRenderFrame,
+    codec.finishRenderedPage,
   );
 
   /// The engine writes each image as a header, data frames and an end frame,
@@ -174,18 +173,20 @@ class _SharedDocHandle extends BridgeDocHandle {
     {'pageIndices': _pageList(pages)},
     sinkFor,
     codec.decodeImageFrame,
+    (image, _) => image,
   );
 
   /// Runs [op] with a [_ChunkDelivery] as its sink and resolves with the
-  /// items delivered.
-  PdfTask<List<H>> _deliver<H>(
+  /// items delivered, each as [finish] completes it from its end frame.
+  PdfTask<List<R>> _deliver<H, R>(
     EngineOp op,
     Map<String, Object?> arguments,
     FutureOr<DataSink> Function(H item) sinkFor,
     codec.ChunkFrame<H> Function(Map<String, Object?> frame) decode,
+    R Function(H item, Map<String, Object?> end) finish,
   ) {
     return PdfTask.group((hook) async {
-      final delivery = _ChunkDelivery<H>(sinkFor, hook, decode);
+      final delivery = _ChunkDelivery<H, R>(sinkFor, hook, decode, finish);
       try {
         final res = await _bridge._transport.execute(
           bin.encodeRequest(op.wire, {
@@ -198,9 +199,12 @@ class _SharedDocHandle extends BridgeDocHandle {
         );
         bin.decodeResponse(res.bytes);
         // A sink that failed made the engine fail its write: the caller's
-        // error ends the op, not the engine's echo.
+        // error is what ends the op, not the engine's echo.
         if (delivery.failure case final failure?) {
-          Error.throwWithStackTrace(failure.error, failure.stack);
+          Error.throwWithStackTrace(
+            hostFailureError(failure.error),
+            failure.stack,
+          );
         }
         if (delivery.dropped) throw const PdfCancelled();
       } catch (error) {
@@ -208,7 +212,10 @@ class _SharedDocHandle extends BridgeDocHandle {
         // A sink or factory that threw made the engine fail its write; the
         // caller's error is the cause, the engine's is its echo.
         if (delivery.failure case final failure?) {
-          Error.throwWithStackTrace(failure.error, failure.stack);
+          Error.throwWithStackTrace(
+            hostFailureError(failure.error),
+            failure.stack,
+          );
         }
         rethrow;
       }
@@ -223,7 +230,7 @@ class _SharedDocHandle extends BridgeDocHandle {
   ).map((map) => codec.decodeSignatures(map));
 
   @override
-  PdfTask<bool> verifySignatures() => _exec(
+  PdfTask<PdfDocumentSignatureStatus?> verifySignatures() => _exec(
     EngineOp.verifySignatures,
     {},
   ).map((map) => codec.decodeVerifySignatures(map));
@@ -297,7 +304,7 @@ class _SharedDocHandle extends BridgeDocHandle {
   @override
   Future<void> dispose() async {
     try {
-      await _bridge._exec(EngineOp.docDispose, {'handleId': _handleId});
+      await _bridge._disposeOnEngine(EngineOp.docDispose, _handleId);
     } finally {
       try {
         if (_resourceId != null) {
@@ -319,8 +326,11 @@ class _SharedDocHandle extends BridgeDocHandle {
 /// so a slow caller sink slows the engine (back-pressure). A frame is at
 /// most one data frame (256 KiB) plus a few bytes, and a chunk is the
 /// transport's 256 KiB buffer, so what waits here is bounded by both.
-class _ChunkDelivery<H> implements DataSink {
-  _ChunkDelivery(this._sinkFor, this._hook, this._decode);
+class _ChunkDelivery<H, R> implements DataSink {
+  _ChunkDelivery(this._sinkFor, this._hook, this._decode, this._finish);
+
+  /// Completes an item with what its end frame carries.
+  final R Function(H item, Map<String, Object?> end) _finish;
 
   final FutureOr<DataSink> Function(H item) _sinkFor;
 
@@ -331,7 +341,7 @@ class _ChunkDelivery<H> implements DataSink {
   final CancelHook _hook;
 
   /// The items whose end frame arrived: their sinks are closed.
-  final items = <H>[];
+  final items = <R>[];
 
   /// The first error the caller's factory or sink threw, if any.
   ({Object error, StackTrace stack})? failure;
@@ -397,7 +407,7 @@ class _ChunkDelivery<H> implements DataSink {
           throw const PdfEngineFailed('a data frame came before its header');
         }
         await sink.write(bytes);
-      case codec.ChunkEnd<H>():
+      case codec.ChunkEnd<H>(:final fields):
         final sink = _open;
         if (sink == null) {
           throw const PdfEngineFailed('an end frame came before its header');
@@ -406,7 +416,7 @@ class _ChunkDelivery<H> implements DataSink {
         _open = null;
         _openItem = null;
         await sink.close();
-        items.add(item);
+        items.add(_finish(item, fields));
     }
   }
 

@@ -16,14 +16,14 @@ void registerBuilderStressTests(Pdf Function() createPdf) {
     stressTest(
       'build and open a 15,-page image PDF inline',
       web: const TransportCounts(
-        reads: 18,
+        reads: 11,
         bytesRead: 947109,
         writes: 2,
         bytesWritten: 478439,
       ),
       native: const TransportCounts(
-        reads: 34,
-        bytesRead: 1960164,
+        reads: 11,
+        bytesRead: 947109,
         writes: 2,
         bytesWritten: 478439,
       ),
@@ -33,6 +33,7 @@ void registerBuilderStressTests(Pdf Function() createPdf) {
         // is this battery's subject, so the builder feeds itself.
         final pdf = createPdf();
         final builder = await pdf.build();
+        addTearDown(builder.dispose);
         for (var i = 0; i < 10; i++) {
           final page = await builder.addPage();
           await page.setFont('Helvetica', 12);
@@ -47,6 +48,7 @@ void registerBuilderStressTests(Pdf Function() createPdf) {
         await builder.dispose();
 
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 10);
         final images = await extractToMemory(doc, pages: const PdfPages.all());
         for (final (:image, :data) in images) {

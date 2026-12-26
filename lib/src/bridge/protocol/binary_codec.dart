@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/pdf_validation_issue.dart';
+import 'package:pdf_manipulator/src/types/refused_argument.dart';
 
 // Wire types — same values the Rust parser expects.
 const _tNull = 0;
@@ -49,7 +51,18 @@ enum WireErrorKind {
   pageRange(8),
 
   /// Thrown as [PdfIncrementalRefused].
-  incrementalRefused(9);
+  incrementalRefused(9),
+
+  /// Thrown as [PdfFontMissing], from the `op`, `fontName`, `bold`, `italic`
+  /// and `sampleText` fields.
+  fontMissing(10),
+
+  /// Thrown as [PdfAConversionRefused], from the `issues` field.
+  pdfARefused(11),
+
+  /// Thrown as [PdfFontNotEmbeddable], from the `op`, `fontName` and `reason`
+  /// fields.
+  fontNotEmbeddable(12);
 
   const WireErrorKind(this.code);
 
@@ -98,7 +111,10 @@ Map<String, Object?> decodeResponse(Uint8List bytes) {
     final kind = WireErrorKind.fromByte(byte);
     throw switch (kind) {
       WireErrorKind.engine => PdfEngineFailed(message),
-      WireErrorKind.invalidArgument => PdfEngineFailed(message),
+      WireErrorKind.invalidArgument => PdfEngineFailed(
+        message,
+        cause: const RefusedArgument(),
+      ),
       WireErrorKind.io => PdfIoFailed(message),
       WireErrorKind.corrupted => PdfCorrupted(message),
       WireErrorKind.unsupported => PdfUnsupported(message),
@@ -110,6 +126,30 @@ Map<String, Object?> decodeResponse(Uint8List bytes) {
         pageCount: map['pageCount'] as int? ?? 0,
       ),
       WireErrorKind.incrementalRefused => PdfIncrementalRefused(message),
+      WireErrorKind.fontMissing => PdfFontMissing(
+        message,
+        op: map['op'] as String? ?? '',
+        query: PdfFontQuery(
+          fontName: map['fontName'] as String? ?? '',
+          isBold: map['bold'] as bool? ?? false,
+          isItalic: map['italic'] as bool? ?? false,
+          sampleText: map['sampleText'] as String? ?? '',
+        ),
+      ),
+      WireErrorKind.fontNotEmbeddable => PdfFontNotEmbeddable(
+        message,
+        op: map['op'] as String? ?? '',
+        fontName: map['fontName'] as String? ?? '',
+        reason: map['reason'] as String? ?? '',
+      ),
+      WireErrorKind.pdfARefused => PdfAConversionRefused(
+        message,
+        issues: [
+          for (final line
+              in (map['issues'] as List?)?.cast<String>() ?? const <String>[])
+            PdfValidationIssue(message: line),
+        ],
+      ),
     };
   }
   // Status 2 = cancelled (dispose or task cancel). Thrown here so

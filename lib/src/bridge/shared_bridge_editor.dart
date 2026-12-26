@@ -58,23 +58,11 @@ class _SharedEditorHandle extends BridgeEditorHandle {
     keepSources: {0},
   );
 
-  /// Runs [run] with the wire arguments of [pages]. A selection from a page
-  /// to the last needs the page count as it is when the edit runs, so the
-  /// handle asks the engine for it first. A start past the last page names
-  /// that page alone, which the engine refuses with the page and the count.
+  /// Runs [run] with the wire arguments of [pages].
   PdfTask<T> _paged<T>(
     PdfPages pages,
     PdfTask<T> Function(Map<String, Object?> pagesArgs) run,
-  ) {
-    if (pages is! PdfPagesFrom) return run(codec.encodePages(pages));
-    return PdfTask.group((hook) async {
-      final count = await hook.guard(pageCount());
-      final resolved = pages.start < count
-          ? PdfPagesRange(pages.start, count)
-          : PdfPagesSingle(pages.start);
-      return hook.guard(run(codec.encodePages(resolved)));
-    });
-  }
+  ) => run(codec.encodePages(pages));
 
   // ── Metadata ──
 
@@ -154,13 +142,12 @@ class _SharedEditorHandle extends BridgeEditorHandle {
         // Taken first: once the engine has the source it may hold it even
         // when the append fails or is cancelled.
         await _owned.add(from);
-        final selection = await _resolveFrom(hook, from, pages);
         await hook.guard(
           _exec(
             EngineOp.editorMergeFrom,
             {
               'sourceLength': from.source.length,
-              ..._mergePages(selection),
+              ..._mergePages(pages),
               if (from.password != null) 'password': from.password,
             },
             sources: [from.source],
@@ -171,33 +158,8 @@ class _SharedEditorHandle extends BridgeEditorHandle {
         );
       });
 
-  /// A selection from a page to the last needs the page count of the
-  /// document being appended, which is read by opening it once.
-  Future<PdfPages> _resolveFrom(
-    CancelHook hook,
-    OpenedPdfInput from,
-    PdfPages pages,
-  ) async {
-    if (pages is! PdfPagesFrom) return pages;
-    final doc = await hook.guard(
-      _bridge.open(
-        OpenedPdfInput.borrowed(from.source, password: from.password),
-      ),
-    );
-    final int count;
-    try {
-      count = doc.openResult['pageCount'] as int? ?? 0;
-    } finally {
-      await doc.dispose();
-    }
-    return pages.start < count
-        ? PdfPagesRange(pages.start, count)
-        : PdfPagesSingle(pages.start);
-  }
-
   /// The wire pages of a merge: the engine reads every page of the source
-  /// when the key is absent. A selection from a page is resolved before
-  /// this, by [_resolveFrom].
+  /// when the key is absent.
   static Map<String, Object?> _mergePages(PdfPages pages) =>
       pages is PdfPagesAll ? const {} : codec.encodePages(pages);
 
@@ -316,8 +278,12 @@ class _SharedEditorHandle extends BridgeEditorHandle {
     'bottom': bottom,
   });
   @override
-  PdfTask<void> convertToPdfA({PdfALevel level = PdfALevel.a2}) =>
-      _mutate('convertToPdfA', {'level': codec.putEnum(level)});
+  PdfTask<PdfAConversionReport> convertToPdfA({
+    PdfALevel level = PdfALevel.a2,
+  }) => _exec(EngineOp.editorMutate, {
+    'editOp': 'convertToPdfA',
+    'level': codec.putEnum(level),
+  }).map(codec.decodePdfaConversionReport);
   @override
   PdfTask<List<PdfImagePlacement>> pageImages(int page) => _exec(
     EngineOp.editorPageImages,
@@ -325,15 +291,20 @@ class _SharedEditorHandle extends BridgeEditorHandle {
   ).map(codec.decodePageImages);
 
   @override
-  PdfTask<void> setImageBounds(int page, String imageName, PdfRect bounds) =>
-      _mutate('setImageBounds', {
-        'page': page,
-        'imageName': imageName,
-        'x': bounds.x,
-        'y': bounds.y,
-        'width': bounds.width,
-        'height': bounds.height,
-      });
+  PdfTask<void> setImageBounds(
+    int page,
+    String imageName,
+    PdfRect bounds, {
+    required List<String> formPath,
+  }) => _mutate('setImageBounds', {
+    'page': page,
+    'imageName': imageName,
+    'formPath': formPath,
+    'x': bounds.x,
+    'y': bounds.y,
+    'width': bounds.width,
+    'height': bounds.height,
+  });
 
   // ── Form field properties ──
 
@@ -448,15 +419,11 @@ class _SharedEditorHandle extends BridgeEditorHandle {
     {'editOp': 'applyRedactions'},
   ).map(codec.decodeRedactionReport);
   @override
-  PdfTask<void> sanitize({
-    required bool stripMetadata,
-    required bool stripJavaScript,
-    required bool stripAttachments,
-  }) => _mutate('sanitize', {
-    'metadata': stripMetadata,
-    'javascript': stripJavaScript,
-    'embeddedFiles': stripAttachments,
-  });
+  PdfTask<PdfSanitizeReport> sanitize(Set<PdfSanitizeCategory> categories) =>
+      _exec(EngineOp.editorMutate, {
+        'editOp': 'sanitize',
+        'categories': codec.putEnums(categories),
+      }).map((r) => codec.decodeSanitizeReport(categories, r));
 
   // ── Save ──
 
@@ -508,7 +475,7 @@ class _SharedEditorHandle extends BridgeEditorHandle {
   @override
   Future<void> dispose() async {
     try {
-      await _bridge._exec(EngineOp.editorDispose, {'handleId': _handleId});
+      await _bridge._disposeOnEngine(EngineOp.editorDispose, _handleId);
     } finally {
       try {
         if (_resourceId != null) {

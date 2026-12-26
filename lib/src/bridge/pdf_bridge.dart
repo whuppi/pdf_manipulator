@@ -12,6 +12,7 @@ import 'package:pdf_manipulator/src/types/pdf_attachment.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
 import 'package:pdf_manipulator/src/types/pdf_field_scripts.dart';
 import 'package:pdf_manipulator/src/types/pdf_link.dart';
+import 'package:pdf_manipulator/src/types/pdf_pdfa_conversion_report.dart';
 import 'package:pdf_manipulator/src/types/pdf_point.dart';
 import 'package:pdf_manipulator/src/types/pdf_radio_option.dart';
 import 'package:pdf_manipulator/src/types/pdf_form_field.dart';
@@ -37,6 +38,8 @@ import 'package:pdf_manipulator/src/types/pdf_task.dart';
 import 'package:pdf_manipulator/src/types/pdf_text_style.dart';
 import 'package:pdf_manipulator/src/types/pdf_xfa_info.dart';
 import 'package:pdf_manipulator/src/types/pdf_search_hit.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_category.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_report.dart';
 
 /// Abstract bridge. Only FFI-level methods.
 abstract class PdfBridge {
@@ -57,28 +60,35 @@ abstract class PdfBridge {
 
   // ── One-shot ops (no handle — source consumed in one call) ──
 
-  /// Digitally signs a PDF document.
+  /// Digitally signs a PDF document. [scope] is the caller's cancel hook: the
+  /// op registers under it and aborts [output] through it, so a caller that
+  /// aborts the same sink shares the one record.
   PdfTask<void> sign(
     DataSource source,
     DataSink output, {
     required PdfSigningCredentials credentials,
     String? reason,
     String? location,
+    CancelHook? scope,
   });
 
-  /// Converts a PDF to another document format.
+  /// Converts a PDF to another document format. [scope] is the caller's cancel
+  /// hook, which aborts [output] for both the op and the caller.
   PdfTask<void> convertToOffice(
     DataSource source,
     DataSink output, {
     required PdfOfficeFormat format,
     String? password,
+    CancelHook? scope,
   });
 
-  /// Converts an XFA document into a plain AcroForm document.
+  /// Converts an XFA document into a plain AcroForm document. [scope] is the
+  /// caller's cancel hook, as for [convertToOffice].
   PdfTask<void> convertXfaToAcroForm(
     DataSource source,
     DataSink output, {
     String? password,
+    CancelHook? scope,
   });
 
   /// Converts a document to PDF format.
@@ -87,10 +97,6 @@ abstract class PdfBridge {
     DataSink output, {
     required PdfOfficeFormat format,
   });
-
-  /// Register a runtime fallback font for form-value baking.
-  /// [kind] is the engine wire name ('cjk' or 'emoji'); [font] is read whole.
-  PdfTask<void> registerFallbackFont(String kind, DataSource font);
 
   // ── Editor handle ──
 
@@ -137,15 +143,19 @@ abstract class BridgeDocHandle {
 
   /// Searches for [query] across the pages named; every page when [pages]
   /// is null.
-  PdfTask<List<PdfSearchHit>> search({
+  PdfTask<PdfSearchResults> search({
     required String query,
     required PdfPages pages,
+    required bool regex,
+    required bool caseSensitive,
+    required bool wholeWord,
+    required int? limit,
   });
 
   /// Renders the specified [pages], writing each to the sink [sinkFor]
-  /// returns for its descriptor.
+  /// returns for its target.
   PdfTask<List<PdfRenderedPage>> render(
-    FutureOr<DataSink> Function(PdfRenderedPage page) sinkFor, {
+    FutureOr<DataSink> Function(PdfRenderTarget target) sinkFor, {
     required PdfPages pages,
     required PdfRenderSize size,
     required PdfRenderFormat format,
@@ -162,7 +172,7 @@ abstract class BridgeDocHandle {
   PdfTask<List<PdfSignatureInfo>> signatures();
 
   /// Verifies all digital signatures, returning true if all valid.
-  PdfTask<bool> verifySignatures();
+  PdfTask<PdfDocumentSignatureStatus?> verifySignatures();
 
   /// Validates the document against PDF/A conformance.
   PdfTask<PdfValidationReport> validatePdfA({required PdfALevel level});
@@ -341,13 +351,18 @@ abstract class BridgeEditorHandle {
   });
 
   /// Converts the document to PDF/A conformance at [level].
-  PdfTask<void> convertToPdfA({PdfALevel level = PdfALevel.a2});
+  PdfTask<PdfAConversionReport> convertToPdfA({PdfALevel level = PdfALevel.a2});
 
   /// Lists the image XObjects placed on [page].
   PdfTask<List<PdfImagePlacement>> pageImages(int page);
 
   /// Moves and resizes an embedded image on [page] by [imageName].
-  PdfTask<void> setImageBounds(int page, String imageName, PdfRect bounds);
+  PdfTask<void> setImageBounds(
+    int page,
+    String imageName,
+    PdfRect bounds, {
+    required List<String> formPath,
+  });
 
   // ── Form field properties ──
 
@@ -420,12 +435,8 @@ abstract class BridgeEditorHandle {
   /// reports what was removed.
   PdfTask<PdfRedactionReport> applyRedactions();
 
-  /// Strips metadata, JavaScript and/or attachments as asked.
-  PdfTask<void> sanitize({
-    required bool stripMetadata,
-    required bool stripJavaScript,
-    required bool stripAttachments,
-  });
+  /// Removes the [categories] of content and reports how much of each.
+  PdfTask<PdfSanitizeReport> sanitize(Set<PdfSanitizeCategory> categories);
 
   // ── Save ──
 
@@ -479,6 +490,9 @@ abstract class BridgeBuilderHandle {
 
 /// Handle to a single page being built.
 abstract class BridgePageBuilderHandle {
+  /// Whether a later page was added, which is where the engine writes now.
+  bool get ended;
+
   /// Sets the current font by [name] and [size].
   PdfTask<void> setFont(String name, double size);
 
@@ -518,6 +532,7 @@ abstract class BridgePageBuilderHandle {
     String name,
     PdfRect bounds, {
     String? value,
+    required bool isReadOnly,
     required PdfFieldScripts scripts,
   });
 
@@ -526,6 +541,7 @@ abstract class BridgePageBuilderHandle {
     String name,
     PdfRect bounds, {
     required bool isChecked,
+    required bool isReadOnly,
     required PdfFieldScripts scripts,
   });
 
@@ -535,6 +551,7 @@ abstract class BridgePageBuilderHandle {
     PdfRect bounds,
     List<String> options, {
     String? selected,
+    required bool isReadOnly,
     required PdfFieldScripts scripts,
   });
 
@@ -543,11 +560,17 @@ abstract class BridgePageBuilderHandle {
     String name,
     List<PdfRadioOption> options, {
     String? selected,
+    required bool isReadOnly,
     required PdfFieldScripts scripts,
   });
 
   /// Creates a push button with [name] in [bounds].
-  PdfTask<void> pushButton(String name, PdfRect bounds, String caption);
+  PdfTask<void> pushButton(
+    String name,
+    PdfRect bounds,
+    String caption, {
+    required bool isReadOnly,
+  });
 
   /// Creates a digital signature field with [name] in [bounds].
   PdfTask<void> signatureField(String name, PdfRect bounds);

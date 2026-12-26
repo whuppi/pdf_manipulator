@@ -2,10 +2,8 @@
 //
 // Opens a doc (which pins a held source channel on a lane), disposes,
 // and lets the process exit while the detached lane thread winds down
-// on its own. If terminate's no-notify-after-terminate guarantee ever breaks, a
-// lane thread invokes a dead NativeCallable here and the process
-// FATAL-aborts ("Callback invoked after it has been deleted") instead
-// of exiting 0.
+// on its own. A thread that still called into Dart would abort the
+// process here instead of letting it exit 0.
 
 // io-exempt: subprocess payload (sets exitCode) for the finalizer test.
 import 'dart:io';

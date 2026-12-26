@@ -21,8 +21,8 @@ class AuditedServer {
   var _scope = '';
 
   /// Starts the server. [hide] paths answer 404; [spa], [manifestWithout],
-  /// [corrupt] and [truncate] are the faults audited_asset_server.dart lists.
-  /// [eventDelayMs] slows every message the server sends back, in order.
+  /// [corrupt], [truncate] and [swap] are the faults audited_asset_server.dart
+  /// lists. [eventDelayMs] slows every message the server sends back, in order.
   static Future<AuditedServer> start(
     List<String> hide, {
     bool spa = false,
@@ -31,6 +31,7 @@ class AuditedServer {
     List<String> truncate = const [],
     int eventDelayMs = 0,
     int? maxAge,
+    Map<String, String> swap = const {},
   }) async {
     final StreamChannel<Object?> channel = spawnHybridUri(
       '/test/harness/audited_asset_server.dart',
@@ -42,6 +43,7 @@ class AuditedServer {
         'truncate': truncate,
         'eventDelayMs': eventDelayMs,
         'maxAge': maxAge,
+        'swap': swap,
       },
       stayAlive: true,
     );
@@ -81,6 +83,7 @@ class AuditedServer {
     List<String> truncate = const [],
     String? record,
     List<String> stall = const [],
+    List<String> slow = const [],
   }) async {
     _channel.sink.add({
       'faults': {
@@ -91,6 +94,7 @@ class AuditedServer {
         'truncate': truncate,
         'record': record,
         'stall': stall,
+        'slow': slow,
       },
     });
     _scope = 't${++_scopes}/';

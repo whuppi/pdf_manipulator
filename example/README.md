@@ -15,7 +15,7 @@ cd example
 fvm flutter run
 
 # web (setup copies JS + WASM into web/pdf_manipulator/)
-fvm flutter pub run pdf_manipulator:setup --force web
+fvm dart run pdf_manipulator:setup --force web
 fvm flutter run -d chrome
 ```
 

@@ -1,7 +1,7 @@
 // CHARTER — this battery alone proves what an executor carries from one
 // owner to the next: the keep line retires an executor whose engine peaked
 // past it and a fresh one boots, the engine heap an idle executor reports
-// does not grow with use, and a fallback font one instance registered does
+// does not grow with use, and the fonts one instance was configured with do
 // not reach the instance that gets the same executor after it. It drives the
 // real executors of the platform under test through a pool and a Router.
 
@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart' as bin;
+import 'package:pdf_manipulator/src/bridge/protocol/font_codec.dart';
 import 'package:pdf_manipulator/src/runtime/host.dart';
 import 'package:pdf_manipulator/src/runtime/lane.dart';
 import 'package:pdf_manipulator/src/runtime/pool.dart';
@@ -41,6 +42,9 @@ class _TrackingHost implements ExecutorBooter {
   String get poolKey => _inner.poolKey;
 
   @override
+  bool get warmsAtCreation => _inner.warmsAtCreation;
+
+  @override
   Future<Executor> boot() async {
     final executor = await _inner.boot();
     executors.add(executor);
@@ -64,7 +68,7 @@ const _fieldName = 'Prüfstraße und Hausnr';
 const _flatBytes = 64 * 1024;
 
 void registerExecutorTests(
-  Pdf Function() createPdf, {
+  Pdf Function({PdfFonts fonts}) createPdf, {
   PdfConfig? Function()? config,
 
   /// The worker's WASM linear memory, on the platform that has one.
@@ -147,6 +151,24 @@ void registerExecutorTests(
         reason: 'the next op did not boot a fresh executor',
       );
     }, timeout: t(10));
+
+    test('an instance with fonts gives back a lane that peaked past the keep '
+        'line', () async {
+      host = _TrackingHost(createBooter(config: config?.call()));
+      pool = ExecutorPool(host: host, keepBytes: 1);
+      router = Router(
+        pool: pool,
+        maxLanes: 1,
+        fontsPrelude: () => encodeFonts(
+          PdfFonts(fallbacks: [PdfFont(src(subsetCjkFallbackFont))]),
+        ),
+      );
+      for (var call = 0; call < 2; call++) {
+        await cycle();
+        await settle();
+        expect(pool.liveCount, 0, reason: 'call $call: the lane was kept');
+      }
+    }, timeout: t(20));
 
     test('an executor under the keep line serves the next op', () async {
       make();
@@ -240,6 +262,7 @@ void registerExecutorTests(
     /// Fills the form with a CJK value, flattens it and reads the result.
     Future<String> flattened(Pdf pdf) async {
       final editor = await pdf.edit(PdfInput(src(formUtf16NamePdf)));
+      addTearDown(editor.dispose);
       await editor
           .field(_fieldName)
           .setValue(PdfFormFieldValue.text('東京都渋谷区 123'));
@@ -248,33 +271,58 @@ void registerExecutorTests(
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       await doc.dispose();
       return text;
     }
 
-    test('a fallback font one instance registered does not reach the next '
+    test('the fonts one instance was configured with do not reach the next '
         'instance', () async {
-      final a = createPdf();
-      await a.registerFallbackFont(
-        PdfFallbackFontKind.cjk,
-        src(subsetCjkFallbackFont),
+      final a = createPdf(
+        fonts: PdfFonts(fallbacks: [PdfFont(src(subsetCjkFallbackFont))]),
       );
       expect(
         await flattened(a),
         contains('東京都渋谷区'),
-        reason: 'the registration did not reach its own instance',
+        reason: 'the fonts did not reach their own instance',
       );
       await a.dispose();
 
+      // No font of its own draws the value, so its flatten refuses it.
+      // Registered before the editor's teardown, so it runs after it.
       final b = createPdf();
-      final text = await flattened(b);
-      await b.dispose();
-      expect(
-        text,
-        isNot(contains('東京都渋谷区')),
-        reason: 'the second instance baked the first one\'s font',
-      );
+      addTearDown(b.dispose);
+      await expectLater(flattened(b), throwsA(isA<PdfFontMissing>()));
     }, timeout: t(10));
+
+    test(
+      'two live instances with different fonts each bake their own',
+      () async {
+        final a = createPdf(
+          fonts: PdfFonts(fallbacks: [PdfFont(src(subsetCjkFallbackFont))]),
+        );
+        final b = createPdf();
+        addTearDown(a.dispose);
+        addTearDown(b.dispose);
+        // Interleaved while both are alive, so an env shared by the process
+        // shows in whichever instance asks second.
+        for (var i = 0; i < 2; i++) {
+          final fromA = await flattened(a);
+          await expectLater(
+            flattened(b),
+            throwsA(isA<PdfFontMissing>()),
+            reason:
+                'round $i: b drew with the font of a live instance beside it',
+          );
+          expect(
+            fromA,
+            contains('東京都渋谷区'),
+            reason: 'round $i: a lost its font',
+          );
+        }
+      },
+      timeout: t(20),
+    );
   });
 }

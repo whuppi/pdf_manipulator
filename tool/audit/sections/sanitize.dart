@@ -1,5 +1,5 @@
 // The sanitize section: qpdf's object listing and the decoded bytes must hold
-// no trace of what a case asked to strip.
+// no trace of what a case asked to remove.
 
 import 'dart:convert';
 
@@ -58,11 +58,11 @@ Future<void> _sanitize(
   final out = await rewrite(
     ctx,
     sanitizeEverythingPdf,
-    (e) => e.sanitize(
-      stripMetadata: metadata,
-      stripJavaScript: js,
-      stripAttachments: attachments,
-    ),
+    (e) => e.sanitize({
+      if (metadata) ...{.metadata, .applicationData},
+      if (js) .scripts,
+      if (attachments) ...{.attachments, .multimedia},
+    }),
   );
   final file = await ctx.checked(
     'out.pdf',

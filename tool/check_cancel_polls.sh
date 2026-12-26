@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Loop poll lint (d-126 step 6): a loop over a document-scale collection polls
+# Loop poll lint: a loop over a document-scale collection polls
 # for a cancel.
 #
 # On web without SharedArrayBuffer the cancel check is the only way to stop a
@@ -34,7 +34,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-[ -d vendor/pdf_oxide/src ] || exit 0
+[ -d vendor/pdf_oxide/src ] || { echo "vendor/pdf_oxide is missing: git submodule update --init" >&2; exit 1; }
 
 git -C vendor/pdf_oxide ls-files --cached --others --exclude-standard -z -- 'src/*.rs' \
   | python3 -I -c '

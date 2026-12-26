@@ -1,4 +1,4 @@
-// PdfError sealed hierarchy — subtypes, messages, catch patterns.
+// The PdfError hierarchy — subtypes, messages, catch patterns.
 
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
@@ -83,12 +83,12 @@ void main() {
       expect(caught, isA<PdfCorrupted>());
     });
 
-    test('pattern-match exhaustive on sealed class', () {
+    test('a switch matches the case of the error', () {
       const PdfError e = PdfCorrupted('x');
       expect(describe(e), equals('corrupted'));
     });
 
-    test('every subtype is matched by the exhaustive switch', () {
+    test('every subtype has its own case beside the default', () {
       final all = <PdfError>[
         const PdfIoFailed('a'),
         const PdfCorrupted('a'),
@@ -100,9 +100,27 @@ void main() {
         const PdfWrongPassword(),
         const PdfCryptoFailed('a'),
         const PdfIncrementalRefused('a'),
+        const PdfFontMissing(
+          'a',
+          op: 'o',
+          query: PdfFontQuery(fontName: 'f'),
+        ),
+        const PdfFontNotEmbeddable('a', op: 'o', fontName: 'f', reason: 'r'),
+        const PdfAConversionRefused(
+          'a',
+          issues: [PdfValidationIssue(message: 'i')],
+        ),
         const PdfCancelled(),
       ];
-      expect(all.map(describe).toSet(), hasLength(11));
+      expect(all.map(describe).toSet(), hasLength(14));
+    });
+
+    test('a switch statement rethrows what its cases do not name', () {
+      expect(() => handle(const PdfCancelled()), returnsNormally);
+      expect(
+        () => handle(const PdfCorrupted('x')),
+        throwsA(isA<PdfCorrupted>()),
+      );
     });
   });
 }
@@ -119,4 +137,19 @@ String describe(PdfError e) => switch (e) {
   PdfEngineFailed() => 'engine',
   PdfCancelled() => 'cancelled',
   PdfIncrementalRefused() => 'incremental refused',
+  PdfFontMissing() => 'font missing',
+  PdfFontNotEmbeddable() => 'font not embeddable',
+  PdfAConversionRefused() => 'pdfa refused',
+  // PdfError may grow, so a switch over it needs this.
+  _ => 'a later subtype',
 };
+
+/// The statement form: it compiles whatever it names, so its default rethrows.
+void handle(PdfError e) {
+  switch (e) {
+    case PdfCancelled():
+      break;
+    default:
+      throw e;
+  }
+}

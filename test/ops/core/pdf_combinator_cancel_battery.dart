@@ -19,7 +19,7 @@ import '../../harness/timeouts.dart';
 const _pageCount = 200;
 
 Future<Uint8List> _buildPages(Pdf pdf) =>
-    buildTextPages(pdf, count: _pageCount, label: 'combinator cancel');
+    buildBulkyTextPages(pdf, count: _pageCount, label: 'combinator cancel');
 
 /// How many source reads opening [bytes] makes: every read past it belongs to
 /// the op that follows the open.
@@ -28,6 +28,7 @@ Future<int> _readsAtOpen(Pdf pdf, Uint8List bytes) async {
   final doc = await pdf.open(
     PdfInput(TestSource(bytes, onRead: (_, _) => reads++)),
   );
+  addTearDown(doc.dispose);
   await doc.dispose();
   return reads;
 }
@@ -243,7 +244,7 @@ void registerCombinatorCancelTests(
         final bytes = await pages200(pdf);
         final opened = await _readsAtOpen(pdf, bytes);
         var reads = 0;
-        late final PdfTask<List<PdfSearchHit>> task;
+        late final PdfTask<PdfSearchResults> task;
         task = pdf
             .readOnce(
               PdfInput(

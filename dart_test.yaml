@@ -28,6 +28,9 @@ override_platforms:
   chrome:
     settings:
       arguments: --no-sandbox --disable-gpu
+  firefox:
+    settings:
+      arguments: --headless
 
 define_platforms:
   # The flag, not the headers: `dart test` serves its page itself and cannot
@@ -39,3 +42,36 @@ define_platforms:
     extends: chrome
     settings:
       arguments: --no-sandbox --disable-gpu --enable-features=SharedArrayBuffer
+  # For a measurement that counts what the page still holds: `gc()` on demand.
+  chrome-gc:
+    name: Chrome with gc()
+    extends: chrome
+    settings:
+      arguments: --no-sandbox --disable-gpu --js-flags=--expose-gc
+  # Firefox and Safari take no such flag, so their Atomics page is served with
+  # the real COOP and COEP headers (tool/coi_browser.dart, found on PATH).
+  firefox-coi:
+    name: Firefox with Cross-Origin Isolation
+    extends: firefox
+    settings:
+      executable: coi_firefox.sh
+  safari-coi:
+    name: Safari with Cross-Origin Isolation
+    extends: safari
+    settings:
+      executable: coi_safari.sh
+  # A phone's browser: whuppi/ci's phone_browser.sh, found on PATH, opens the
+  # page on the booted simulator. `extends: chrome` only borrows how the
+  # program is started.
+  iphone-safari:
+    name: Safari on an iPhone simulator
+    extends: chrome
+    settings:
+      executable: phone_browser.sh
+      arguments: --phone=iphone-safari
+  iphone-safari-coi:
+    name: Safari on an iPhone simulator with Cross-Origin Isolation
+    extends: chrome
+    settings:
+      executable: coi_phone.sh
+      arguments: --phone=iphone-safari

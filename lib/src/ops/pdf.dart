@@ -26,6 +26,7 @@ import 'package:pdf_manipulator/src/ops/handle_backstop.dart';
 import 'package:pdf_manipulator/src/types/data_sink.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/host_failure.dart';
 import 'package:pdf_manipulator/src/types/pdf_annotation.dart';
 import 'package:pdf_manipulator/src/types/pdf_attachment.dart';
 import 'package:pdf_manipulator/src/types/pdf_config.dart';
@@ -41,6 +42,7 @@ import 'package:pdf_manipulator/src/types/pdf_image_placement.dart';
 import 'package:pdf_manipulator/src/types/pdf_page_info.dart';
 import 'package:pdf_manipulator/src/types/pdf_page_size.dart';
 import 'package:pdf_manipulator/src/types/pdf_pages.dart';
+import 'package:pdf_manipulator/src/types/pdf_pdfa_conversion_report.dart';
 import 'package:pdf_manipulator/src/types/pdf_params.dart';
 import 'package:pdf_manipulator/src/types/pdf_rect.dart';
 import 'package:pdf_manipulator/src/types/pdf_redaction_overlay.dart';
@@ -59,7 +61,10 @@ import 'package:pdf_manipulator/src/types/pdf_field_scripts.dart';
 import 'package:pdf_manipulator/src/types/pdf_task.dart';
 import 'package:pdf_manipulator/src/types/pdf_text_style.dart';
 import 'package:pdf_manipulator/src/types/pdf_xfa_info.dart';
+import 'package:pdf_manipulator/src/types/refused_argument.dart';
 import 'package:pdf_manipulator/src/types/pdf_search_hit.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_category.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_report.dart';
 
 part 'pdf_builder.dart';
 part 'pdf_doc.dart';
@@ -93,13 +98,19 @@ abstract interface class _Handle {
 /// [output] is the sink the whole job writes to, if it has one. A job that
 /// ends cancelled or failed aborts it, even when the save into it had
 /// finished: a combinator that reports [PdfCancelled] leaves no output.
+///
+/// A job that runs this inside a job of its own passes that job's hook as
+/// [job], so the handle's ops and this function abort [output] through one
+/// hook and it is aborted once.
 PdfTask<R> _own<H extends _Handle, R>(
   PdfTask<H> opening,
   Future<R> Function(H handle, CancelHook hook) body, {
   DataSink? output,
-}) => PdfTask.group((hook) async {
+  CancelHook? job,
+}) => PdfTask.group((own) async {
+  final hook = job ?? own;
   try {
-    final handle = await hook.guard(opening);
+    final handle = await own.guard(opening);
     try {
       handle._scopeTo(hook);
       final result = await body(handle, hook);
@@ -154,22 +165,6 @@ class Pdf {
   Future<PdfIoMode> ensureInitialized() {
     _check();
     return _bridge.ensureInitialized();
-  }
-
-  /// Registers a fallback font for baking form values the field's own font
-  /// cannot render (CJK or emoji) — used by `flattenForms` and the
-  /// `/NeedAppearances` regeneration paths.
-  ///
-  /// [font] holds a complete TTF/OTF face, which is read whole. It reaches
-  /// every current and future worker of this instance; register once, before
-  /// the operations that need it. Without a registered font (and without the
-  /// engine's optional compiled-in fallback) such values keep the plain `/DA`
-  /// appearance and the flatten records a warning.
-  PdfTask<void> registerFallbackFont(
-    PdfFallbackFontKind kind,
-    DataSource font,
-  ) {
-    return _bridge.registerFallbackFont(kind.wire, font);
   }
 
   void _check() {
@@ -355,6 +350,11 @@ class Pdf {
   /// the order given: the first is the base and the others are appended
   /// whole. An empty [inputs] throws [ArgumentError]. To append only some
   /// pages of a document, use [rewrite] and `PdfEditor.appendPages`.
+  ///
+  /// Every input is open at once and stays so until [output] is written: with
+  /// files, one open file and up to 1 MiB of read buffer for each. Merge
+  /// hundreds of files in batches, or the system's limit on open files (256 by
+  /// default on macOS and iOS) ends the merge.
   PdfTask<void> merge(
     List<PdfInput> inputs,
     DataSink output, {
@@ -432,12 +432,13 @@ class Pdf {
     return _withInput(
       input,
       output,
-      (source) => _bridge.sign(
+      (source, hook) => _bridge.sign(
         source,
         output,
         credentials: credentials,
         reason: reason,
         location: location,
+        scope: hook,
       ),
     );
   }
@@ -453,16 +454,19 @@ class Pdf {
     return _withInput(
       input,
       output,
-      (source) => _bridge.convertToOffice(
+      (source, hook) => _bridge.convertToOffice(
         source,
         output,
         format: format,
         password: input.password,
+        scope: hook,
       ),
     );
   }
 
-  /// Converts the Office [document] of the given [format] into a PDF.
+  /// Converts the Office [document] of the given [format] into a PDF. A
+  /// character no font of the instance has a glyph for, after the document's
+  /// own, throws [PdfFontMissing] and writes nothing.
   PdfTask<void> convertFromOffice(
     DataSource document,
     DataSink output, {
@@ -480,10 +484,11 @@ class Pdf {
     return _withInput(
       input,
       output,
-      (source) => _bridge.convertXfaToAcroForm(
+      (source, hook) => _bridge.convertXfaToAcroForm(
         source,
         output,
         password: input.password,
+        scope: hook,
       ),
     );
   }

@@ -88,6 +88,13 @@ abstract base class PdfEdits {
 
   /// Adds a text watermark to every page in [pages]. Refuses the same pages
   /// as [rotatePages].
+  ///
+  /// Text that no font of the instance has a glyph for throws
+  /// [PdfFontMissing] on either layer. A foreground watermark is an
+  /// annotation whose rectangle is the box of the turned text, which can be
+  /// larger than the box [position] names. An opacity below 1 is
+  /// transparency, which PDF/A-1 does not allow: adding one after
+  /// `convertToPdfA(level: PdfALevel.a1)` breaks the level the file claims.
   PdfTask<void> addWatermark(
     String text, {
     PdfPages pages = const PdfPages.all(),
@@ -132,19 +139,71 @@ abstract base class PdfEdits {
         handle.addImageStamp(pages, image, bounds: bounds, opacity: opacity),
   );
 
-  /// Flattens the interactive form fields on every page in [pages] into
-  /// static content. With every page the form is gone; with some, the other
-  /// pages stay fillable. Refuses the pages [addStamp] refuses.
+  /// Draws the form fields on every page in [pages] into the page content,
+  /// each with its value, and removes them: the page looks the same and can
+  /// no longer be filled. A hidden field and a signature field stay, by the
+  /// rule of [flattenAnnotations], and no other annotation is touched. With
+  /// every page the form is gone, unless such a field remains; with some, the
+  /// other pages stay fillable. Refuses the pages [addStamp] refuses, and with
+  /// every page a merged page that has a field: save, open the saved file and
+  /// flatten there. A push button whose file holds no appearance for it is
+  /// flattened without its caption, as an empty box.
+  ///
+  /// Throws [PdfFontMissing] when a field value that has to be drawn anew
+  /// holds characters no font of the instance can draw, and
+  /// [PdfFontNotEmbeddable] when the only font that can forbids embedding;
+  /// the editor stays as it was.
   PdfTask<void> flattenForms({PdfPages pages = const PdfPages.all()}) =>
       _run((handle) => handle.flattenForms(pages));
 
-  /// Flattens the annotations (forms, comments, stamps) on every page in
-  /// [pages] into static content. Refuses the pages [addStamp] refuses.
+  /// Draws the annotations on every page in [pages] into the page content and
+  /// removes them: comments, markup, stamps, and form fields with their
+  /// values. The page looks the same in a viewer and holds nothing a reader
+  /// can move, edit or delete. It takes the annotations the document has when
+  /// the call runs, those an earlier call of this session added among them;
+  /// one added later stays an annotation.
+  ///
+  /// It draws what a viewer shows on the page and removes only what it drew.
+  /// Everything else stays exactly as it was:
+  ///
+  /// - a link stays a link, and so does any annotation that acts or carries
+  ///   data instead of marking the page (a file attachment, a media clip);
+  /// - an annotation or field whose flags keep it off the screen (Hidden,
+  ///   NoView) stays, still hidden: what it holds is never drawn;
+  /// - a signature field stays a field, signed or empty. A signature is not a
+  ///   picture, and this edit, like every edit, leaves a signature the file
+  ///   had invalid;
+  /// - a redaction mark (`/Redact`) stays pending and is not drawn: a drawn
+  ///   mark would look like a redaction over text that is still there. Call
+  ///   `PdfEditor.applyRedactions` first to remove what the marks cover;
+  /// - an annotation the engine cannot draw stays.
+  ///
+  /// So a flattened file can still hold annotations: `PdfDocument.annotations`
+  /// on the saved file lists them. Refuses the pages [addStamp] refuses, and
+  /// with every page a merged page that has an annotation to draw: save, open
+  /// the saved file and flatten there.
+  ///
+  /// Throws [PdfFontMissing] when a field value that has to be drawn anew
+  /// holds characters no font of the instance can draw, and
+  /// [PdfFontNotEmbeddable] when the only font that can forbids embedding;
+  /// the editor stays as it was.
   PdfTask<void> flattenAnnotations({PdfPages pages = const PdfPages.all()}) =>
       _run((handle) => handle.flattenAnnotations(pages));
 
-  /// Converts the document to PDF/A at conformance [level]. The file is marked as PDF/A only when every problem found was fixed. A file converted at `a1` is saved as PDF 1.4 with a classic cross-reference table and no object streams, whatever the save options say, and an incremental save of it is refused.
-  PdfTask<void> convertToPdfA({PdfALevel level = PdfALevel.a2}) {
+  /// Converts the document to PDF/A at conformance [level] and returns what it
+  /// fixed and the level the file now claims. A file converted at `a1` is saved
+  /// as PDF 1.4 with a classic cross-reference table and no object streams,
+  /// whatever the save options say, and an incremental save of it is refused.
+  ///
+  /// A conversion either claims its file or changes nothing and throws: a
+  /// problem it cannot fix is [PdfAConversionRefused], listing each; a font no
+  /// face of `PdfConfig.fonts` stands for is [PdfFontMissing]; a font whose
+  /// licence forbids embedding it is [PdfFontNotEmbeddable]. An edit made
+  /// after the conversion, or a save that encrypts, can break the level the
+  /// report claims; convert last.
+  PdfTask<PdfAConversionReport> convertToPdfA({
+    PdfALevel level = PdfALevel.a2,
+  }) {
     KeepRecord.op('pdfa');
     return _run((handle) => handle.convertToPdfA(level: level));
   }
@@ -155,6 +214,52 @@ abstract base class PdfEdits {
   /// `PdfEditor.markRedaction` stay queued and are not applied. A failure
   /// leaves the page as it was and no mark queued. An empty [regions] throws
   /// [ArgumentError].
+  ///
+  /// What goes is what the page holds there: text, images, drawings,
+  /// annotations and form fields with their values, the alternate text of
+  /// each, and a viewport over the rectangle with its measures. The page also
+  /// loses its thumbnail and private application data, and the document its
+  /// XFA form. A page the engine cannot read well enough to
+  /// tell what is under a rectangle throws [PdfUnsupported], which names the
+  /// page.
+  ///
+  /// The rectangles are in the page's own space, before `/Rotate` turns it, as
+  /// `PdfSearchHit.bounds` is. One that meets nothing is no error: check
+  /// [PdfRedactionReport.removedGlyphCount].
+  ///
+  /// Text is under a rectangle where its letters are, by the outlines of the
+  /// font: a rectangle over the white space between two lines takes nothing,
+  /// and one that meets the letters of two lines, set tight, takes from both.
+  /// Along the line a letter is where it is drawn and the width it takes up, so
+  /// a rectangle over one italic letter also takes a neighbour that leans into
+  /// it.
+  ///
+  /// A page that shows text in an embedded font whose program cannot be read
+  /// throws [PdfUnsupported]: a damaged file, a program that never ends, or a
+  /// CID-keyed Type 1 program, which PDF has no place for. What another reader
+  /// draws for it is not known, so no rectangle is known to miss it.
+  ///
+  /// A font that is neither embedded nor one of the standard 14 has no outlines
+  /// to read, and a reader draws it with a face of its own choice. There a
+  /// letter counts from 0.3 of the font size under its baseline to the full
+  /// size above it, so a rectangle close to the next line can take from that
+  /// line too. Along the line it counts by its width alone: draw the rectangle
+  /// over the letters, not over the tip of an italic one that hangs past them.
+  ///
+  /// Bookmark titles, the document's metadata and its attached files are not
+  /// on the page and stay, even where they repeat a removed word: [sanitize]
+  /// removes metadata and attached files. An embedded font program stays as it
+  /// is, so it still holds the outlines of the removed letters. The report
+  /// says which of these places the document has, in
+  /// [PdfRedactionReport.unredactedParts].
+  ///
+  /// These stay too, and the report does not name them, so review them when
+  /// a removed word may stand there: the notes and authors of annotations
+  /// outside the rectangles, the names of link targets and the addresses of
+  /// links, the titles of article threads, the names of layers, page labels,
+  /// the metadata of document parts and the colour names of preseparated pages.
+  /// So does a word that another page draws, even through the same form: the
+  /// report is of the pages you redact.
   PdfTask<PdfRedactionReport> redact(
     int page,
     List<PdfRect> regions, {
@@ -226,35 +331,79 @@ abstract base class PdfEdits {
         handle.cropMargins(left: left, right: right, top: top, bottom: bottom),
   );
 
-  /// Moves and resizes the named image on [page] to [bounds] in points in
-  /// one edit. Names come from `PdfEditor.pageImages`, whose `bounds` this
-  /// mirrors. A name the page has no image for fails with [PdfNotFound].
-  PdfTask<void> setImageBounds(int page, String imageName, PdfRect bounds) =>
-      _run(
-        (handle) => PdfTask.group((hook) async {
-          final images = await hook.guard(handle.pageImages(page));
-          if (!images.any((image) => image.name == imageName)) {
-            throw PdfNotFound(kind: 'image', name: imageName);
-          }
-          await hook.guard(handle.setImageBounds(page, imageName, bounds));
-        }),
+  /// Moves and resizes [image], a placement `PdfEditor.pageImages` listed for
+  /// [page], to [bounds] in points.
+  ///
+  /// An image a form draws is moved on copies of the forms on its path: this
+  /// page draws the copies, and every other page keeps the forms it had. An
+  /// image the page draws more than once is one image, so it moves in each
+  /// draw, and [bounds] is where the first placement listed for it lands.
+  /// A placement the page no longer has fails with [PdfNotFound]; list the
+  /// images again after an edit that changes them.
+  ///
+  /// A clip around the image stays where it is, so a move past its edge cuts
+  /// the image off or hides it.
+  ///
+  /// [bounds] is the box the image is to fill as drawn on the page, as
+  /// [PdfEditor.pageImages] lists it. The image keeps its turn and flips.
+  PdfTask<void> setImageBounds(
+    int page,
+    PdfImagePlacement image,
+    PdfRect bounds,
+  ) => _run(
+    (handle) => PdfTask.group((hook) async {
+      final images = await hook.guard(handle.pageImages(page));
+      final drawn = images.any(
+        (other) =>
+            other.name == image.name &&
+            other.formPath.length == image.formPath.length &&
+            [
+              for (var i = 0; i < image.formPath.length; i++)
+                other.formPath[i] == image.formPath[i],
+            ].every((same) => same),
       );
-
-  /// Strips what [stripMetadata], [stripJavaScript] and [stripAttachments]
-  /// name: document, XMP and image metadata; document and field JavaScript
-  /// with `/OpenAction` and `/AA`; embedded files and file attachment
-  /// annotations.
-  PdfTask<void> sanitize({
-    bool stripMetadata = true,
-    bool stripJavaScript = true,
-    bool stripAttachments = false,
-  }) => _run(
-    (handle) => handle.sanitize(
-      stripMetadata: stripMetadata,
-      stripJavaScript: stripJavaScript,
-      stripAttachments: stripAttachments,
-    ),
+      if (!drawn) {
+        throw PdfNotFound(
+          kind: 'image',
+          name: [...image.formPath, image.name].join('/'),
+        );
+      }
+      await hook.guard(
+        handle.setImageBounds(
+          page,
+          image.name,
+          bounds,
+          formPath: image.formPath,
+        ),
+      );
+    }),
   );
+
+  /// Removes the [categories] of content from the whole document and reports
+  /// how much of each it removed.
+  ///
+  /// ```dart
+  /// final report = await editor.sanitize({.metadata, .scripts});
+  /// print(report.removedCounts[PdfSanitizeCategory.scripts]);
+  /// ```
+  ///
+  /// Pass `PdfSanitizeCategory.values.toSet()` for everything this version can
+  /// remove; later versions add categories. An empty set removes nothing.
+  ///
+  /// An action that goes leaves the others of its chain in place, and they run
+  /// in the same order.
+  ///
+  /// The call works the same before or after the other edits of a session:
+  /// pages appended later are saved as clean as the rest. What you set
+  /// yourself after it, with [setMetadata] or [addAttachment], stays.
+  ///
+  /// A form that has only an XFA layer cannot lose its scripts, since nothing of
+  /// the form would be left: with [PdfSanitizeCategory.scripts], or with
+  /// [PdfSanitizeCategory.externalActions] when it submits data, the call fails
+  /// with [PdfUnsupported] and nothing is removed. Run
+  /// `Pdf.convertXfaToAcroForm` first and sanitize its output.
+  PdfTask<PdfSanitizeReport> sanitize(Set<PdfSanitizeCategory> categories) =>
+      _run((handle) => handle.sanitize(categories));
 }
 
 /// The pages `keepPages` keeps, as the indices the engine keeps in order;

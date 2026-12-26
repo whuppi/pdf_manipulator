@@ -23,9 +23,12 @@
 // message the worker posts echoes the lease of the message it answers.
 //
 // Dart → worker:
-//   init         { protocol, ioMode, baseUrl?, wasmModule?, wasmEntry } → ready|error
+//   init         { protocol, ioMode, baseUrl?, wasmModule?, wasmEntry, cancelByUrl? } → ready|error
 //                  (wasmEntry: the manifest entry of the module this mode runs; the
-//                   worker compiles from it when the host sent no wasmModule)
+//                   worker compiles from it when the host sent no wasmModule.
+//                   cancelByUrl: the page has no SharedArrayBuffer, so jobs hear a
+//                   cancel from a blob URL, and `ready` says cancelBlind where the
+//                   page's content policy blocks requests to one)
 //   exec         { lease, jobId, requestBytes, sourceLengths: number[],
 //                  sinkCount, keepSources: number[], holdGroupId?,
 //                  opfsFiles: (string|null)[], blobs?: (Blob|null)[],
@@ -78,7 +81,7 @@
 // ── Four I/O modes (selected by Dart, passed in init) ──────────────
 //   jspi     — JSPI Promise suspension (host_read_at returns Promise)
 //   atomics  — per-job SAB + Atomics.wait; Dart fills + notifies
-//   asyncify — the instrumented wasm (pdf_oxide_asyncify_bg) unwinds
+//   asyncify — the instrumented wasm (pdf_manipulator_engine_asyncify_bg) unwinds
 //              at host_read_at / host_write_chunk, the worker awaits the
 //              answer and rewinds; the messages are JSPI's
 //   opfs     — sources pre-copied to OPFS; reads via SyncAccessHandle
@@ -172,13 +175,16 @@ let activeSab = null;        // per-exec read SAB (atomics)
 let activeWriteSab = null;   // per-exec write-ack SAB (atomics)
 let activeCancelSab = null;  // per-exec cancel word, any mode with SharedArrayBuffer
 let activeCancelUrl = null;  // per-exec blob URL, revoked by the main thread to cancel
+let cancelPolls = 0;         // makes every poll's fragment new (hostCancelled)
 let cancelSeen = 0;          // latched once the URL stopped answering
+let controlUrl = null;       // a blob URL of this worker's own, never revoked
 let spoolOut = null;                 // sizes of the sink spools of the job that just ran
 let lastPollAt = 0;          // performance.now() of the last URL poll
 
-// One sync XHR costs about 0.1 ms in Chrome, so polling at most every 10 ms
-// takes about 1% of a CPU-bound job and keeps the cancel latency near 10 ms.
-const CANCEL_POLL_MS = 10;
+// A cancel is seen within this long. Safari keeps about 240 bytes for each
+// fresh URL and doesn't give them back when the URL is revoked, so a shorter
+// interval costs memory over a long-lived worker.
+const CANCEL_POLL_MS = 100;
 // A poll that has not answered by now is a browser too busy to serve it, not
 // a revoked URL (that fails at once): the job is not cancelled by it.
 const CANCEL_POLL_TIMEOUT_MS = 500;
@@ -197,7 +203,9 @@ async function dropReader(id, r) {
   // same-agent and race-free by construction. If this worker dies
   // before dropping, the host reclaims the whole directory via the
   // liveness lock instead; no third party ever touches a live file.
-  if (r.opfsHandle) { try { r.opfsHandle.close(); } catch (_) {} }
+  // `close`, `flush` and `getSize` are awaited: Chrome before 108 and Safari
+  // before 16.4 answer them with promises.
+  if (r.opfsHandle) { try { await r.opfsHandle.close(); } catch (_) {} }
   readers.delete(id);
   if (r.opfsFile) {
     // Awaited: whoever drops a reader (exec's finally, releaseHold, reset)
@@ -221,7 +229,12 @@ function hostReadAt(sourceIndex, offset, count, bufPtr) {
   const reader = readers.get(readerId);
   if (!reader) return P.hostIoError;
 
-  const toRead = Math.min(count, reader.length - offset, P.sabMaxChunk);
+  // A source the worker holds (a copy, a Blob, its own file) is served a whole
+  // read window at a time. One the page serves is bounded by what the page
+  // answers: the read buffer of the job in Atomics mode, a window otherwise.
+  const heldHere = reader.bytes || reader.blob || reader.opfsHandle;
+  const pageWindow = ioMode === 'atomics' && activeSab ? activeSab.byteLength - P.sabHeaderBytes : P.readWindowMax;
+  const toRead = Math.min(count, reader.length - offset, heldHere ? P.readWindowMax : pageWindow);
   if (toRead <= 0) return 0;
 
   if (reader.bytes) return readFromBytes(reader.bytes, offset, toRead, bufPtr);
@@ -313,6 +326,64 @@ function readViaJspi(sourceIndex, offset, count, bufPtr) {
 // host_cancelled — called by WASM from inside the engine's CPU loops
 // ═══════════════════════════════════════════════════════════════════
 
+// host_face_size / host_face_read — called by WASM. The twelve faces a
+// non-embedded standard font is drawn with are files beside this worker
+// (fonts/<file>), never in the wasm. The engine asks for one the first time a
+// font needs it: the size call fetches the file with a synchronous request and
+// holds it, the read call copies it into the engine's memory and lets it go.
+// Both are synchronous in every mode (never in JSPI_ASYNC_IMPORTS, never in the
+// Asyncify list): neither suspends. The engine checks the bytes against the
+// hash of its catalogue, so a wrong or short file is refused there.
+const heldFaces = new Map();
+// A face not served within this is an I/O failure.
+const FACE_TIMEOUT_MS = 30000;
+
+// A face that outran that wait is fetched on, outside it: the wait bounds how
+// long the worker is held, and a slow link still delivers the file, to the
+// browser's cache and to this worker, so the next call that needs it has it.
+const fetchingFaces = new Set();
+
+function fetchFaceOn(file) {
+  if (fetchingFaces.has(file)) return;
+  fetchingFaces.add(file);
+  fetch(wasmBaseUrl + 'fonts/' + file)
+    .then(async (response) => {
+      if (!response.ok) return;
+      heldFaces.set(file, new Uint8Array(await response.arrayBuffer()));
+    })
+    .catch(() => {}) // The next call asks again.
+    .finally(() => fetchingFaces.delete(file));
+}
+
+function hostFaceSize(file) {
+  try {
+    let bytes = heldFaces.get(file);
+    if (!bytes) {
+      const request = new XMLHttpRequest();
+      request.open('GET', wasmBaseUrl + 'fonts/' + file, false);
+      request.responseType = 'arraybuffer';
+      // A synchronous request holds the worker, the cancel poll with it.
+      request.timeout = FACE_TIMEOUT_MS;
+      request.send(null);
+      if (request.status !== 200) return P.hostIoError;
+      bytes = new Uint8Array(request.response);
+      heldFaces.set(file, bytes);
+    }
+    return bytes.length;
+  } catch (error) {
+    if (error && error.name === 'TimeoutError') fetchFaceOn(file);
+    return P.hostIoError;
+  }
+}
+
+function hostFaceRead(file, bufPtr, count) {
+  const bytes = heldFaces.get(file);
+  if (!bytes || bytes.length !== count) return P.hostIoError;
+  new Uint8Array(wasm.memory.buffer, bufPtr, count).set(bytes);
+  heldFaces.delete(file);
+  return count;
+}
+
 // Synchronous in every mode (never in JSPI_ASYNC_IMPORTS): it reads
 // the job's cancel word, or polls its cancel URL, and never suspends.
 function hostCancelled() {
@@ -321,18 +392,30 @@ function hostCancelled() {
   if (cancelSeen) return 1;
   const now = performance.now();
   if (now - lastPollAt >= CANCEL_POLL_MS) {
-    try {
-      const xhr = new XMLHttpRequest();
-      xhr.open('GET', activeCancelUrl, false);
-      xhr.timeout = CANCEL_POLL_TIMEOUT_MS;
-      xhr.send();
-      if (xhr.status !== 200) cancelSeen = 1;
-    } catch (err) {
-      if (!(err && err.name === 'TimeoutError')) cancelSeen = 1;
+    // A URL that stops answering is revoked only if one that was never
+    // revoked still does; otherwise the requests themselves are failing.
+    if (blobAnswers(activeCancelUrl) === false && blobAnswers(controlUrl) === true) {
+      cancelSeen = 1;
     }
     lastPollAt = now;
   }
   return cancelSeen;
+}
+
+// Whether [url] answers a synchronous request: null when it took too long to
+// tell.
+function blobAnswers(url) {
+  try {
+    const xhr = new XMLHttpRequest();
+    // A fragment of its own each time: Safari answers a repeated blob URL
+    // after it is revoked, so only a URL it has not fetched says so.
+    xhr.open('GET', url + '#' + ++cancelPolls, false);
+    xhr.timeout = CANCEL_POLL_TIMEOUT_MS;
+    xhr.send();
+    return xhr.status === 200;
+  } catch (err) {
+    return err && err.name === 'TimeoutError' ? null : false;
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -384,14 +467,36 @@ function writeViaJspi(sinkIndex, chunk) {
 let jspiLaneExecute = null;
 const JSPI_ASYNC_IMPORTS = ['__wbg_host_read_at', '__wbg_host_write_chunk'];
 
+// Whether the loaded engine has the request door this worker calls,
+// `execute_own_sources`: it takes the count of sources a job's handle holds and
+// gives the job its own alone. An engine without it is of another version,
+// which the host refuses when `ready` says so.
+function engineHasDoor() {
+  return typeof wasm.execute_own_sources === 'function';
+}
+
+// An import that throws leaves the engine in the middle of a call; a failure
+// it can report is the host's I/O error.
+function neverThrows(hostImport) {
+  return (...args) => {
+    try {
+      return hostImport(...args);
+    } catch (_) {
+      return P.hostIoError;
+    }
+  };
+}
+
 async function ensureInit() {
   if (initialized) return;
 
-  self.host_read_at = hostReadAt;
-  self.host_write_chunk = hostWriteChunk;
-  self.host_cancelled = hostCancelled;
+  self.host_read_at = neverThrows(hostReadAt);
+  self.host_write_chunk = neverThrows(hostWriteChunk);
+  self.host_cancelled = neverThrows(hostCancelled);
+  self.host_face_size = neverThrows(hostFaceSize);
+  self.host_face_read = neverThrows(hostFaceRead);
 
-  const jsModule = await import(wasmBaseUrl + 'pdf_oxide.js');
+  const jsModule = await import(wasmBaseUrl + 'pdf_manipulator_engine.js');
 
   // Intercept instantiation to capture the raw exports and, for JSPI, wrap the
   // host imports in WebAssembly.Suspending. Restored after.
@@ -411,7 +516,7 @@ async function ensureInit() {
   }
 
   if (ioMode === 'jspi') {
-    jspiLaneExecute = WebAssembly.promising(wasm.execute);
+    if (engineHasDoor()) jspiLaneExecute = WebAssembly.promising(wasm.execute_own_sources);
   }
   if (ioMode === 'asyncify') {
     if (typeof wasm.asyncify_start_unwind !== 'function') {
@@ -429,7 +534,7 @@ async function ensureInit() {
 }
 
 // The one loader of a wasm module. [entry] is a module of
-// pdf_oxide_manifest.json: the module is cut into parts, and nothing fetches a
+// pdf_manipulator_engine_manifest.json: the module is cut into parts, and nothing fetches a
 // whole `.wasm`. Every part is fetched at once and the parts are joined, in
 // order, into one stream the browser compiles while it arrives. Each part
 // passes through a transform that counts its bytes and checks its SHA-256
@@ -638,6 +743,13 @@ async function callLane(requestBytes, sourceLengthsPacked, heldCount, sinkCount,
     const result = new Uint8Array(wasm.memory.buffer, r0, r1).slice();
     wasm.executor_dealloc(r0, r1);
     return result;
+  } catch (err) {
+    // Whatever left the engine, a trap, a stack overflow (a RangeError or an
+    // InternalError, by the browser) or a host import that threw, no frame
+    // unwound: the instance keeps its borrows and its stack pointer.
+    const broken = err instanceof Error ? err : new Error(String(err));
+    broken.engineBroke = true;
+    throw broken;
   } finally {
     wasm.__wbindgen_add_to_stack_pointer(16);
   }
@@ -650,7 +762,7 @@ async function callLane(requestBytes, sourceLengthsPacked, heldCount, sinkCount,
 async function runAsyncify(...args) {
   new Int32Array(wasm.memory.buffer, asyncifyData, 1)[0] = asyncifyData + 8;
   for (;;) {
-    wasm.execute(...args);
+    wasm.execute_own_sources(...args);
     if (wasm.asyncify_get_state() !== 1) return;
     wasm.asyncify_stop_unwind();
     // The pass writes the frames without a bound, so an overflow is found
@@ -797,7 +909,7 @@ function removeOverdue(name, entry) {
 
 async function finishAbandoned(name, created) {
   let outcome = 'answered';
-  try { (await created).close(); } catch (err) { outcome = 'rejected (' + (err.name || err) + ')'; }
+  try { await (await created).close(); } catch (err) { outcome = 'rejected (' + (err.name || err) + ')'; }
   let removed = 'removed';
   try {
     await (await laneDir()).removeEntry(name);
@@ -887,7 +999,7 @@ async function opfsWrite(jobId, filename, chunk, offset, last) {
     if (!sh) return retried;
   }
   sh.write(new Uint8Array(chunk), { at: offset });
-  if (last) sh.flush();
+  if (last) await sh.flush();
   return retried;
 }
 
@@ -908,7 +1020,7 @@ async function opfsDrop(jobId) {
   const dir = await laneDir();
   for (const f of files) {
     const sh = opfsWriteHandles.get(f);
-    if (sh) { try { sh.close(); } catch (_) {} opfsWriteHandles.delete(f); }
+    if (sh) { try { await sh.close(); } catch (_) {} opfsWriteHandles.delete(f); }
     const name = physicalNames.get(f) ?? f;
     physicalNames.delete(f);
     if (abandonedFiles.has(name)) continue;
@@ -964,7 +1076,7 @@ function writeToSpool(sinkIndex, chunk) {
 
 // The bytes of one sink's spool, flushed; called once the engine returned.
 function flushSpools() {
-  return spools.map((spool) => { spool.sh.flush(); return spool.size; });
+  return Promise.all(spools.map(async (spool) => { await spool.sh.flush(); return spool.size; }));
 }
 
 function spoolRead(msg) {
@@ -1013,7 +1125,7 @@ async function resetLane() {
   await settleSetAsides();
   await Promise.allSettled([...housekeeping]);
   for (const [id, r] of [...readers]) await dropReader(id, r);
-  for (const sh of opfsWriteHandles.values()) { try { sh.close(); } catch (_) {} }
+  for (const sh of opfsWriteHandles.values()) { try { await sh.close(); } catch (_) {} }
   opfsWriteHandles.clear();
   physicalNames.clear();
   spoolNames.clear();
@@ -1021,7 +1133,7 @@ async function resetLane() {
   if (opfsDirParts) await emptyLaneDir();
   jspiReadResolve = null;
   jspiWriteResolve = null;
-  const { engine_state_new, engine_state_drop } = await import(wasmBaseUrl + 'pdf_oxide.js');
+  const { engine_state_new, engine_state_drop } = await import(wasmBaseUrl + 'pdf_manipulator_engine.js');
   engine_state_drop(statePtr);
   statePtr = engine_state_new();
 }
@@ -1081,7 +1193,7 @@ async function exec(msg) {
   activeCancelSab = msg.cancelSab || null;
   activeCancelUrl = msg.cancelUrl || null;
   cancelSeen = 0;
-  lastPollAt = performance.now();
+  lastPollAt = -Infinity; // the job's first poll asks at once
 
   createRetried = false;
   if (ioMode === 'opfs' && blobs) {
@@ -1124,7 +1236,7 @@ async function exec(msg) {
       opfsWriteHandles.delete(file);
       onDisk = physicalNames.get(file) ?? file;
       physicalNames.delete(file);
-      length = handle.getSize();
+      length = await handle.getSize();
       jobFiles.get(jobId)?.delete(file);
     }
     const id = nextReaderId++;
@@ -1142,16 +1254,12 @@ async function exec(msg) {
   spoolOut = null;
   try {
     if (ioMode === 'opfs') await openSpools(jobId, sinkCount);
-    if (ioMode === 'jspi') {
-      responseBytes = await callLane(new Uint8Array(requestBytes), packed, heldCount, sinkCount, jspiLaneExecute);
-    } else if (ioMode === 'asyncify') {
-      responseBytes = await callLane(new Uint8Array(requestBytes), packed, heldCount, sinkCount, runAsyncify);
-    } else {
-      const { execute } = await import(wasmBaseUrl + 'pdf_oxide.js');
-      responseBytes = execute(statePtr, new Uint8Array(requestBytes), packed, heldCount, sinkCount);
-    }
+    const run = ioMode === 'jspi' ? jspiLaneExecute
+      : ioMode === 'asyncify' ? runAsyncify
+      : wasm.execute_own_sources;
+    responseBytes = await callLane(new Uint8Array(requestBytes), packed, heldCount, sinkCount, run);
 
-    if (ioMode === 'opfs' && sinkCount > 0) spoolOut = flushSpools();
+    if (ioMode === 'opfs' && sinkCount > 0) spoolOut = await flushSpools();
 
     // Promote kept readers to held (success responses only — status 1).
     // keepSources indexes the op's OWN sources, which sit after the
@@ -1205,9 +1313,10 @@ self.onmessage = async (e) => {
         // lets the host reclaim it.
         await acquireLivenessLock();
         await ensureInit();
-        const { engine_state_new } = await import(wasmBaseUrl + 'pdf_oxide.js');
+        const { engine_state_new } = await import(wasmBaseUrl + 'pdf_manipulator_engine.js');
         statePtr = engine_state_new();
-        self.postMessage({ type: 'ready' });
+        if (msg.cancelByUrl) controlUrl = URL.createObjectURL(new Blob([]));
+        self.postMessage({ type: 'ready', heldApart: engineHasDoor(), cancelBlind: controlUrl !== null && blobAnswers(controlUrl) === false });
       } catch (err) {
         self.postMessage({ type: 'error', error: 'WASM init failed: ' + err.message });
       }
@@ -1291,10 +1400,11 @@ self.onmessage = async (e) => {
         // The host keeps or retires the worker by peak.
         self.postMessage({ type: 'result', lease, jobId: msg.jobId, data: owned, spool: spoolOut || undefined, retried: createRetried || undefined, mem: wasm.memory.buffer.byteLength, peak: heapPeak(), held: heldBytes() }, [owned]);
       } catch (err) {
-        // A wasm trap (a Rust panic compiles to `unreachable`) leaves the
-        // engine's state unusable. Report it as a trap, apart from every
-        // other failure, so the host ends the lane instead of reusing it.
-        const trap = err instanceof WebAssembly.RuntimeError;
+        // A failure inside the engine (a Rust panic compiles to
+        // `unreachable`) leaves its state unusable. Report it as a trap,
+        // apart from every other failure, so the host ends the lane instead
+        // of reusing it.
+        const trap = !!err.engineBroke || err instanceof WebAssembly.RuntimeError;
         self.postMessage({ type: 'error', lease, jobId: msg.jobId, message: err.message || String(err), trap: trap ? true : undefined, io: err.hostIo ? true : undefined, retried: createRetried || undefined, mem: wasm ? wasm.memory.buffer.byteLength : null, peak: wasm ? heapPeak() : null, held: heldBytes() });
       } finally {
         busy = null;
@@ -1310,4 +1420,7 @@ self.onmessage = async (e) => {
 // correct on every engine: the dynamic import in the cross-origin
 // blob bootstrap finishes module evaluation BEFORE this script runs,
 // so un-announced messages would be delivered into the void.
-self.postMessage({ type: 'booted' });
+// `tellsHeld` marks a worker whose `ready` says whether the engine gives a job
+// its own sources alone: the host takes one without it for an older one, from
+// the first message on, so a boot that fails can say so too.
+self.postMessage({ type: 'booted', tellsHeld: true });

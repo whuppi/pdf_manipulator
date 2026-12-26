@@ -4,6 +4,7 @@
 // hook/link.dart (RecordUse-trimmed release builds) — ONE compile path,
 // two callers. Change compile behavior here, never in a hook.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
@@ -72,15 +73,31 @@ String targetKeyFor(CodeConfig code) {
 String releaseAssetName(String targetKey, String libFileName) =>
     '$targetKey-$libFileName';
 
-/// The [LinkMode] Flutter asked for.
-LinkMode linkModeFor(CodeConfig code) {
+/// The [LinkMode] to give Flutter. A release holds dynamic libraries only, so
+/// a mere preference for a static one is met with the dynamic library when the
+/// [defaultEngine] is asked for: a static one would be built from source.
+LinkMode linkModeFor(CodeConfig code, {bool defaultEngine = true}) {
   return switch (code.linkModePreference) {
-    LinkModePreference.dynamic ||
-    LinkModePreference.preferDynamic => DynamicLoadingBundled(),
-    LinkModePreference.static ||
-    LinkModePreference.preferStatic => StaticLinking(),
+    LinkModePreference.static => StaticLinking(),
+    LinkModePreference.preferStatic when !defaultEngine => StaticLinking(),
     _ => DynamicLoadingBundled(),
   };
+}
+
+/// What the hook makes of [code]: the link mode it gives Flutter, the file it
+/// writes for that, and the release asset it asks for.
+({LinkMode linkMode, String libFileName, String assetName}) releaseAssetFor(
+  CodeConfig code, {
+  required String crate,
+  bool defaultEngine = true,
+}) {
+  final linkMode = linkModeFor(code, defaultEngine: defaultEngine);
+  final libFileName = code.targetOS.libraryFileName(crate, linkMode);
+  return (
+    linkMode: linkMode,
+    libFileName: libFileName,
+    assetName: releaseAssetName(targetKeyFor(code), libFileName),
+  );
 }
 
 /// Cargo environment for Android cross-compiles: points cargo's linker at
@@ -120,7 +137,7 @@ Map<String, String> iosLinkerEnv(String targetTriple) {
     'IPHONEOS_DEPLOYMENT_TARGET': '13.0',
     'CARGO_TARGET_${envKey}_RUSTFLAGS':
         '-C link-arg=-Wl,-headerpad_max_install_names '
-        '-C link-arg=-Wl,-install_name,@rpath/libpdf_oxide.dylib',
+        '-C link-arg=-Wl,-install_name,@rpath/libpdf_manipulator_engine.dylib',
   };
 }
 
@@ -170,18 +187,61 @@ String _rustNeeded(Uri packageRoot) {
 }
 
 /// What the hook says before it compiles a release, which happens only when
-/// the prebuilt [assetName] of [version] is missing.
-String sourceBuildNotice(Uri packageRoot, String assetName, String version) =>
-    'pdf_manipulator: no prebuilt $assetName for v$version, so it is compiled '
-    'from source now, which takes several minutes and needs '
+/// the prebuilt [assetName] of [version] is not used. [missing] says the
+/// release holds none; otherwise the download failed, and the line before this
+/// one says why.
+String sourceBuildNotice(
+  Uri packageRoot,
+  String assetName,
+  String version, {
+  required bool missing,
+}) =>
+    '${missing ? 'pdf_manipulator: no prebuilt $assetName for v$version, so it is' : 'pdf_manipulator: without the prebuilt $assetName of v$version, the engine is'} '
+    'compiled from source now, which takes several minutes and needs '
     '${_rustNeeded(packageRoot)} (https://rustup.rs).';
 
-/// What the build says when it must compile and no cargo is found.
-String missingRustMessage(Uri packageRoot) {
+/// What [code] asked for, in words: `ios arm64 iphoneos, link mode dynamic`.
+String askWords(CodeConfig code) =>
+    '${code.targetOS.name} ${code.targetArchitecture.name}'
+    '${code.targetOS == OS.iOS ? ' ${code.iOS.targetSdk.type}' : ''}, '
+    'link mode ${code.linkModePreference.name}';
+
+/// Why the build of [code] compiles: the release holds no file for it
+/// ([missing]), the release's file was refused for having no pinned hash
+/// ([unpinned]), the download of [assetName] failed for [failure], the app asks
+/// for a library of its own ([custom]), or [version] is a source checkout.
+String sourceBuildReason(
+  CodeConfig code, {
+  required String assetName,
+  required String version,
+  required bool custom,
+  bool missing = false,
+  bool unpinned = false,
+  String? failure,
+}) {
+  final why = custom
+      ? 'This app sets `keep` or `build` in its pubspec, which asks for a '
+            'library of its own: no release holds one.'
+      : version == '0.0.0'
+      ? 'This is a source checkout (version 0.0.0), which has no release to '
+            'download from.'
+      : missing
+      ? 'The release v$version holds no $assetName.'
+      : unpinned
+      ? 'The file $assetName of release v$version was refused: no hash is '
+            'pinned for it.'
+      : 'The download of $assetName from release v$version failed: $failure.';
+  return 'Asked for ${askWords(code)}. $why';
+}
+
+/// What the build says when it must compile and no cargo is found, after
+/// [because], which says why it must compile.
+String missingRustMessage(Uri packageRoot, {String? because}) {
   final install = Platform.isWindows
       ? 'winget install Rustlang.Rustup'
       : "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh";
-  return "pdf_manipulator's PDF engine must be compiled from source, which "
+  return '${because == null ? '' : '$because\n\nSo '}'
+      "pdf_manipulator's PDF engine must be compiled from source, which "
       'needs ${_rustNeeded(packageRoot)}, but no cargo '
       'was found, neither on PATH nor in the rustup folder.\n'
       '\n'
@@ -413,9 +473,9 @@ String? _latestVersionSubdir(String base) {
   return p.join(base, names.last);
 }
 
-/// Builds the web assets of the engine into [outDir]: `pdf_oxide.js`, and the
+/// Builds the web assets of the engine into [outDir]: `pdf_manipulator_engine.js`, and the
 /// parts and manifest of the normal wasm, with [asyncify] those of the
-/// Asyncify wasm too. The whole modules exist only in a temp folder for the
+/// Asyncify wasm too, and the shipped faces in `fonts/`. The whole modules exist only in a temp folder for the
 /// time of the build. Any Asyncify module [outDir] held is gone unless
 /// [asyncify] builds it again, because it is a function of the normal one.
 Future<void> buildWasmParts({
@@ -424,6 +484,7 @@ Future<void> buildWasmParts({
   required Directory outDir,
   EngineBuild build = EngineBuild.speed,
   bool asyncify = false,
+  String? targetDir,
 }) async {
   final whole = Directory.systemTemp.createTempSync('pdf_manipulator_wasm_');
   try {
@@ -433,17 +494,19 @@ Future<void> buildWasmParts({
       outDir: whole,
       build: build,
       asyncify: asyncify,
+      targetDir: targetDir,
     );
     outDir.createSync(recursive: true);
     File(
-      p.join(whole.path, 'pdf_oxide.js'),
-    ).copySync(p.join(outDir.path, 'pdf_oxide.js'));
+      p.join(whole.path, 'pdf_manipulator_engine.js'),
+    ).copySync(p.join(outDir.path, 'pdf_manipulator_engine.js'));
     removeWasmModule(outDir, asyncifyWasmModule);
     writeWasmParts(
       wasm: File(p.join(whole.path, '$normalWasmModule.wasm')),
       module: normalWasmModule,
       outDir: outDir,
     );
+    writeShippedFaces(packageRoot: packageRoot, outDir: outDir);
     if (asyncify) {
       writeWasmParts(
         wasm: File(p.join(whole.path, '$asyncifyWasmModule.wasm')),
@@ -462,6 +525,7 @@ Future<WasmModule> buildAsyncifyParts({
   required Uri packageRoot,
   required Directory dir,
   EngineBuild build = EngineBuild.speed,
+  String? targetDir,
 }) async {
   final normal = WasmManifest.load(dir).modules[normalWasmModule];
   if (normal == null) {
@@ -477,6 +541,7 @@ Future<WasmModule> buildAsyncifyParts({
       wasm: input,
       out: out,
       build: build,
+      targetDir: targetDir,
     );
     return writeWasmParts(
       wasm: out,
@@ -488,10 +553,47 @@ Future<WasmModule> buildAsyncifyParts({
   }
 }
 
+/// The manifest of the crate the shipped library is built from. It depends on
+/// the vendored fork by path.
+const engineManifest = 'engine/Cargo.toml';
+
+/// The cargo target folder of a build of a checkout outside the hook: the
+/// fork's, so its tests, tools and CI caches share one tree with the engine.
+/// `setup` builds under the app instead, since the package is the pub cache.
+const engineTargetDir = 'vendor/pdf_oxide/target';
+
+/// Cargo arguments that keep the folders of the machine that builds the engine
+/// out of it: panic messages would name them otherwise. rustc applies the last
+/// prefix that matches, so the broad folders come first. They go through
+/// `--config` so that a folder with a space in its name stays one flag and the
+/// per-target flags [iosLinkerEnv] sets still apply.
+List<String> remapPathArgs({
+  required Uri packageRoot,
+  required String targetDir,
+  required Map<String, String> environment,
+}) {
+  final home = environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
+  final cargoHome =
+      environment['CARGO_HOME'] ??
+      (home == null ? null : p.join(home, '.cargo'));
+  final root = p.normalize(p.fromUri(packageRoot));
+  final flags = [
+    for (final (from, to) in [
+      if (home != null) (home, 'home'),
+      if (cargoHome != null) (cargoHome, 'cargo'),
+      (targetDir, 'target'),
+      (root, 'pdf_manipulator'),
+      (p.join(root, 'vendor'), ''),
+    ])
+      '--remap-path-prefix=$from=$to',
+  ];
+  return ['--config', "target.'cfg(all())'.rustflags=${jsonEncode(flags)}"];
+}
+
 /// Compiles the engine to wasm32 and post-processes it (wasm-bindgen +
 /// wasm-opt) via the workspace's `bindgen_runner` crate, writing
-/// `pdf_oxide.js` + `pdf_oxide_bg.wasm` into [outDir], and with [asyncify]
-/// also `pdf_oxide_asyncify_bg.wasm` ([buildAsyncifyWasm]). [build] sets
+/// `pdf_manipulator_engine.js` + `pdf_manipulator_engine_bg.wasm` into [outDir], and with [asyncify]
+/// also `pdf_manipulator_engine_asyncify_bg.wasm` ([buildAsyncifyWasm]). [build] sets
 /// cargo's release profile and wasm-opt's level for both. These are whole
 /// modules, the input of the cut ([buildWasmParts]); never a web asset.
 Future<void> compileWasmEngine({
@@ -500,9 +602,12 @@ Future<void> compileWasmEngine({
   required Directory outDir,
   EngineBuild build = EngineBuild.speed,
   bool asyncify = false,
+  String? targetDir,
 }) async {
   ensureCargoVersion(packageRoot);
-  final manifest = p.fromUri(
+  final manifest = p.fromUri(packageRoot.resolve(engineManifest));
+  // bindgen_runner is a member of the fork's workspace, not of the engine's.
+  final forkManifest = p.fromUri(
     packageRoot.resolve('vendor/pdf_oxide/Cargo.toml'),
   );
   final env = <String, String>{...rustEnvironment(), ...build.cargoEnv};
@@ -518,17 +623,26 @@ Future<void> compileWasmEngine({
   outDir.createSync(recursive: true);
 
   _log.info('compiling WASM from source (features: $features)');
+  final target = targetDir ?? p.fromUri(packageRoot.resolve(engineTargetDir));
   final compile = await Process.run(cargo, [
     'build',
+    '--locked',
     '--manifest-path',
     manifest,
     '--lib',
     '--release',
     '--target',
     'wasm32-unknown-unknown',
+    '--target-dir',
+    target,
     '--no-default-features',
     '--features',
     features,
+    ...remapPathArgs(
+      packageRoot: packageRoot,
+      targetDir: target,
+      environment: env,
+    ),
   ], environment: env);
   if (compile.exitCode != 0) {
     throw StateError(
@@ -539,15 +653,19 @@ Future<void> compileWasmEngine({
 
   // First run also compiles the runner itself (binaryen builds from
   // source — a few minutes once; cargo caches it after).
-  final rawWasm = p.fromUri(
-    packageRoot.resolve(
-      'vendor/pdf_oxide/target/wasm32-unknown-unknown/release/pdf_oxide.wasm',
-    ),
+  final rawWasm = p.join(
+    target,
+    'wasm32-unknown-unknown',
+    'release',
+    'pdf_manipulator_engine.wasm',
   );
   final bindgen = await Process.run(cargo, [
     'run',
+    '--locked',
     '--manifest-path',
-    manifest,
+    forkManifest,
+    '--target-dir',
+    target,
     '--release',
     '-p',
     'bindgen_runner',
@@ -567,9 +685,10 @@ Future<void> compileWasmEngine({
   if (asyncify) {
     await buildAsyncifyWasm(
       packageRoot: packageRoot,
-      wasm: File(p.join(outDir.path, 'pdf_oxide_bg.wasm')),
-      out: File(p.join(outDir.path, 'pdf_oxide_asyncify_bg.wasm')),
+      wasm: File(p.join(outDir.path, 'pdf_manipulator_engine_bg.wasm')),
+      out: File(p.join(outDir.path, 'pdf_manipulator_engine_asyncify_bg.wasm')),
       build: build,
+      targetDir: target,
     );
   }
 }
@@ -587,6 +706,7 @@ Future<void> buildAsyncifyWasm({
   required File wasm,
   required File out,
   EngineBuild build = EngineBuild.speed,
+  String? targetDir,
 }) async {
   final bytes = wasm.readAsBytesSync();
   final listFile = File('${out.path}.list')
@@ -598,8 +718,11 @@ Future<void> buildAsyncifyWasm({
     _log.info('instrumenting the pausing call stack (binaryen asyncify)');
     final run = await Process.run(rustTool('cargo', env), [
       'run',
+      '--locked',
       '--manifest-path',
       p.fromUri(packageRoot.resolve('vendor/pdf_oxide/Cargo.toml')),
+      '--target-dir',
+      targetDir ?? p.fromUri(packageRoot.resolve(engineTargetDir)),
       '--release',
       '-p',
       'bindgen_runner',
@@ -670,10 +793,13 @@ Future<void> compileEngineForTarget({
   required String libFileName,
   required File outFile,
   Map<String, String> environment = const {},
+  // Links with zig against this glibc, the oldest the library then loads on.
+  // Needs cargo-zigbuild on `PATH` and zig named by `CARGO_ZIGBUILD_ZIG_PATH`.
+  String? glibc,
+  // Said when no cargo is found: why this build compiles.
+  String? because,
 }) async {
-  final manifestPath = p.fromUri(
-    packageRoot.resolve('vendor/pdf_oxide/Cargo.toml'),
-  );
+  final manifestPath = p.fromUri(packageRoot.resolve(engineManifest));
 
   _log.info('compiling from source for $targetTriple (features: $features)');
 
@@ -690,7 +816,7 @@ Future<void> compileEngineForTarget({
   try {
     Process.runSync(cargo, ['--version'], environment: env);
   } on ProcessException {
-    throw StateError(missingRustMessage(packageRoot));
+    throw StateError(missingRustMessage(packageRoot, because: because));
   }
 
   // A too-old cargo can't parse the engine's manifests — fail with an
@@ -700,13 +826,17 @@ Future<void> compileEngineForTarget({
   ensureRustTarget(targetTriple);
 
   final result = await Process.run(cargo, [
-    'build',
+    glibc == null ? 'build' : 'zigbuild',
+    // The lock the notices were made from, and never a new one written into the
+    // package.
+    '--locked',
     '--manifest-path',
     manifestPath,
     '--lib',
     '--release',
     '--target',
-    targetTriple,
+    // Cargo drops the suffix from the output folder.
+    glibc == null ? targetTriple : '$targetTriple.$glibc',
     '--target-dir',
     targetDir,
     // Symmetric with the WASM path: the features string is authoritative,
@@ -717,6 +847,11 @@ Future<void> compileEngineForTarget({
     '--no-default-features',
     '--features',
     features,
+    ...remapPathArgs(
+      packageRoot: packageRoot,
+      targetDir: targetDir,
+      environment: env,
+    ),
   ], environment: env);
 
   if (result.exitCode != 0) {

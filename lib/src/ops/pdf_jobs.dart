@@ -10,16 +10,21 @@ part of 'pdf.dart';
 
 /// Opens [input] for the length of [run] and releases it afterwards, on
 /// success, error and cancel. [output], when the job has one, is aborted if
-/// the input cannot be opened.
+/// the input cannot be opened. [run] gets the job's hook: an op that writes to
+/// [output] passes it as its `scope`, and an [_own] inside it as its `job`,
+/// or the sink is aborted twice.
 PdfTask<void> _withInput(
   PdfInput input,
   DataSink output,
-  PdfTask<void> Function(DataSource source) run,
+  PdfTask<void> Function(DataSource source, CancelHook hook) run,
 ) => PdfTask.group((hook) async {
   try {
     final opened = await input.opened;
     try {
-      await hook.guard(run(opened.source));
+      await hook.guard(run(opened.source, hook));
+      // A cancel that lands after the op finished still ends the job cancelled,
+      // as `_own` does, so the output is aborted rather than delivered.
+      if (hook.isCancelled) throw const PdfCancelled();
     } finally {
       await opened.close();
     }
@@ -56,7 +61,7 @@ PdfTask<List<PdfSplitPart>> _split(
     final parts = <PdfSplitPart>[];
 
     Future<void> deliver(PdfSplitPart part) async {
-      final sink = await sinkFor(part);
+      final sink = await callingHost(() => sinkFor(part));
       try {
         await handle.extractPages(_pageRun(part.start, part.end), sink);
         // A cancel that lands as the part's last write does is the part's:
@@ -67,7 +72,7 @@ PdfTask<List<PdfSplitPart>> _split(
         await hook.abortSinks([sink], error);
         rethrow;
       } finally {
-        await sink.close();
+        await callingHost(sink.close);
       }
       parts.add(part);
     }
@@ -124,35 +129,39 @@ PdfTask<void> _compress(
   return _withInput(
     input,
     output,
-    (source) => _own(pdf.edit(PdfInput(source, password: input.password)), (
-      editor,
-      ownHook,
-    ) async {
-      await ownHook.guard(editor.reduceImages(images));
-      const save = PdfSave.full(mergeDuplicates: true, pruneResources: true);
-      if (source.length <= _compressInMemoryLimit) {
-        final result = MemorySink();
-        await ownHook.guard(editor.save(result, save: save));
-        final bytes = result.takeBytes();
-        if (bytes.length < source.length) {
-          for (var at = 0; at < bytes.length; at += _compressChunk) {
-            final end = min(at + _compressChunk, bytes.length);
-            await output.write(Uint8List.sublistView(bytes, at, end));
+    (source, job) => _own(
+      pdf.edit(PdfInput(source, password: input.password)),
+      (editor, ownHook) async {
+        await ownHook.guard(editor.reduceImages(images));
+        const save = PdfSave.full(mergeDuplicates: true, pruneResources: true);
+        if (source.length <= _compressInMemoryLimit) {
+          final result = MemorySink();
+          await ownHook.guard(editor.save(result, save: save));
+          final bytes = result.takeBytes();
+          if (bytes.length < source.length) {
+            for (var at = 0; at < bytes.length; at += _compressChunk) {
+              final end = min(at + _compressChunk, bytes.length);
+              await callingHost(
+                () => output.write(Uint8List.sublistView(bytes, at, end)),
+              );
+            }
+          } else {
+            await _copyUnchanged(source, output);
           }
         } else {
-          await _copyUnchanged(source, output);
+          final size = await ownHook.guard(
+            editor._handle.measureSave(save: save),
+          );
+          if (size < source.length) {
+            await ownHook.guard(editor.save(output, save: save));
+          } else {
+            await _copyUnchanged(source, output);
+          }
         }
-      } else {
-        final size = await ownHook.guard(
-          editor._handle.measureSave(save: save),
-        );
-        if (size < source.length) {
-          await ownHook.guard(editor.save(output, save: save));
-        } else {
-          await _copyUnchanged(source, output);
-        }
-      }
-    }, output: output),
+      },
+      output: output,
+      job: job,
+    ),
   );
 }
 
@@ -164,14 +173,12 @@ const _compressChunk = 64 * 1024;
 
 Future<void> _copyUnchanged(DataSource source, DataSink output) async {
   for (var at = 0; at < source.length;) {
-    final chunk = await source.readAt(
+    final chunk = await readExactly(
+      source,
       at,
       min(_compressChunk, source.length - at),
     );
-    if (chunk.isEmpty) {
-      throw PdfIoFailed('source ended at $at of ${source.length} bytes');
-    }
-    await output.write(chunk);
+    await callingHost(() => output.write(chunk));
     at += chunk.length;
   }
 }

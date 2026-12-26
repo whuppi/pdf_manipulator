@@ -5,7 +5,7 @@
     submodules: recursive
     persist-credentials: false
 - name: Run the row
-  uses: whuppi/ci/actions/row@v14.0.0
+  uses: whuppi/ci/actions/row@v15.0.1
   with:
     row: ${{ toJSON(matrix) }}
     # Only a push to dev writes caches: a pull request reads the archives of its

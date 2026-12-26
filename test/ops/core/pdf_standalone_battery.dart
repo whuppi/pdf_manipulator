@@ -6,6 +6,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
 
@@ -30,6 +31,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
         final sink = TestSink();
         await pdf.convertXfaToAcroForm(PdfInput(src(xfaFormPdf)), sink);
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, greaterThanOrEqualTo(1));
         final names = (await doc.formFields()).map((f) => f.name).toList();
         await doc.dispose();
@@ -57,12 +59,13 @@ void registerStandaloneTests(Pdf Function() createPdf) {
       );
       final signed = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(signed)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       expect(signed.length, greaterThan(minimalPdf.length));
       final sigs = await doc.signatures();
       expect(sigs, isNotEmpty);
-      expect(sigs.first.signerName, isNotNull);
       expect(sigs.first.signerName, isNotEmpty);
+      expect(sigs.first.certificate?.sha256Fingerprint, hasLength(64));
       await doc.dispose();
     }, timeout: t(1));
 
@@ -76,6 +79,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
       );
       final signed = sink.takeBytes();
       final doc = await pdf.open(PdfInput(src(signed)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       final sigs = await doc.signatures();
       expect(sigs, isNotEmpty);
@@ -105,6 +109,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
     test('sign keeps the catalog: bookmarks survive', () async {
       final pdf = createPdf();
       final unsigned = await pdf.open(PdfInput(src(bookmarkedPdf)));
+      addTearDown(unsigned.dispose);
       final titles = (await unsigned.bookmarkRanges())
           .map((s) => s.title)
           .toList();
@@ -116,6 +121,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
         credentials: PdfSigningCredentials.pkcs12(src(testPkcs12), 'changeit'),
       );
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(
         (await doc.bookmarkRanges()).map((s) => s.title),
         titles,
@@ -123,13 +129,14 @@ void registerStandaloneTests(Pdf Function() createPdf) {
             'signing must not replace the catalog — the outline tree '
             'the bookmarks read lives there',
       );
-      expect(await doc.verifySignatures(), isTrue);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
       await doc.dispose();
     }, timeout: t(1));
 
     test('sign keeps the form: fields and their values survive', () async {
       final pdf = createPdf();
       final unsigned = await pdf.open(PdfInput(src(fFormFields)));
+      addTearDown(unsigned.dispose);
       final valuesBefore = {
         for (final f in await unsigned.formFields()) f.name: f.value,
       };
@@ -141,6 +148,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
         credentials: PdfSigningCredentials.pkcs12(src(testPkcs12), 'changeit'),
       );
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final fields = await doc.formFields();
       expect(fields.map((f) => f.name).toSet(), {
         ...fFormFieldsTruth.fieldNames,
@@ -190,7 +198,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
             );
         }
       }
-      expect(await doc.verifySignatures(), isTrue);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
       await doc.dispose();
     }, timeout: t(1));
 
@@ -209,14 +217,20 @@ void registerStandaloneTests(Pdf Function() createPdf) {
         credentials: PdfSigningCredentials.pkcs12(src(testPkcs12), 'changeit'),
       );
       final doc = await pdf.open(PdfInput(src(second.takeBytes())));
+      addTearDown(doc.dispose);
       final sigs = await doc.signatures();
       expect(sigs, hasLength(2));
       expect((await doc.formFields()).map((f) => f.name).toSet(), {
         'Sig1',
         'Sig2',
       }, reason: 'the second signature must not replace the first field');
-      expect(await doc.verifySignatures(), isTrue);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
       expect(sigs.first.coversWholeDocument, isFalse);
+      expect(
+        sigs.first.updatesAfterSigning,
+        PdfUpdatesAfterSigning.signatures,
+        reason: 'a second signature is no change to what the first one saw',
+      );
       expect(sigs.last.coversWholeDocument, isTrue);
       await doc.dispose();
     }, timeout: t(1));
@@ -238,7 +252,8 @@ void registerStandaloneTests(Pdf Function() createPdf) {
         reason: 'a stream-style source never gets a classic table back',
       );
       final doc = await pdf.open(PdfInput(src(signed)));
-      expect(await doc.verifySignatures(), isTrue);
+      addTearDown(doc.dispose);
+      expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
       await doc.dispose();
     }, timeout: t(1));
 
@@ -287,11 +302,12 @@ void registerStandaloneTests(Pdf Function() createPdf) {
           location: 'Zürich',
         );
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         final sigs = await doc.signatures();
         expect(sigs, hasLength(1));
         expect(sigs.single.reason, 'a (b) \\ c');
         expect(sigs.single.location, 'Zürich');
-        expect(await doc.verifySignatures(), isTrue);
+        expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
         await doc.dispose();
       },
       timeout: t(1),
@@ -306,6 +322,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
         credentials: PdfSigningCredentials.pkcs12(src(testPkcs12), 'changeit'),
       );
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final annots = await doc.annotations(0);
       expect(annots, hasLength(1));
       expect(annots.single.subtype, PdfAnnotationSubtype.widget);
@@ -325,6 +342,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
         credentials: PdfSigningCredentials.pkcs12(src(testPkcs12), 'changeit'),
       );
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final time = (await doc.signatures()).single.signingTime;
       await doc.dispose();
       expect(time, isNotNull);
@@ -362,6 +380,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
           .editOnce(PdfInput(src(fThreePageMarkers)), sink)
           .keepPages(PdfPages.list([0, 2]));
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 2);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(text, contains(fThreePageMarkersTruth.markers[0]));
@@ -457,6 +476,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
       expect(raw, contains('/Pg null'));
       expect(raw, contains('/IRT null'));
       final doc = await pdf.open(PdfInput(src(out)));
+      addTearDown(doc.dispose);
       expect(doc.pageCount, 1);
       expect(
         await extractTextToString(doc, pages: const PdfPages.all()),
@@ -471,6 +491,46 @@ void registerStandaloneTests(Pdf Function() createPdf) {
 
     // ── Convert ──
 
+    for (final format in PdfOfficeFormat.values) {
+      for (final (what, source, names) in [
+        ('a JPEG of too many scans', cmykScanLimitPdf, 'scans'),
+        ('an image of too many bytes', indexedSizeLimitPdf, 'limit'),
+      ]) {
+        test(
+          'convertToOffice ${format.name} refuses $what',
+          () => expectLater(
+            createPdf().convertToOffice(
+              PdfInput(src(source)),
+              TestSink(),
+              format: format,
+            ),
+            throwsA(
+              isA<PdfUnsupported>().having(
+                (e) => e.message,
+                'message',
+                contains(names),
+              ),
+            ),
+          ),
+          timeout: t(1),
+        );
+      }
+
+      test(
+        'convertToOffice ${format.name} leaves out an image it cannot decode',
+        () async {
+          final sink = TestSink();
+          await createPdf().convertToOffice(
+            PdfInput(src(cmykNoScanPdf)),
+            sink,
+            format: format,
+          );
+          expect(sink.takeBytes().take(2), [0x50, 0x4B]);
+        },
+        timeout: t(1),
+      );
+    }
+
     test('convertToOffice DOCX produces valid ZIP', () async {
       final pdf = createPdf();
       final sink = TestSink();
@@ -483,6 +543,34 @@ void registerStandaloneTests(Pdf Function() createPdf) {
       expect(bytes[0], 0x50); // PK header
       expect(bytes[1], 0x4B);
     }, timeout: t(1));
+
+    test('copied WinAnsi codes read as their marks in text, search and Word '
+        'export', () async {
+      final pdf = createPdf();
+      final doc = await pdf.open(PdfInput(src(copiedWinAnsiCodesPdf)));
+      addTearDown(doc.dispose);
+      final text = await extractTextToString(doc, pages: const PdfPages.all());
+      expect(text, contains(winAnsiMarksLine));
+      expect((await doc.search(winAnsiMarksLine)).hits, hasLength(1));
+      await doc.dispose();
+
+      final sink = TestSink();
+      await pdf.convertToOffice(
+        PdfInput(src(copiedWinAnsiCodesPdf)),
+        sink,
+        format: PdfOfficeFormat.docx,
+      );
+      final body = ZipDecoder()
+          .decodeBytes(sink.takeBytes())
+          .findFile('word/document.xml')!;
+      final xml = utf8.decode(body.content as List<int>);
+      expect(xml, contains('It\u2019s'));
+      expect(
+        xml.runes.any((c) => c >= 0x80 && c <= 0x9F),
+        isFalse,
+        reason: 'a C1 control reached the Word file',
+      );
+    }, timeout: t(2));
 
     test('convertToOffice PPTX produces valid ZIP', () async {
       final pdf = createPdf();
@@ -543,12 +631,16 @@ void registerStandaloneTests(Pdf Function() createPdf) {
           format: PdfOfficeFormat.docx,
         );
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         const pageWidthPt =
             792.0; // 15840 twips landscape, as the DOCX declares
         final lefts = <double>[];
         var lastWidth = 0.0;
         for (final marker in docxWideTableMarkers) {
-          final hits = await doc.search(marker, pages: const PdfPages.all());
+          final hits = (await doc.search(
+            marker,
+            pages: const PdfPages.all(),
+          )).hits;
           expect(hits, hasLength(1), reason: '$marker: one hit expected');
           final hit = hits.single;
           // The buggy layout ran the row out to ~3074 pt on this page.

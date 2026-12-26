@@ -14,17 +14,17 @@ release="${2:?}"
 mkdir -p "$release"
 for runner in bin-macos bin-ios bin-android bin-linux bin-windows; do
   for pdir in "$artifacts/$runner"/*/; do
-    [ -d "$pdir" ] || continue
+    [ -d "$pdir" ] || continue  # passes: release_check_assets.sh fails a missing file
     p=$(basename "$pdir")
     for lib in "$pdir"*; do
-      [ -f "$lib" ] || continue
+      [ -f "$lib" ] || continue  # passes: release_check_assets.sh fails a missing file
       cp "$lib" "$release/$p-$(basename "$lib")"
     done
   done
 done
 if [ -d "$artifacts/bin-wasm/wasm" ]; then
   for f in "$artifacts/bin-wasm/wasm"/*; do
-    [ -f "$f" ] || continue
+    [ -f "$f" ] || continue  # passes: release_check_assets.sh fails a missing file
     cp "$f" "$release/wasm-$(basename "$f")"
   done
 fi

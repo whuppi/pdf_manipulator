@@ -100,6 +100,13 @@ void main() {
       });
     });
 
+    test('keeps what a recorded capability may need for some files', () {
+      expect(recordedCapabilities(recordingsFor([callWith('pdfa')])), {
+        PdfCapability.pdfa,
+        PdfCapability.render,
+      });
+    });
+
     test('ignores unknown capability names (newer engine, older package)', () {
       final recordings = recordingsFor([callWith('render'), callWith('ocr')]);
       expect(recordedCapabilities(recordings), {PdfCapability.render});

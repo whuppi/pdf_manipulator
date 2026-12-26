@@ -20,6 +20,10 @@ export function engine_state_new() {
 /**
  * Execute one job against this executor's state.
  *
+ * The export's name says what it takes: a host that does not know the
+ * held count finds no export to call, instead of passing another number
+ * in its place.
+ *
  * source_lengths and held_count: see [`own_sources`].
  * sink_count: how many output sinks exist.
  * Sinks get indexed writers (0, 1, 2, ...).
@@ -34,14 +38,14 @@ export function engine_state_new() {
  * @param {number} sink_count
  * @returns {Uint8Array}
  */
-export function execute(state_ptr, request_bytes, source_lengths, held_count, sink_count) {
+export function execute_own_sources(state_ptr, request_bytes, source_lengths, held_count, sink_count) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(request_bytes, wasm.__wbindgen_export2);
         const len0 = WASM_VECTOR_LEN;
         const ptr1 = passArray8ToWasm0(source_lengths, wasm.__wbindgen_export2);
         const len1 = WASM_VECTOR_LEN;
-        wasm.execute(retptr, state_ptr, ptr0, len0, ptr1, len1, held_count, sink_count);
+        wasm.execute_own_sources(retptr, state_ptr, ptr0, len0, ptr1, len1, held_count, sink_count);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         var v3 = getArrayU8FromWasm0(r0, r1).slice();
@@ -111,6 +115,14 @@ function __wbg_get_imports() {
             const ret = host_cancelled();
             return ret;
         },
+        __wbg_host_face_read_27ac93030aa95894: function(arg0, arg1, arg2, arg3) {
+            const ret = host_face_read(getStringFromWasm0(arg0, arg1), arg2 >>> 0, arg3 >>> 0);
+            return ret;
+        },
+        __wbg_host_face_size_d8b4a90ee55f63e9: function(arg0, arg1) {
+            const ret = host_face_size(getStringFromWasm0(arg0, arg1));
+            return ret;
+        },
         __wbg_host_read_at_17a465e6241a1f7e: function(arg0, arg1, arg2, arg3) {
             const ret = host_read_at(arg0 >>> 0, arg1, arg2 >>> 0, arg3 >>> 0);
             return ret;
@@ -138,7 +150,7 @@ function __wbg_get_imports() {
     };
     return {
         __proto__: null,
-        "./pdf_oxide_bg.js": import0,
+        "./pdf_manipulator_engine_bg.js": import0,
     };
 }
 
@@ -308,7 +320,7 @@ async function __wbg_init(module_or_path) {
     }
 
     if (module_or_path === undefined) {
-        module_or_path = new URL('pdf_oxide_bg.wasm', import.meta.url);
+        module_or_path = new URL('pdf_manipulator_engine_bg.wasm', import.meta.url);
     }
     const imports = __wbg_get_imports();
 

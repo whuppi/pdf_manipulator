@@ -3,8 +3,9 @@
 Every Rust engine capability mapped to its Dart surface.
 
 **Bounded-buffer I/O — non-negotiable.** Every shipped op streams
-through fixed-size buffers (64KB read, 256KB write); every PLANNED op
-must too. The test guards (TestSource 64KB, TestSink 256KB) enforce the
+through fixed-size buffers (64KB to 1 MiB read by the source's length,
+256KB write); every PLANNED op must too. The test guards (TestSource 1 MiB,
+TestSink 256KB) enforce the
 *transport* limits, and `make test-memory` holds the engine's own peak
 under its ceiling (see **Test infrastructure gaps**). The memory promise
 and its exceptions are in [`ARCHITECTURE.md`](ARCHITECTURE.md) "Memory".
@@ -100,15 +101,15 @@ changes one.
 | Add image stamp | `edit_add_image_stamp` | `addImageStamp` | DONE — the pages share one copy of the image; checked by `pdfimages -list` per page in `make test-audit ONLY=decorate` |
 | Flatten forms | `edit_flatten_forms` | `flattenForms` | DONE — no `pages` flattens every page; flattening page 0 of a two-page form bakes page 0's field text into content while page 1's field stays an unflattened annotation; checked by qpdf and pdftotext in `make test-audit ONLY=forms`: after a flatten qpdf lists no field and no widget on any page and pdftotext shows every text and choice value, on text, Unicode, choice and button forms and on values filled just before |
 | Flatten annotations | `edit_flatten_annotations` | `flattenAnnotations` | DONE — same page-scoping proof as `flattenForms`, on stamped pages |
-| Convert to PDF/A | `edit_convert_to_pdf_a` | `convertToPdfA` | DONE — `a2` (the default), `a3` and `a1`; embeds a substitute for non-embedded Helvetica, Times and Courier and marks the file only when it fixed every problem it found; a file converted at `a1` is saved as PDF 1.4 with a classic cross-reference table; veraPDF checks every fixture of `tool/audit/tables/pdfa.tsv` at all three levels |
+| Convert to PDF/A | `edit_convert_to_pdf_a` | `convertToPdfA` | DONE — `a2` (the default), `a3` and `a1`; embeds a substitute for non-embedded Helvetica, Times and Courier and returns a report of what it fixed and the level it claims, or throws `PdfAConversionRefused`, `PdfFontMissing` or `PdfFontNotEmbeddable` and changes nothing; a file converted at `a1` is saved as PDF 1.4 with a classic cross-reference table; veraPDF checks every fixture of `tool/audit/tables/pdfa.tsv` at all three levels |
 | Redact now | `edit_redact` | `redact` | DONE — removes the content under the regions for good, draws a `PdfRedactionOverlay` (a black box by default; `.none()` draws none) and returns a `PdfRedactionReport`; marks queued earlier stay queued. It is also the erase of a region: `redact(page, regions, overlay: const PdfRedactionOverlay.none())` |
 | Reduce images by policy | `edit_reduce_images` | `reduceImages` | DONE — presets `screen`/`ebook`/`print`/`lossless`; typed `PdfImageReport`, one row per image XObject; checked by qpdf and pdfimages in `make test-audit ONLY=images` with `screen` and `lossless` on three fixtures: `qpdf --check` passes, the image count and the report's objects equal pdfimages', no image stream is larger and every image the report says changed is smaller |
 | Reduce images inside annotation appearances, patterns and inline images | — | — | PLANNED — `reduceImages` visits page content and Form XObjects only; appearance streams, pattern content and `BI … EI` images are left as stored |
 | Unembed standard fonts | `edit_unembed_standard_fonts` | `unembedStandardFonts` | DONE |
 | Add attachment | `edit_embed_file` | `addAttachment` | DONE — after save, `attachments` reads back the name, the description, the mime type and the declared size, and `extractAttachment` returns its bytes; checked by `pdfdetach -list` and `-save` in `make test-audit ONLY=decorate` |
 | Crop margins | `edit_crop_margins` | `cropMargins` | DONE; checked by `pdfinfo -box` in `make test-audit ONLY=decorate` |
-| Set image bounds | `edit_set_image_bounds` | `setImageBounds` | DONE — `pageImages` supplies the XObject name and the same `PdfRect`; an unknown name throws `PdfNotFound`; verified through `pageImages` after save |
-| Sanitize document | `edit_sanitize` | `sanitize` | DONE — `stripMetadata`, `stripJavaScript` and `stripAttachments`; the scrub of the metadata alone is `sanitize(stripJavaScript: false)` |
+| Set image bounds | `edit_set_image_bounds` | `setImageBounds` | DONE — `pageImages` supplies the XObject name, its `formPath` and the same `PdfRect`; a placement the page no longer has throws `PdfNotFound`; an image a form draws moves on copies of the forms on its path, for that page alone; verified through `pageImages` after save |
+| Sanitize document | `edit_sanitize` | `sanitize` | DONE — `sanitize(Set<PdfSanitizeCategory>)` with seven categories, the same wherever the call stands in a session, and a `PdfSanitizeReport` of what each removed |
 
 ---
 
@@ -124,11 +125,11 @@ queues redactions and edits form fields. The handle saves and disposes.
 | Is modified | `edit_is_modified` | `isModified` | DONE |
 | Metadata | `edit_get_metadata` | `metadata` | DONE |
 | Page facts (size, crop box, rotation, label) | `edit_page_info` | `pageInfo` | DONE — the handwritten `croppedPagePdf` truth (x 72, y 72, w 468, h 648) proves `cropBox` is the page's own and not the inherited MediaBox; `null` when the page has no `/CropBox` |
-| List images on a page | `edit_page_images` | `pageImages` | DONE — name, placement bounds and the full transform per image XObject on a page; checked by pdfimages in `make test-audit ONLY=images`: the count per page equals `pdfimages -list` on seven of eight fixtures. Hollow: an image drawn through a form XObject is not listed (`imageInFormPdf`: 0, pdfimages 1) |
+| List images on a page | `edit_page_images` | `pageImages` | DONE — name, placement bounds and the full transform per image XObject on a page; checked by pdfimages in `make test-audit ONLY=images`: the count per page equals `pdfimages -list` on every fixture, an image drawn through a form XObject included (`imageInFormPdf`, `formImagesPdf`), listed with the `formPath` of forms that leads to it |
 | Append pages of another PDF | `merge_document` | `appendPages` | DONE — the appended document's `/AcroForm /Fields` come with its pages, so `formFields` lists `fullname` and `agree` after appending a form to `minimalPdf`; appending page `[1]` of `fThreePageMarkers` to `minimalPdf` gives 2 pages whose page 1 extracts `MARKER-TWO` and neither other marker; an out-of-range index throws `PdfEngineFailed` |
 | Mark a redaction | `edit_add_redaction` | `markRedaction` | DONE — queues one mark per region |
 | Count queued marks of a page | `edit_redaction_count` | `redactionCount` | DONE |
-| Apply queued redactions | `edit_apply_redactions` | `applyRedactions` | DONE — destroys the content now and returns a `PdfRedactionReport` (`glyphsRemoved > 0` and the redacted text gone after save) |
+| Apply queued redactions | `edit_apply_redactions` | `applyRedactions` | DONE — destroys the content now and returns a `PdfRedactionReport` (`removedGlyphCount > 0` and the redacted text gone after save) |
 | Clear queued redactions | `edit_clear_redactions` | `clearRedactions` | DONE — drops every queued mark and leaves what `redact` removed |
 | Save | `edit_save_with_options` | `PdfEditorHandle.save` | DONE — `PdfSave.full()` by default, streamed to a `DataSink` |
 | Save and encrypt or decrypt | `edit_save_with_options` | `PdfSave.full(encryption:)` | DONE — `PdfEncryption.password` encrypts, `PdfEncryption.remove()` strips, `PdfEncryption.keep()` is the default |
@@ -236,7 +237,7 @@ Each row is a member of `Pdf`.
 | Convert PDF to Office (DOCX/PPTX/XLSX) | `convert_to_format_writer` | `convertToOffice` | DONE |
 | Convert Office to PDF | `convert_from_format_writer` | `convertFromOffice` | DONE |
 | Convert XFA to AcroForm | `convert_xfa_to_acroform` | `convertXfaToAcroForm` | DONE — converting `xfaFormPdf` yields a document that opens with a page and whose `formFields` lists `given` and `agree`; a document without XFA throws `PdfEngineFailed` |
-| Register a fallback font | `register_fallback_font` | `registerFallbackFont` | DONE — a CJK or emoji face, read whole, for baking form values the field's font cannot render; checked through a built page in `make test-audit ONLY=build`; hollow: a builder page written with the registered face reads back from `pdftotext` as `????????` for `東京都渋谷区やあ`, so the face does not reach builder text |
+| Configure an instance's fonts | `configureFonts` | `PdfConfig.fonts` | DONE — the bundled, none or custom standard faces, families by name and an ordered list of fallbacks, replayed on every lane at its start; the machine's fonts are never read; form baking picks the fallback that covers the text; builder and office-import text is drawn from the same list in every path that writes text, and a character no face covers throws `PdfFontMissing`; checked through a built page in `make test-audit ONLY=build` |
 
 ---
 
@@ -287,7 +288,7 @@ capabilities are tracked in their own sections.
 
 ### Automatic web setup — what's blocking, what to track
 
-The web setup step (`flutter pub run pdf_manipulator:setup`) exists
+The web setup step (`dart run pdf_manipulator:setup`) exists
 because Flutter's build hook system only supports native code assets
 (`CodeAsset`). WASM modules and JS workers need dedicated asset types
 that don't exist yet.
@@ -327,14 +328,14 @@ size-measuring recipe in [`UPDATING.md`](UPDATING.md) §S5b.
 | Engine `build:` — speed / size / debug (web + native) | DONE | `lib/src/hook/engine_build.dart`; rides cargo `release` via `CARGO_PROFILE_RELEASE_*` (keeps `panic=unwind` — native-safe); size/debug compile from source |
 | Mismatch-proof config (`keep` / `detector` / `build`, one parser) | DONE | `lib/src/hook/pdf_config.dart` — one parser both callers share; unknown keys + bad values + the `detector`-without-`keep: auto` cross-axis mismatch all fail LOUDLY. Invalid configs unrepresentable by design |
 | `make shake-audit` verifier | DONE | symbols + size ceiling + typed-error probes |
-| Trimmed example shell (`example_trimmed/`) | DONE | Config-shell over example/ with `keep: [render]`; `make test-example-trimmed` asserts the contract on a real trimmed binary (core + kept work, excluded ops answer the typed error). Not in CI yet — needs a Rust-provisioned macOS row in full-test.yml. |
+| Trimmed example shell (`example_trimmed/`) | DONE | Config-shell over example/ with `keep: [render]`; `make test-example-trimmed` asserts the contract on a real trimmed binary (core + kept work, excluded ops answer the typed error). CI runs it on Linux (`checks.yml`). |
 | Op-unit dispatch layer (entry + handler + linker anchor per op) | DONE | `vendor/pdf_oxide/src/host/ops/`; registry backend swappable |
 | RecordUse drive path (build full → link hook trims on release) | DONE, dormant | Activates itself when the SDK experiment records; fixture-tested today |
-| `panic=abort` size lever | WONT_DO | Native executor isolation is `catch_unwind` (one bad PDF → typed error, engine survives); abort would crash the whole app. Wasm already ships abort via `release-small` — the Web Worker boundary isolates there. Nothing left to win. |
+| `panic=abort` size lever | WONT_DO | Native executor isolation is `catch_unwind` (one bad PDF → typed error, engine survives); abort would crash the whole app. Wasm already aborts on a panic, as `wasm32-unknown-unknown` does by default — the Web Worker boundary isolates there. Nothing left to win. |
 | Writer monomorphization dedup | WONT_DO | Measured honestly: the dedupable Boxed-vs-Seek writer pairs are ~150-200 KB (2% of core) for dyn dispatch in the hottest safety-critical loop plus invasive upstream surgery. Bad trade. |
 | `opt-level=z` size option | DONE | Asked for → shipped as `build: size` (opt-level z on the release profile). Never the default (it costs CPU on every op); opt-in per app via the pubspec `build:` key. |
 | `extract` capability | DONE | Extraction + search + classification (+ CJK CID tables). Cut via root gates — three dispatch fns gated, LTO deleted the 2.1 MB web with zero document.rs surgery. Core promise is now parse/write/edit/forms/builder. `office` requires `extract` engine-side. All remaining per-op cuts measured at 10-60 KB each: not worth their surface. |
-| Lazy fallback-font loading (runtime memory, not binary size) | PLANNED, deprioritized | `registerFallbackFont(bytes)` keeps the font resident: one per executor. Bytes-in is the primitive, so a lazy `DataSource` registration (load on first CJK/emoji bake, per executor) and an optional release call can layer on later without breaking the API. Pick up only on real memory-pressure reports from web apps — and design the API surface carefully at that point, not before. |
+| Lazy font loading (runtime memory, not binary size) | PLANNED, deprioritized | `PdfConfig.fonts` keeps every font resident: one copy per executor. A `PdfFont` holds a `DataSource`, so reading a font on its first use, per executor, can layer on later without breaking the API. Pick up only on real memory-pressure reports from web apps. |
 
 ### When the futures arrive — tracked triggers + exact approach
 

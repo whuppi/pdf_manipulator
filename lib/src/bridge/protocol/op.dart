@@ -82,8 +82,8 @@ enum EngineOp {
   /// Convert an XFA document into a plain AcroForm document.
   convertXfaToAcroForm('convertXfaToAcroForm'),
 
-  /// Register a runtime fallback font (form-value baking).
-  registerFallbackFont('registerFallbackFont'),
+  /// Replace the lane's fonts with the instance's `PdfConfig.fonts`.
+  configureFonts('configureFonts'),
 
   // ── Editor handle ops ──
 

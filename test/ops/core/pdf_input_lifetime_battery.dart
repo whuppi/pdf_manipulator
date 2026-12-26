@@ -193,6 +193,7 @@ final _rows = <_Row>[
     run,
   ) async {
     final editor = await pdf.edit(PdfInput(src(minimalPdf)));
+    addTearDown(editor.dispose);
     run.cleanups.add(editor.dispose);
     await run.watch(editor.appendPages(input));
     return editor;

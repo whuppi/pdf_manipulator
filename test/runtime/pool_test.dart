@@ -334,6 +334,19 @@ void main() {
       },
     );
 
+    test('a pool whose boot downloads the engine warms at first use', () async {
+      final lazy = FakeLaneHost(key: 'lazy-pool-test')..warmsAtCreation = false;
+      final shared = ExecutorPool.of(lazy);
+      await flush();
+      expect(lazy.executors, isEmpty);
+      shared
+        ..warmAtFirstUse()
+        ..warmAtFirstUse();
+      await flush();
+      expect(lazy.executors, hasLength(1));
+      shared.dispose();
+    });
+
     test('the shared pool of a host is created once and prewarmed', () async {
       final shared = FakeLaneHost(key: 'shared-pool-test');
       final first = ExecutorPool.of(shared);
@@ -588,6 +601,9 @@ void main() {
       final lane = laneOver(p, prelude: () => [job(100 + built++)]);
       final first = lane.submit(job(1));
       await flush();
+      expect(host.lanes.single.submitted.map((j) => j.jobId), [100]);
+      host.lanes.single.completeAllPending();
+      await flush();
       expect(host.lanes.single.submitted.map((j) => j.jobId), [100, 1]);
       host.lanes.single.completeAllPending();
       await first;
@@ -596,9 +612,103 @@ void main() {
       await flush();
       final second = lane.submit(job(2));
       await flush();
+      expect(host.lanes.single.submitted.map((j) => j.jobId), [100, 1, 101]);
+      host.lanes.single.completeAllPending();
+      await flush();
       expect(host.lanes.single.submitted.map((j) => j.jobId), [100, 1, 101, 2]);
       host.lanes.single.completeAllPending();
       await second;
+    });
+
+    test('a prelude that fails ends the lease and fails the waiting jobs, and '
+        'the next job replays it', () async {
+      final p = pool();
+      var built = 0;
+      final lane = laneOver(p, prelude: () => [job(100 + built++)]);
+      final first = lane.submit(job(1));
+      await flush();
+      final refused = buildErrorResponse('no font');
+      host.lanes.single.pending[100]!.complete(JobResult(refused, const {}));
+
+      expect((await first).bytes, refused);
+      await flush();
+      expect(host.lanes.single.submitted.map((j) => j.jobId), [
+        100,
+      ], reason: 'no job draws without the fonts');
+      expect(host.executors.single.events, ['lease', 'drain', 'reset']);
+      expect(lane.leased, isFalse);
+
+      final second = lane.submit(job(2));
+      await flush();
+      expect(host.lanes.single.submitted.map((j) => j.jobId), [100, 101]);
+      host.lanes.single.completeAllPending();
+      await flush();
+      host.lanes.single.completeAllPending();
+      await second;
+    });
+
+    test('a prelude whose engine died says so to the waiting jobs', () async {
+      final p = pool();
+      final lane = laneOver(p, prelude: () => [job(100)]);
+      final waiting = lane.submit(job(1));
+      await flush();
+      host.lanes.single.pending[100]!.complete(
+        JobResult(
+          buildErrorResponse(engineDeadMessage),
+          const {},
+          executorDied: true,
+        ),
+      );
+      expect((await waiting).executorDied, isTrue);
+      expect(lane.leased, isFalse);
+    });
+
+    for (final (name, answer) in [
+      (
+        'whose submit fails',
+        (Completer<JobResult> pending) =>
+            pending.completeError(StateError('the submit failed')),
+      ),
+      (
+        'whose answer does not decode',
+        (Completer<JobResult> pending) => pending.complete(
+          JobResult(Uint8List.fromList([1, 2, 3]), const {}),
+        ),
+      ),
+    ]) {
+      test(
+        'a prelude $name fails the waiting job and ends the lease',
+        () async {
+          final p = pool();
+          final lane = laneOver(p, prelude: () => [job(100)]);
+          final waiting = lane.submit(job(1));
+          final answered = waiting.then<Object>(
+            (result) => result,
+            onError: (Object error) => error,
+          );
+          await flush();
+          answer(host.lanes.single.pending[100]!);
+          final outcome = await answered.timeout(
+            const Duration(seconds: 1),
+            onTimeout: () => 'the waiting job never ended',
+          );
+          expect(outcome, isA<JobResult>());
+          expect((outcome as JobResult).bytes.first, isNot(1));
+          expect(lane.leased, isFalse);
+        },
+      );
+    }
+
+    test('a prelude cut off by the lane ending fails nothing twice', () async {
+      final p = pool();
+      final lane = laneOver(p, prelude: () => [job(100)]);
+      final waiting = lane.submit(job(1));
+      await flush();
+      lane.end();
+      expect((await waiting).bytes, buildCancelledResponse());
+      await flush();
+      expect(host.lanes.single.submitted.map((j) => j.jobId), [100]);
+      expect(p.idleCount, 1);
     });
 
     test('end cancels waiting and running jobs at once and returns the '

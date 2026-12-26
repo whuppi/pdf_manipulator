@@ -28,6 +28,10 @@ Future<String> _text(
 
 // Optional: force a specific web I/O mode via --dart-define=PDF_IO_MODE=jspi|atomics|opfs|asyncify
 const _modeOverride = String.fromEnvironment('PDF_IO_MODE');
+
+/// Whether the runner served the page with the isolation headers, set with
+/// PDF_IO_MODE.
+const _pageIsolated = bool.fromEnvironment('PDF_PAGE_ISOLATED');
 PdfIoMode? get _forceMode => switch (_modeOverride) {
       'jspi' => PdfIoMode.jspi,
       'atomics' => PdfIoMode.atomics,
@@ -47,10 +51,10 @@ void main() {
   tearDown(() => pdf.dispose());
 
   // The page a real app has: Atomics runs only on a page its server isolated
-  // with the COOP and COEP headers, and every other mode runs on a page that
-  // is not isolated. The runner script sets the headers per mode.
+  // with the COOP and COEP headers, and every other mode runs with or without
+  // them. The runner script sets the headers and says which it did.
   testWidgets(
-    'the page is isolated exactly when the mode is Atomics',
+    'the page is isolated as the runner served it',
     (t) async {
       final mode = _forceMode!;
       final doc = await pdf.open(PdfInput(_src(minimalPdf)));
@@ -59,7 +63,8 @@ void main() {
         'mode=${pdf.ioMode?.name} crossOriginIsolated=$crossOriginIsolated',
       );
       expect(pdf.ioMode, mode);
-      expect(crossOriginIsolated, mode == PdfIoMode.atomics);
+      expect(crossOriginIsolated, _pageIsolated);
+      if (mode == PdfIoMode.atomics) expect(_pageIsolated, isTrue);
     },
     skip: _forceMode == null || crossOriginIsolated == null,
   );
@@ -109,7 +114,7 @@ void main() {
     final doc = await pdf.open(PdfInput(_src(minimalPdf)));
     final r = await doc.search('the', pages: const PdfPages.all());
     expect(
-      r,
+      r.hits,
       isEmpty,
       reason: 'a blank page cannot contain matches — any hit here '
           'is an engine hallucination',
@@ -204,6 +209,32 @@ void main() {
     ], sink);
     final doc = await pdf.open(PdfInput(_src(sink.takeBytes())));
     expect(doc.pageCount, 2);
+    await doc.dispose();
+  });
+
+  // Each input says which it is: web files older than the package could put
+  // one in the place of another.
+  testWidgets('merge of three keeps each file', (t) async {
+    final inputs = <Uint8List>[];
+    for (final word in ['FIRST', 'SECOND', 'THIRD']) {
+      final sink = MemorySink();
+      await pdf.buildTo(sink, (builder) async {
+        final page = await builder.addPage();
+        await page.text(word);
+      });
+      inputs.add(sink.takeBytes());
+    }
+    final sink = MemorySink();
+    await pdf.merge([for (final bytes in inputs) PdfInput(_src(bytes))], sink);
+    final doc = await pdf.open(PdfInput(_src(sink.takeBytes())));
+    expect([
+      for (var i = 0; i < doc.pageCount; i++)
+        (await _text(doc, pages: PdfPages.single(i))).trim(),
+    ], [
+      'FIRST',
+      'SECOND',
+      'THIRD'
+    ]);
     await doc.dispose();
   });
 
@@ -428,6 +459,24 @@ void main() {
         .addAttachment('test.txt', _src(Uint8List.fromList('hello'.codeUnits)));
     final doc = await pdf.open(PdfInput(_src(sink.takeBytes())));
     expect(doc.pageCount, 1);
+    await doc.dispose();
+  });
+
+  testWidgets('two attachments keep their own bytes', (t) async {
+    final files = {'one.txt': 'the first', 'two.txt': 'the second'};
+    final sink = MemorySink();
+    await pdf.rewrite(PdfInput(_src(minimalPdf)), sink, (editor) async {
+      for (final MapEntry(key: name, value: text) in files.entries) {
+        await editor.addAttachment(
+            name, _src(Uint8List.fromList(text.codeUnits)));
+      }
+    });
+    final doc = await pdf.open(PdfInput(_src(sink.takeBytes())));
+    for (final MapEntry(key: name, value: text) in files.entries) {
+      final out = MemorySink();
+      await doc.extractAttachment(name, out);
+      expect(out.takeString(), text, reason: name);
+    }
     await doc.dispose();
   });
 
@@ -705,7 +754,8 @@ void main() {
     await saved.dispose();
   });
 
-  testWidgets('registerFallbackFont bakes an emoji form value', (t) async {
+  testWidgets('a configured fallback font bakes an emoji form value',
+      (t) async {
     // Build a form with one text field.
     final b = await pdf.build();
     final page = await b.addPage();
@@ -717,15 +767,20 @@ void main() {
     await b.save(formSink);
     await b.dispose();
 
-    // Register the app's bundled emoji face (idempotent on the engine
-    // side), fill with a value the field font cannot draw, flatten.
+    // An instance whose fonts hold the app's bundled emoji face; fill with a
+    // value the field font cannot draw, flatten.
     final font = await rootBundle.load('assets/fonts/NotoEmoji-Regular.ttf');
-    await pdf.registerFallbackFont(
-      PdfFallbackFontKind.emoji,
-      _src(font.buffer.asUint8List()),
+    final fonted = Pdf(
+      config: PdfConfig(
+        webIoMode: _forceMode,
+        fonts: PdfFonts(
+          fallbacks: [PdfFont(_src(font.buffer.asUint8List()))],
+        ),
+      ),
     );
+    addTearDown(fonted.dispose);
 
-    final e = await pdf.edit(PdfInput(_src(formSink.takeBytes())));
+    final e = await fonted.edit(PdfInput(_src(formSink.takeBytes())));
     await e
         .field('note')
         .setValue(PdfFormFieldValue.text('Loved it \u{1F600}\u{1F389}'));
@@ -762,9 +817,9 @@ void main() {
     await saved.dispose();
   });
 
-  testWidgets('editor sanitize (strip metadata)', (t) async {
+  testWidgets('editor sanitize (metadata)', (t) async {
     final e = await pdf.edit(PdfInput(_src(minimalPdf)));
-    await e.sanitize(stripMetadata: true, stripJavaScript: false);
+    await e.sanitize({PdfSanitizeCategory.metadata});
     final sink = MemorySink();
     await e.save(sink);
     await e.dispose();

@@ -97,12 +97,13 @@ STYLE
 
 | You are on | Read, in this order |
 |:---|:---|
-| 5.x | [5.0.1 → 6.0.0](#from-501-to-600) |
-| 4.x | [4.2.0 → 5.0.0](#from-420-to-500), then 5.0.1 → 6.0.0 |
+| 6.x | [6.0.9 → 7.0.0](#from-609-to-700) |
+| 5.x | [5.0.1 → 6.0.0](#from-501-to-600), then each one above |
+| 4.x | [4.2.0 → 5.0.0](#from-420-to-500), then 5.0.1 → 6.0.0, then [6.0.9 → 7.0.0](#from-609-to-700) |
 | 3.x | [3.0.0 → 4.0.0](#from-300-to-400), then each one above |
 | 2.x | [2.1.4 → 3.0.0](#from-214-to-300), then each one above |
 | 1.x | [1.0.6 → 2.0.0](#from-106-to-200), then each one above |
-| 0.x, the old Android-only plugin | [0.5.9 → 6.0.0](#from-059-to-600) alone: it is a rewrite, so it goes straight to 6.0.0 |
+| 0.x, the old Android-only plugin | [0.5.9 → 6.0.0](#from-059-to-600) (it is a rewrite, so it goes straight to 6.0.0), then [6.0.9 → 7.0.0](#from-609-to-700) |
 
 **Migrating with an AI assistant.** The renames are mechanical, so an assistant can do most of the work if it reads this guide instead of guessing. Give it the raw file, <https://raw.githubusercontent.com/whuppi/pdf_manipulator/dev/docs/MIGRATION.md>, and a prompt like:
 
@@ -117,6 +118,734 @@ Do not write a call the guide does not show.
 The analyzer is the check, not the assistant: the work is done when `dart analyze` is clean and your tests pass.
 
 Each section covers one release that broke something, newest first; a release that is not listed broke nothing. Every entry has a Before and an After. A wall compiles each Before block against the old version from pub.dev and each After block against the new one, so the code here is code that compiles.
+
+## From 6.0.9 to 7.0.0
+
+7.0.0 changes what a few calls mean, so the code still compiles in some places and answers differently. It touches every app that calls `search`.
+
+1. [A search query](#a-search-query) is plain text; a regular expression is an option.
+2. [A read of a source](#a-read-of-a-source) asks for up to 1 MiB, where it asked for 64 KiB.
+3. [An image a form draws](#an-image-a-form-draws) is listed by `pageImages` and moved by `setImageBounds`, which takes its placement.
+4. [The fonts of an instance](#the-fonts-of-an-instance) are `PdfConfig.fonts`, and no font is read from the machine.
+5. [A render's sink factory](#a-renders-sink-factory) receives a `PdfRenderTarget`.
+6. [A conversion to PDF/A that cannot finish](#a-conversion-to-pdfa-that-cannot-finish) throws, where it returned an unmarked file.
+7. [A font that may not be embedded](#a-font-that-may-not-be-embedded) is refused by `flattenForms` and `convertToPdfA`.
+8. [The faces of the web engine](#the-faces-of-the-web-engine) are files beside the worker.
+9. [Text the builder and an office import draw](#text-the-builder-and-an-office-import-draw) uses your fallbacks, or throws.
+10. [Web files of another version](#web-files-of-another-version) are refused.
+11. [`flattenAnnotations`](#flattenannotations) flattens the stamps added earlier in the same session.
+12. [A switch over `PdfError`](#a-switch-over-pdferror) needs a default, and there are three more cases.
+13. [A signature field](#a-signature-field) stays a field through both flattens.
+14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
+15. [What a sanitize removes](#what-a-sanitize-removes) is a set you name, and both removal reports have new names.
+16. [The box of a search hit](#the-box-of-a-search-hit) is in the page's own space, on turned pages too.
+17. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
+18. [The format of a render](#the-format-of-a-render) is a value you construct.
+19. [A `PdfRenderedPage` you build yourself](#a-pdfrenderedpage-you-build-yourself) names its fonts.
+20. [A flatten of a merged page](#a-flatten-of-a-merged-page) is refused, where it left the page's fields and annotations behind.
+21. [A source or sink that fails](#a-source-or-sink-that-fails) ends every operation with `PdfIoFailed`, a render and an extraction too.
+22. [A page builder you keep](#a-page-builder-you-keep) writes its own page only.
+23. [A photo placed from a file](#a-photo-placed-from-a-file) is shown the way up the camera took it.
+24. [A search hit's rectangle](#a-search-hits-rectangle) is the match, in the page's own space, where it was the run of text around it.
+25. [The result of a search](#the-result-of-a-search) holds the hits, at most 10,000 of them, and says when it cut.
+26. [A call from inside a source or sink](#a-call-from-inside-a-source-or-sink) on the same `Pdf` is refused.
+27. [The bounds of a turned image](#the-bounds-of-a-turned-image) are the box of what is drawn.
+28. [Checking signatures](#checking-signatures) answers a status, where it answered `true` or `false`.
+29. [A file past a limit](#a-file-past-a-limit) throws `PdfUnsupported`.
+30. [Answers that changed](#answers-that-changed) without a change to your code.
+
+How to migrate: update the dependency, run `dart analyze`, and read each entry below.
+
+The snippets assume a `pdf`, `source`, `output`, `doc`, `editor`, `builder`, `page`, `rect`, `bytes`, `sources`, `images` and `kind` of the types in the Pdf API.
+
+### A search query
+
+**`search`** — The query is the text to find, as written: `3.5`, `U.S.`, `C++`, `$100` and `(` match themselves, where they were a regular expression that matched other text or threw. Pass `regex: true` to keep the old reading. A regular expression that does not parse throws a `FormatException` that carries it, where it threw `PdfEngineFailed`. `caseSensitive: false` and `wholeWord: true` are new options.
+
+Before:
+```dart
+final hits = await doc.search(r'3\.5');
+```
+After:
+```dart
+final hits = await doc.search('3.5');
+final same = await doc.search(r'3\.5', regex: true);
+final loose = await doc.search('invoice', caseSensitive: false, wholeWord: true);
+```
+
+### A read of a source
+
+**`DataSource.readAt`** — The engine asks a source for a window that follows the size of the source: 64 KiB for a source of 64 KiB or less, up to 1 MiB for a large one, and 64 KiB again for each source of a job that has very many. A `readAt` answers exactly `min(count, length - offset)` bytes, none when `offset` is at or past the end: a shorter or a longer answer fails the operation with `PdfIoFailed`, where the engine asked again for the rest of a short one. A store that reads in parts reads again until it has them all. Allocate the `count` you are given, and do not write to the list you answered again, since the library may pass it on without copying it. A source that never looked at 64 KiB and already filled its answer needs no change.
+
+The snippets below are for one read at a time; a store with one cursor that can be asked again before it has answered queues its reads, as `FileSource` does.
+
+Before:
+```dart
+Future<Uint8List> read(RandomAccessFile file, int offset, int count) async {
+  final buffer = Uint8List(65536);
+  await file.setPosition(offset);
+  final n = await file.readInto(buffer, 0, count);
+  return Uint8List.sublistView(buffer, 0, n);
+}
+```
+After:
+```dart
+Future<Uint8List> read(RandomAccessFile file, int offset, int count) async {
+  final buffer = Uint8List(count);
+  await file.setPosition(offset);
+  var filled = 0;
+  while (filled < count) {
+    final n = await file.readInto(buffer, filled);
+    if (n == 0) break;
+    filled += n;
+  }
+  return Uint8List.sublistView(buffer, 0, filled);
+}
+```
+
+### An image a form draws
+
+**`pageImages`** — The list holds every image the page draws, the ones its forms draw too: a page that draws a form which draws a logo now lists the logo, where it listed nothing. Each `PdfImagePlacement` has a `formPath`, the names of the forms between the page and the image, empty for an image the page's content draws. `setImageBounds` takes the placement itself, where it took the name, and moves an image of a form on copies of the forms on its path, so only that page changes; an image the page draws more than once moves in each draw. An image that a page draws twice is listed twice; set its bounds once, from the first placement.
+
+Before:
+```dart
+final editor = await pdf.edit(PdfInput(source));
+for (final image in await editor.pageImages(0)) {
+  await editor.setImageBounds(0, image.name, image.bounds);
+}
+```
+After:
+```dart
+final editor = await pdf.edit(PdfInput(source));
+for (final image in await editor.pageImages(0)) {
+  await editor.setImageBounds(0, image, image.bounds);
+}
+```
+
+### The fonts of an instance
+
+**`registerFallbackFont`** — A fallback font is part of the instance's configuration, given when the `Pdf` is made, because the fonts belong to the instance from its first operation. `PdfFallbackFontKind` is gone: the engine tries the fallbacks in the order you list them and takes the first whose character map covers the text.
+
+Before:
+```dart
+final instance = Pdf();
+await instance.registerFallbackFont(PdfFallbackFontKind.cjk, source);
+```
+After:
+```dart
+final instance = Pdf(
+  config: PdfConfig(fonts: PdfFonts(fallbacks: [PdfFont(source)])),
+);
+```
+
+**`PdfConfig`** — Text drawn in a font the document does not embed, and a font the PDF/A conversion embeds for one without a program, take their face from `PdfConfig.fonts`: the twelve bundled standard faces (Helvetica, Times and Courier and every name of their class), the families you name, then your fallbacks. The machine's fonts are never read, so a page renders the same on every machine; one that used to show an installed Arial now shows the bundled Liberation Sans. Pass a family of your own in `PdfFonts` to draw a name with its real face, `PdfStandardFonts.custom` to replace the standard faces, or `PdfStandardFonts.none` to draw only your own.
+
+Before:
+```dart
+final instance = Pdf();
+```
+After:
+```dart
+final instance = Pdf(
+  config: PdfConfig(
+    fonts: PdfFonts(
+      families: {'Brand Sans': PdfFontFamily(regular: PdfFont(source))},
+    ),
+  ),
+);
+```
+
+### A render's sink factory
+
+**`render`** — The function you pass to `render` is called before a page is drawn, so it receives what is known then: the page and its size in pixels, as a `PdfRenderTarget`. What the render learns while it draws a page, the fonts it had to substitute, is on the `PdfRenderedPage` the task returns, in `substitutedFonts`. A closure whose parameter has no written type needs no change.
+
+Before:
+```dart
+final pages = await doc.render((PdfRenderedPage page) => FileSink.open(File('p${page.page}.png')));
+```
+After:
+```dart
+final pages = await doc.render((PdfRenderTarget target) => FileSink.open(File('p${target.page}.png')));
+for (final page in pages) {
+  for (final font in page.substitutedFonts) {
+    if (font.isMissing) print('${font.requested} has no face: its text is not drawn on page ${page.page}');
+  }
+}
+```
+
+### A conversion to PDF/A that cannot finish
+
+**`convertToPdfA`** — A conversion that leaves a problem it cannot fix throws `PdfAConversionRefused`, with the problems in `issues`, and one that needs a face for a font the file does not embed throws `PdfFontMissing`, with the font in `query`. Before, it returned and the file stayed unmarked, so a caller learned that only by validating it. The editor stands as it was after either, so nothing partial is saved.
+
+A conversion either claims its file or throws. What it returns, where it returned nothing, is a `PdfAConversionReport`: the `level` the file now claims and each `PdfAFix`, with its kind, a sentence and the `clauses` of ISO 19005 that the problems it cleared broke. Code that ignored the result needs no change. One case converts with a substitute rather than asking for a face: an Arial, Helvetica, Times or Courier in a weight or width the bundled faces lack (Helvetica-Narrow, Arial-Black), whose widths the file states, has the nearest face scaled to them, and `report.fontSubstitutions` names each such font and the face; read it when the letter shapes matter, or add the family to `PdfConfig.fonts`.
+
+Before:
+```dart
+await editor.convertToPdfA();
+```
+After:
+```dart
+try {
+  final report = await editor.convertToPdfA();
+  print('${report.level.name}: ${report.fixCount} fixes');
+  for (final fix in report.fixes) {
+    print('${fix.kind.name} ${fix.clauses.join(', ')}: ${fix.description}');
+  }
+} on PdfFontMissing catch (missing) {
+  print('add a family for ${missing.query.fontName} to PdfConfig.fonts');
+} on PdfAConversionRefused catch (refused) {
+  refused.issues.forEach(print);
+}
+```
+
+### A font that may not be embedded
+
+**`flattenForms`, `convertToPdfA`** — A font in `PdfConfig.fonts` whose licence flags (the `fsType` of its OS/2 table) forbid embedding it, or a subset of it, is no longer embedded: the operation throws `PdfFontNotEmbeddable`, naming the font and the flag, and writes nothing. A render still draws with such a font, since drawing is not embedding. An office import skips a font like that when it picks a fallback.
+
+Before:
+```dart
+await editor.flattenForms();
+```
+After:
+```dart
+try {
+  await editor.flattenForms();
+} on PdfFontNotEmbeddable catch (refused) {
+  print('${refused.fontName}: ${refused.reason}');
+}
+```
+
+### The faces of the web engine
+
+**`fonts/`** — The web engine no longer carries the twelve Liberation faces that draw a non-embedded Helvetica, Times or Courier and that `convertToPdfA` embeds for one; a thirteenth face draws ZapfDingbats. They are files in `fonts/` beside `executor_worker.js`, which the worker fetches the first time a face is needed and checks against the engine's own hash. Run `dart run pdf_manipulator:setup` again and it installs them. If you copy the worker by hand or serve it from elsewhere, serve `fonts/` beside it, or an operation that needs one of those faces fails with `PdfIoFailed` naming the file. The wasm is 1.9 MB smaller. Native builds change in nothing.
+
+Before:
+```text
+web/pdf_manipulator/executor_worker.js
+web/pdf_manipulator/pdf_oxide_bg.0.wasm
+```
+After:
+```text
+web/pdf_manipulator/executor_worker.js
+web/pdf_manipulator/pdf_manipulator_engine_bg.0.wasm
+web/pdf_manipulator/fonts/LiberationSans-Regular.face   (thirteen files)
+```
+
+### Text the builder and an office import draw
+
+**`PdfPageBuilder`, `convertFromOffice`** — Text a standard font cannot encode (Han, kana, Hangul, emoji, Greek, Cyrillic) was written as `?`. It is now drawn from the first face of `PdfConfig.fonts` that has a glyph for it and may be embedded, and the bundled sans draws Greek, Cyrillic and Latin Extended with no fallback of yours, for every call that draws text: paragraphs, tables, headers and footers, watermarks, free text and the text of form fields. A paragraph wraps by the width of each character in the face that draws it. When no face covers a character, the call or the save throws `PdfFontMissing` naming the font and the characters, and an office import skips a font whose licence forbids embedding it and throws when no other face covers the glyph. A script that needs shaping (Arabic, Hebrew, the Indic scripts, Thai and the like) throws `PdfUnsupported` naming the script, as the builder does not shape.
+
+A form field a user can edit embeds the whole face once, so a character typed later has a glyph: with a CJK fallback that adds about 4.5 MB to the file, however many fields use it.
+
+Before:
+```dart
+await pdf.buildTo(output, (builder) async {
+  final page = await builder.addPage(const PdfPageSize.a4());
+  await page.paragraph('東京'); // drew '??'
+});
+```
+After:
+```dart
+try {
+  await pdf.buildTo(output, (builder) async {
+    final page = await builder.addPage(const PdfPageSize.a4());
+    await page.paragraph('東京');
+  });
+} on PdfFontMissing catch (missing) {
+  print('add a family or a fallback for ${missing.query.fontName} to PdfConfig.fonts');
+}
+```
+
+### Web files of another version
+
+**`web/pdf_manipulator/`** — 7.0.0 does not run on web files of another version of the package, or on files with no setup record: the first operation throws `PdfUnsupported`, which names the command to run, where 6.0.x wrote a warning to the console and ran on. Run `dart run pdf_manipulator:setup` after each upgrade, and deploy `pdf_manipulator_setup.json` with the other files. If you copy the files by hand, copy that file too.
+
+Before:
+```text
+flutter pub upgrade pdf_manipulator
+```
+After:
+```text
+flutter pub upgrade pdf_manipulator
+dart run pdf_manipulator:setup
+```
+
+### `flattenAnnotations`
+
+**`flattenAnnotations`** — A flatten takes every annotation the document has when the call runs, those `addStamp` and `addImageStamp` added earlier in the same session among them, where it left them as annotations. To keep a stamp an annotation, add it after the flatten.
+
+Before:
+```dart
+await editor.addStamp(PdfStamp.draft, bounds: rect);
+await editor.flattenAnnotations(); // the stamp stayed an annotation
+```
+After:
+```dart
+await editor.flattenAnnotations();
+await editor.addStamp(PdfStamp.draft, bounds: rect); // stays an annotation
+```
+
+### A switch over `PdfError`
+
+**`PdfError`** — It is no longer `sealed`, so a later release can add a subtype without breaking your build. A `switch` expression over it stops compiling until it has a default. A `switch` statement keeps compiling and skips a subtype it does not name, so give it a `default` that rethrows or reports. Three subtypes are new: `PdfFontMissing`, `PdfFontNotEmbeddable` and `PdfAConversionRefused`. Every subtype is `final`, so you can no longer extend or implement one; a test that needs an error makes a real one.
+
+Before:
+```dart
+String label(PdfError error) => switch (error) {
+  PdfIoFailed() => 'io',
+  PdfCorrupted() => 'corrupted',
+  PdfEngineFailed() => 'engine',
+  PdfPageOutOfRange() => 'range',
+  PdfNotFound() => 'not found',
+  PdfUnsupported() => 'unsupported',
+  PdfPasswordRequired() => 'password',
+  PdfWrongPassword() => 'wrong password',
+  PdfCryptoFailed() => 'crypto',
+  PdfIncrementalRefused() => 'incremental refused',
+  PdfCancelled() => 'cancelled',
+};
+
+void report(PdfError error) {
+  switch (error) {
+    case PdfPasswordRequired() || PdfWrongPassword():
+      print('ask for the password');
+    case PdfCancelled():
+      break;
+    case PdfIoFailed() || PdfCorrupted() || PdfEngineFailed() ||
+          PdfPageOutOfRange() || PdfNotFound() || PdfUnsupported() ||
+          PdfCryptoFailed() || PdfIncrementalRefused():
+      print(error.message);
+  }
+}
+```
+After:
+```dart
+String label(PdfError error) => switch (error) {
+  PdfIoFailed() => 'io',
+  PdfCorrupted() => 'corrupted',
+  PdfEngineFailed() => 'engine',
+  PdfPageOutOfRange() => 'range',
+  PdfNotFound() => 'not found',
+  PdfUnsupported() => 'unsupported',
+  PdfPasswordRequired() => 'password',
+  PdfWrongPassword() => 'wrong password',
+  PdfCryptoFailed() => 'crypto',
+  PdfIncrementalRefused() => 'incremental refused',
+  PdfCancelled() => 'cancelled',
+  PdfFontMissing() => 'font missing',
+  PdfFontNotEmbeddable() => 'font not embeddable',
+  PdfAConversionRefused() => 'PDF/A refused',
+  _ => 'other',
+};
+
+void report(PdfError error) {
+  switch (error) {
+    case PdfPasswordRequired() || PdfWrongPassword():
+      print('ask for the password');
+    case PdfCancelled():
+      break;
+    case PdfIoFailed() || PdfCorrupted() || PdfEngineFailed() ||
+          PdfPageOutOfRange() || PdfNotFound() || PdfUnsupported() ||
+          PdfCryptoFailed() || PdfIncrementalRefused() || PdfFontMissing() ||
+          PdfFontNotEmbeddable() || PdfAConversionRefused():
+      print(error.message);
+    default:
+      // A subtype a later release adds: do not drop it.
+      throw error;
+  }
+}
+```
+
+### A signature field
+
+**`flattenForms`, `flattenAnnotations`** — Both leave a signature field as it was, signed or empty, where they drew its look into the page and removed it. A picture of a signature cannot be verified, and an empty field must stay signable. If you need the picture, render the page.
+
+Before:
+```dart
+await editor.flattenForms(); // a signature's look was drawn into the page
+```
+After:
+```dart
+await editor.flattenForms(); // signature fields stay fields
+```
+
+### A value no font draws
+
+**`flattenForms`, `flattenAnnotations`** — Both throw `PdfFontMissing` for a field value that has to be drawn anew and holds characters no font of the instance can draw, where they wrote `?`. The editor stays as it was. Add a font that covers the text to `PdfFonts.fallbacks`.
+
+Before:
+```dart
+await editor.flattenForms(); // drew '??' for '東京'
+```
+After:
+```dart
+try {
+  await editor.flattenForms();
+} on PdfFontMissing catch (missing) {
+  print('add a fallback for ${missing.query.fontName} to PdfConfig.fonts');
+}
+```
+
+### What a sanitize removes
+
+**`sanitize`** — You name what goes, as a set of `PdfSanitizeCategory`, and get a `PdfSanitizeReport` with a count for each. It took three booleans, two of them true by default, so `sanitize(stripAttachments: true)` also removed the metadata and the scripts. A category removes what its name says and no more: an `/OpenAction` that jumps to a page, or an action on a page that is no script, now stays with `.scripts`.
+
+| Before | After |
+|---|---|
+| `sanitize()` | `sanitize({.metadata, .applicationData, .scripts})` |
+| `sanitize(stripAttachments: true)` | `sanitize({.metadata, .applicationData, .scripts, .attachments, .multimedia})` |
+| `sanitize(stripJavaScript: false)` | `sanitize({.metadata, .applicationData})` |
+| `sanitize(stripMetadata: false, stripAttachments: true)` | `sanitize({.scripts, .attachments, .multimedia})` |
+| `stripMetadata` | `.metadata` and `.applicationData` |
+| `stripJavaScript` | `.scripts` |
+| `stripAttachments` | `.attachments` and `.multimedia` |
+| everything | `sanitize(PdfSanitizeCategory.values.toSet())` |
+
+`.webLinks` and `.externalActions` are new: links to addresses, and actions that open a file or a program or send data.
+
+With `.scripts`, a form that is XFA alone and has a script throws `PdfUnsupported`, and nothing is removed, where the script stayed in the file. `doc.xfa` says whether a document has an XFA layer. Run `convertXfaToAcroForm` first, then sanitize its output. A form that has fields beside its XFA layer loses the layer and keeps the fields.
+
+Before:
+```dart
+await editor.sanitize(stripAttachments: true);
+```
+After:
+```dart
+final removed = await editor.sanitize({.metadata, .applicationData, .scripts, .attachments, .multimedia});
+print('${removed.removedCount} items removed');
+```
+
+**`PdfRedactionReport`** — The counts end in `Count` and say what happened in plain words. A new set, `unredactedParts`, lists the parts of the document that may repeat what was removed.
+
+| Before | After |
+|---|---|
+| `glyphsRemoved`, `imagesRemoved` | `removedGlyphCount`, `removedImageCount` |
+| `imagesModified`, `pathsPruned` | `changedImageCount`, `changedPathCount` |
+| `xobjectsSpecialized` | `copiedSharedObjectCount` |
+
+Before:
+```dart
+final report = await editor.applyRedactions();
+print('${report.glyphsRemoved} glyphs, ${report.imagesRemoved} images');
+```
+After:
+```dart
+final report = await editor.applyRedactions();
+print('${report.removedGlyphCount} glyphs, ${report.removedImageCount} images');
+if (report.unredactedParts.contains(PdfUnredactedPart.bookmarks)) {
+  print('check the bookmark titles');
+}
+```
+
+### The box of a search hit
+
+**`PdfSearchHit.bounds`** — The box is where the page draws the text, before `/Rotate` turns the page. On a page turned by 180 degrees it was in the turned page, and for text drawn sideways it lay flat where the text stands upright. It is now in the space that `redact`, `addStamp` and `setImageBounds` take, so you can pass it on as it is. If you turned the box yourself, stop. To draw it over a rendered page, use the formula in the documentation of `PdfRenderedPage`.
+
+Before:
+```dart
+final hits = await doc.search('secret');
+// On a page turned by 180 degrees the box had to be turned back first.
+await editor.redact(hits.first.page, [hits.first.bounds]);
+```
+After:
+```dart
+final hit = (await doc.search('secret')).hits.first;
+await editor.redact(hit.page, [hit.bounds]);
+```
+
+### The names of the shipped files
+
+**Web files and native libraries** — every file you receive is named `pdf_manipulator_engine`, where it was named `pdf_oxide`: the native libraries, the Apple framework (`pdf_manipulator_engine.framework`), and in `web/pdf_manipulator/` the files `pdf_manipulator_engine.js`, `pdf_manipulator_engine_manifest.json`, `pdf_manipulator_engine_bg.<n>.wasm` and, with `asyncify: true`, `pdf_manipulator_engine_asyncify_bg.<n>.wasm`. Setup removes the old files. Change the names wherever you list them yourself: a service worker's cache list, a host's headers or redirects, a deploy script.
+
+Before:
+```text
+web/pdf_manipulator/pdf_oxide.js
+web/pdf_manipulator/pdf_oxide_manifest.json
+web/pdf_manipulator/pdf_oxide_bg.0.wasm
+```
+After:
+```text
+web/pdf_manipulator/pdf_manipulator_engine.js
+web/pdf_manipulator/pdf_manipulator_engine_manifest.json
+web/pdf_manipulator/pdf_manipulator_engine_bg.0.wasm
+```
+
+### The format of a render
+
+**`PdfRenderFormat`** — It is a sealed class, where it was an enum, so that a later release can add a format that carries options. Write the format you want as a `const` value; `name` and `index` are gone, and `PdfRenderFormat.all` lists every format where `values` did.
+
+Before:
+```dart
+final pages = await doc.render((PdfRenderedPage page) => output, format: PdfRenderFormat.rgba);
+```
+After:
+```dart
+final pages = await doc.render((PdfRenderTarget target) => output, format: const PdfRenderFormat.rgba());
+```
+
+### A `PdfRenderedPage` you build yourself
+
+**`PdfRenderedPage`** — Its constructor requires `substitutedFonts`, the fonts the page was drawn with. Only code that builds one itself, a test fake, changes.
+
+Before:
+```dart
+const page = PdfRenderedPage(page: 0, width: 100, height: 100);
+```
+After:
+```dart
+const page = PdfRenderedPage(page: 0, width: 100, height: 100, substitutedFonts: []);
+```
+
+### A flatten of a merged page
+
+**`flattenForms`, `flattenAnnotations`** — Both throw `PdfUnsupported` for a page merged in this session that holds something they would draw (a form field, or for `flattenAnnotations` any annotation), where they returned normally and left it on the page. Merging two filled forms and flattening the result is now two edits: save the merged file, then open it and flatten.
+
+Before:
+```dart
+final both = await pdf.edit(PdfInput(source));
+await both.appendPages(PdfInput(source));
+await both.flattenForms(); // the appended pages kept their fields
+await both.save(output);
+```
+After:
+```dart
+final both = await pdf.edit(PdfInput(source));
+await both.appendPages(PdfInput(source));
+final merged = MemorySink();
+await both.save(merged);
+await both.dispose();
+final flat = await pdf.edit(PdfInput(MemorySource(merged.takeBytes())));
+await flat.flattenForms(); // every page
+await flat.save(output);
+await flat.dispose();
+```
+
+### A source or sink that fails
+
+What your source, sink or sink factory throws is the `cause` of a `PdfIoFailed`, in every operation. A render, `extractImages` and `extractText` threw it as it was, and other operations lost it, with `host write failed` as the whole message. A `PdfError` your code throws is still thrown as it is.
+
+```dart
+// Before
+try {
+  await doc.render(sinkFor);
+} on FileSystemException catch (e) {
+  report(e);
+}
+
+// After
+try {
+  await doc.render(sinkFor);
+} on PdfIoFailed catch (e) {
+  report(e.cause);
+}
+```
+
+### A page builder you keep
+
+A page builder writes its own page. Once the next page is added, a call on an earlier one throws `StateError`, where it wrote onto the page that was added last.
+
+```dart
+// Before: 'x' landed on the second page
+final first = await builder.addPage();
+final second = await builder.addPage();
+await first.text('x');
+
+// After: write a page, then add the next
+final first = await builder.addPage();
+await first.text('x');
+final second = await builder.addPage();
+```
+
+### A photo placed from a file
+
+**`addImagePage`, `addImageStamp`** — A JPEG or PNG whose EXIF orientation says it is turned (a photo from a phone usually is) was placed as its stored pixels, on its side. It is now shown the way up it says, and a page sized from it has the sizes swapped. A JPEG also made a page 769 points wide when no size was named, whatever its width; it now makes one as wide as the picture. An app that turned the photo itself must stop, or it is turned twice.
+
+Before:
+```dart
+await editor.addImageStamp(source, bounds: rect); // a copy your app turned
+```
+After:
+```dart
+await editor.addImageStamp(source, bounds: rect); // the photo as the camera wrote it
+```
+
+### A search hit's rectangle
+
+**`PdfSearchHit.bounds`** — It is the rectangle of the characters that matched, in the page's own user space on every `/Rotate`, the frame `redact` takes; it was the box of the whole run of text the match touched, and on a rotated page partly in the displayed frame. The new `rects` has one rectangle for each line the match touches, as tall as the ink of the line from its descent to its ascent, and `bounds` holds them all. Code that redacted or highlighted `bounds` now covers the match alone: pass `rects` so that a match across two lines does not cover the text between them.
+
+Before:
+```dart
+for (final hit in await doc.search('secret')) {
+  await editor.redact(hit.page, [hit.bounds]);
+}
+```
+After:
+```dart
+for (final hit in (await doc.search('secret')).hits) {
+  await editor.redact(hit.page, hit.rects);
+}
+```
+
+### The result of a search
+
+**`search`** — It returns a `PdfSearchResults`, the `hits` and `isTruncated`, where it returned the list of hits. It gives at most 10,000 hits, the first in page order, and `isTruncated` says that there were more; pass `limit:` for another number, or `limit: null` for all of them.
+
+Before:
+```dart
+final hits = await doc.search('invoice');
+print('${hits.length} hits');
+```
+After:
+```dart
+final found = await doc.search('invoice', limit: null);
+print('${found.hits.length} hits');
+```
+
+### A call from inside a source or sink
+
+A source, sink or factory runs while its operation waits for it. A call on a document of the same `Pdf` from there can wait for that same operation, so neither ends. The library throws `StateError` for the ones it sees. A call you did not await, such as a progress listener, used to run after the operation; now it throws too.
+
+```dart
+// Before: asked while the render runs
+await doc.render((page) {
+  doc.pageInfo();
+  return output;
+});
+
+// After: ask first
+final pages = await doc.pageInfo();
+await doc.render((page) => output);
+```
+
+### The bounds of a turned image
+
+For an image whose transform turns or flips it (a rotated or mirrored image, or a photo turned by its orientation), `PdfImagePlacement.bounds` held the corner its pixels' origin is drawn at, with the lengths of its two sides as width and height. It now holds the box of the image as drawn on the page: the lower left corner of that box, and its width and height. An upright image has the same numbers as before. Numbers you stored from 6.0.9 for a turned image do not mean what they meant: list the images again instead of applying them. If you need the old pair, `transform` still gives it: x is `transform.e`, y is `transform.f`, width is the square root of `a * a + b * b` and height that of `c * c + d * d`.
+
+**A frame drawn over an image (`pageImages`)** — An app that worked the box out from `transform`, because `bounds` was not it, can use `bounds`.
+
+Before:
+```dart
+final editor = await pdf.edit(PdfInput(source));
+for (final image in await editor.pageImages(0)) {
+  final t = image.transform;
+  final frame = PdfRect(
+    x: t.e + (t.a < 0 ? t.a : 0) + (t.c < 0 ? t.c : 0),
+    y: t.f + (t.b < 0 ? t.b : 0) + (t.d < 0 ? t.d : 0),
+    width: t.a.abs() + t.c.abs(),
+    height: t.b.abs() + t.d.abs(),
+  );
+  print(frame);
+}
+```
+After:
+```dart
+final editor = await pdf.edit(PdfInput(source));
+for (final image in await editor.pageImages(0)) {
+  print(image.bounds); // the frame
+}
+```
+
+**Bounds passed back (`setImageBounds`)** — The rectangle is the box the image is to fill as drawn. A listed image's own `bounds` leave it where it is, and a rectangle built from them moves or scales what you see. An app that swapped width and height to resize a turned image must stop.
+
+Before:
+```dart
+final editor = await pdf.edit(PdfInput(source));
+for (final image in await editor.pageImages(0)) {
+  final b = image.bounds;
+  // A quarter-turned image: its width runs up the page.
+  await editor.setImageBounds(0, image.name, PdfRect(x: b.x, y: b.y, width: b.width / 2, height: b.height / 2));
+}
+```
+After:
+```dart
+final editor = await pdf.edit(PdfInput(source));
+for (final image in await editor.pageImages(0)) {
+  final b = image.bounds;
+  await editor.setImageBounds(0, image, PdfRect(x: b.x, y: b.y, width: b.width / 2, height: b.height / 2));
+}
+```
+
+### Checking signatures
+
+**`verifySignatures` and `PdfSignatureInfo`**: `verifySignatures` answers what the signatures say about the file as it is now, where it answered `true` for a file that was appended to after signing. `isValid` is `status`, which can also say the check was not made; `signerName` comes from the certificate, and the file's own claim is `statedName`. A `certificate` is filled, with the SHA-256 fingerprint to pin, and `PdfCertificateInfo.isValid` is gone.
+
+Before:
+```dart
+final ok = await doc.verifySignatures();
+final names = [
+  for (final s in await doc.signatures())
+    if (s.isValid) s.signerName,
+];
+```
+After:
+```dart
+final ok =
+    await doc.verifySignatures() == PdfDocumentSignatureStatus.valid;
+final names = [
+  for (final s in await doc.signatures())
+    if (s.status == PdfSignatureStatus.valid) s.signerName,
+];
+```
+
+**`PdfSignatureInfo` you build yourself**, in a test or a fake: it takes `updatesAfterSigning`, and `coversWholeDocument` is read from it.
+
+Before:
+```dart
+const PdfSignatureInfo(isValid: true, coversWholeDocument: true);
+```
+After:
+```dart
+const PdfSignatureInfo(
+  status: PdfSignatureStatus.valid,
+  updatesAfterSigning: PdfUpdatesAfterSigning.none,
+);
+```
+
+### A file past a limit
+
+**`PdfUnsupported`**: a file that asks for more than the engine takes throws it, and the message names the limit: a stream, object or image that would expand past 1 GiB, a JBIG2 page past it, objects nested past 256 levels, `q` nested past 65,536, more than 100,000 draws inside a page's forms, or an xref table section of more than 1,000,000 entries in a file the engine cannot rebuild. A JBIG2 page past its limit was `PdfEngineFailed`; an app that showed "damaged file" or "internal error" for these can now say the file is too large for this engine.
+
+Before:
+```dart
+try {
+  await pdf.open(PdfInput(source));
+} on PdfEngineFailed {
+  print('internal error');
+}
+```
+After:
+```dart
+try {
+  await pdf.open(PdfInput(source));
+} on PdfUnsupported catch (e) {
+  print('too large for this engine: ${e.message}');
+} on PdfEngineFailed {
+  print('internal error');
+}
+```
+
+### Answers that changed
+
+**`setup`, `signatures`, `reduceImages`, `validatePdfA`, `PdfImagePlacement.name`** — Nothing to rewrite unless your code or a script leans on the old answer.
+
+Before:
+```text
+setup: an unknown flag is skipped and the install runs; an app with no web/ folder gets one made
+a trimmed build without signatures: signatures() answers an empty list
+a trimmed build without rendering: reduceImages() answers an empty report
+convertToPdfA and validatePdfA at level a1: convert changes nothing, validate fails every file
+validatePdfA at a2 and a3: many files that break the rules pass
+PdfImagePlacement.name: the resource name decoded as text
+```
+After:
+```text
+setup: an unknown flag is refused, and so is an app with no web/ folder
+a trimmed build without signatures: signatures() throws PdfUnsupported
+a trimmed build without rendering: reduceImages() throws PdfUnsupported
+convertToPdfA and validatePdfA at level a1: convert and judge
+validatePdfA at a2 and a3: judges fonts, colour, annotations and bytes, so a file that passed may fail
+PdfImagePlacement.name: the resource name byte for byte, one character per byte
+```
 
 ## From 5.0.1 to 6.0.0
 
@@ -336,7 +1065,7 @@ Each table holds one area. The left column is the 5.0.1 name, the right column w
 | `PdfDoc.formField(name)` | find the field in `await doc.formFields()` |
 | `setFormFieldValue`, `setCheckboxFieldValue`, `removeFormField` and the other `setFormField…` | `editor.field(name).setValue(...)` and its siblings |
 | `resizeImage`, `repositionImage` | `setImageBounds(page, name, bounds)` |
-| `scrubMetadata`, `PdfSanitizeOptions` | `sanitize(stripMetadata:, stripJavaScript:, stripAttachments:)` |
+| `scrubMetadata`, `PdfSanitizeOptions` | `sanitize({.metadata, .applicationData})` |
 | `PdfInvalidArgument` | an `ArgumentError` or a `StateError` for your own mistake, `PdfEngineFailed` for an engine refusal |
 | `PdfSearchError`, `PdfExtractionFailed` | nothing threw them; delete their `catch` clauses |
 | `fieldKeystroke`, `fieldFormat`, `fieldValidate`, `fieldCalculate`, `linkUrl`, `linkPage` | the `scripts:` and `link:` arguments of the call that writes the field or text |
@@ -427,6 +1156,8 @@ final report = await editor.applyRedactions();
 print('${report.glyphsRemoved} glyphs removed');
 ```
 
+From 7.0.0 the counts have new names, and the report says which parts of the document may repeat what was removed: see [What a sanitize removes](#what-a-sanitize-removes).
+
 ### New optional arguments
 
 **`mergeFrom`** — `mergeFrom` gains `pages:` and `embedFile` gains `description:`, `mimeType:` and `relationship:`. A call without them works as before.
@@ -449,7 +1180,7 @@ await editor.embedFile('notes.txt', source, mimeType: 'text/plain');
 
 ### The engine configuration
 
-**`keep`** — Three flat keys under `hooks: user_defines: pdf_manipulator:` replace the `trim` block: `keep` says which capabilities go in, `detector` how `keep: auto` finds them, and `build` what the engine is optimized for. An invalid configuration now fails the build with a message. After the change, run `flutter pub run pdf_manipulator:setup` again for the web, without `--trim`.
+**`keep`** — Three flat keys under `hooks: user_defines: pdf_manipulator:` replace the `trim` block: `keep` says which capabilities go in, `detector` how `keep: auto` finds them, and `build` what the engine is optimized for. An invalid configuration now fails the build with a message. After the change, run `dart run pdf_manipulator:setup` again for the web, without `--trim`.
 
 Before:
 ```yaml
@@ -540,7 +1271,7 @@ final custom = Pdf(
 );
 ```
 
-**`lane_worker.js`** — Setup writes `lane_worker.js` where it wrote `coordinator.js` and `worker.js`. Run `flutter pub run pdf_manipulator:setup` again, delete the two old files from `web/pdf_manipulator/`, and change any precache list or hosting rule that names them.
+**`lane_worker.js`** — Setup writes `lane_worker.js` where it wrote `coordinator.js` and `worker.js`. Run `dart run pdf_manipulator:setup` again, delete the two old files from `web/pdf_manipulator/`, and change any precache list or hosting rule that names them.
 
 Before:
 ```text

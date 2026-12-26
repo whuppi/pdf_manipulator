@@ -5,13 +5,17 @@ binaries are built from, and runs the licence allowlist over the same crates.
     generate.py write    regenerate NOTICES            (make notices)
     generate.py check    fail when NOTICES is stale    (make check-notices)
     generate.py deny     cargo-deny over the allowlist (make check-licenses)
+    generate.py advisories
+                         cargo-deny over the advisory database, for the lock the
+                         release is built from (make check-advisories)
 
 The input is tool/notices/notices.toml (the allowlist, the targets, the crates
 that ship no licence file, the fonts and the notices no lockfile lists),
-build.json (the feature sets), tool/versions.env (the Rust version and the two
-tool versions), vendor/pdf_oxide/Cargo.lock (the crates) and the pinned Rust
-toolchain's own COPYRIGHT-library.html (the standard library). cargo-about and
-cargo-deny are installed at their pinned versions under target/tools.
+build.json (the feature sets), tool/versions.env (the Rust version and the
+tool versions), engine/Cargo.lock (the crates the release is built from) and the pinned Rust
+toolchain's own COPYRIGHT-library.html (the standard library). cargo-about,
+cargo-deny and the brotli command line (which decompresses the compiled-in fonts
+for their checksums) are installed at their pinned versions under target/tools.
 
 NOTICES is in Flutter's licence file format (flutter_tools'
 license_collector.dart): blocks separated by a line of 80 hyphens, each block
@@ -22,6 +26,7 @@ NOTICES before LICENSE, so the first block is this package's own licence.
 import hashlib
 import html
 import json
+import datetime
 import os
 import re
 import shutil
@@ -33,7 +38,9 @@ import tomllib
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TOOLS = os.path.join(ROOT, "target", "tools")
 SEPARATOR = "\n" + "-" * 80 + "\n"
-MANIFEST = "vendor/pdf_oxide/Cargo.toml"
+# The crate the shipped libraries are built from: its lock is what ships.
+MANIFEST = "engine/Cargo.toml"
+OWN_CRATE = "pdf_manipulator_engine"
 # A line that names a copyright holder, as opposed to the licence's own words
 # "the above copyright notice" and "copyright holders be liable".
 HOLDER = re.compile(r"^\W*(?:Copyright|COPYRIGHT|\(c\)|©)(?!\s+(?:HOLDER|OWNER|notice))", re.M)
@@ -160,6 +167,10 @@ def crate_blocks(cfg, data):
         for used in lic["used_by"]:
             crate = used["crate"]
             name = crate["name"]
+            # The crate that wraps the fork is this package's own code, under
+            # the licence of the first block.
+            if name == OWN_CRATE:
+                continue
             if name in excluded:
                 if not excluded[name]["names"][0].startswith(f"{name} {crate['version']}"):
                     fail(
@@ -287,22 +298,70 @@ def std_blocks(version):
 # ── fonts ────────────────────────────────────────────────────────────────
 
 
-def font_block(cfg):
+def brotli_binary():
+    """The pinned release of the brotli command line, installed under
+    target/tools. It has no --version, so the installed list is what says
+    which release is there."""
+    version = versions_env()["BROTLI_VERSION"]
+    binary = os.path.join(TOOLS, "bin", "brotli")
+    listing = subprocess.run(
+        ["cargo", "install", "--list", "--root", TOOLS], capture_output=True, text=True
+    ).stdout
+    if os.path.exists(binary) and f"brotli v{version}:" in listing:
+        return binary
+    print(f"notices: installing brotli {version} under target/tools", flush=True)
+    subprocess.run(
+        ["cargo", "install", "--locked", "--force", "--root", TOOLS, f"brotli@{version}"],
+        check=True,
+    )
+    return binary
+
+
+def decompressed_sha256(binary, compressed):
+    """The SHA-256 of the file a compiled-in font decompresses to."""
+    with tempfile.TemporaryDirectory() as work:
+        out = os.path.join(work, "face")
+        result = subprocess.run([binary, compressed, out], capture_output=True, text=True)
+        if result.returncode != 0:
+            fail(f"{os.path.basename(compressed)} does not decompress:\n" + result.stdout + result.stderr)
+        with open(out, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+
+
+def font_blocks(cfg):
     fonts = cfg["fonts"]
     directory = path(fonts["dir"])
-    found = sorted(f for f in os.listdir(directory) if f.lower().endswith((".ttf", ".otf", ".woff", ".woff2")))
-    if found != sorted(fonts["sha256"]):
-        fail(f"the fonts in {fonts['dir']} are {found}, notices.toml lists {sorted(fonts['sha256'])}")
-    for name in found:
-        with open(os.path.join(directory, name), "rb") as f:
-            digest = hashlib.sha256(f.read()).hexdigest()
-        if digest != fonts["sha256"][name]:
-            fail(f"{name} changed (sha256 {digest}); read its licence, then update notices.toml")
-    licence = normalise(read(fonts["licence"]))
-    lead = f"Liberation Fonts {fonts['version']}, compiled into the engine ({len(found)} files):\n" + "\n".join(
-        f"    {name}" for name in found
-    )
-    return (["Liberation Fonts " + fonts["version"]], lead + "\n\n" + licence)
+    packed = sorted(f for f in os.listdir(directory) if f.endswith(".face"))
+    found = [f.removesuffix(".face") + ".ttf" for f in packed]
+    listed = sorted(name for group in fonts["group"] for name in group["sha256"])
+    if found != listed:
+        fail(f"the fonts in {fonts['dir']} are {found}, notices.toml lists {listed}")
+    binary = brotli_binary()
+    blocks = []
+    for group in fonts["group"]:
+        names = sorted(group["sha256"])
+        for name in names:
+            digest = decompressed_sha256(binary, os.path.join(directory, name.removesuffix(".ttf") + ".face"))
+            if digest != group["sha256"][name]:
+                fail(f"{name} changed (sha256 {digest}); read its licence, then update notices.toml")
+        lead = f"{group['name']}, compiled into the engine, and on the web served from fonts/ beside the worker ({len(names)} file{'s' if len(names) != 1 else ''}):\n" + "\n".join(
+            f"    {name}" for name in names
+        )
+        blocks.append(([group["name"]], lead + "\n\n" + normalise(read(group["licence"]))))
+    return blocks
+    binary = brotli_binary()
+    blocks = []
+    for group in fonts["group"]:
+        names = sorted(group["sha256"])
+        for name in names:
+            digest = decompressed_sha256(binary, os.path.join(directory, name + ".br"))
+            if digest != group["sha256"][name]:
+                fail(f"{name} changed (sha256 {digest}); read its licence, then update notices.toml")
+        lead = f"{group['name']}, compiled into the engine ({len(names)} file{'s' if len(names) != 1 else ''}):\n" + "\n".join(
+            f"    {name}" for name in names
+        )
+        blocks.append(([group["name"]], lead + "\n\n" + normalise(read(group["licence"]))))
+    return blocks
 
 
 # ── the output intent profile ────────────────────────────────────────────
@@ -355,7 +414,7 @@ def assemble(cfg, data):
     rest = (
         crate_blocks(cfg, data)
         + std_blocks(versions["RUST_VERSION"])
-        + [font_block(cfg)]
+        + font_blocks(cfg)
         + statics
         + separate
     )
@@ -397,10 +456,49 @@ def deny(cfg):
     sys.exit(result.returncode)
 
 
+def advisories(cfg):
+    """A known vulnerability, an unsound, unmaintained or yanked crate in the
+    lock fails, but the ones notices.toml names with their reason, until the
+    date it gives each."""
+    versions = versions_env()
+    binary = tool("cargo-deny", versions["CARGO_DENY_VERSION"])
+    today = datetime.date.today().isoformat()
+    ignored = ", ".join(
+        "{ id = " + toml_string(e["id"]) + ", reason = " + toml_string(e["reason"]) + " }"
+        for e in cfg["advisories"]["ignored"]
+        # A row past its date is not passed on, so its advisory fails again.
+        if today < e["expiry"]
+    )
+    with tempfile.TemporaryDirectory() as work:
+        config_path = os.path.join(work, "deny.toml")
+        with open(config_path, "w", encoding="utf-8") as f:
+            f.write(
+                "[graph]\n"
+                "targets = [" + ", ".join(toml_string(t) for t in cfg["build"]["targets"]) + "]\n"
+                "exclude-dev = true\n\n"
+                "[advisories]\n"
+                "version = 2\n"
+                'unmaintained = "all"\n'
+                'unsound = "all"\n'
+                'yanked = "deny"\n'
+                "ignore = [" + ignored + "]\n"
+            )
+        result = subprocess.run(
+            [
+                binary, "--manifest-path", path(MANIFEST), "--features", ",".join(features()),
+                "--config", config_path, "--locked", "check", "advisories",
+            ],
+            cwd=ROOT,
+        )
+    sys.exit(result.returncode)
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     if mode == "deny":
         deny(config())
+    elif mode == "advisories":
+        advisories(config())
     elif mode in ("write", "check"):
         notices = generate()
         if mode == "write":

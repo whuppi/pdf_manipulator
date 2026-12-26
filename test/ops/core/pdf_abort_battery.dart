@@ -40,6 +40,7 @@ Future<Uint8List> _saved(
   Future<void> Function(PdfEditor editor) prepare,
 ) async {
   final editor = await pdf.edit(PdfInput(src(source)));
+  addTearDown(editor.dispose);
   await prepare(editor);
   final sink = TestSink();
   await editor.save(sink);
@@ -52,6 +53,7 @@ void registerAbortTests(Pdf Function() createPdf) {
     test('a save that succeeds never aborts its sink', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fTwoPageMarkers)));
+      addTearDown(editor.dispose);
       final sink = CountingSink();
       await editor.save(sink);
       await sink.close();
@@ -61,11 +63,62 @@ void registerAbortTests(Pdf Function() createPdf) {
       expect(sink.length, greaterThan(0));
     }, timeout: t(2));
 
+    group('a compress that ends badly aborts its sink once', () {
+      Future<Uint8List> encrypted(Pdf pdf) async {
+        final sink = TestSink();
+        await pdf.resave(
+          PdfInput(src(fTwoPageMarkers)),
+          sink,
+          save: const PdfSave.full(
+            encryption: PdfEncryption.password(
+              ownerPassword: 'owner-pw',
+              userPassword: 'user-pw',
+            ),
+          ),
+        );
+        return sink.takeBytes();
+      }
+
+      test('a password it was not given', () async {
+        final pdf = createPdf();
+        final sink = CountingSink();
+        await expectLater(
+          pdf.compress(PdfInput(src(await encrypted(pdf))), sink),
+          throwsA(isA<PdfError>()),
+        );
+        await sink.close();
+        expect(sink.writes, 0);
+        _expectAbortedOnce(sink);
+      }, timeout: t(2));
+
+      test('a sink that fails', () async {
+        final pdf = createPdf();
+        final sink = CountingSink(failOnWrite: 1);
+        await expectLater(
+          pdf.compress(PdfInput(src(fTwoPageMarkers)), sink),
+          throwsA(failedBy(isStateError)),
+        );
+        await sink.close();
+        _expectAbortedOnce(sink);
+      }, timeout: t(2));
+
+      test('a cancel', () async {
+        final pdf = createPdf();
+        final sink = CountingSink();
+        final task = pdf.compress(PdfInput(src(fTwoPageMarkers)), sink);
+        task.cancel();
+        await expectLater(task, throwsA(isA<PdfCancelled>()));
+        await sink.close();
+        _expectAbortedOnce(sink);
+      }, timeout: t(2));
+    });
+
     test(
       'a cancelled save aborts its sink once, then the owner closes it',
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(fTwoPageMarkers)));
+        addTearDown(editor.dispose);
         final sink = CountingSink();
         final task = editor.save(sink);
         task.cancel();
@@ -82,6 +135,7 @@ void registerAbortTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final editor = await pdf.edit(PdfInput(src(fTwoPageMarkers)));
+        addTearDown(editor.dispose);
         final sink = CountingSink();
         // The engine refuses an incremental save of a document with a page
         // removed, before it writes a byte.
@@ -153,6 +207,7 @@ void registerAbortTests(Pdf Function() createPdf) {
     test('a cancelled extractText aborts its sink once', () async {
       final pdf = createPdf();
       final doc = await pdf.open(PdfInput(src(fTwoPageMarkers)));
+      addTearDown(doc.dispose);
       final sink = CountingSink();
       final task = doc.extractText(sink);
       task.cancel();
@@ -165,6 +220,7 @@ void registerAbortTests(Pdf Function() createPdf) {
     test('a failed extractText aborts its sink once', () async {
       final pdf = createPdf();
       final doc = await pdf.open(PdfInput(src(fTwoPageMarkers)));
+      addTearDown(doc.dispose);
       final sink = CountingSink(failOnWrite: 1);
       await expectLater(
         doc.extractText(sink),
@@ -184,6 +240,7 @@ void registerAbortTests(Pdf Function() createPdf) {
       final expected = await _saved(pdf, fTwoPageMarkers, stage);
 
       final editor = await pdf.edit(PdfInput(src(fTwoPageMarkers)));
+      addTearDown(editor.dispose);
       await stage(editor);
       final cancelled = editor.save(CountingSink());
       cancelled.cancel();
@@ -206,6 +263,7 @@ void registerAbortTests(Pdf Function() createPdf) {
         final expected = await _saved(pdf, fImagesHires, (_) async {});
 
         final editor = await pdf.edit(PdfInput(src(fImagesHires)));
+        addTearDown(editor.dispose);
         final task = start(editor);
         task.cancel();
         await expectLater(task, throwsA(isA<PdfCancelled>()));
@@ -288,6 +346,76 @@ void registerAbortTests(Pdf Function() createPdf) {
         );
       }, timeout: t(2));
 
+      test('sign', () async {
+        final pdf = createPdf();
+        await cancelledFromTheSink(
+          (out) => pdf.sign(
+            PdfInput(src(minimalPdf)),
+            out,
+            credentials: PdfSigningCredentials.pkcs12(
+              src(testPkcs12),
+              'changeit',
+            ),
+          ),
+        );
+      }, timeout: t(2));
+
+      test(
+        'sign whose password is wrong fails and aborts its output once',
+        () async {
+          final pdf = createPdf();
+          final out = CountingSink();
+          await expectLater(
+            pdf.sign(
+              PdfInput(src(minimalPdf)),
+              out,
+              credentials: PdfSigningCredentials.pkcs12(
+                src(testPkcs12),
+                'wrong-password',
+              ),
+            ),
+            throwsA(anything),
+          );
+          await out.close();
+          _expectAbortedOnce(out, reason: 'a sign that fails');
+        },
+        timeout: t(2),
+      );
+
+      test(
+        'convertToOffice whose input is not a PDF fails and aborts its output once',
+        () async {
+          final pdf = createPdf();
+          final out = CountingSink();
+          await expectLater(
+            pdf.convertToOffice(
+              PdfInput(src(Uint8List.fromList(List.filled(64, 0x41)))),
+              out,
+              format: PdfOfficeFormat.docx,
+            ),
+            throwsA(anything),
+          );
+          await out.close();
+          _expectAbortedOnce(out, reason: 'a convert that fails');
+        },
+        timeout: t(2),
+      );
+
+      test(
+        'convertXfaToAcroForm on a document without XFA fails and aborts its output once',
+        () async {
+          final pdf = createPdf();
+          final out = CountingSink();
+          await expectLater(
+            pdf.convertXfaToAcroForm(PdfInput(src(minimalPdf)), out),
+            throwsA(anything),
+          );
+          await out.close();
+          _expectAbortedOnce(out, reason: 'a convert that fails');
+        },
+        timeout: t(2),
+      );
+
       test('rewrite whose edits throw', () async {
         final pdf = createPdf();
         final out = CountingSink();
@@ -337,6 +465,7 @@ void registerAbortTests(Pdf Function() createPdf) {
       () async {
         final pdf = createPdf();
         final doc = await pdf.open(PdfInput(src(fTwoPageMarkers)));
+        addTearDown(doc.dispose);
         final sinks = <CountingSink>[];
         late final PdfTask<List<PdfRenderedPage>> task;
         task = doc.render((page) {

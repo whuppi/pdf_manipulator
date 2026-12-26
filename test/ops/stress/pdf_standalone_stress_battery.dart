@@ -16,14 +16,14 @@ void registerStandaloneStressTests(Pdf Function() createPdf) {
     stressTest(
       'keepPages first 10 from 1000-page',
       web: const TransportCounts(
-        reads: 11,
+        reads: 2,
         bytesRead: 617604,
         writes: 1,
         bytesWritten: 5639,
       ),
       native: const TransportCounts(
-        reads: 11,
-        bytesRead: 660999,
+        reads: 2,
+        bytesRead: 617604,
         writes: 1,
         bytesWritten: 5639,
       ),
@@ -34,6 +34,7 @@ void registerStandaloneStressTests(Pdf Function() createPdf) {
             .editOnce(PdfInput(src(largePdf)), sink)
             .keepPages(PdfPages.range(0, 10));
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 10);
         await doc.dispose();
       },

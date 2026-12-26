@@ -1,38 +1,21 @@
 #!/usr/bin/env bash
 # release_check_assets.sh <release dir> — fails, naming each, when an asset a
 # release ships is missing from the folder, or the folder holds a file no user's
-# build hook or setup command asks for. test/hook/release_assets_test.dart holds
-# the list below to what they ask for.
+# build hook or setup command asks for. tool/release_assets.tsv is the list.
 #
 #   bash tool/ci/release_check_assets.sh release
 set -euo pipefail
 
 release="${1:?usage: release_check_assets.sh <release dir>}"
+table="$(dirname "$0")/../release_assets.tsv"
 
-# The guards read this list: one asset a line.
-expected=(
-  android-arm-libpdf_oxide.so
-  android-arm64-libpdf_oxide.so
-  android-x64-libpdf_oxide.so
-  android-x86-libpdf_oxide.so
-  ios-arm64-libpdf_oxide.dylib
-  ios-sim-arm64-libpdf_oxide.dylib
-  ios-sim-x64-libpdf_oxide.dylib
-  linux-arm64-libpdf_oxide.so
-  linux-x64-libpdf_oxide.so
-  macos-arm64-libpdf_oxide.dylib
-  macos-x64-libpdf_oxide.dylib
-  windows-arm64-pdf_oxide.dll
-  windows-x64-pdf_oxide.dll
-  wasm-pdf_oxide.js
-  wasm-pdf_oxide_manifest.json
-  wasm-pdf_oxide_bg.0.wasm
-  wasm-pdf_oxide_bg.1.wasm
-  wasm-pdf_oxide_asyncify_bg.0.wasm
-  wasm-pdf_oxide_asyncify_bg.1.wasm
-  wasm-executor_worker.js
-  NOTICES.txt
-)
+# The asset column of every row that names a file.
+expected=()
+while IFS=$'\t' read -r asset _; do
+  case "$asset" in '' | '#'* | -) continue ;; esac
+  expected+=("$asset")
+done < "$table"
+[ "${#expected[@]}" -gt 0 ] || { echo "::error::$table names no asset" >&2; exit 1; }
 missing=()
 for f in "${expected[@]}"; do
   [ -f "$release/$f" ] || missing+=("$f")
@@ -54,3 +37,4 @@ if [ "${#extra[@]}" -gt 0 ]; then
   exit 1
 fi
 echo "All ${#expected[@]} binaries present"
+bash "$(dirname "$0")/release_check_glibc.sh" "$release"

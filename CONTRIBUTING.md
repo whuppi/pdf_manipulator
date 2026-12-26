@@ -16,7 +16,10 @@ fvm dart test            # build hook compiles Rust from source automatically
 ```
 
 **Requires:** [Rust](https://rustup.rs), [FVM](https://fvm.app)
-(`.fvmrc` pins the exact Flutter version). The build hook detects
+(`.fvmrc` pins the exact Flutter version). `make lint-shell` also needs
+[`shellcheck`](https://www.shellcheck.net) and mikefarah's
+[`yq`](https://github.com/mikefarah/yq) (not the Python wrapper of the same
+name). The build hook detects
 `vendor/pdf_oxide/Cargo.toml` and runs `cargo build`. No manual
 compilation step.
 
@@ -48,6 +51,12 @@ Runs `analyze` (format + Dart + Rust warnings) + `test-guards`
 + `test-example` (macOS + 3 web modes). Must pass. Don't suppress
 with `// ignore:` — fix the underlying issue (`make analyze` fails
 on any ignore comment).
+
+---
+
+## Who authors a commit
+
+A person authors a commit and answers for it: see https://github.com/whuppi/ci/blob/v15.0.1/docs/COMMIT_PEOPLE.md
 
 ---
 

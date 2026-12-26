@@ -13,6 +13,7 @@ import '../../harness/test_source_sink.dart';
 import '../core/pdf_doc_battery.dart';
 import '../core/pdf_editor_battery.dart';
 import '../core/pdf_form_battery.dart';
+import '../core/pdf_fonts_battery.dart';
 import '../core/pdf_form_encoding_battery.dart';
 import '../core/pdf_held_sources_battery.dart';
 import '../core/pdf_kept_encryption_battery.dart';
@@ -42,8 +43,10 @@ import '../stress/pdf_sugar_stress_battery.dart';
 import '../stress/pdf_standalone_stress_battery.dart';
 import '../stress/pdf_builder_stress_battery.dart';
 import '../stress/pdf_instance_stress_battery.dart';
+import '../platform/native/native_exit_battery.dart';
 import '../platform/native/native_finalizer_battery.dart';
 import '../platform/native/native_lane_protocol_battery.dart';
+import '../platform/native/native_pdfa_contract_battery.dart';
 import '../platform/native/native_stale_answer_battery.dart';
 import '../../harness/timeouts.dart';
 
@@ -58,6 +61,7 @@ void main() {
 
   test('verify I/O mode is native', () async {
     final doc = await pdf.open(PdfInput(src(minimalPdf)));
+    addTearDown(doc.dispose);
     await doc.dispose();
     expect(pdf.ioMode, PdfIoMode.native);
   }, timeout: t(1));
@@ -68,8 +72,15 @@ void main() {
   // Core tests
   registerDocTests(() => pdf);
   registerEditorTests(() => pdf);
-  registerFormEncodingTests(() => pdf);
+  registerFormEncodingTests(
+    () => pdf,
+    createPdfWithFonts: (fonts) => Pdf(config: PdfConfig(fonts: fonts)),
+  );
   registerHeldSourceTests(() => pdf);
+  registerFontsTests(
+    () => pdf,
+    createPdfWithFonts: (fonts) => Pdf(config: PdfConfig(fonts: fonts)),
+  );
   registerKeptEncryptionTests(() => pdf);
   registerLzwTests(() => pdf);
   registerNamesTests(() => pdf);
@@ -90,7 +101,9 @@ void main() {
   registerSourceFailureTests(() => pdf);
   registerInstanceTests(() => Pdf());
   registerRuntimeSafetyTests();
-  registerExecutorTests(() => Pdf());
+  registerExecutorTests(
+    ({fonts = const PdfFonts()}) => Pdf(config: PdfConfig(fonts: fonts)),
+  );
   registerLaneProtocolTests();
 
   // Stress tests
@@ -102,7 +115,9 @@ void main() {
   registerInstanceStressTests(() => Pdf());
 
   // Native-only platform tests
+  registerNativeExitTests();
   registerNativeFinalizerTests();
   registerNativeStaleAnswerTests();
+  registerNativePdfaContractTests(() => pdf);
   registerNativeLaneProtocolTests();
 }

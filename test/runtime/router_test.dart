@@ -730,6 +730,95 @@ void main() {
       host.lanes.last.pending.values.single.complete(_ok(handleId: 1));
       expect((await fresh).bytes[0], 1);
     });
+
+    test('a dispose it died under, or before running, succeeds', () async {
+      final open = router.execute(_open());
+      await Future<void>.delayed(Duration.zero);
+      final laneA = host.lanes.single;
+      laneA.pending[1]!.complete(_ok(handleId: 5));
+      final handle = peekResponseHandleId((await open).bytes)!;
+
+      final dispose = router.execute(_opOn('docDispose', handle));
+      await Future<void>.delayed(Duration.zero);
+      laneA.engineDead = true;
+      laneA.pending[2]!.complete(died());
+      expect((await dispose).bytes[0], 1);
+    });
+  });
+
+  group('an instance with fonts', () {
+    test('keeps the lane that holds them until it is disposed, so fifty calls '
+        'send the fonts once', () async {
+      final fontsHost = FakeLaneHost(key: 'fonts-lane-test');
+      final request = bin.encodeRequest('configureFonts', const {});
+      final router = Router(
+        pool: ExecutorPool(host: fontsHost),
+        maxLanes: 1,
+        fontsPrelude: () async =>
+            (request: request, bytes: Uint8List.fromList([1])),
+      );
+      fontsHost.onBoot = (executor) {
+        executor.lane.autoResult = JobResult(okBytes(), const {});
+      };
+      for (var i = 0; i < 50; i++) {
+        await router.execute(_open());
+      }
+      final lane = fontsHost.lanes.single;
+      expect(
+        lane.submitted.where(
+          (job) => peekRequestOp(job.request) == 'configureFonts',
+        ),
+        hasLength(1),
+      );
+      expect(lane.drains, 0, reason: 'the lease is held between the calls');
+      await router.dispose();
+      await Future<void>.delayed(Duration.zero);
+      expect(lane.drains, 1);
+    });
+  });
+
+  group('a dispose while an instance with fonts starts', () {
+    late FakeLaneHost fontsHost;
+    late Completer<({Uint8List request, Uint8List bytes})> read;
+    late Router router;
+
+    setUp(() {
+      fontsHost = FakeLaneHost(key: 'fonts-dispose-test');
+      read = Completer();
+      router = Router(
+        pool: ExecutorPool(host: fontsHost),
+        maxLanes: 1,
+        fontsPrelude: () => read.future,
+      );
+    });
+
+    final fonts = (
+      request: bin.encodeRequest('configureFonts', const {}),
+      bytes: Uint8List.fromList([1]),
+    );
+
+    Future<void> flush() => Future<void>.delayed(Duration.zero);
+
+    test('leases no executor when it lands while the fonts are read', () async {
+      final open = router.execute(_open());
+      await flush();
+      await router.dispose();
+      read.complete(fonts);
+      await flush();
+      expect((await open).bytes, buildCancelledResponse());
+      expect(fontsHost.bootAttempts, 0);
+    });
+
+    test('ends the lane that was installing them', () async {
+      final open = router.execute(_open());
+      read.complete(fonts);
+      await flush();
+      expect(fontsHost.lanes.single.submitted, hasLength(1));
+      await router.dispose();
+      expect((await open).bytes, buildCancelledResponse());
+      await flush();
+      expect(fontsHost.lanes.single.drains, 1);
+    });
   });
 
   group('the lease', () {
@@ -907,6 +996,35 @@ void main() {
       expect(pool.idleCount, 1, reason: 'the executor that arrived is idle');
     });
 
+    test('an instance with fonts heals after a failed boot', () async {
+      var reads = 0;
+      final fonts = Router(
+        pool: pool,
+        maxLanes: 1,
+        fontsPrelude: () async {
+          reads++;
+          return (
+            request: bin.encodeRequest('configureFonts', {
+              'standard': 'bundled',
+            }),
+            bytes: Uint8List.fromList(const [1, 2, 3]),
+          );
+        },
+      );
+      host
+        ..bootFailures = 1
+        ..onBoot = (executor) => executor.lane.autoResult = _ok();
+
+      await expectLater(fonts.execute(_open()), throwsA(anything));
+      await fonts.execute(_open());
+
+      expect(
+        [for (final j in host.lanes.single.submitted) peekRequestOp(j.request)],
+        ['configureFonts', 'open'],
+      );
+      expect(reads, 1, reason: 'the bytes are read once');
+    });
+
     test('the prelude replays under every lease and runs first', () async {
       final op = router.execute(_open());
       await settle();
@@ -915,7 +1033,7 @@ void main() {
       await settle();
 
       final installed = await router.installPrelude(
-        bin.encodeRequest('registerFallbackFont', {'kind': 'cjk'}),
+        bin.encodeRequest('configureFonts', {'standard': 'bundled'}),
         sourceBytes: Uint8List.fromList(const [1, 2, 3]),
       );
       expect(installed, isEmpty, reason: 'no lane holds an executor now');
@@ -923,9 +1041,11 @@ void main() {
       final next = router.execute(_open());
       await settle();
       final lane = host.lanes.single;
+      lane.pending[lane.submitted.last.jobId]!.complete(_ok());
+      await settle();
       expect(
         [for (final j in lane.submitted) peekRequestOp(j.request)],
-        ['open', 'registerFallbackFont', 'open'],
+        ['open', 'configureFonts', 'open'],
       );
       lane.pending[lane.submitted.last.jobId]!.complete(_ok());
       await next;

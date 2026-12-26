@@ -44,6 +44,13 @@ wasm-bindgen + wasm-opt run as library calls inside the fork's
 `vendor/pdf_oxide/Cargo.lock` as the engine's wasm-bindgen dependency
 — nothing to install, nothing to hardcode.
 
+The shipped library is built from the crate in `engine/`, which depends on
+the fork by path and repeats its release profile. Its committed `Cargo.lock`
+locks the fork's versions: after `vendor/pdf_oxide/Cargo.lock` changes, copy it
+over `engine/Cargo.lock` and run `cargo metadata --manifest-path
+engine/Cargo.toml`, which prunes it (`test/hook/engine_crate_test.dart` fails
+until you do).
+
 ### Bumping a fork's base tag — update every place it lives
 
 A base tag lives in more than one spot; change all of them together or they
@@ -52,9 +59,11 @@ to a new upstream `vX.Y.Z`:
 
 1. the fork's patch branch — rename to `pdf_manipulator/X.Y.Z-patches`; its
    name is what `analyze.sh` reads when the submodule is on that branch
-2. `build.json` → `baseTag` — `analyze.sh`'s off-branch fallback for its
-   warning-diff. CI checks the submodule out detached, so this is the value
-   CI actually uses; it MUST equal the branch's version
+2. `build.json` → `baseTag` — `analyze.sh`'s base of pdf_oxide's warning-diff
+   on any other branch and detached. CI checks the submodule out detached, so
+   this is the value CI actually uses; it MUST equal the branch's version.
+   The other forks have no entry there: off a `-patches` branch `analyze.sh`
+   reads their base tag from `tool/fork_notices.tsv` (step 4)
 3. the **Branch** and **Base tag** columns in the table above
 4. the sha256 rows of that fork in `tool/fork_notices.tsv`, taken from the new
    tag (`git -C vendor/<fork> show vX.Y.Z:<file> | shasum -a 256`), and the
@@ -77,7 +86,7 @@ gets deleted on sight:
 | `main` | Clean mirror of upstream main. Synced in S1 step 5; never carries our commits. |
 | The patch branch | All our patches, rebased onto the base tag. The only branch the submodule points at. |
 | Replaced patch branches | The patch branch of each earlier base tag, kept as it was when S1 replaced it. Every commit of this repo's history points its submodule at a commit on one of them; deleting one leaves those commits pointing at nothing, so an old checkout or a bisect can no longer fetch the engine. Never deleted. |
-| `v*` tags | Rebase bases. `make analyze` derives the base tag from the patch-branch name and diffs against it, so the tag must exist on the fork. |
+| `v*` tags | Rebase bases. `make analyze` and the fork test check of `make test-guards` compare each fork with its base tag (the patch-branch name, `build.json` or `tool/fork_notices.tsv`), fetching the tag where the checkout lacks it and failing where they cannot, so the tag must exist on the fork. |
 
 Debris that does NOT belong on a fork: `dependabot/*` branches,
 upstream feature/release branches (fork-time copies, instantly stale),
@@ -94,10 +103,10 @@ branch not currently checked out.
 `NOTICES` at the package root carries the licence notices of the code the
 release binaries are built from: this package's own MIT licence first, then
 every crate of the release's feature sets and targets, the Rust standard
-library, the Liberation fonts and the Adobe CMap data. It
+library, the bundled fonts and the Adobe CMap data. It
 is in Flutter's licence file format, so a Flutter app shows it on its licence
 page, and the release attaches the same bytes as `NOTICES.txt`. `make notices`
-writes it from `vendor/pdf_oxide/Cargo.lock`, `build.json`, `RUST_VERSION` in
+writes it from `engine/Cargo.lock`, `build.json`, `RUST_VERSION` in
 `tool/versions.env` and `tool/notices/notices.toml`, which also holds the
 licence allowlist, the crates whose package has no licence file and the
 fonts' checksums. Never edit `NOTICES` by hand.
@@ -108,7 +117,7 @@ fonts' checksums. Never edit `NOTICES` by hand.
 | A crate arrives under a licence that `notices.toml` does not accept: read its terms, then add the licence to `accepted` | `make check-licenses`, in `make test-guards` (cargo-deny, the same list) |
 | A crate arrives with no licence file in its package: add a `clarify` entry (a file of the package or of its repository at the published commit, with its checksum), or a `separate` entry when no text exists anywhere | `make notices` fails and names the crate |
 | The colour profile of the PDF/A output intent (`src/compliance/srgb_v2_magic.icc`, CC0) is replaced: read the new profile's licence, then record its source, licence and checksum under `[profile]` in `notices.toml` | `make notices` fails on another checksum or copyright tag |
-| A font is added, replaced or changed: read its licence, put its checksum in `notices.toml` and its licence file beside it in the fork | `make notices` fails on a font with no row or another checksum; `make verify-tarball` requires the Liberation licence file |
+| A font is added, replaced or changed: read its licence, compress it (`brotli -q 11 -w 24 -o <name>.face <name>.ttf`), put the checksum of the TrueType file in its group of `notices.toml` and its licence file beside the `.face` file in the fork, and pin the SHA-256 of the TrueType file in the engine test of `host/font_embed/faces.rs` | `make notices` fails on a font with no row or another checksum; the engine test fails on a face that decodes to other bytes; `make verify-tarball` requires the licence files |
 | Rebase a fork onto a new base tag: read the new tag's `LICENSE*`, `NOTICE`, `TRADEMARKS.md`, `FORKS.md` and `CLA.md`; a changed licence or policy is the user's decision, not a rebase detail. Then update the rows of `tool/fork_notices.tsv` | `tool/check_fork_notices.sh`, in `make test-guards`, fails on a file whose bytes differ from its row |
 | Keep the fork's README banner (the first line is the patch marker `what this fork is`) | `tool/check_fork_notices.sh` |
 | Add a licence file of a fork to the pub archive's required list | `make verify-tarball` fails when an upstream ignore rule strips one |
@@ -120,7 +129,26 @@ only makes someone open it.
 `Liberation` fonts: `src/compliance/fonts/LICENSE-Liberation` is the licence
 file of the Liberation 2.1.5 release, kept beside the fonts as a plain new
 file of the pdf_oxide fork (it carries no patch marker, being no upstream
-code). `make notices` reads the fonts' licence text from it.
+code). `make notices` reads the fonts' licence text from it. The fonts are
+kept brotli-compressed (`*.face`, 1.9 MB against 4.4 MB; a name no host takes for an encoding): to read one,
+`brotli -d -c <name>.face > <name>.ttf`.
+
+The ZapfDingbats face, `PdfManipulatorDingbats-Regular.face`, is built from two Noto
+releases and Adobe's ZapfDingbats metrics by the fork's
+`tools/dingbats_face.py`, which names the releases and the commands; its licence
+is `src/compliance/fonts/LICENSE-Dingbats`.
+
+### Advisories and pre-releases
+
+`make check-advisories`, in `make test-guards`, reads the RustSec database
+against `engine/Cargo.lock`, the lock the release is built from: a
+vulnerability, an unmaintained crate or a yanked one fails. A row under
+`[advisories]` of `tool/notices/notices.toml` lets one through, with its
+reason.
+
+Two crates of the signature code are pre-releases, `cms` 0.3 and `pkcs12`
+0.2: `p12-keystore`, which reads PKCS#12 certificates, pins them, and neither
+has a release of that line. Move to the releases when `p12-keystore` does.
 
 ### Adding a fork
 
@@ -182,6 +210,7 @@ S1; the files stay byte-identical to upstream and just never fire.
 | Add a test fixture | [S9 — Add a test fixture](#s9--add-a-test-fixture) |
 | Before a release, and with every S1 | [S10 — Take fixes from other forks](#s10--take-fixes-from-other-forks) |
 | The fuel wall reports a changed total | [S11 — The engine's work changed](#s11--the-engines-work-changed) |
+| A change of zig, cargo-zigbuild or the Rust pin | [Linux toolchain](#linux-toolchain) |
 
 ---
 
@@ -249,6 +278,21 @@ Then run `flutter analyze` in both apps and `flutter build <platform>
 --config-only` for Android, iOS and macOS. Read every row of the pull
 request's `Checks` run. Merge the upgrade whole, or keep it open: never half
 of it.
+
+---
+
+## Linux toolchain
+
+The released Linux libraries are linked by zig, through cargo-zigbuild, against
+the glibc floor `LINUX_GLIBC_FLOOR`, so that they load on systems older than the
+one that builds them. The pins are in `tool/versions.env`, the install is
+`tool/zig/install.sh`, and `make compile-linux` builds both architectures.
+
+zig links its own unwinder, and the engine needs unwinding to keep a panic a
+failed operation. A change of zig, cargo-zigbuild or `RUST_VERSION` therefore
+runs `make check-linux-unwind` on a Linux host, x64 or arm64, before it merges.
+`make check-linux-glibc RELEASE=<dir>` reads what the built libraries ask of
+the system; the release runs that one itself.
 
 ---
 
@@ -509,7 +553,8 @@ Upstream code and `tests/` never get a test of ours (in pdf_oxide). Every S1 reb
 has to carry such a test onto the next base tag, and the patch markers
 do not list it, so nobody sees what it costs.
 
-A Rust test of ours lives in fork-only code (`host/`), which is never rebased. There are
+A Rust test of ours lives in fork-only code (`host/`), which is never rebased. A file of
+ours outside `src/host/` holds no tests either. There are
 three kinds:
 
 - **Pure unit tests**, in a `#[cfg(test)]` module beside the code: the
@@ -608,7 +653,7 @@ Edit mutations are sub-dispatched inside `editorMutate`:
 
 ```sh
 make build-wasm
-ls -lh web_assets/pdf_oxide*
+ls -lh web_assets/pdf_manipulator_engine*
 git add web_assets/
 ```
 
@@ -679,7 +724,8 @@ versioned-release model + the stamping rule".
 
 ### The release pipeline
 
-The gate → discover → compile → upload → publish orchestration (changelog
+The gate → discover → compile → upload → package → accept → verdict →
+publish orchestration (changelog
 gate, version discovery, the approval-gate pause, `pub publish`, version-level
 concurrency, idempotent reruns) is the shared release engine. See
 whuppi/ci/docs/ARCHITECTURE.md "The release surface".
@@ -693,13 +739,28 @@ What pdf's release adds on top:
 - **Asset hashes into the tag** — after upload, `--update-tag-hashes` writes
   the binary hashes back into the tag, so `git: ref: <tag>` users get verified
   binary downloads.
+- **What ships is consumed as shipped** — `tool/release_assets.tsv` lists
+  every file of a release with the ask it answers. `package` makes the pub
+  archive once; `accept` builds an app from it on each target with no Rust
+  (`make accept ROW=...`, the header of `tool/accept.dart`), and every file a
+  build asks for must be downloaded; `verdict` holds the receipts of all rows
+  to the table; `publish` uploads that very archive, its sha256 checked,
+  and builds none of its own.
+  A new or renamed file starts in the table, and `test/hook/release_assets_test.dart`
+  holds the hook, `tool/compile.dart` and `build.json` to it.
+- **What the accept rows prove** — the Android, iOS, macOS, Linux x64, Windows
+  x64 and web rows run a Flutter build of the example, and the desktop and web
+  ones also launch it. The Linux x64 on Ubuntu 20.04, Linux arm64 and Windows
+  arm64 rows run only a small Dart program that writes and reads a document:
+  the released library loads and answers there. They run no Flutter build and
+  no part of the suite, so [SUPPORT.md](SUPPORT.md) gets no cell from them.
 
 ### Prerelease
 
 ```
 1. Add ## X.Y.Z-dev.N at top of CHANGELOG.pre.md
 2. PR to dev → squash and merge
-3. (automatic) gate → discover → compile → upload
+3. (automatic) gate → discover → compile → upload → package → accept → verdict
 4. (manual) approve "publish" environment → pub.dev
 ```
 
@@ -712,7 +773,7 @@ What pdf's release adds on top:
 2. PR to dev → squash and merge (dev ignores stable changelog — no release triggered)
 3. PR from dev → prod: it shows out-of-date → Update branch (merge, NOT rebase)
 4. PR from dev → prod → create a merge commit (NOT squash, NOT rebase)
-5. (automatic) gate → discover → compile → upload
+5. (automatic) gate → discover → compile → upload → package → accept → verdict
 6. (manual) approve "publish" environment → pub.dev
 ```
 
@@ -759,7 +820,7 @@ git push origin dev:prod --force-with-lease
 The rulesets are the ones `tool/ci/print_ruleset.sh` prints from this tree
 (`bash tool/ci_tool.sh tool/ci/print_ruleset.sh . dev prod`); the reviews they
 ask for are in `.github/reviews.yml`. See [whuppi/ci
-docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v14.0.0/docs/ARCHITECTURE.md),
+docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v15.0.1/docs/ARCHITECTURE.md),
 "Merge rules".
 
 ### Failure recovery
@@ -769,6 +830,8 @@ docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v14.0.0/docs/ARCHITECTUR
 | Compile failed (infra) | Rerun via workflow_dispatch (idempotent) |
 | Compile failed (code bug) | Fix on dev via PR, bump prerelease version |
 | Upload failed | Rerun — clobber overwrites |
+| Accept or verdict failed on the runner itself | Rerun the failed jobs |
+| Accept or verdict failed on a file (missing, wrong, compiled) | Nothing is on pub.dev. Do not move the tag: note the reason in the release, fix on dev and release the next version |
 | Publish failed | Rerun — approval gate shows again |
 | Tag exists but no Release | Rerun via workflow_dispatch |
 | Wrong release notes | Delete release + tag, re-trigger |
@@ -851,7 +914,8 @@ changelog" step of the upload-assets job — right before the publish
 approval gate. Open the workflow run, expand that step, and review
 the full changelog that will be published.
 
-To preview locally, run the same mode the publish job runs. `release.sh`
+To preview locally, run the same mode the package job runs, the job whose
+archive publish uploads. `release.sh`
 lives in the shared [whuppi/ci](https://github.com/whuppi/ci) repo, not
 this one — CI reaches it through the `release-tool` action, and locally
 `tool/ci_tool.sh` runs it from the release the workflows pin. Run from this

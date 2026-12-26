@@ -23,6 +23,7 @@ import 'package:pdf_manipulator/src/types/pdf_config.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
 import 'package:test/test.dart';
 
+import '../../fixtures/generated/fixtures.dart';
 import '../../fixtures/handwritten.dart';
 import '../../harness/slow_source.dart';
 import '../../harness/test_source_sink.dart';
@@ -48,6 +49,9 @@ class _ObservedHost implements ExecutorBooter {
 
   @override
   String get poolKey => _inner.poolKey;
+
+  @override
+  bool get warmsAtCreation => _inner.warmsAtCreation;
 
   @override
   Future<Executor> boot() async {
@@ -136,6 +140,24 @@ class _SlowSink implements DataSink {
   void close() {}
 }
 
+/// A catalog whose one entry is an array nested [levels] deep.
+Uint8List _deeplyNestedPdf(int levels) {
+  final catalog =
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Junk '
+      '${'[' * levels}${']' * levels} >>\nendobj\n';
+  const pages = '2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n';
+  const header = '%PDF-1.4\n';
+  final xref = header.length + catalog.length + pages.length;
+  String at(int offset) => '${'$offset'.padLeft(10, '0')} 00000 n \n';
+  return Uint8List.fromList(
+    ('$header$catalog$pages'
+            'xref\n0 3\n0000000000 65535 f \n'
+            '${at(header.length)}${at(header.length + catalog.length)}'
+            'trailer\n<< /Size 3 /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n')
+        .codeUnits,
+  );
+}
+
 Uint8List _open(DataSource source) => bin.encodeRequest('open', {
   'sourceLength': source.length,
   'password': null,
@@ -216,6 +238,59 @@ void registerRuntimeSafetyTests({PdfConfig? Function()? config}) {
         reason: 'the document the cancelled open made is still in the engine',
       );
     }, timeout: t(10));
+
+    // A merge of 64 inputs holds 64 sources at once, each with a read window.
+    // The windows of one job are a share of a 4 MiB budget and the readers an
+    // editor holds from its earlier jobs count against it, so a window never
+    // grows with the number of inputs past 64 KiB each: the engine's heap in
+    // the worker or the lane stays under the native limit row of a merge
+    // (16 MiB) plus that budget.
+    test('a merge of 64 sources holds its reads under the limit row and the '
+        'read window budget', () async {
+      make(1);
+      var peak = 0;
+      host.onResult = (_) {
+        for (final executor in host.executors) {
+          if (executor.heapBytes > peak) peak = executor.heapBytes;
+        }
+      };
+      final first = src(fHundredPage);
+      final open = await router.execute(
+        bin.encodeRequest('editorOpen', {
+          'sourceLength': first.length,
+          'password': null,
+        }),
+        sources: [first],
+        keepSources: {0},
+      );
+      expect(_ok(open.bytes), isTrue);
+      final handle = peekResponseHandleId(open.bytes)!;
+      for (var i = 1; i < 64; i++) {
+        final next = src(fHundredPage);
+        final merged = await router.execute(
+          bin.encodeRequest('editorMergeFrom', {
+            'handleId': handle,
+            'sourceLength': next.length,
+          }),
+          sources: [next],
+          keepSources: {0},
+        );
+        expect(_ok(merged.bytes), isTrue, reason: 'input $i');
+      }
+      final sink = TestSink();
+      final saved = await router.execute(
+        bin.encodeRequest('editorSave', {
+          ...codec.encodeSaveArgs(const PdfSave.full()),
+          'handleId': handle,
+        }),
+        sinks: [sink],
+      );
+      expect(_ok(saved.bytes), isTrue);
+      expect(sink.takeBytes(), isNotEmpty);
+      const limitRow = 16 * 1024 * 1024;
+      const readWindowBudget = 4 * 1024 * 1024;
+      expect(peak, lessThan(limitRow + readWindowBudget));
+    }, timeout: t(60));
 
     test('a stale handle id never names another live document', () async {
       make(2);
@@ -322,6 +397,45 @@ void registerRuntimeSafetyTests({PdfConfig? Function()? config}) {
       expect(_ok(next.bytes), isTrue, reason: 'a new lane serves');
       expect(host.executors, hasLength(2));
     }, timeout: t(10));
+
+    test('a stack overflow ends its lane, and the next job runs on a new one '
+        'with the answer a clean run gives', () async {
+      make(1);
+      final a = src(minimalPdf);
+      final clean = await router.execute(_open(a), sources: [a]);
+
+      final overflow = await router.execute(
+        bin.encodeRequest('testOverflow', {}),
+      );
+      if (_failure(overflow.bytes).contains('unknown op')) {
+        markTestSkipped(
+          'the engine was built without the test-support feature',
+        );
+        return;
+      }
+      expect(_ok(overflow.bytes), isFalse);
+
+      final b = src(minimalPdf);
+      final next = await router.execute(_open(b), sources: [b]);
+      expect(_ok(next.bytes), isTrue, reason: 'a new lane serves');
+      expect(next.bytes.length, clean.bytes.length);
+      expect(host.executors, hasLength(2));
+    }, timeout: t(10));
+
+    test(
+      'a file that nests 100,000 deep fails typed and the next job runs',
+      () async {
+        make(1);
+        final deep = src(_deeplyNestedPdf(100000));
+        final refused = await router.execute(_open(deep), sources: [deep]);
+        expect(_ok(refused.bytes), isFalse);
+
+        final b = src(minimalPdf);
+        final next = await router.execute(_open(b), sources: [b]);
+        expect(_ok(next.bytes), isTrue);
+      },
+      timeout: t(10),
+    );
 
     Future<int> openEditor(Router router) async {
       final source = src(minimalPdf);

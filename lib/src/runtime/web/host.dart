@@ -13,6 +13,14 @@
 
 part of 'lease.dart';
 
+// The worker events, built here: the support tool finds no compat data for the
+// typed `EventStreamProviders` statics.
+const _messageEvents = web.EventStreamProvider<web.MessageEvent>('message');
+const _errorEvents = web.EventStreamProvider<web.Event>('error');
+const _messageErrorEvents = web.EventStreamProvider<web.MessageEvent>(
+  'messageerror',
+);
+
 // ── Host ────────────────────────────────────────────────────────────
 
 /// Boots web executors. Decides the I/O mode once, from the manifest the app
@@ -96,15 +104,26 @@ class WebExecutorBooter implements ExecutorBooter {
 
   static bool _sessionStarted = false;
 
+  /// The page's lock manager, or null where it has none: `navigator.locks`
+  /// exists only in a secure context, which a page served over plain http from
+  /// another host than localhost is not. Without it no death of a page or a
+  /// worker is ever proven, so nothing is reclaimed.
+  static web.LockManager? get _locks {
+    final locks = (web.window.navigator as JSObject)['locks'];
+    return locks == null ? null : locks as web.LockManager;
+  }
+
   static void _startSessionOnce() {
     if (_sessionStarted) return;
     _sessionStarted = true;
+    final locks = _locks;
+    if (locks == null) return;
     // Hold this session's lock until the page dies — the browser
     // releases it on tab close/crash, which is exactly the liveness
     // signal the reclaimer keys on.
     final never = Completer<JSAny?>();
     unawaited(
-      web.window.navigator.locks
+      locks
           .request(
             _sessionLockName(opfsSessionId),
             ((web.Lock? lock) => never.future.toJS).toJS,
@@ -147,6 +166,8 @@ class WebExecutorBooter implements ExecutorBooter {
     String rootDir, {
     bool removeRoot = false,
   }) async {
+    final locks = _locks;
+    if (locks == null) return; // no directory is ever proven dead
     final web.FileSystemDirectoryHandle top;
     final web.FileSystemDirectoryHandle ours;
     try {
@@ -168,7 +189,7 @@ class WebExecutorBooter implements ExecutorBooter {
 
     for (final session in sessions) {
       if (session == opfsSessionId) continue;
-      await web.window.navigator.locks
+      await locks
           .request(
             _sessionLockName(session, rootDir),
             web.LockOptions(ifAvailable: true),
@@ -205,12 +226,12 @@ class WebExecutorBooter implements ExecutorBooter {
   ///
   /// The worker's liveness lock is the proof of death (the same signal
   /// OPFS session reclaim keys on); a used OPFS worker's directory is
-  /// deleted under the same grant. Where Web Locks are unavailable
-  /// (non-secure context) no death signal exists, and the next session
-  /// sweep remains the OPFS backstop.
+  /// deleted under the same grant.
   static Future<void> _reapDeadWorker(WebExecutor worker) async {
+    final locks = _locks;
+    if (locks == null) return;
     try {
-      await web.window.navigator.locks
+      await locks
           .request(
             worker.lockName,
             ((web.Lock? lock) {
@@ -223,7 +244,7 @@ class WebExecutorBooter implements ExecutorBooter {
           )
           .toDart;
     } catch (_) {
-      // No death signal available — the session sweep reclaims it.
+      // The browser refused the lock: the session sweep reclaims it.
     }
   }
 
@@ -315,8 +336,12 @@ class WebExecutorBooter implements ExecutorBooter {
   }
 
   Future<PdfIoMode> _decideMode() async {
-    final manifest = await _manifestOf(_baseUrl);
-    unawaited(_assetNoteOf(_baseUrl));
+    // The record and the manifest are fetched at once; the record's refusal
+    // is the one a caller gets when both fail.
+    final checking = _refuseOtherAssets(_baseUrl);
+    final loading = _manifestOf(_baseUrl)..ignore();
+    await checking;
+    final manifest = await loading;
     final force = _forceMode;
     if (force != null) {
       await _requireRunnable(force, manifest);
@@ -330,13 +355,26 @@ class WebExecutorBooter implements ExecutorBooter {
     }
     throw PdfUnsupported(
       'no web I/O mode can run here: opfs needs the origin private file '
-      'system, which this browser does not open, and asyncify needs the '
+      'system with sync access handles in a worker, which this browser does '
+      'not have, and asyncify needs the '
       'Asyncify wasm, which the app did not ship (set asyncify: true under '
-      'hooks: user_defines: pdf_manipulator: and run $_setupCommand).',
+      'hooks: user_defines: pdf_manipulator: and run $_setupCommand).'
+      '$_insecureNote',
     );
   }
 
-  static const _setupCommand = 'flutter pub run pdf_manipulator:setup';
+  /// What a page that is not a secure context lacks, appended to a refusal it
+  /// can cause; empty on a secure page.
+  static String get _insecureNote =>
+      // Read by name: the property is the global's, and the compat data the
+      // support model reads files it under no interface.
+      (globalContext['isSecureContext']! as JSBoolean).toDart
+      ? ''
+      : ' This page is not a secure context (plain http on a host other than '
+            'localhost), so it has no origin private file system and no '
+            'SharedArrayBuffer: serve it over https.';
+
+  static const _setupCommand = setupCommand;
 
   @override
   int get defaultConcurrency =>
@@ -349,16 +387,20 @@ class WebExecutorBooter implements ExecutorBooter {
 
   /// The module of the instrumented engine in the manifest, present only in
   /// an app that set `asyncify: true`.
-  static const asyncifyWasmModule = 'pdf_oxide_asyncify_bg';
+  static const asyncifyWasmModule = 'pdf_manipulator_engine_asyncify_bg';
 
   /// The module every other mode runs.
-  static const normalWasmModule = 'pdf_oxide_bg';
+  static const normalWasmModule = 'pdf_manipulator_engine_bg';
 
   static final Map<String, JSObject> _cachedModules = {};
 
   /// Per location and module: the compile that location got, null when it
   /// failed.
   static final Map<String, Future<JSObject?>> _compilesInFlight = {};
+
+  /// A boot fetches the engine, so none runs before an instance is used.
+  @override
+  bool get warmsAtCreation => false;
 
   @override
   String get poolKey => '$_laneWorkerUrl#${_forceMode?.name ?? 'auto'}';
@@ -405,15 +447,31 @@ class WebExecutorBooter implements ExecutorBooter {
       // that fails meanwhile must not surface its error unobserved either.
       booted.future.ignore();
       ready.future.ignore();
-      sub = EventStreamProviders.messageEvent.forTarget(worker).listen((event) {
+      sub = _messageEvents.forTarget(worker).listen((event) {
         final obj = event.data as JSObject?;
         if (obj == null) return;
         final type = (obj[LaneMsgFields.type] as JSString?)?.toDart;
         if (type == LaneMsg.booted && !booted.isCompleted) {
           revokeBootstrap();
-          booted.complete();
+          // A worker that says nothing of what its engine can do is of an
+          // older version, whatever the setup record says.
+          if (obj[LaneMsgFields.tellsHeld] == null) {
+            final error = _otherVersionWorker(_baseUrl);
+            booted.completeError(error);
+            ready.completeError(error);
+          } else {
+            booted.complete();
+          }
         } else if (type == LaneMsg.ready && !ready.isCompleted) {
-          ready.complete();
+          if (!((obj[LaneMsgFields.heldApart] as JSBoolean?)?.toDart ??
+              false)) {
+            ready.completeError(_otherVersionWorker(_baseUrl));
+          } else if ((obj[LaneMsgFields.cancelBlind] as JSBoolean?)?.toDart ??
+              false) {
+            ready.completeError(_blindCancel);
+          } else {
+            ready.complete();
+          }
         } else if ((type == LaneMsg.error || type == LaneMsg.bootFailed) &&
             !ready.isCompleted) {
           final error = StateError(
@@ -423,9 +481,7 @@ class WebExecutorBooter implements ExecutorBooter {
           ready.completeError(error);
         }
       });
-      errSub = EventStreamProviders.errorEvent.forTarget(worker).listen((
-        event,
-      ) {
+      errSub = _errorEvents.forTarget(worker).listen((event) {
         if (!ready.isCompleted) {
           final error = StateError('worker script failed to load');
           if (!booted.isCompleted) booted.completeError(error);
@@ -450,6 +506,7 @@ class WebExecutorBooter implements ExecutorBooter {
         ..['ioMode'] = mode.name.toJS
         ..['baseUrl'] = _baseUrl.toJS
         ..['wasmEntry'] = entry.json.jsify()
+        ..[LaneMsgFields.cancelByUrl] = (!_hasSharedArrayBuffer).toJS
         ..['protocol'] = () {
           final p = JSObject();
           laneProtocolCodes().forEach((k, v) => p[k] = v.toJS);
@@ -485,6 +542,13 @@ class WebExecutorBooter implements ExecutorBooter {
     }
   }
 
+  static const _blindCancel = PdfUnsupported(
+    "this page's Content-Security-Policy blocks requests to blob: URLs, which "
+    'a running job reads a cancel from. Add blob: to connect-src, or serve the '
+    'page with Cross-Origin-Opener-Policy: same-origin and '
+    'Cross-Origin-Embedder-Policy: require-corp.',
+  );
+
   static final List<String> _recentBoots = [];
 
   /// The last boots of this page, oldest first: each phase's end in ms since
@@ -513,17 +577,67 @@ class WebExecutorBooter implements ExecutorBooter {
   static bool get _hasSharedArrayBuffer =>
       globalContext.hasProperty('SharedArrayBuffer'.toJS).toDart;
 
-  /// Whether the origin private file system opens: `getDirectory()` resolves.
-  /// Some private-browsing modes reject it, so the property merely existing
-  /// proves nothing.
+  /// Whether OPFS mode can run: the origin private file system opens
+  /// (`getDirectory()` resolves; some private-browsing modes reject it, so the
+  /// property merely existing proves nothing) and a worker has sync access
+  /// handles, which Chrome got later, in 102.
   static Future<bool> _opfsRuns() async {
     try {
       await web.window.navigator.storage.getDirectory().toDart;
-      return true;
     } catch (_) {
       return false;
     }
+    return syncHandleProbe ??= _probeSyncHandles();
   }
+
+  /// Whether this page's workers have sync access handles: asked once, since a
+  /// browser does not change under a page. Tests that hide the handle from a
+  /// worker clear it.
+  static Future<bool>? syncHandleProbe;
+
+  /// A page cannot see `createSyncAccessHandle`, so a throwaway worker
+  /// answers. Where none can be asked (a content policy without blob workers),
+  /// true: the first job then says.
+  static Future<bool> _probeSyncHandles() async {
+    const script =
+        "postMessage(typeof FileSystemFileHandle === 'function' && "
+        "'createSyncAccessHandle' in FileSystemFileHandle.prototype);";
+    final url = web.URL.createObjectURL(
+      web.Blob(
+        [script.toJS].toJS,
+        web.BlobPropertyBag(type: 'application/javascript'),
+      ),
+    );
+    web.Worker? worker;
+    StreamSubscription<web.MessageEvent>? message;
+    StreamSubscription<web.Event>? error;
+    final answer = Completer<bool>();
+    try {
+      final probe = worker = web.Worker(
+        url.toJS,
+        web.WorkerOptions(type: 'module'),
+      );
+      message = _messageEvents.forTarget(probe).listen((event) {
+        if (!answer.isCompleted) {
+          answer.complete((event.data! as JSBoolean).toDart);
+        }
+      });
+      error = _errorEvents.forTarget(probe).listen((event) {
+        event.preventDefault();
+        if (!answer.isCompleted) answer.complete(true);
+      });
+      return await answer.future.timeout(_probeBound, onTimeout: () => true);
+    } catch (_) {
+      return true;
+    } finally {
+      unawaited(message?.cancel());
+      unawaited(error?.cancel());
+      worker?.terminate();
+      web.URL.revokeObjectURL(url);
+    }
+  }
+
+  static const _probeBound = Duration(seconds: 5);
 
   static Future<void> _requireRunnable(
     PdfIoMode mode,
@@ -548,14 +662,17 @@ class WebExecutorBooter implements ExecutorBooter {
       PdfIoMode.opfs =>
         await _opfsRuns()
             ? null
-            : 'this browser does not open its origin private file system',
+            : 'this browser does not open its origin private file system, or '
+                  'its workers have no sync access handle',
     };
     if (lacks != null) {
-      throw PdfUnsupported('webIoMode ${mode.name} cannot run here: $lacks.');
+      throw PdfUnsupported(
+        'webIoMode ${mode.name} cannot run here: $lacks.$_insecureNote',
+      );
     }
   }
 
-  static const _manifestFile = 'pdf_oxide_manifest.json';
+  static const _manifestFile = 'pdf_manipulator_engine_manifest.json';
 
   static final Map<String, Future<_WasmManifest>> _manifests = {};
 
@@ -606,75 +723,86 @@ class WebExecutorBooter implements ExecutorBooter {
   /// is 0.0.0 and checks nothing, so tests set another.
   static String assetVersion = packageVersion;
 
-  /// How long the check waits for the record. Internal: a test sets it past
-  /// its own bound to show that no open waits for the check.
+  /// How long a boot waits for the record. Internal: a test sets it short.
   static Duration recordWait = const Duration(seconds: 5);
 
-  static final Map<String, Future<String?>> _assetNotes = {};
+  /// The record of each location whose files were found to be of this version,
+  /// or are being read.
+  static final Map<String, Future<_Record>> _assetChecks = {};
 
-  /// The notes the checks have answered with: an executor reads its own here,
-  /// so nothing waits for a check.
-  static final Map<String, String> _knownNotes = {};
-  static bool _assetWarned = false;
-  static bool _firstJobSeen = false;
+  /// What a boot says whose worker at [baseUrl], or its engine, is of another
+  /// version than the app runs.
+  static PdfUnsupported _otherVersionWorker(String baseUrl) => PdfUnsupported(
+    'pdf_manipulator: the web files at $baseUrl are from another version than '
+    'this page runs. $_reloadOrSetUp',
+  );
 
-  /// Forgets what the page has checked and said about its assets. Internal:
-  /// for the tests of the warning.
-  static void forgetAssetChecks() {
-    _assetNotes.clear();
-    _knownNotes.clear();
-    _assetWarned = false;
-    _firstJobSeen = false;
-  }
+  /// What a call says that ended ok at [baseUrl] with no byte of its document.
+  static String _noDocumentMessage(String baseUrl) =>
+      'the web assets at $baseUrl wrote no byte of the document and answered '
+      'ok: they are not of this version of pdf_manipulator. Run '
+      '$_setupCommand.';
 
-  /// Returns once every check started so far has answered. Internal: for the
-  /// tests of the warning.
-  static Future<void> assetChecksDone() => Future.wait(_assetNotes.values);
+  /// Forgets what the page has checked. Internal: for the tests of the check.
+  static void forgetAssetChecks() => _assetChecks.clear();
 
-  /// What is out of date about the assets at [baseUrl], or null. Checked once
-  /// per location; the first note of the page is also written to the console.
-  static Future<String?> _assetNoteOf(String baseUrl) =>
-      _assetNotes[baseUrl] ??= _checkAssets(baseUrl);
-
-  static Future<String?> _checkAssets(String baseUrl) async {
-    if (assetVersion == '0.0.0') return null;
-    final String? installed;
+  /// Throws [PdfUnsupported] when the assets at [baseUrl] came from another
+  /// version than the app runs, or have no record of any: the engine and the
+  /// Dart code must be of one release. A record that cannot be fetched says
+  /// nothing, and the boot goes on: an unreachable host fails it by itself.
+  static Future<void> _refuseOtherAssets(String baseUrl) async {
+    if (assetVersion == '0.0.0') return;
+    final check = _assetChecks[baseUrl] ??= _recordedVersion(
+      '$baseUrl$_recordFile',
+    ).timeout(recordWait);
+    final _Record record;
     try {
-      // Only advice hangs on the answer: no open waits for it, and a failed
-      // boot waits this long at most.
-      installed = await _recordedVersion(
-        '$baseUrl$_recordFile',
-      ).timeout(recordWait);
+      record = await check;
     } catch (_) {
-      return null; // Not reachable now, which says nothing about the files.
+      _assetChecks.removeWhere((_, kept) => identical(kept, check));
+      return;
     }
-    if (installed == assetVersion) return null;
-    final note =
-        'The web assets at $baseUrl '
-        '${installed == null ? 'have no setup record (an older setup made them)' : 'were set up by pdf_manipulator $installed'}, '
-        'and the app runs pdf_manipulator $assetVersion: run $_setupCommand.';
-    _knownNotes[baseUrl] = note;
-    if (!_assetWarned) {
-      _assetWarned = true;
-      web.console.warn(note.toJS);
-    }
-    return note;
+    final (:installed, :answered) = record;
+    if (installed == assetVersion) return;
+    // Not kept: running setup and opening again works without a reload.
+    _assetChecks.removeWhere((_, kept) => identical(kept, check));
+    throw PdfUnsupported(
+      installed != null
+          ? 'pdf_manipulator: the web files at $baseUrl are from version '
+                '$installed, and this page runs version $assetVersion. '
+                '$_reloadOrSetUp'
+          : 'pdf_manipulator: the web files at $baseUrl have no $_recordFile, '
+                'so their version is unknown ($baseUrl$_recordFile answered '
+                '$answered). This page runs version $assetVersion. Run '
+                '`$_setupCommand` and $_deploy',
+    );
   }
 
-  /// The version in the record at [url], or null when the host has none.
-  static Future<String?> _recordedVersion(String url) async {
+  static const _deploy =
+      'deploy web/pdf_manipulator/ again, every file and the fonts/ folder.';
+
+  static const _reloadOrSetUp =
+      'If the app was updated while this page was open, reload the page. '
+      'Otherwise run `$_setupCommand` and $_deploy';
+
+  /// The version in the record at [url]; without one, what the host answered.
+  static Future<_Record> _recordedVersion(String url) async {
     final response = await _fetchFresh(url);
-    if (!response.ok) return null;
+    if (!response.ok) {
+      return (installed: null, answered: 'HTTP ${response.status}');
+    }
     try {
       final json = jsonDecode((await response.text().toDart).toDart);
-      return (json as Map<String, dynamic>)['version'] as String?;
+      final version = (json as Map<String, dynamic>)['version'] as String?;
+      return (installed: version, answered: 'JSON without a version');
     } on Object {
-      return null; // A host that answers every path with a page.
+      // A host that answers every path with a page.
+      return (installed: null, answered: 'a page that is not JSON');
     }
   }
 
   /// [error] with what may explain it: the app was updated on the server since
-  /// the page loaded [loaded], or the assets are out of date.
+  /// the page loaded [loaded].
   Future<Object> _explained(Object error, _WasmManifest loaded) async {
     String? note;
     try {
@@ -686,7 +814,6 @@ class WebExecutorBooter implements ExecutorBooter {
     } on PdfUnsupported {
       // Nothing to compare with.
     }
-    note ??= await _assetNoteOf(_baseUrl);
     if (note == null) return error;
     return switch (error) {
       PdfIoFailed(:final message, :final cause) => PdfIoFailed(
@@ -697,35 +824,6 @@ class WebExecutorBooter implements ExecutorBooter {
       StateError(:final message) => StateError('$message $note'),
       _ => error,
     };
-  }
-
-  /// The page's first finished job, whose failure carries [note] when the
-  /// assets are out of date.
-  static JobResult _notedFirstJob(JobResult result, String? note) {
-    final bytes = result.bytes;
-    if (_firstJobSeen || bytes.isEmpty || bytes[0] == 2) return result;
-    _firstJobSeen = true;
-    if (note == null || bytes[0] != 0) return result;
-    String? message;
-    try {
-      decodeResponse(bytes);
-    } on PdfError catch (e) {
-      // The kinds with no message of their own say all they know already.
-      if (e is! PdfPasswordRequired &&
-          e is! PdfWrongPassword &&
-          e is! PdfPageOutOfRange) {
-        message = e.message;
-      }
-    }
-    if (message == null) return result;
-    return JobResult(
-      buildErrorResponse(
-        '$message $note',
-        kind: WireErrorKind.fromByte(bytes[1]),
-      ),
-      result.holds,
-      executorDied: result.executorDied,
-    );
   }
 
   static String _baseUrlOf(String workerUrl) {
@@ -843,6 +941,9 @@ class WebExecutorBooter implements ExecutorBooter {
 
 // ── A booted worker: the web executor ─────────────────────────────
 
+/// What a setup record said: the version in it, or what was answered for it.
+typedef _Record = ({String? installed, String answered});
+
 /// A ready worker with its OPFS identity, as the pool leases it. [opfsDir]
 /// is the worker's own directory name under the session (OPFS mode only) —
 /// the key the host reclaims by after the worker is terminated.
@@ -868,12 +969,10 @@ class WebExecutor implements Executor {
 
   final PdfIoMode _mode;
   final String _assetsAt;
-
-  /// What is out of date about the assets this worker booted from, once the
-  /// check has answered; null until then.
-  String? get _assetNote => WebExecutorBooter._knownNotes[_assetsAt];
   WebLease? _lane;
   StreamSubscription<web.MessageEvent>? _sub;
+  StreamSubscription<web.Event>? _errors;
+  StreamSubscription<web.MessageEvent>? _messageErrors;
   int _lastLease = 0;
   int _heapBytes = 0;
   int _memBytes = 0;
@@ -922,11 +1021,25 @@ class WebExecutor implements Executor {
   /// `resetDone`. A diagnostic: no decision reads it.
   int get heldBytes => _heldBytes;
 
-  /// Routes the worker's messages to the lane that holds the lease now.
+  /// Routes the worker's messages to the lane that holds the lease now, and
+  /// its failures for as long as it lives.
   void attach() {
-    _sub = EventStreamProviders.messageEvent.forTarget(js).listen((event) {
+    _sub = _messageEvents.forTarget(js).listen((event) {
       _lane?.deliver(event.data as JSObject?);
     });
+    _errors = _errorEvents.forTarget(js).listen((event) {
+      event.preventDefault();
+      _failed();
+    });
+    _messageErrors = _messageErrorEvents.forTarget(js).listen((_) => _failed());
+  }
+
+  /// The worker threw outside a job's own handling, or sent a message that
+  /// cannot be read: it cannot be trusted to answer, so it ends as a trapped
+  /// engine does.
+  void _failed() {
+    _dead = true;
+    _lane?.workerFailed();
   }
 
   /// Starts a new lease and returns its lane. One counter per worker: ids
@@ -945,7 +1058,11 @@ class WebExecutor implements Executor {
     // Browser terminate: frees the worker, its WASM heap, and every open
     // SyncAccessHandle in one stroke. Nothing can call back after.
     unawaited(_sub?.cancel());
+    unawaited(_errors?.cancel());
+    unawaited(_messageErrors?.cancel());
     _sub = null;
+    _errors = null;
+    _messageErrors = null;
     js.terminate();
     _lane?._abandon();
     unawaited(WebExecutorBooter._reapDeadWorker(this));

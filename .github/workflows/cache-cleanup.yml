@@ -21,4 +21,4 @@ jobs:
     permissions:
       actions: write  # delete caches on refs/pull/N/merge
       contents: read  # its job checks out whuppi/ci's script
-    uses: whuppi/ci/.github/workflows/cache-cleanup.yml@v14.0.0
+    uses: whuppi/ci/.github/workflows/cache-cleanup.yml@v15.0.1

@@ -22,7 +22,7 @@ src/document.rs::remove_repeated_text#2  # bounded: no host op reaches it; no ca
 src/document.rs::to_html_all#1  # bounded: no host op reaches it; no call chain by function name from src/host/ops, dispatch or bridge_api
 src/document.rs::to_plain_text_all#1  # bounded: no host op reaches it; no call chain by function name from src/host/ops, dispatch or bridge_api
 src/editor/document_editor.rs::collect_copy_work#1  # bounded: no host op reaches it; no call chain by function name from src/host/ops, dispatch or bridge_api
-src/editor/document_editor.rs::embed_fallback_text_appearance#1  # bounded: the fonts, entries or samples of one resource dictionary or one function, not of the document
+src/editor/document_editor.rs::fallback_runs#1  # bounded: the fonts, entries or samples of one resource dictionary or one function, not of the document
 src/editor/document_editor.rs::write_image_mods_content#1  # bounded: no host op reaches it; no call chain by function name from src/host/ops, dispatch or bridge_api
 src/editor/dom.rs::to_svg#1  # bounded: no host op reaches it; no call chain by function name from src/host/ops, dispatch or bridge_api
 src/editor/resource_manager.rs::register_font#1  # bounded: the fonts, entries or samples of one resource dictionary or one function, not of the document
@@ -45,3 +45,4 @@ src/xref_reconstruction.rs::reconstruct_minimal_trailer#1  # bounded: at most 40
 src/xref_reconstruction.rs::recover_from_objstms#1  # bounded: at most 4096 objects (MAX_SCAN)
 src/xref_reconstruction.rs::synthesize_catalog_from_pages#1  # bounded: at most 4096 objects (MAX_SCAN)
 src/host/font_budget.rs::set_fits#1  # bounded: it stops at the first font past the cache budget (1 MiB), so it visits at most that many bytes of fonts, never the document
+src/host/redact_fonts.rs::declared_box#1  # bounded: sixteen operators at most (LEADING_OPERATORS)

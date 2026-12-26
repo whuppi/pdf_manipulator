@@ -27,6 +27,13 @@ import 'package:yaml/yaml.dart';
 
 /// Check targets no workflow runs, each with the reason it stays local.
 const _localOnly = {
+  'check-linux-glibc':
+      'checks a folder of release libraries; release.yml runs the same script '
+      'on its own, through release_check_assets.sh, before it uploads',
+  'check-linux-unwind':
+      'needs a Linux host and a build of its own, and changes only with the '
+      'toolchain: run by hand on a change of zig, cargo-zigbuild or the Rust '
+      'pin until it has a row of its own',
   'compile-natives':
       'a local convenience: CI builds each platform in its own compile-* row',
   'test-example-device': 'needs a DEVICE the developer supplies',

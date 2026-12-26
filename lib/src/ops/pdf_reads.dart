@@ -82,24 +82,83 @@ abstract base class PdfReads {
   /// Searches for [query] in the text of the pages named; every page by
   /// default.
   ///
-  /// [query] is a regular expression in the syntax of Rust's `regex` crate,
-  /// matched case-sensitively: escape `.`, `(`, `$`, `+` and the like to
-  /// search for them as they are. An empty [query] has no hits. A [query]
-  /// that is not a valid expression fails with an error that names it.
-  PdfTask<List<PdfSearchHit>> search(
+  /// [query] is the text to find, as written: `3.5`, `U.S.`, `C++`, `$100`
+  /// and `(` match themselves. Case is matched unless [caseSensitive] is
+  /// false. With [wholeWord], a match must not run into a word character (a
+  /// letter, an accent mark, a digit or `_`) on a side where the query itself
+  /// starts or ends with one, or with a number such as `²`: `cat` skips
+  /// `category`, `m²` skips `m²x`, and `C++` matches `C++` and `C++x` alike,
+  /// since the query ends on a symbol and so asks for no word edge there.
+  ///
+  /// With [regex], [query] is a regular expression in the syntax of Rust's
+  /// `regex` crate, which is not the syntax of Dart's `RegExp`: it has no
+  /// look-around and no back-reference. [caseSensitive] applies to it as to
+  /// plain text, and [wholeWord] asks on each end of a match that no word
+  /// character be next to it. An expression that does not parse throws a
+  /// [FormatException] that carries it. An empty [query], and a match of no
+  /// characters, is no hit.
+  ///
+  /// The search gives at most [limit] hits, the first of them in page order:
+  /// 10,000 by default, and every one with `limit: null`.
+  /// [PdfSearchResults.isTruncated] says that there were more, and pages after
+  /// the last hit that was looked for are not read. A [limit] below 1 throws
+  /// [ArgumentError]. With `limit: null` every hit is held in memory at once,
+  /// about 0.5 KB a hit while the results cross from the engine: a search for
+  /// a common letter in a book holds hundreds of megabytes.
+  ///
+  /// A match of the space between two runs of text alone, which no glyph
+  /// draws, is no hit.
+  ///
+  /// Each hit's [PdfSearchHit.rects] are in the page's own user space, so
+  /// they can be passed to `PdfEditor.redact` as they are.
+  ///
+  /// A page whose font names no characters (a composite font without a usable
+  /// `/ToUnicode` map) has text the engine makes up from the glyph numbers,
+  /// in this and in [extractText]; a search of such a page finds nothing
+  /// meaningful.
+  PdfTask<PdfSearchResults> search(
     String query, {
     PdfPages pages = const PdfPages.all(),
+    bool regex = false,
+    bool caseSensitive = true,
+    bool wholeWord = false,
+    int? limit = 10000,
   }) {
+    if (limit != null && limit < 1) {
+      throw ArgumentError.value(limit, 'limit', 'must be at least 1');
+    }
     KeepRecord.op('extract');
-    return _run((handle) => handle.search(query: query, pages: pages));
+    return _run(
+      (handle) => PdfTask.group((hook) async {
+        try {
+          return await hook.guard(
+            handle.search(
+              query: query,
+              pages: pages,
+              regex: regex,
+              caseSensitive: caseSensitive,
+              wholeWord: wholeWord,
+              limit: limit,
+            ),
+          );
+        } on PdfEngineFailed catch (e) {
+          if (e.cause is RefusedArgument) {
+            throw FormatException(e.message, query);
+          }
+          rethrow;
+        }
+      }),
+    );
   }
 
   /// Renders the pages named and writes each one to the sink [sinkFor]
   /// returns for it, in page order; resolves with the pages written.
   /// Every page by default.
   ///
-  /// [sinkFor] receives the page's descriptor, with its pixel size, before
-  /// any pixel is written. The sink it returns is the library's: it is
+  /// [sinkFor] receives the page's [PdfRenderTarget], with its pixel size,
+  /// before any pixel is written; what the render learns while it draws the
+  /// page (the fonts it substituted) is only on the [PdfRenderedPage] the
+  /// task returns. The sink it returns is the library's: it is
   /// closed after its page, and on an error or a cancel the sink of the page
   /// in flight is aborted, then closed. Pages already delivered stand. Each write
   /// is awaited before the engine goes on, so a slow sink slows the render;
@@ -111,17 +170,17 @@ abstract base class PdfReads {
   ///
   /// ```dart
   /// final pages = await doc.render(
-  ///   (page) => FileSink.open(File('page-${page.page}.png')),
+  ///   (target) => FileSink.open(File('page-${target.page}.png')),
   /// );
   /// ```
   ///
   /// Cancelling the task aborts and closes the current page's sink, stops the
   /// render and resolves the task with [PdfCancelled].
   PdfTask<List<PdfRenderedPage>> render(
-    FutureOr<DataSink> Function(PdfRenderedPage page) sinkFor, {
+    FutureOr<DataSink> Function(PdfRenderTarget target) sinkFor, {
     PdfPages pages = const PdfPages.all(),
     PdfRenderSize size = const PdfRenderSize.dpi(150),
-    PdfRenderFormat format = PdfRenderFormat.png,
+    PdfRenderFormat format = const PdfRenderFormat.png(),
   }) {
     KeepRecord.op('render');
     return _run(
@@ -136,7 +195,7 @@ abstract base class PdfReads {
   PdfTask<PdfBitmap> bitmap(
     int page, {
     PdfRenderSize size = const PdfRenderSize.dpi(150),
-    PdfRenderFormat format = PdfRenderFormat.png,
+    PdfRenderFormat format = const PdfRenderFormat.png(),
   }) {
     KeepRecord.op('render');
     return _run(
@@ -225,18 +284,28 @@ abstract base class PdfReads {
     return _run((handle) => handle.extractImages(sinkFor, pages: pages));
   }
 
-  /// Returns metadata for all digital signatures in the document.
+  /// Every signature of the document: what its check found, what the file
+  /// states, and the certificate whose key was checked. [verifySignatures]
+  /// says what they mean together, and lists what neither covers.
   PdfTask<List<PdfSignatureInfo>> signatures() {
     KeepRecord.op('signatures');
     return _run((handle) => handle.signatures());
   }
 
-  /// Whether the document has at least one signature and every
-  /// signature verifies: the digest of the bytes each one covers
-  /// matches, and the signer's key verifies it. Certificate trust and
-  /// revocation are not checked. A signature over an earlier revision
-  /// still counts; see [PdfSignatureInfo.coversWholeDocument].
-  PdfTask<bool> verifySignatures() {
+  /// What the signatures of the document say about the file as it is now,
+  /// or null when it has none.
+  ///
+  /// Not covered, whatever the answer:
+  ///
+  /// - what the signer saw before signing: a document prepared to show one
+  ///   thing and reveal another is signed honestly, and only the later update
+  ///   can be reported;
+  /// - form filling and annotation changes after signing: both answer as a
+  ///   change, whatever a `/DocMDP` signature permits;
+  /// - trust in the certificate, and whether it was revoked: an app that must
+  ///   know who signed compares [PdfCertificateInfo.sha256Fingerprint];
+  /// - timestamps: no signing time is verified.
+  PdfTask<PdfDocumentSignatureStatus?> verifySignatures() {
     KeepRecord.op('signatures');
     return _run((handle) => handle.verifySignatures());
   }
@@ -247,7 +316,9 @@ abstract base class PdfReads {
     return _run((handle) => handle.validatePdfA(level: level));
   }
 
-  /// Validates PDF/UA (accessibility) conformance at the given [level].
+  /// Checks some rules of PDF/UA (accessibility) at the given [level]: tagging,
+  /// language, title, structure tree, figures, tables, form fields and
+  /// annotations. It has no font rule, so a pass is not a claim of conformance.
   PdfTask<PdfValidationReport> validatePdfUa({
     PdfUaLevel level = PdfUaLevel.ua1,
   }) {

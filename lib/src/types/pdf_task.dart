@@ -79,9 +79,11 @@ class PdfTask<T> implements Future<T> {
   ///
   /// If the engine had not finished when the cancel landed, the task
   /// resolves with [PdfCancelled]. If it finished first, the task resolves
-  /// with its result, as if cancel had not been called. One exception: an
-  /// operation that opens a document, editor or builder and finished first
-  /// is closed by the library, and the task resolves with [PdfCancelled].
+  /// with its result, as if cancel had not been called, and so may one that
+  /// was almost finished on a web page that has to poll for the cancel
+  /// (below). One exception: an operation that opens a document, editor or
+  /// builder and finished first is closed by the library, and the task
+  /// resolves with [PdfCancelled].
   ///
   /// A stopped operation changed nothing: an edit that [PdfCancelled] ends
   /// leaves its editor exactly as it was, and a sink it was handed is
@@ -96,7 +98,8 @@ class PdfTask<T> implements Future<T> {
   /// On the web every running op carries a cancel flag the engine reads: a
   /// word of a `SharedArrayBuffer` where the page has one (a page has it only
   /// when it is cross-origin isolated), and otherwise a blob URL that cancel
-  /// revokes and the worker polls about every 10 ms. A source read or sink
+  /// revokes and the worker polls about every 100 ms, so a running op there
+  /// usually stops within a quarter of a second. A source read or sink
   /// write the op is waiting on is answered as cancelled at once, and so is
   /// an OPFS pre-copy waiting on the source. `Pdf.dispose` is not needed to
   /// stop an op.

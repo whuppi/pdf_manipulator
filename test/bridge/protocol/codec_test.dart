@@ -17,6 +17,9 @@ import 'package:pdf_manipulator/src/types/pdf_pages.dart';
 import 'package:pdf_manipulator/src/types/pdf_rect.dart';
 import 'package:pdf_manipulator/src/types/pdf_redaction_overlay.dart';
 import 'package:pdf_manipulator/src/types/pdf_render.dart';
+import 'package:pdf_manipulator/src/types/pdf_signature.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_category.dart';
+import 'package:pdf_manipulator/src/types/pdf_unredacted_part.dart';
 import 'package:pdf_manipulator/src/bridge/protocol/codec.dart';
 import 'package:test/test.dart';
 
@@ -263,9 +266,10 @@ void main() {
     });
   });
 
-  group('decodeSearchHits', () {
+  group('decodeSearchResults', () {
     test('parses hits', () {
-      final results = decodeSearchHits({
+      final results = decodeSearchResults({
+        'truncated': true,
         'hits': [
           {
             'page': 0,
@@ -274,16 +278,21 @@ void main() {
             'y': 700.0,
             'width': 50.0,
             'height': 12.0,
+            'rects': [
+              {'x': 72.0, 'y': 700.0, 'width': 50.0, 'height': 12.0},
+            ],
           },
         ],
       });
-      expect(results, hasLength(1));
-      expect(results[0].text, 'hello');
-      expect(results[0].bounds.x, 72.0);
+      expect(results.isTruncated, isTrue);
+      expect(results.hits, hasLength(1));
+      expect(results.hits[0].text, 'hello');
+      expect(results.hits[0].bounds.x, 72.0);
+      expect(results.hits[0].rects, [results.hits[0].bounds]);
     });
 
     test('handles empty', () {
-      expect(decodeSearchHits({}), isEmpty);
+      expect(decodeSearchResults({'truncated': false}).hits, isEmpty);
     });
   });
 
@@ -292,34 +301,72 @@ void main() {
       final sigs = decodeSignatures({
         'signatures': [
           {
+            'status': 'valid',
+            'updatesAfterSigning': 'none',
+            'permittedUpdates': 'formFilling',
+            'signedSizeBytes': 42,
+            'digest': 'sha256',
             'signerName': 'Alice',
+            'statedName': 'Alice A.',
             'reason': 'Approval',
-            'isValid': true,
-            'coversWholeDocument': true,
             'signingTime': 0,
+            'certSha256': 'ab',
+            'certSubject': 'CN=Alice',
+            'certIssuer': 'CN=Root',
+            'certSerial': '01',
+            'certNotBefore': 0,
+            'certNotAfter': 60,
           },
         ],
       });
-      expect(sigs, hasLength(1));
-      expect(sigs[0].signerName, 'Alice');
-      expect(sigs[0].isValid, isTrue);
-      expect(sigs[0].coversWholeDocument, isTrue);
-      expect(sigs[0].signingTime, DateTime.utc(1970));
+      expect(sigs, [
+        PdfSignatureInfo(
+          status: PdfSignatureStatus.valid,
+          updatesAfterSigning: PdfUpdatesAfterSigning.none,
+          permittedUpdates: PdfUpdatesAfterSigning.formFilling,
+          signedSizeBytes: 42,
+          digest: PdfSignatureDigest.sha256,
+          signerName: 'Alice',
+          statedName: 'Alice A.',
+          reason: 'Approval',
+          signingTime: DateTime.utc(1970),
+          certificate: PdfCertificateInfo(
+            sha256Fingerprint: 'ab',
+            subject: 'CN=Alice',
+            issuer: 'CN=Root',
+            serialNumber: '01',
+            notBefore: DateTime.utc(1970),
+            notAfter: DateTime.utc(1970, 1, 1, 0, 1),
+          ),
+        ),
+      ]);
     });
 
-    test(
-      'coversWholeDocument defaults false and absence of time stays null',
-      () {
-        final sigs = decodeSignatures({
-          'signatures': [
-            {'signerName': 'Bob', 'isValid': false},
-          ],
-        });
-        expect(sigs, hasLength(1));
-        expect(sigs[0].coversWholeDocument, isFalse);
-        expect(sigs[0].signingTime, isNull);
-      },
-    );
+    test('absent keys stay null', () {
+      final sigs = decodeSignatures({
+        'signatures': [
+          {'status': 'notChecked', 'updatesAfterSigning': 'other'},
+        ],
+      });
+      expect(sigs, const [
+        PdfSignatureInfo(
+          status: PdfSignatureStatus.notChecked,
+          updatesAfterSigning: PdfUpdatesAfterSigning.other,
+        ),
+      ]);
+    });
+  });
+
+  group('decodeVerifySignatures', () {
+    test('no status is an unsigned document', () {
+      expect(decodeVerifySignatures({}), isNull);
+    });
+
+    test('every status the engine sends is read', () {
+      for (final status in PdfDocumentSignatureStatus.values) {
+        expect(decodeVerifySignatures({'status': status.wire}), status);
+      }
+    });
   });
 
   group('decodeValidationResult', () {
@@ -343,24 +390,52 @@ void main() {
         'height': 600,
         'format': 'rgba',
       });
-      expect(frame, isA<ChunkHeader<PdfRenderedPage>>());
+      expect(frame, isA<ChunkHeader<PdfRenderTarget>>());
       expect(
-        (frame as ChunkHeader<PdfRenderedPage>).item,
-        const PdfRenderedPage(page: 3, width: 800, height: 600),
+        (frame as ChunkHeader<PdfRenderTarget>).item,
+        const PdfRenderTarget(page: 3, width: 800, height: 600),
       );
     });
 
     test('a data frame carries its bytes', () {
       final bytes = Uint8List.fromList([1, 2, 3]);
       final frame = decodeRenderFrame({'kind': 'data', 'data': bytes});
-      expect(frame, isA<ChunkData<PdfRenderedPage>>());
-      expect((frame as ChunkData<PdfRenderedPage>).bytes, [1, 2, 3]);
+      expect(frame, isA<ChunkData<PdfRenderTarget>>());
+      expect((frame as ChunkData<PdfRenderTarget>).bytes, [1, 2, 3]);
     });
 
-    test('an end frame has no fields', () {
+    test('an end frame carries what the page learned while it was drawn', () {
+      final frame = decodeRenderFrame({
+        'kind': 'end',
+        'fontNames': ['Arial', 'Garamond'],
+        'fontDrawnWith': ['Liberation Sans', ''],
+      });
+      expect(frame, isA<ChunkEnd<PdfRenderTarget>>());
+      final page = finishRenderedPage(
+        const PdfRenderTarget(page: 3, width: 800, height: 600),
+        (frame as ChunkEnd<PdfRenderTarget>).fields,
+      );
+      expect(page.substitutedFonts, const [
+        PdfSubstitutedFont(requested: 'Arial', drawnWith: 'Liberation Sans'),
+        PdfSubstitutedFont(requested: 'Garamond'),
+      ]);
+      expect(page.substitutedFonts.last.isMissing, isTrue);
+    });
+
+    test('an end frame that names fonts unevenly is an engine error', () {
+      final frame =
+          decodeRenderFrame({
+                'kind': 'end',
+                'fontNames': ['Arial'],
+                'fontDrawnWith': <String>[],
+              })
+              as ChunkEnd<PdfRenderTarget>;
       expect(
-        decodeRenderFrame({'kind': 'end'}),
-        isA<ChunkEnd<PdfRenderedPage>>(),
+        () => finishRenderedPage(
+          const PdfRenderTarget(page: 0, width: 1, height: 1),
+          frame.fields,
+        ),
+        throwsA(isA<PdfEngineFailed>()),
       );
     });
 
@@ -526,22 +601,41 @@ void main() {
     });
   });
 
+  group('decodeSanitizeReport', () {
+    test('counts every category asked for, and no other', () {
+      final r = decodeSanitizeReport(
+        {PdfSanitizeCategory.scripts, PdfSanitizeCategory.webLinks},
+        {'scripts': 3, 'metadata': 9},
+      );
+      expect(r.removedCounts, {
+        PdfSanitizeCategory.scripts: 3,
+        PdfSanitizeCategory.webLinks: 0,
+      });
+      expect(r.removedCount, 3);
+    });
+  });
+
   group('decodeRedactionReport', () {
-    test('parses every count', () {
+    test('parses every count and every place that holds text', () {
       final r = decodeRedactionReport({
         'regions': 1,
-        'glyphsRemoved': 2,
-        'imagesModified': 3,
-        'imagesRemoved': 4,
-        'pathsPruned': 5,
-        'xobjectsSpecialized': 6,
+        'removedGlyphCount': 2,
+        'changedImageCount': 3,
+        'removedImageCount': 4,
+        'changedPathCount': 5,
+        'copiedSharedObjectCount': 6,
+        'unredactedParts': ['bookmarks', 'hiddenPages'],
       });
       expect(r.regionCount, 1);
-      expect(r.glyphsRemoved, 2);
-      expect(r.imagesModified, 3);
-      expect(r.imagesRemoved, 4);
-      expect(r.pathsPruned, 5);
-      expect(r.xobjectsSpecialized, 6);
+      expect(r.removedGlyphCount, 2);
+      expect(r.changedImageCount, 3);
+      expect(r.removedImageCount, 4);
+      expect(r.changedPathCount, 5);
+      expect(r.copiedSharedObjectCount, 6);
+      expect(r.unredactedParts, {
+        PdfUnredactedPart.bookmarks,
+        PdfUnredactedPart.hiddenPages,
+      });
     });
   });
 

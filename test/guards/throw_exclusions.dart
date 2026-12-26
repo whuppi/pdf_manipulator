@@ -24,7 +24,10 @@ const throwExclusions = <String, Map<String, ThrowReason>>{
     'StateError': (count: 1, reason: _disposed),
   },
   'pdf_builder.dart': {
-    'StateError': (count: 1, reason: _disposed),
+    'StateError': (
+      count: 2,
+      reason: 'use after dispose, and a write on a page a later one replaced',
+    ),
     'ArgumentError': (
       count: 3,
       reason:
@@ -49,13 +52,19 @@ const throwExclusions = <String, Map<String, ThrowReason>>{
       count: 1,
       reason: 'empty inputs: List is not a value type of ours',
     ),
-    'PdfCancelled': (count: 1, reason: _cancel),
-    'PdfIoFailed': (
-      count: 1,
-      reason: 'a source that ends before its declared length',
-    ),
+    'PdfCancelled': (count: 2, reason: _cancel),
   },
   'pdf_reads.dart': {
+    'ArgumentError': (
+      count: 1,
+      reason: 'a search limit below 1: int is not a value type of ours',
+    ),
+    'FormatException': (
+      count: 1,
+      reason:
+          'a regular expression only the engine can parse: the engine refuses '
+          'it and the dialects of Dart and Rust differ',
+    ),
     'PdfNotFound': (
       count: 1,
       reason: 'a name only the document knows: the engine has no kind for it',

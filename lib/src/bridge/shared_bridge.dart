@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 import 'package:pdf_manipulator/src/types/data_sink.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/host_failure.dart';
 import 'package:pdf_manipulator/src/types/pdf_annotation.dart';
 import 'package:pdf_manipulator/src/types/pdf_attachment.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
@@ -25,6 +26,7 @@ import 'package:pdf_manipulator/src/types/pdf_image_policy.dart';
 import 'package:pdf_manipulator/src/types/pdf_image_report.dart';
 import 'package:pdf_manipulator/src/types/pdf_image_placement.dart';
 import 'package:pdf_manipulator/src/types/pdf_page_info.dart';
+import 'package:pdf_manipulator/src/types/pdf_pdfa_conversion_report.dart';
 import 'package:pdf_manipulator/src/types/pdf_rect.dart';
 import 'package:pdf_manipulator/src/types/pdf_redaction_overlay.dart';
 import 'package:pdf_manipulator/src/types/pdf_redaction_report.dart';
@@ -38,6 +40,8 @@ import 'package:pdf_manipulator/src/types/pdf_search_hit.dart';
 import 'package:pdf_manipulator/src/bridge/pdf_bridge.dart';
 import 'package:pdf_manipulator/src/bridge/pdf_transport.dart';
 import 'package:pdf_manipulator/src/types/pdf_task.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_category.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_report.dart';
 
 import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart' as bin;
 import 'package:pdf_manipulator/src/bridge/protocol/codec.dart' as codec;
@@ -136,6 +140,17 @@ class SharedBridge extends PdfBridge {
     return PdfTask.internal(future, hook);
   }
 
+  /// Frees the engine handle [handleId] with its dispose [op]. A cancelled
+  /// answer means the instance was disposed, which ended the lane that held
+  /// the handle: there is nothing left to free.
+  Future<void> _disposeOnEngine(EngineOp op, int handleId) async {
+    try {
+      await _exec(op, {'handleId': handleId});
+    } on PdfCancelled {
+      // The handle went with its lane.
+    }
+  }
+
   /// Opens a handle on [input], which the call owns: the engine holds its
   /// source until the handle is disposed, and [build] makes the handle that
   /// closes [input] then. An open that fails or is cancelled closes [input]
@@ -189,6 +204,7 @@ class SharedBridge extends PdfBridge {
     required PdfSigningCredentials credentials,
     String? reason,
     String? location,
+    CancelHook? scope,
   }) => PdfTask.group((hook) async {
     final args = <String, Object?>{
       'sourceLength': source.length,
@@ -206,29 +222,15 @@ class SharedBridge extends PdfBridge {
         args['keyPem'] = keyPem;
     }
     await hook.guard(
-      _exec(EngineOp.sign, args, sources: [source], sinks: [output]),
+      _exec(
+        EngineOp.sign,
+        args,
+        sources: [source],
+        sinks: [output],
+        scope: scope,
+      ),
     );
   });
-
-  @override
-  PdfTask<void> registerFallbackFont(String kind, DataSource font) {
-    final hook = CancelHook();
-    final future = () async {
-      final bytes = await readAllBytes(font);
-      final req = bin.encodeRequest(EngineOp.registerFallbackFont.wire, {
-        'kind': kind,
-        'sourceLength': bytes.length,
-      });
-      final responses = await _transport.installPrelude(
-        req,
-        sourceBytes: bytes,
-      );
-      for (final r in responses) {
-        bin.decodeResponse(r);
-      }
-    }();
-    return PdfTask.internal(future, hook);
-  }
 
   @override
   PdfTask<void> convertToOffice(
@@ -236,6 +238,7 @@ class SharedBridge extends PdfBridge {
     DataSink output, {
     required PdfOfficeFormat format,
     String? password,
+    CancelHook? scope,
   }) => _exec(
     EngineOp.convertTo,
     {
@@ -245,6 +248,7 @@ class SharedBridge extends PdfBridge {
     },
     sources: [source],
     sinks: [output],
+    scope: scope,
   );
 
   @override
@@ -252,11 +256,13 @@ class SharedBridge extends PdfBridge {
     DataSource source,
     DataSink output, {
     String? password,
+    CancelHook? scope,
   }) => _exec(
     EngineOp.convertXfaToAcroForm,
     {'sourceLength': source.length, 'password': password},
     sources: [source],
     sinks: [output],
+    scope: scope,
   );
 
   @override

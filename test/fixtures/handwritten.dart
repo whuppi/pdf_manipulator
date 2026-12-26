@@ -4,6 +4,7 @@
 // truncated) and the uncompressed leak probe that only handwriting
 // can provide.
 
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -214,6 +215,30 @@ final Uint8List differencesPdf = _offsetPdf([
   _streamBody('', 'BT /F1 18 Tf 72 720 Td (DIFF ABC) Tj ET'),
   // 5: Helvetica with a /Differences encoding
   '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [65 /Euro /Aacute /bullet] >> >>',
+]);
+
+/// The line [copiedWinAnsiCodesPdf] shows: WinAnsi's curly marks and dash.
+const winAnsiMarksLine = 'It\u2019s \u201cso\u201d 1\u20132';
+
+/// One page showing [winAnsiMarksLine] in the codes of WinAnsiEncoding, in a
+/// font whose /ToUnicode maps every code to itself, as some writers do: read
+/// as written, its marks are C1 control codes.
+final Uint8List copiedWinAnsiCodesPdf = _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+  _streamBody(
+    '',
+    'BT /F1 18 Tf 72 720 Td <4974927320 93736F9420 319632> Tj ET',
+  ),
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 6 0 R >>',
+  _streamBody(
+    '',
+    '/CIDInit /ProcSet findresource begin 12 dict begin begincmap '
+        '/CMapName /X def /CMapType 2 def '
+        '1 begincodespacerange <00> <FF> endcodespacerange '
+        '1 beginbfrange <00> <FF> <0000> endbfrange endcmap end end',
+  ),
 ]);
 
 /// The word [symbolFontPdf] shows in Helvetica.
@@ -1670,7 +1695,8 @@ String _streamBody(String dict, String data) =>
 final Uint8List spreadPagesPdf = _offsetPdf(_spreadObjects);
 
 final List<String> _spreadObjects = () {
-  final filler = 'f' * 70000;
+  // Longer than the largest read window of a source (1 MiB).
+  final filler = 'f' * 1100000;
   return [
     for (final object in [
       '<< /Type /Catalog /Pages 2 0 R /AcroForm 10 0 R >>',
@@ -1692,6 +1718,25 @@ final List<String> _spreadObjects = () {
       '$object\n%$filler',
   ];
 }();
+
+/// A form as a public tax form lays one out, each name ending in an index:
+/// `topmostSubform` holds `Page1`, which holds the text field `f1_01` (its own
+/// widget), the text field `f1_02` with two widgets, and the group `Group` of
+/// the one field `f1_03`. Each value is the field's short name in capitals,
+/// `F1_01` and so on.
+final Uint8List hierarchicalFormPdf = _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/Helv 10 Tf 0 g) >> >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Annots [6 0 R 8 0 R 9 0 R 11 0 R] >>',
+  '<< /T (topmostSubform[0]) /Kids [5 0 R] >>',
+  '<< /T (Page1[0]) /Parent 4 0 R /Kids [6 0 R 7 0 R 10 0 R] >>',
+  '<< /Type /Annot /Subtype /Widget /FT /Tx /T (f1_01[0]) /V (F1_01) /Parent 5 0 R /P 3 0 R /F 4 /Rect [10 700 110 720] >>',
+  '<< /FT /Tx /T (f1_02[0]) /V (F1_02) /Parent 5 0 R /Kids [8 0 R 9 0 R] >>',
+  '<< /Type /Annot /Subtype /Widget /Parent 7 0 R /P 3 0 R /F 4 /Rect [10 660 110 680] >>',
+  '<< /Type /Annot /Subtype /Widget /Parent 7 0 R /P 3 0 R /F 4 /Rect [10 620 110 640] >>',
+  '<< /T (Group[0]) /Parent 5 0 R /Kids [11 0 R] >>',
+  '<< /Type /Annot /Subtype /Widget /FT /Tx /T (f1_03[0]) /V (F1_03) /Parent 10 0 R /P 3 0 R /F 4 /Rect [10 580 110 600] >>',
+]);
 
 /// Assemble [objects] (each a full object body, numbered 1..N in order) into a
 /// PDF with a correct xref table — byte offsets are computed, not hand-typed,
@@ -1776,6 +1821,105 @@ final Uint8List indirectAnnotsForm = _offsetPdf([
   _streamBody('', 'q Q\n'),
 ]);
 
+/// A text field `city` whose `/V` (日本) is in characters the `/DA` font has
+/// no code for, with an appearance of its own that draws `OLDLOOK`, and no
+/// `/NeedAppearances`.
+final Uint8List cjkValueWithAppearanceForm = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> >> >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R] >>',
+  // 4: merged field and widget
+  '<< /FT /Tx /T (city) /V <FEFF65E5672C> /Type /Annot /Subtype /Widget /Rect [50 100 250 130] /DA (/Helv 0 Tf 0 g) /AP << /N 6 0 R >> >>',
+  // 5: Helvetica
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  // 6: the appearance
+  _streamBody(
+    '/Type /XObject /Subtype /Form /BBox [0 0 200 30] /Resources << /Font << /Helv 5 0 R >> >>',
+    'BT /Helv 12 Tf 2 10 Td (OLDLOOK) Tj ET\n',
+  ),
+]);
+
+/// One page with one annotation of every kind a flatten treats its own way:
+/// a link, a square, a redaction mark, a signed and an empty signature field,
+/// a hidden and a shown text field, a square off the screen (NoView), a note
+/// with an appearance and its popup, a note without one and its popup, and a
+/// file attachment. Every appearance but the two text fields' is a box.
+final Uint8List mixedAnnotationsForm = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R 9 0 R 10 0 R 11 0 R] /SigFlags 3 /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> >> >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R 6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R] >>',
+  // 4: link
+  '<< /Type /Annot /Subtype /Link /Rect [10 10 90 30] /A << /S /URI /URI (https://example.com) >> >>',
+  // 5: Helvetica
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  // 6: square
+  '<< /Type /Annot /Subtype /Square /Rect [10 40 60 60] /AP << /N 18 0 R >> >>',
+  // 7: redaction mark
+  '<< /Type /Annot /Subtype /Redact /Rect [10 70 60 90] >>',
+  // 8: signed signature field
+  '<< /FT /Sig /T (signed) /Type /Annot /Subtype /Widget /Rect [10 100 90 120] /V << /Type /Sig /Filter /Adobe.PPKLite /Contents <00> /ByteRange [0 0 0 0] >> /AP << /N 18 0 R >> >>',
+  // 9: empty signature field
+  '<< /FT /Sig /T (empty) /Type /Annot /Subtype /Widget /Rect [10 130 90 150] >>',
+  // 10: hidden text field
+  '<< /FT /Tx /T (hidden) /V (HIDDENVALUE) /Type /Annot /Subtype /Widget /F 2 /Rect [10 160 120 180] /DA (/Helv 0 Tf 0 g) /AP << /N 19 0 R >> >>',
+  // 11: shown text field
+  '<< /FT /Tx /T (shown) /V (SHOWNVALUE) /Type /Annot /Subtype /Widget /Rect [10 190 120 210] /DA (/Helv 0 Tf 0 g) /AP << /N 20 0 R >> >>',
+  // 12: square that prints and is not shown
+  '<< /Type /Annot /Subtype /Square /F 36 /Rect [10 220 60 240] /AP << /N 18 0 R >> >>',
+  // 13: note with an appearance
+  '<< /Type /Annot /Subtype /Text /Rect [150 10 170 30] /Popup 14 0 R /AP << /N 18 0 R >> >>',
+  // 14: its popup
+  '<< /Type /Annot /Subtype /Popup /Rect [180 10 280 60] /Parent 13 0 R >>',
+  // 15: note without an appearance
+  '<< /Type /Annot /Subtype /Text /Rect [150 70 170 90] /Popup 16 0 R >>',
+  // 16: its popup
+  '<< /Type /Annot /Subtype /Popup /Rect [180 70 280 120] /Parent 15 0 R >>',
+  // 17: file attachment
+  '<< /Type /Annot /Subtype /FileAttachment /Rect [150 130 170 150] /FS << /Type /Filespec /F (a.txt) >> /AP << /N 18 0 R >> >>',
+  // 18: the box
+  _streamBody(
+    '/Type /XObject /Subtype /Form /BBox [0 0 20 20]',
+    '0 g 0 0 20 20 re f\n',
+  ),
+  // 19: the hidden value's appearance
+  _streamBody(
+    '/Type /XObject /Subtype /Form /BBox [0 0 110 20] /Resources << /Font << /Helv 5 0 R >> >>',
+    'BT /Helv 10 Tf 2 6 Td (HIDDENVALUE) Tj ET\n',
+  ),
+  // 20: the shown value's appearance
+  _streamBody(
+    '/Type /XObject /Subtype /Form /BBox [0 0 110 20] /Resources << /Font << /Helv 5 0 R >> >>',
+    'BT /Helv 10 Tf 2 6 Td (SHOWNVALUE) Tj ET\n',
+  ),
+]);
+
+/// A list box `list` over two options in characters the `/DA` font has no code
+/// for (東京都, 渋谷区), the second chosen, a push button `button` whose value
+/// is its caption (東京), and a combo box `combo` holding やあ. None has an
+/// appearance.
+final Uint8List cjkListAndCaptionForm = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 5 0 R 7 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 6 0 R >> >> >> >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R 5 0 R 7 0 R] >>',
+  // 4: list box
+  '<< /FT /Ch /T (list) /Type /Annot /Subtype /Widget /Rect [20 150 200 210] /DA (/Helv 14 Tf 0 g) /Opt [<FEFF67714EAC90FD> <FEFF6E0B8C37533A>] /V <FEFF6E0B8C37533A> >>',
+  // 5: push button
+  '<< /FT /Btn /Ff 65536 /T (button) /V <FEFF67714EAC> /Type /Annot /Subtype /Widget /Rect [20 50 200 90] /DA (/Helv 14 Tf 0 g) >>',
+  // 6: Helvetica
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  // 7: combo box
+  '<< /FT /Ch /Ff 131072 /T (combo) /Opt [<FEFF30843042>] /V <FEFF30843042> /Type /Annot /Subtype /Widget /Rect [20 230 200 260] /DA (/Helv 14 Tf 0 g) >>',
+]);
+
 /// One page with four choice fields over the options `red green blue amber`:
 /// the combo box `combo`, the list box `list`, the multi-select list box
 /// `multi` and the editable combo box `free`, each holding `red`. The form
@@ -1849,6 +1993,138 @@ final Uint8List zapfCheckFormPdf = _widgetPage(
   [
     _widgetAppearance('q BT /ZaDb 14 Tf 3 5 Td (4) Tj ET Q'),
     _widgetAppearance('q Q'),
+  ],
+);
+
+/// One page with the annotation [annotation] (object 4) and the objects
+/// [extra] (numbered from 5), for the proofs of what an appearance draws with.
+/// A field has no form dictionary here; a widget is found through the page.
+Uint8List _appearancePage(String annotation, List<String> extra) => _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R] >>',
+  annotation,
+  ...extra,
+]);
+
+const String _stamp =
+    '/Type /Annot /Subtype /Stamp /F 4 /Rect [20 200 120 260]';
+
+const String _appearanceFont =
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+
+/// A form XObject 100 by 60 with the resources [resources] that draws [content].
+String _appearanceForm(String resources, String content) => _streamBody(
+  '/Type /XObject /Subtype /Form /BBox [0 0 100 60] /Resources << $resources >>',
+  content,
+);
+
+/// A stamp whose appearance writes a word in Helvetica, not embedded.
+final Uint8List appearanceHelveticaPdf = _appearancePage(
+  '<< $_stamp /AP << /N 5 0 R >> >>',
+  [
+    _appearanceForm('/Font << /F1 6 0 R >>', 'BT /F1 14 Tf 5 20 Td (OK) Tj ET'),
+    _appearanceFont,
+  ],
+);
+
+/// A page in an unembedded text font that no bundled face has the metrics of,
+/// with widths of its own for every code.
+Uint8List _noTwinFontPdf(String baseFont) {
+  final widths = [for (var code = 32; code < 256; code++) 300 + code % 7 * 40];
+  const page =
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] '
+      '/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>';
+  final font =
+      '<< /Type /Font /Subtype /Type1 /BaseFont /$baseFont '
+      '/Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 255 '
+      '/Widths [${widths.join(' ')}] >>';
+  return _offsetPdf([
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    page,
+    _streamBody('', 'BT /F1 18 Tf 10 40 Td (Narrow \\351 gq) Tj ET'),
+    font,
+  ]);
+}
+
+final Uint8List narrowFontPdf = _noTwinFontPdf('Helvetica-Narrow');
+final Uint8List lightFontPdf = _noTwinFontPdf('Helvetica-Light');
+final Uint8List blackFontPdf = _noTwinFontPdf('Arial-Black');
+final Uint8List unknownFontPdf = _noTwinFontPdf('Garamond');
+
+/// A stamp whose appearance draws a red, green, blue and yellow image, and
+/// nothing that PDF/A may not hold.
+final Uint8List
+appearanceImagePdf = _appearancePage('<< $_stamp /AP << /N 5 0 R >> >>', [
+  _appearanceForm('/XObject << /Im0 6 0 R >>', 'q 50 0 0 50 0 0 cm /Im0 Do Q'),
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB '
+        '/BitsPerComponent 8 /Filter /ASCIIHexDecode',
+    'FF000000FF000000FFFFFF00>',
+  ),
+]);
+
+/// A stamp whose appearance fills a rectangle at half opacity, which PDF/A-1
+/// does not allow.
+final Uint8List appearanceAlphaPdf =
+    _appearancePage('<< $_stamp /AP << /N 5 0 R >> >>', [
+      _appearanceForm(
+        '/ExtGState << /G0 << /Type /ExtGState /ca 0.5 >> >>',
+        'q /G0 gs 1 0 0 rg 10 10 60 30 re f Q',
+      ),
+    ]);
+
+/// A stamp whose rollover appearance alone writes in Helvetica, not embedded.
+final Uint8List appearanceRolloverPdf = _appearancePage(
+  '<< $_stamp /AP << /N 5 0 R /R 6 0 R >> >>',
+  [
+    _appearanceForm('', 'q 1 0 0 rg 10 10 60 30 re f Q'),
+    _appearanceForm('/Font << /F1 7 0 R >>', 'BT /F1 14 Tf 5 20 Td (OK) Tj ET'),
+    _appearanceFont,
+  ],
+);
+
+/// A stamp whose appearance draws a form that draws a form, and the inner one
+/// writes in Helvetica, not embedded.
+final Uint8List appearanceNestedPdf = _appearancePage(
+  '<< $_stamp /AP << /N 5 0 R >> >>',
+  [
+    _appearanceForm('/XObject << /Fm1 6 0 R >>', '/Fm1 Do'),
+    _appearanceForm('/XObject << /Fm2 7 0 R >>', '/Fm2 Do'),
+    _appearanceForm('/Font << /F1 8 0 R >>', 'BT /F1 14 Tf 5 20 Td (OK) Tj ET'),
+    _appearanceFont,
+  ],
+);
+
+/// A stamp whose appearance paints a tiling pattern that writes in Helvetica,
+/// not embedded.
+final Uint8List
+appearancePatternPdf = _appearancePage('<< $_stamp /AP << /N 5 0 R >> >>', [
+  _appearanceForm(
+    '/Pattern << /P1 6 0 R >>',
+    '/Pattern cs /P1 scn 0 0 100 60 re f',
+  ),
+  _streamBody(
+    '/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 50 30] '
+        '/XStep 50 /YStep 30 /Resources << /Font << /F1 7 0 R >> >>',
+    'BT /F1 10 Tf 5 10 Td (OK) Tj ET',
+  ),
+  _appearanceFont,
+]);
+
+/// A stamp whose appearance writes with a Type 3 font whose glyph procedure
+/// writes in Helvetica, not embedded.
+final Uint8List appearanceType3Pdf = _appearancePage(
+  '<< $_stamp /AP << /N 5 0 R >> >>',
+  [
+    _appearanceForm('/Font << /T3 6 0 R >>', 'BT /T3 20 Tf 10 20 Td (a) Tj ET'),
+    ('<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] '
+        '/FontMatrix [0.001 0 0 0.001 0 0] /FirstChar 97 /LastChar 97 '
+        '/Widths [600] /Encoding << /Differences [97 /a] >> '
+        '/CharProcs << /a 7 0 R >> /Resources << /Font << /F1 8 0 R >> >> >>'),
+    _streamBody('', '600 0 d0 BT /F1 500 Tf 0 0 Td (b) Tj ET'),
+    _appearanceFont,
   ],
 );
 
@@ -2132,6 +2408,70 @@ final Uint8List imageInFormPdf = _offsetPdf([
   _streamBody('', 'q 1 0 0 1 100 100 cm /Fx1 Do Q\n'),
 ]);
 
+/// Two pages that draw the same form `Fm1`. `Fm1` draws the image `Im1` at
+/// (10, 20), 100 × 50, and the form `Fm2`, which sits at (300, 400) and draws
+/// the image `Im2` at 20 × 20. Moving an image of `Fm1` for one page must leave
+/// the other page's forms as they are.
+final Uint8List formImagesPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+  // 3, 4: the pages, each drawing Fm1
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /XObject << /Fm1 6 0 R >> >> /Contents 7 0 R >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /XObject << /Fm1 6 0 R >> >> /Contents 8 0 R >>',
+  // 5: the image — 1×1 gray
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 1 /Height 1 '
+    '/ColorSpace /DeviceGray /BitsPerComponent 8',
+    String.fromCharCode(128),
+  ),
+  // 6: Fm1
+  _streamBody(
+    '/Type /XObject /Subtype /Form /BBox [0 0 600 800] '
+        '/Resources << /XObject << /Im1 5 0 R /Fm2 9 0 R >> >>',
+    'q 100 0 0 50 10 20 cm /Im1 Do Q /Fm2 Do\n',
+  ),
+  // 7, 8: the page contents
+  _streamBody('', '/Fm1 Do\n'),
+  _streamBody('', '/Fm1 Do\n'),
+  // 9: Fm2
+  _streamBody(
+    '/Type /XObject /Subtype /Form /BBox [0 0 600 800] '
+        '/Matrix [1 0 0 1 300 400] /Resources << /XObject << /Im2 5 0 R >> >>',
+    'q 20 0 0 20 0 0 cm /Im2 Do Q\n',
+  ),
+]);
+
+/// One page that draws its own `/Im1` and the form `/Fm1`, which also draws
+/// an `/Im1`, twice: the second draw 300 points above the first. Names repeat
+/// between a page and its forms, so only a placement says which is meant.
+final Uint8List repeatedImagesPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: the page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /XObject << /Im1 4 0 R /Fm1 5 0 R >> >> /Contents 6 0 R >>',
+  // 4: the image — 1×1 gray
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 1 /Height 1 '
+    '/ColorSpace /DeviceGray /BitsPerComponent 8',
+    String.fromCharCode(128),
+  ),
+  // 5: Fm1
+  _streamBody(
+    '/Type /XObject /Subtype /Form /BBox [0 0 600 800] '
+        '/Resources << /XObject << /Im1 4 0 R >> >>',
+    'q 100 0 0 50 10 20 cm /Im1 Do Q\n',
+  ),
+  // 6: the page content
+  _streamBody(
+    '',
+    'q 60 0 0 60 400 500 cm /Im1 Do Q /Fm1 Do q 1 0 0 1 0 300 cm /Fm1 Do Q\n',
+  ),
+]);
+
 /// One 32×32 DeviceGray XObject (`/Im1`) shared by two pages through
 /// inherited `/Resources`, drawn at 32 pt (72 ppi) on page 0 and 8 pt
 /// (288 ppi) on page 1. Proves a shared image is decided once, not once
@@ -2327,6 +2667,62 @@ final Uint8List dctSeparationImagePdf = _imagePage(
         'BE4FF0CF8671B3E4AF58F0CF867EE7C95EB1E19F0CFDCF92BD63C33E19FB9F257C9FE19F'
         '0CFDCF92BD63C33E19FB9F257AC7867C33F73E4AF57F0CF8673B3E4AF943C33E19FB9F25'
         '7AC7867C33F73E4AF57F0CF8673B3E4AF58F0D786B3B3E4AFFD9>',
+  ),
+);
+
+/// A text field with a value and no appearance, in the form's Helvetica, on a
+/// page that draws no text: the field alone needs the font.
+final Uint8List unbuiltHelveticaFieldPdf = _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DR << /Font << /Helv 5 0 R >> >> /DA (/Helv 0 Tf 0 g) >> >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [4 0 R] >>',
+  '<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Hello) /Rect [50 150 150 170] /DA (/Helv 12 Tf 0 g) /F 4 >>',
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+]);
+
+/// A progressive CMYK JPEG up to its first scan.
+final Uint8List _cmykJpegHead = base64Decode(
+  '/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwAGBAUGBQQGBgUGBwcGCAoQCgoJCQoUDg8MEBcUGBgX'
+  'FBYWGh0lHxobIxwWFiAsICMmJykqKRkfLTAtKDAlKCko/8IAFAgAEAAQBEMRAE0RAFkRAEsR'
+  'AP/EABUAAQEAAAAAAAAAAAAAAAAAAAAH',
+);
+
+/// A page that draws a CMYK JPEG of [scans] scan headers and no scan data.
+Uint8List _cmykScansPage(int scans) {
+  final jpeg = [
+    ..._cmykJpegHead,
+    for (var i = 0; i < scans; i++) ...[0xFF, 0xDA, 0, 8, 1, 0, 0, 0, 0, 0],
+    0xFF,
+    0xD9,
+  ];
+  final hex = StringBuffer();
+  for (final byte in jpeg) {
+    hex.write(byte.toRadixString(16).padLeft(2, '0'));
+  }
+  return _imagePage(
+    _streamBody(
+      '/Type /XObject /Subtype /Image /Width 16 /Height 16 '
+          '/ColorSpace /DeviceCMYK /BitsPerComponent 8 '
+          '/Filter [/ASCIIHexDecode /DCTDecode]',
+      '$hex>',
+    ),
+  );
+}
+
+/// A CMYK JPEG of 10,000 scans, past the engine's limit.
+final Uint8List cmykScanLimitPdf = _cmykScansPage(10000);
+
+/// A CMYK JPEG that stops after its header: an image no decoder reads.
+final Uint8List cmykNoScanPdf = _cmykScansPage(0);
+
+/// An Indexed image whose colours would take 1.2 GB, over the engine's limit
+/// on a decoded image, in a stream of one byte.
+final Uint8List indexedSizeLimitPdf = _imagePage(
+  _streamBody(
+    '/Type /XObject /Subtype /Image /Width 20000 /Height 20000 '
+        '/ColorSpace [/Indexed /DeviceRGB 1 <000000FFFFFF>] '
+        '/BitsPerComponent 8 /Filter /ASCIIHexDecode',
+    '00>',
   ),
 );
 
@@ -2766,6 +3162,339 @@ final Uint8List bookmarkedPdf = _offsetPdf([
   '<< /Title (Chapter 1) /Parent 8 0 R /Next 10 0 R /Dest [4 0 R /Fit] >>',
   // 10: outline item 2
   '<< /Title (Chapter 2) /Parent 8 0 R /Prev 9 0 R /Dest [6 0 R /Fit] >>',
+]);
+
+/// A 16x8 JPEG, red left of blue, whose EXIF orientation is 6: every viewer
+/// shows it 8x16 with red on top. cjpeg with an APP1 segment.
+final Uint8List sidewaysRedBlueJpeg = Uint8List.fromList([
+  0xFF,
+  0xD8,
+  0xFF,
+  0xE1,
+  0x00,
+  0x22,
+  0x45,
+  0x78,
+  0x69,
+  0x66,
+  0x00,
+  0x00,
+  0x49,
+  0x49,
+  0x2A,
+  0x00,
+  0x08,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x12,
+  0x01,
+  0x03,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0xFF,
+  0xE0,
+  0x00,
+  0x10,
+  0x4A,
+  0x46,
+  0x49,
+  0x46,
+  0x00,
+  0x01,
+  0x01,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0xFF,
+  0xDB,
+  0x00,
+  0x43,
+  0x00,
+  0x02,
+  0x01,
+  0x01,
+  0x01,
+  0x01,
+  0x01,
+  0x02,
+  0x01,
+  0x01,
+  0x01,
+  0x02,
+  0x02,
+  0x02,
+  0x02,
+  0x02,
+  0x04,
+  0x03,
+  0x02,
+  0x02,
+  0x02,
+  0x02,
+  0x05,
+  0x04,
+  0x04,
+  0x03,
+  0x04,
+  0x06,
+  0x05,
+  0x06,
+  0x06,
+  0x06,
+  0x05,
+  0x06,
+  0x06,
+  0x06,
+  0x07,
+  0x09,
+  0x08,
+  0x06,
+  0x07,
+  0x09,
+  0x07,
+  0x06,
+  0x06,
+  0x08,
+  0x0B,
+  0x08,
+  0x09,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x06,
+  0x08,
+  0x0B,
+  0x0C,
+  0x0B,
+  0x0A,
+  0x0C,
+  0x09,
+  0x0A,
+  0x0A,
+  0x0A,
+  0xFF,
+  0xDB,
+  0x00,
+  0x43,
+  0x01,
+  0x02,
+  0x02,
+  0x02,
+  0x02,
+  0x02,
+  0x02,
+  0x05,
+  0x03,
+  0x03,
+  0x05,
+  0x0A,
+  0x07,
+  0x06,
+  0x07,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0x0A,
+  0xFF,
+  0xC0,
+  0x00,
+  0x11,
+  0x08,
+  0x00,
+  0x08,
+  0x00,
+  0x10,
+  0x03,
+  0x01,
+  0x11,
+  0x00,
+  0x02,
+  0x11,
+  0x01,
+  0x03,
+  0x11,
+  0x01,
+  0xFF,
+  0xC4,
+  0x00,
+  0x14,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x08,
+  0xFF,
+  0xC4,
+  0x00,
+  0x14,
+  0x10,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0xFF,
+  0xC4,
+  0x00,
+  0x16,
+  0x01,
+  0x01,
+  0x01,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x08,
+  0x09,
+  0xFF,
+  0xC4,
+  0x00,
+  0x14,
+  0x11,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0xFF,
+  0xDA,
+  0x00,
+  0x0C,
+  0x03,
+  0x01,
+  0x00,
+  0x02,
+  0x11,
+  0x03,
+  0x11,
+  0x00,
+  0x3F,
+  0x00,
+  0x17,
+  0xA5,
+  0x36,
+  0xFE,
+  0x08,
+  0x65,
+  0x50,
+  0x35,
+  0xEF,
+  0xFF,
+  0xD9,
 ]);
 
 /// Valid 2x2 red PNG (73 bytes). Generated with Python zlib.
@@ -11249,6 +11978,77 @@ final Uint8List redactionCountsPdf = _offsetPdf([
   ),
 ]);
 
+/// Two pages whose word `SECRET` stands at x 103 to 152, y 150, after ten `A`s,
+/// only for a reader that keeps the text state as the format says: on the
+/// first a `Q` ends a font of 40 pt, on the second an ExtGState sets the font
+/// a `Tf` of 40 pt set before it. `PUBLIC` is drawn at y 60 on both.
+final Uint8List textStatePdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree holding the resources both pages inherit
+  ('<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /Resources << '
+      '/Font << /F1 5 0 R >> /ExtGState << /GS1 << /Font [5 0 R 12] >> >> >> >>'),
+  // 3, 4: the pages
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 6 0 R >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 7 0 R >>',
+  // 5: font
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  // 6, 7: the contents
+  _streamBody(
+    '',
+    '/F1 12 Tf q /F1 40 Tf Q BT 1 0 0 1 20 150 Tm (AAAAAAAAAA SECRET) Tj '
+        '1 0 0 1 20 60 Tm (PUBLIC) Tj ET\n',
+  ),
+  _streamBody(
+    '',
+    '/F1 40 Tf /GS1 gs BT 1 0 0 1 20 150 Tm (AAAAAAAAAA SECRET) Tj '
+        '1 0 0 1 20 60 Tm (PUBLIC) Tj ET\n',
+  ),
+]);
+
+/// One page that draws `SECRET` at y 150, with a text field `under` over it and
+/// a field `left` at y 20, and the places outside the page a redaction leaves:
+/// each is there only when its argument asks for it. [info] is the body of the
+/// `/Info` dictionary, and [leftValue] the value of `left`.
+Uint8List textElsewherePdf({
+  bool bookmarks = false,
+  String? info,
+  bool xmp = false,
+  bool attachments = false,
+  String leftValue = '',
+}) => _offsetPdf(info: info == null ? null : 12, [
+  // 1: catalog
+  ('<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R 7 0 R] >> '
+      '${bookmarks ? '/Outlines 8 0 R ' : ''}'
+      '${xmp ? '/Metadata 13 0 R ' : ''}'
+      '${attachments ? '/Names << /EmbeddedFiles << /Names [(a.txt) 10 0 R] >> >> ' : ''}>>'),
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R '
+      '/Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R 7 0 R] >>'),
+  // 4: content
+  _streamBody('', 'BT /F1 12 Tf 1 0 0 1 20 150 Tm (SECRET) Tj ET\n'),
+  // 5: font
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  // 6: the field under the box
+  ('<< /Type /Annot /Subtype /Widget /FT /Tx /T (under) /V (SECRET) '
+      '/Rect [15 145 80 165] /P 3 0 R >>'),
+  // 7: the field outside it
+  ('<< /Type /Annot /Subtype /Widget /FT /Tx /T (left) /V ($leftValue) '
+      '/Rect [15 15 80 35] /P 3 0 R >>'),
+  // 8, 9: the outline
+  '<< /Type /Outlines /First 9 0 R /Last 9 0 R /Count 1 >>',
+  '<< /Title (SECRET) /Parent 8 0 R /Dest [3 0 R /Fit] >>',
+  // 10, 11: the attached file
+  '<< /Type /Filespec /F (a.txt) /EF << /F 11 0 R >> >>',
+  _streamBody('/Type /EmbeddedFile', 'SECRET'),
+  // 12: the document information
+  '<< ${info ?? ''} >>',
+  // 13: the XMP packet
+  _streamBody('/Type /Metadata /Subtype /XML', '<x:xmpmeta/>'),
+]);
+
 /// Five pages, MediaBox [0 0 300 300], one Helvetica font in each page's own
 /// /Resources, and per page its own uncompressed content stream
 /// `BT /F1 12 Tf 30 150 Td (PAGE-MARK-n) Tj ET` (n = 1..5) and its own 1x1
@@ -11561,10 +12361,14 @@ final Uint8List lzwPageContent = Uint8List.fromList(
 /// One page whose content stream is [stream] under /LZWDecode.
 /// [decodeParms] is the text of the filter's /DecodeParms dictionary, none
 /// when null.
-Uint8List lzwPagePdf(Uint8List stream, {String? decodeParms}) => _offsetPdf([
+Uint8List lzwPagePdf(
+  Uint8List stream, {
+  String? decodeParms,
+  int bottom = 0,
+}) => _offsetPdf([
   '<< /Type /Catalog /Pages 2 0 R >>',
   '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-  ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 16000] /Contents 4 0 R '
+  ('<< /Type /Page /Parent 2 0 R /MediaBox [0 $bottom 600 16000] /Contents 4 0 R '
       '/Resources << /Font << /F1 5 0 R >> >> >>'),
   _streamBody(
     '/Filter /LZWDecode${decodeParms == null ? '' : ' /DecodeParms $decodeParms'}',
@@ -11843,3 +12647,264 @@ final Uint8List escapedNamesPdf = _offsetPdf([
   // 8: its CMap
   _streamBody('', _toUnicodeCmap('1 beginbfchar\n<21> <0059>\nendbfchar')),
 ]);
+
+/// Two pages, each with a word at (20, 150) under a box the test redacts and
+/// `PUBLIC` below it, and each secret in a place the page does not own: a
+/// field whose widget is written inside `/Annots`, a structure element written
+/// inside its parent, the lists of marked content both pages share, a viewport
+/// over the word, and a hidden template page. The first page shows a blank
+/// Type 3 glyph that states no box.
+final Uint8List redactionLeftoversPdf = () {
+  String page(int content, String extra) =>
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] '
+      '/Contents $content 0 R /Resources 7 0 R $extra >>';
+  String content(int page, String extra) => _streamBody(
+    '',
+    '/Span /MC$page BDC BT /F1 12 Tf 1 0 0 1 20 150 Tm (WORD) Tj ET EMC\n'
+        'BT /F1 12 Tf 1 0 0 1 20 60 Tm (PUBLIC) Tj $extra ET',
+  );
+  return _offsetPdf([
+    // 1: catalog
+    ('<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [9 0 R] >> '
+        '/StructTreeRoot 10 0 R /Names << /Templates << /Names [(t) 12 0 R] >> >> >>'),
+    // 2: page tree
+    '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+    // 3 and 4: the pages
+    page(
+      5,
+      '/Annots [<< /Type /Annot /Subtype /Widget /Parent 9 0 R /Rect [20 145 60 165] >>] '
+      '/VP [<< /BBox [10 140 90 170] /Name (SECRET-VIEWPORT) >>]',
+    ),
+    page(6, ''),
+    // 5 and 6: their content
+    content(0, '/T3 12 Tf 1 0 0 1 200 60 Tm ( ) Tj'),
+    content(1, ''),
+    // 7: the resources both name
+    ('<< /Font << /F1 8 0 R /T3 13 0 R >> /Properties << '
+        '/MC0 << /MCID 0 /ActualText (SECRET-FIRSTLIST) >> '
+        '/MC1 << /ActualText (SECRET-SECONDLIST) >> >> >>'),
+    // 8: font
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    // 9: the field
+    '<< /FT /Tx /T (name) /V (SECRET-VALUE) /DV (SECRET-DEFAULT) >>',
+    // 10 and 11: the structure tree, and an element with one written inside it
+    '<< /Type /StructTreeRoot /K 11 0 R >>',
+    ('<< /Type /StructElem /S /P /P 10 0 R /Pg 3 0 R '
+        '/K [<< /S /Span /K 0 /ActualText (SECRET-ACTUAL) /Alt (SECRET-ALT) >>] >>'),
+    // 12: a page of no page tree
+    '<< /Type /Template /MediaBox [0 0 300 300] >>',
+    // 13 and 14: a Type 3 font of one blank glyph
+    ('<< /Type /Font /Subtype /Type3 /FontBBox [0 0 0 0] /FontMatrix [0.001 0 0 0.001 0 0] '
+        '/FirstChar 32 /LastChar 32 /Widths [500] /Encoding << /Differences [32 /space] >> '
+        '/CharProcs << /space 14 0 R >> >>'),
+    _streamBody('', '500 0 d0'),
+  ]);
+}();
+
+/// One page with a text field `given`, and a mark in every place a sanitize
+/// removes: `JS-` in a script, `META-` in metadata, `DATA-` in a program's own
+/// data, `FILE-` in a file, `PLAY-` in media, `WEB-` in an address and `OUT-` in
+/// an action that reaches outside. `KEPT-SCAN` is the picture of a JPEG and
+/// `KEPT-JUMP` a jump that an action chains after one that goes.
+final Uint8List sanitizePlacesPdf = () {
+  String segment(int marker, String data) =>
+      '\u00FF${String.fromCharCode(marker)}\u0000'
+      '${String.fromCharCode(data.length + 2)}$data';
+  return _offsetPdf([
+    // 1: catalog
+    ('<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /XFA 5 0 R >> '
+        '/PieceInfo << /App << /Private (DATA-CATALOG) >> >> /Metadata 6 0 R >>'),
+    // 2: page tree
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    // 3: page
+    ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /AA << /O << /S /JavaScript /JS (JS-PAGE) >> >> '
+        '/PieceInfo << /App << /Private (DATA-PAGE) >> >> /Annots [4 0 R 7 0 R 8 0 R 9 0 R 10 0 R 13 0 R 16 0 R 17 0 R 18 0 R] '
+        '/Resources << /XObject << /Im0 12 0 R >> >> >>'),
+    // 4: the field and its widget
+    ('<< /Type /Annot /Subtype /Widget /FT /Tx /T (given) /V (v) /Rect [10 10 50 20] '
+        '/AA << /K << /S /JavaScript /JS (JS-FIELD) >> >> >>'),
+    // 5: the form's XFA layer
+    _streamBody(
+      '',
+      '<template><event><script>JS-XFA</script></event></template>',
+    ),
+    // 6: XMP
+    _streamBody('/Type /Metadata /Subtype /XML', 'META-XMP'),
+    // 7 to 9: links
+    '<< /Type /Annot /Subtype /Link /Rect [10 30 50 40] /A << /S /URI /URI (javascript:JS-LINK) >> >>',
+    '<< /Type /Annot /Subtype /Link /Rect [10 50 50 60] /PA << /S /JavaScript /JS (JS-PA) >> >>',
+    '<< /Type /Annot /Subtype /Link /Rect [10 70 50 80] /A << /S /URI /URI (WEB-ADDRESS) >> >>',
+    // 10 and 11: a sound
+    '<< /Type /Annot /Subtype /Sound /Rect [10 90 50 100] /Sound 11 0 R >>',
+    _streamBody('/R 8000', 'PLAY-SOUND'),
+    // 12: a JPEG with metadata inside it
+    _streamBody(
+      '/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray '
+          '/BitsPerComponent 8 /Filter /DCTDecode',
+      '\u00FF\u00D8${segment(0xE1, 'Exif\u0000\u0000META-EXIF')}'
+          '${segment(0xFE, 'META-COMMENT')}${segment(0xDA, '\u0001')}KEPT-SCAN\u00FF\u00D9',
+    ),
+    // 13 and 14: a 3D model with a script
+    '<< /Type /Annot /Subtype /3D /Rect [10 110 50 120] /3DD 14 0 R >>',
+    _streamBody('/Type /3D /Subtype /U3D /OnInstantiate 15 0 R', 'PLAY-MODEL'),
+    _streamBody('', 'JS-MODEL'),
+    // 16 to 18: an attached file, a program and another document
+    ('<< /Type /Annot /Subtype /FileAttachment /Rect [10 130 50 140] '
+        '/FS << /Type /Filespec /F (a) /EF << /F 19 0 R >> >> >>'),
+    ('<< /Type /Annot /Subtype /Link /Rect [10 150 50 160] /A << /S /Launch /F (OUT-PROGRAM) '
+        '/Next << /S /GoTo /D [3 0 R /Fit] /Note (KEPT-JUMP) >> >> >>'),
+    '<< /Type /Annot /Subtype /Link /Rect [10 170 50 180] /A << /S /GoToR /F (OUT-FILE) >> >>',
+    _streamBody('/Type /EmbeddedFile', 'FILE-ATTACHED'),
+  ]);
+}();
+
+/// A form that is XFA alone, with a script in it.
+final Uint8List scriptedXfaFormPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] /XFA 4 0 R >> >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>',
+  // 4: the XFA document
+  _streamBody(
+    '/Filter /ASCIIHexDecode',
+    _asciiHex(
+      '<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">'
+      '<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/">'
+      '<subform name="form1"><field name="given"><ui><textEdit/></ui>'
+      '<event activity="exit"><script>JS-XFAFORM</script></event>'
+      '</field></subform></template></xdp:xdp>',
+    ),
+  ),
+]);
+
+/// One page of 300 by 300 points that shows `SECRET` and, away from it,
+/// `PUBLIC`, with [page] in its dictionary. With [isSideways] the word runs up
+/// the page, as a landscape page that `/Rotate` turns upright is written.
+Uint8List turnedWordPdf({
+  String page = '',
+  bool isSideways = false,
+}) => _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R '
+      '/Resources << /Font << /F1 5 0 R >> >> $page >>'),
+  // 4: content
+  _streamBody(
+    '',
+    'BT /F1 20 Tf ${isSideways ? '0 1 -1 0 200 150' : '1 0 0 1 150 200'} Tm (SECRET) Tj '
+        '1 0 0 1 40 60 Tm (PUBLIC) Tj ET',
+  ),
+  // 5: font
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+]);
+
+/// One page with `SECRET` drawn at (20, 150) in a way that a redaction can judge
+/// wrongly, and `PUBLIC` at (20, 60).
+///
+/// - `width`: thirty codes that the font's `/Widths` leaves out stand before the
+///   word, which `/MissingWidth` puts at 207.
+/// - `inherited`: a form draws both words, and only the page tree names it.
+/// - `order`: a field under the word, named by the form's calculation order.
+/// - `mark`: a `/Redact` annotation over the word, written inside `/Annots`.
+/// - `image`: an image under the word, and one beside `PUBLIC`.
+/// - `font`: the word is in a font the engine cannot place, on a second page.
+Uint8List judgedRedactionPdf(String shape) {
+  const word = 'BT /F1 12 Tf 1 0 0 1 20 150 Tm (SECRET) Tj ET\n';
+  const public = 'BT /F1 12 Tf 1 0 0 1 20 60 Tm (PUBLIC) Tj ET\n';
+  const own =
+      '/Resources << /Font << /F1 5 0 R >> /XObject << /Im0 6 0 R /Im1 7 0 R >> >>';
+  final spaces = ' ' * 30;
+  final widths = List.filled(26, 700).join(' ');
+  final (catalog, tree, page, content, font, six, seven) = switch (shape) {
+    'width' => (
+      '',
+      '',
+      own,
+      'BT /F1 12 Tf 1 0 0 1 20 150 Tm (A${spaces}SECRET) Tj ET\n'
+          'BT /F1 12 Tf 1 0 0 1 20 60 Tm (PUBLIC) Tj ET\n',
+      '<< /Type /Font /Subtype /TrueType /BaseFont /Helvetica /Encoding /WinAnsiEncoding '
+          '/FirstChar 65 /LastChar 90 /Widths [$widths] '
+          '/FontDescriptor << /Type /FontDescriptor /MissingWidth 500 >> >>',
+      '<< >>',
+      '<< >>',
+    ),
+    'inherited' => (
+      '',
+      '/Resources << /XObject << /Fm 6 0 R >> >>',
+      '',
+      '/Fm Do\n',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      _streamBody(
+        '/Type /XObject /Subtype /Form /BBox [0 0 300 300] /Resources << /Font << /F1 5 0 R >> >>',
+        '$word$public',
+      ),
+      '<< >>',
+    ),
+    'order' => (
+      '/AcroForm << /Fields [6 0 R] /CO [6 0 R] >>',
+      '',
+      '$own /Annots [7 0 R]',
+      '$word$public',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      '<< /FT /Tx /T (total) /V (SECRET) /Kids [7 0 R] >>',
+      '<< /Type /Annot /Subtype /Widget /Parent 6 0 R /Rect [20 145 70 165] >>',
+    ),
+    'mark' => (
+      '',
+      '',
+      '$own /Annots [<< /Type /Annot /Subtype /Redact /Rect [15 140 100 170] >>]',
+      '$word$public',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      '<< >>',
+      '<< >>',
+    ),
+    'image' => (
+      '',
+      '',
+      own,
+      'q 60 0 0 20 20 145 cm /Im0 Do Q q 9 0 0 9 200 20 cm /Im1 Do Q $word$public',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      _streamBody(
+        '/Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8',
+        'AB',
+      ),
+      _streamBody(
+        '/Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8',
+        'CD',
+      ),
+    ),
+    'font' => (
+      '',
+      '',
+      own,
+      '$word$public',
+      '<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Unknown >>',
+      '<< >>',
+      '<< >>',
+    ),
+    _ => throw ArgumentError.value(shape, 'shape'),
+  };
+  return _offsetPdf([
+    // 1: catalog
+    '<< /Type /Catalog /Pages 2 0 R $catalog >>',
+    // 2: page tree; the second page is blank before the one the shape is on
+    shape == 'font'
+        ? '<< /Type /Pages /Kids [8 0 R 3 0 R] /Count 2 >>'
+        : '<< /Type /Pages /Kids [3 0 R] /Count 1 $tree >>',
+    // 3 and 4: the page and its content
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R $page >>',
+    _streamBody('', content),
+    // 5: font
+    font,
+    // 6 and 7: what the shape needs
+    six,
+    seven,
+    // 8: a blank page
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>',
+  ]);
+}

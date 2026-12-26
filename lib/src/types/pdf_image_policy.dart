@@ -80,7 +80,9 @@ final class PdfImagePolicy {
   final int jpegQuality;
 
   /// Whether a losslessly stored continuous-tone image may become a JPEG.
-  /// A JPEG that is not downsampled is never re-encoded either way.
+  /// A JPEG that is not downsampled is never re-encoded either way. When
+  /// false, a 16-bit image is left as it is, since every rewrite holds 8 bits,
+  /// and its row says `PdfImageKeepReason.deeperThan8Bits`.
   final bool allowLossy;
 
   /// Whether CMYK output becomes RGB (through the engine's Adobe-aware
@@ -153,6 +155,9 @@ final class PdfImagePolicy {
 /// [auto] follows quality: 4:2:0 below 90, 4:4:4 from 90. The `print`
 /// preset pins [full], because printed text and hard colour edges show
 /// chroma smearing that a screen hides.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfChromaSubsampling implements PdfWire {
   /// 4:4:4 when `jpegQuality` is 90 or more, 4:2:0 below.
   auto('auto'),

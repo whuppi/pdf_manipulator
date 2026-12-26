@@ -12,6 +12,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VENDOR="$ROOT/vendor/pdf_oxide"
+ENGINE="$ROOT/engine"
 # shellcheck source=tool/build_lib.sh
 source "$ROOT/tool/build_lib.sh"
 
@@ -65,9 +66,9 @@ dylib_for() {
   # cargo puts the host cdylib at target/release; feature sets share the dir,
   # so build order matters — we capture sizes immediately after each build.
   case "$(uname -s)" in
-    Darwin*)      echo "$VENDOR/target/release/libpdf_oxide.dylib" ;;
-    Linux*)       echo "$VENDOR/target/release/libpdf_oxide.so" ;;
-    MINGW*|MSYS*) echo "$VENDOR/target/release/pdf_oxide.dll" ;;
+    Darwin*)      echo "$VENDOR/target/release/libpdf_manipulator_engine.dylib" ;;
+    Linux*)       echo "$VENDOR/target/release/libpdf_manipulator_engine.so" ;;
+    MINGW*|MSYS*) echo "$VENDOR/target/release/pdf_manipulator_engine.dll" ;;
     *)            fail "unsupported host: $(uname -s)" ;;
   esac
 }
@@ -107,7 +108,10 @@ command -v python3 >/dev/null 2>&1 || fail "python3 is required for the measurem
 # One release build of the host engine with features $1; prints its size.
 # Extra cargo env (a profile override) comes from the caller's environment.
 native_size() {
-  (cd "$VENDOR" && cargo build --release --features "$1" -q)
+  # The shipped library, built as the hook builds it: the features string is
+  # authoritative, never the crate's defaults.
+  cargo build --manifest-path "$ENGINE/Cargo.toml" --target-dir "$VENDOR/target" \
+    --lib --release --no-default-features --features "$1" -q
   fsize "$(dylib_for)"
 }
 
@@ -118,6 +122,8 @@ part_guarantee() {
   echo "== [1/4] full-profile build (reference) =="
   FULL_SIZE=$(native_size "$FULL_FEATURES")
   echo "full dylib: $FULL_SIZE bytes"
+  # On the full build: the core one has no office crate to export from.
+  bash "$ROOT/tool/check_exports.sh" "$(dylib_for)" || fail "exports"
 
   echo "== [2/4] core-only trim build =="
   CORE_SIZE=$(native_size "$CORE_FEATURES")
@@ -177,9 +183,9 @@ part_wasm() {
   [ -n "$WASM_CORE_FEATURES" ] \
     || fail "tool/keep_sets.dart wasm produced no [] features line"
   read -r WASM_CORE_RAW WASM_CORE_GZ <<< "$(measure_wasm "$WASM_CORE_FEATURES")"
-  [ -f "$ROOT/web_assets/pdf_oxide_manifest.json" ] \
-    || fail "web_assets/pdf_oxide_manifest.json missing: run make web_assets/pdf_oxide_bg.0.wasm first"
-  DEFAULT_RAW=$(json_get '[.pdf_oxide_bg.parts[].bytes] | add' "$ROOT/web_assets/pdf_oxide_manifest.json")
+  [ -f "$ROOT/web_assets/pdf_manipulator_engine_manifest.json" ] \
+    || fail "web_assets/pdf_manipulator_engine_manifest.json missing: run make web_assets/pdf_manipulator_engine_bg.0.wasm first"
+  DEFAULT_RAW=$(json_get '[.pdf_manipulator_engine_bg.parts[].bytes] | add' "$ROOT/web_assets/pdf_manipulator_engine_manifest.json")
   [ "$WASM_CORE_RAW" -lt "$DEFAULT_RAW" ] \
     || fail "core-only wasm not smaller than the full default"
   read -r WASM_FULL_SIZE_RAW WASM_FULL_SIZE_GZ <<< "$(measure_wasm "$WASM_FULL_FEATURES" size)"

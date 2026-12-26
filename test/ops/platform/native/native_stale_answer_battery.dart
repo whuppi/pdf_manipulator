@@ -14,22 +14,17 @@ import 'dart:typed_data';
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
 
+import '../../../harness/cancel_pages.dart';
 import '../../../harness/test_source_sink.dart';
 import '../../../harness/timeouts.dart';
 
-const _pageCount = 300;
+/// Enough pages, each of thousands of words, for the file to be larger than
+/// the four blocks of up to 1 MiB a reader keeps, so a job that reads it all
+/// must ask the source again.
+const _pageCount = 200;
 
-Future<Uint8List> _build(Pdf pdf) async {
-  final builder = await pdf.build();
-  for (var i = 0; i < _pageCount; i++) {
-    final page = await builder.addPage(PdfPageSize.points(612, 792));
-    await page.text('stale answer page $i');
-  }
-  final sink = TestSink();
-  await builder.save(sink);
-  await builder.dispose();
-  return sink.takeBytes();
-}
+Future<Uint8List> _build(Pdf pdf) =>
+    buildBulkyTextPages(pdf, count: _pageCount, label: 'stale answer');
 
 /// A source that serves honestly until armed. Armed, its first read takes
 /// [lateDelay] and answers with zeros; its second read waits for
@@ -96,10 +91,7 @@ void registerNativeStaleAnswerTests() {
 
     final expectedDoc = await pdf.open(PdfInput(src(bytes)));
     final expectedSink = MemorySink();
-    await expectedDoc.extractText(
-      expectedSink,
-      pages: const PdfPages.single(0),
-    );
+    await expectedDoc.extractText(expectedSink, pages: const PdfPages.all());
     final expected = expectedSink.takeString();
     expect(expected, contains('stale answer page 0'));
     await expectedDoc.dispose();
@@ -116,8 +108,11 @@ void registerNativeStaleAnswerTests() {
     first.cancel();
     await expectLater(first, throwsA(isA<PdfCancelled>()));
 
+    // The second job reads the same pages, so it needs the block the first
+    // read was parked on: a block the reader already holds is never asked for
+    // again, and the second job would have no read to wait on.
     final sink = MemorySink();
-    final second = doc.extractText(sink, pages: const PdfPages.single(0));
+    final second = doc.extractText(sink, pages: const PdfPages.all());
     var secondDone = false;
     unawaited(second.then((_) => secondDone = true, onError: (_) {}));
     await source.secondRead.future; // the engine now waits on read 2

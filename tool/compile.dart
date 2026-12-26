@@ -2,8 +2,8 @@
 //
 //   dart tool/compile.dart macos        macOS arm64 + x64
 //   dart tool/compile.dart ios          iOS device + simulators
-//   dart tool/compile.dart linux        Linux x64 + arm64 (cross-compile)
-//   dart tool/compile.dart android      Android arm64 + arm + x64 + x86
+//   dart tool/compile.dart linux        Linux x64 + arm64 (zig, glibc floor)
+//   dart tool/compile.dart android      Android arm64 + arm + x64
 //   dart tool/compile.dart windows      Windows x64 (+ arm64 on MSVC)
 //   dart tool/compile.dart wasm         WASM + bindgen_runner, cut into the parts
 //                                       and manifest of web_assets/ (with
@@ -35,33 +35,55 @@ import 'package:pdf_manipulator/src/hook/wasm_parts.dart';
 final Uri _pkgRoot = Directory.current.uri;
 
 /// One native compile target: Rust triple, output subdir key, library file.
-class _Target {
-  const _Target(this.triple, this.key, this.lib);
+class CompileTarget {
+  /// A target built to `<out>/<key>/<lib>`.
+  const CompileTarget(this.triple, this.key, this.lib);
   final String triple;
   final String key;
   final String lib;
 }
 
-const _dylib = 'libpdf_oxide.dylib';
-const _so = 'libpdf_oxide.so';
-const _dll = 'pdf_oxide.dll';
+const _dylib = 'libpdf_manipulator_engine.dylib';
+const _so = 'libpdf_manipulator_engine.so';
+const _dll = 'pdf_manipulator_engine.dll';
 
 const _macos = [
-  _Target('aarch64-apple-darwin', 'macos-arm64', _dylib),
-  _Target('x86_64-apple-darwin', 'macos-x64', _dylib),
+  CompileTarget('aarch64-apple-darwin', 'macos-arm64', _dylib),
+  CompileTarget('x86_64-apple-darwin', 'macos-x64', _dylib),
 ];
 const _ios = [
-  _Target('aarch64-apple-ios', 'ios-arm64', _dylib),
-  _Target('aarch64-apple-ios-sim', 'ios-sim-arm64', _dylib),
-  _Target('x86_64-apple-ios', 'ios-sim-x64', _dylib),
+  CompileTarget('aarch64-apple-ios', 'ios-arm64', _dylib),
+  CompileTarget('aarch64-apple-ios-sim', 'ios-sim-arm64', _dylib),
+  CompileTarget('x86_64-apple-ios', 'ios-sim-x64', _dylib),
 ];
-const _linuxX64 = _Target('x86_64-unknown-linux-gnu', 'linux-x64', _so);
-const _linuxArm64 = _Target('aarch64-unknown-linux-gnu', 'linux-arm64', _so);
+const _linuxX64 = CompileTarget('x86_64-unknown-linux-gnu', 'linux-x64', _so);
+const _linuxArm64 = CompileTarget(
+  'aarch64-unknown-linux-gnu',
+  'linux-arm64',
+  _so,
+);
 const _android = [
-  _Target('aarch64-linux-android', 'android-arm64', _so),
-  _Target('armv7-linux-androideabi', 'android-arm', _so),
-  _Target('x86_64-linux-android', 'android-x64', _so),
-  _Target('i686-linux-android', 'android-x86', _so),
+  CompileTarget('aarch64-linux-android', 'android-arm64', _so),
+  CompileTarget('armv7-linux-androideabi', 'android-arm', _so),
+  CompileTarget('x86_64-linux-android', 'android-x64', _so),
+];
+
+const _windows = [
+  CompileTarget('x86_64-pc-windows-msvc', 'windows-x64', _dll),
+  CompileTarget('aarch64-pc-windows-msvc', 'windows-arm64', _dll),
+];
+
+/// The x64 library of a Windows cross build from another host.
+const _windowsGnu = CompileTarget('x86_64-pc-windows-gnu', 'windows-x64', _dll);
+
+/// Every native library a release holds. tool/release_assets.tsv lists them.
+const compileTargets = [
+  ..._macos,
+  ..._ios,
+  _linuxX64,
+  _linuxArm64,
+  ..._android,
+  ..._windows,
 ];
 
 Future<void> main(List<String> args) async {
@@ -91,6 +113,8 @@ Future<void> main(List<String> args) async {
       await _compileAll(_ios);
     case 'linux':
       await _doLinux();
+    case 'linux-probe':
+      await _doLinuxProbe(args.length > 1 ? args[1] : '');
     case 'android':
       await _doAndroid();
     case 'windows':
@@ -107,8 +131,8 @@ Future<void> main(List<String> args) async {
     default:
       stderr.writeln(
         'usage: dart tool/compile.dart '
-        '{macos|ios|linux|android|windows|wasm|wasm-asyncify|native|all|'
-        '--features [native|wasm]}',
+        '{macos|ios|linux|linux-probe <arm64|x64>|android|windows|wasm|'
+        'wasm-asyncify|native|all|--features [native|wasm]}',
       );
       exit(1);
   }
@@ -132,42 +156,65 @@ String _outBase() {
 /// Compiles one native target through the shared core and drops the
 /// library under the output base as `<key>/<lib>`.
 Future<void> _compileOne(
-  _Target t, {
+  CompileTarget t, {
   Map<String, String> environment = const {},
+  String? glibc,
+  // With test-support the engine also holds the op that panics it, for
+  // tool/linux_unwind; such a library goes to a folder of its own.
+  bool probe = false,
 }) async {
   final c = BuildConstants.load(_pkgRoot);
-  final outFile = File(p.join(_outBase(), t.key, t.lib));
+  final key = probe ? '${t.key}-probe' : t.key;
+  final outFile = File(p.join(_outBase(), key, t.lib));
   stderr.writeln('=== Native: ${t.triple} ===');
   await compileEngineForTarget(
     packageRoot: _pkgRoot,
     crateName: c.crate,
     targetTriple: t.triple,
-    features: _nativeFeatures(c),
+    features: probe ? '${_nativeFeatures(c)},test-support' : _nativeFeatures(c),
     // One shared build dir so cargo caches across the whole matrix.
-    targetDir: p.fromUri(_pkgRoot.resolve('vendor/pdf_oxide/target')),
+    targetDir: p.fromUri(_pkgRoot.resolve(engineTargetDir)),
     libFileName: t.lib,
     outFile: outFile,
     environment: environment,
+    glibc: glibc,
   );
   // Print the produced size (the old bash driver did `du -h` per target) —
   // handy when eyeballing a release matrix for an unexpectedly large binary.
   stderr.writeln('  → ${outFile.path} (${outFile.lengthSync()} bytes)');
 }
 
-Future<void> _compileAll(List<_Target> targets) async {
+Future<void> _compileAll(List<CompileTarget> targets) async {
   for (final t in targets) {
     await _compileOne(t);
   }
 }
 
+/// Both Linux libraries, linked by zig against the glibc floor, so that they
+/// load on systems older than the one that builds them.
 Future<void> _doLinux() async {
-  await _compileOne(_linuxX64);
-  _ensureCrossGcc();
+  final toolchain = _zigToolchain();
+  for (final t in const [_linuxX64, _linuxArm64]) {
+    await _compileOne(
+      t,
+      environment: toolchain.environment,
+      glibc: toolchain.glibc,
+    );
+  }
+}
+
+Future<void> _doLinuxProbe(String arch) async {
+  final target = switch (arch) {
+    'x64' => _linuxX64,
+    'arm64' => _linuxArm64,
+    _ => throw StateError('linux-probe needs x64 or arm64, got "$arch"'),
+  };
+  final toolchain = _zigToolchain();
   await _compileOne(
-    _linuxArm64,
-    environment: const {
-      'CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER': 'aarch64-linux-gnu-gcc',
-    },
+    target,
+    environment: toolchain.environment,
+    glibc: toolchain.glibc,
+    probe: true,
   );
 }
 
@@ -193,16 +240,9 @@ Future<void> _doAndroid() async {
 
 Future<void> _doWindows() async {
   if (Platform.isWindows) {
-    await _compileOne(
-      const _Target('x86_64-pc-windows-msvc', 'windows-x64', _dll),
-    );
-    await _compileOne(
-      const _Target('aarch64-pc-windows-msvc', 'windows-arm64', _dll),
-    );
+    await _compileAll(_windows);
   } else if (_has('x86_64-w64-mingw32-gcc')) {
-    await _compileOne(
-      const _Target('x86_64-pc-windows-gnu', 'windows-x64', _dll),
-    );
+    await _compileOne(_windowsGnu);
   } else {
     stderr.writeln('⚠ Windows cross-compile not available on this host');
   }
@@ -216,21 +256,10 @@ Future<void> _doNative() async {
     await _compileAll(_ios);
   }
   if (Platform.isLinux) {
-    await _compileOne(_linuxX64);
-    if (_has('aarch64-linux-gnu-gcc')) {
-      await _compileOne(
-        _linuxArm64,
-        environment: const {
-          'CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER':
-              'aarch64-linux-gnu-gcc',
-        },
-      );
-    }
+    await _doLinux();
   }
   if (_has('x86_64-w64-mingw32-gcc')) {
-    await _compileOne(
-      const _Target('x86_64-pc-windows-gnu', 'windows-x64', _dll),
-    );
+    await _compileOne(_windowsGnu);
   } else if (Platform.isWindows) {
     await _doWindows();
   }
@@ -259,8 +288,19 @@ Future<void> _doWasm() async {
     final wasmOut = Directory(p.join(base, 'wasm'))
       ..createSync(recursive: true);
     final manifest = WasmManifest.load(webAssets);
-    for (final f in ['pdf_oxide.js', wasmManifestFile, ...manifest.files]) {
+    for (final f in [
+      'pdf_manipulator_engine.js',
+      wasmManifestFile,
+      ...manifest.files,
+    ]) {
       File(p.join(webAssets.path, f)).copySync(p.join(wasmOut.path, f));
+    }
+    // The shipped faces go flat: a release asset is a file name, and the
+    // asset name in build.json says which web path it is installed to.
+    for (final name in shippedFaceNames(c)) {
+      File(
+        p.join(webAssets.path, name),
+      ).copySync(p.join(wasmOut.path, p.basename(name)));
     }
     _checkWasm(wasmOut, c);
     stderr.writeln('Copied to ${wasmOut.path}');
@@ -300,6 +340,7 @@ void _checkWasm(Directory dir, BuildConstants c) {
   final problems = [
     ...wasmWallProblems(dir),
     ...buildJsonPartProblems(dir, c, complete: true),
+    ...shippedFaceProblems(dir, c, flat: true),
   ];
   if (problems.isNotEmpty) {
     throw StateError(
@@ -317,30 +358,47 @@ bool _has(String cmd) {
   }
 }
 
-/// Ensures the aarch64 Linux cross-linker is present. Auto-installs on CI
-/// (the runner is disposable); locally the dev is told the exact command.
-void _ensureCrossGcc() {
-  if (_has('aarch64-linux-gnu-gcc')) return;
-  if (Platform.environment['CI'] != null) {
-    stderr.writeln('installing gcc-aarch64-linux-gnu');
-    Process.runSync('sudo', ['apt-get', 'update', '-qq']);
-    final r = Process.runSync('sudo', [
-      'apt-get',
-      'install',
-      '-y',
-      '-qq',
-      'gcc-aarch64-linux-gnu',
-    ]);
-    if (r.exitCode != 0) {
+/// The pinned zig and cargo-zigbuild of tool/versions.env, as the environment
+/// a build needs, with the glibc they link against. Installs them on CI (the
+/// runner is disposable); locally the dev is told the command.
+({Map<String, String> environment, String glibc}) _zigToolchain() {
+  final versions = File.fromUri(
+    _pkgRoot.resolve('tool/versions.env'),
+  ).readAsStringSync();
+  String pinned(String name) {
+    final match = RegExp(
+      '^$name="([^"]+)"',
+      multiLine: true,
+    ).firstMatch(versions);
+    if (match == null) throw StateError('tool/versions.env has no $name');
+    return match[1]!;
+  }
+
+  final tools = p.fromUri(_pkgRoot.resolve('target/tools'));
+  final zig = p.join(tools, 'zig-${pinned('ZIG_VERSION')}', 'zig');
+  final zigbuildDir = p.join(
+    tools,
+    'cargo-zigbuild-${pinned('CARGO_ZIGBUILD_VERSION')}',
+  );
+  if (!File(zig).existsSync() ||
+      !File(p.join(zigbuildDir, 'cargo-zigbuild')).existsSync()) {
+    if (Platform.environment['CI'] == null) {
       throw StateError(
-        'apt-get install gcc-aarch64-linux-gnu failed:\n'
-        '${r.stderr}',
+        'The Linux libraries are linked with zig and cargo-zigbuild.\n'
+        '  bash tool/zig/install.sh',
       );
     }
-    return;
+    final r = Process.runSync('bash', ['tool/zig/install.sh']);
+    if (r.exitCode != 0) {
+      throw StateError('tool/zig/install.sh failed:\n${r.stdout}${r.stderr}');
+    }
   }
-  throw StateError(
-    'Linux arm64 cross-compile needs gcc-aarch64-linux-gnu.\n'
-    '  sudo apt-get install gcc-aarch64-linux-gnu',
+  final path = rustEnvironment()['PATH'];
+  return (
+    environment: {
+      'PATH': path == null ? zigbuildDir : '$zigbuildDir:$path',
+      'CARGO_ZIGBUILD_ZIG_PATH': zig,
+    },
+    glibc: pinned('LINUX_GLIBC_FLOOR'),
   );
 }

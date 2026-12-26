@@ -55,12 +55,44 @@ abstract final class SabLayout {
   /// Byte offset of the response-length i32.
   static const lengthOffset = 4;
 
-  /// Maximum chunk bytes per read — matches the engine's 64KB read
-  /// channel capacity.
+  /// The least read window — the engine's `READ_BUF_CAPACITY`: what a small
+  /// source is asked for, and the bite the worker copies a Blob to a file in.
   static const maxChunk = 65536;
 
-  /// Total read-SAB size.
-  static const readSabBytes = headerBytes + maxChunk;
+  /// The most bytes of one read of a source: the engine's `READ_WINDOW_MAX`.
+  static const readWindowMax = 1024 * 1024;
+
+  /// The bytes the readers of one job may hold in read windows together: the
+  /// engine's `READ_WINDOW_BUDGET`.
+  static const readWindowBudget = 4 * 1024 * 1024;
+
+  /// The window of one source's reads, a source of [length] bytes among
+  /// [sources] in its job: the engine's `source_window`. The page asks the
+  /// source for at most this many bytes a read, and the worker's read buffer
+  /// holds this many.
+  static int windowFor(int length, int sources) {
+    final share = (readWindowBudget ~/ (sources < 1 ? 1 : sources)).clamp(
+      maxChunk,
+      readWindowMax,
+    );
+    final wanted = length > readWindowMax
+        ? readWindowMax
+        : length <= maxChunk
+        ? maxChunk
+        : _nextPowerOfTwo(length);
+    return wanted < share ? wanted : share;
+  }
+
+  static int _nextPowerOfTwo(int n) {
+    var p = 1;
+    while (p < n) {
+      p <<= 1;
+    }
+    return p;
+  }
+
+  /// Total read-SAB size for a payload of [window] bytes.
+  static int readSabBytesFor(int window) => headerBytes + window;
 
   /// Write-ack SAB is a single i32 status word.
   static const writeSabBytes = 4;
@@ -151,6 +183,20 @@ abstract final class LaneMsg {
 
 /// Envelope field names on every lane message (both directions).
 abstract final class LaneMsgFields {
+  /// On `ready`: the engine gives a job its own sources alone.
+  static const heldApart = 'heldApart';
+
+  /// On `booted`: the worker's `ready` carries [heldApart]. An older worker
+  /// sends neither.
+  static const tellsHeld = 'tellsHeld';
+
+  /// On `init`: the page has no SharedArrayBuffer, so a job hears a cancel by
+  /// asking a blob URL.
+  static const cancelByUrl = 'cancelByUrl';
+
+  /// On `ready`: requests for blob URLs fail, so no job could hear a cancel.
+  static const cancelBlind = 'cancelBlind';
+
   /// The discriminator field on every message.
   static const type = 'type';
 
@@ -241,6 +287,7 @@ Map<String, int> laneProtocolCodes() => {
   'sabHeaderBytes': SabLayout.headerBytes,
   'sabLengthOffset': SabLayout.lengthOffset,
   'sabMaxChunk': SabLayout.maxChunk,
+  'readWindowMax': SabLayout.readWindowMax,
   'createHandleWaitMs': kCreateHandleWait.inMilliseconds,
   'asyncifyStackBytes': kAsyncifyStackBytes,
 };

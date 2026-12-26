@@ -62,7 +62,7 @@ runtime, the Rust host layer, the web executor script and every document.
 | **instance** | One `Pdf()`: a router and its lanes. |
 | **executor** | The platform resource: one Rust thread with its engine state (native), or one Web Worker with its wasm instance (web). The pool owns it. Its states are booting, idle, leased, draining, dead. |
 | **engine state** | What one executor holds between resets: open documents, editors, builders, the handle counter and the engine caches. Rust `EngineState`. |
-| **engine caches** | The parsed fonts, the CMaps and the registered fallback fonts of one executor. Rust `EngineCaches`, owned by the engine state. |
+| **engine caches** | The parsed fonts, the CMaps, the font environment and the report of the fonts a render substituted, of one executor. Rust `EngineCaches`, owned by the engine state. |
 | **pool** | The one owner of the executors of a platform configuration, page- or process-wide: budget, idle set, order, prewarm, keep line. `ExecutorPool`. |
 | **booter** | The per-platform object that boots executors and reports the I/O mode, the default concurrency and the pool key. `ExecutorBooter`. |
 | **boot** | Start an executor until it is ready for a lease. On web the handshake is booted → init → ready. |
@@ -88,7 +88,7 @@ runtime, the Rust host layer, the web executor script and every document.
 | **dead** | An executor whose engine trapped or panicked. It is never leased again. |
 | **keep line** | The heap peak at which a returned executor is retired instead of reset. `KEEP_BYTES`. |
 | **heap** | An executor's peak live bytes since its last reset. `Executor.heapBytes`, wire field `peak`. |
-| **prelude** | A job the router replays on every new lease before the user's jobs. A registered fallback font is one. |
+| **prelude** | A job the router replays on every new lease before the user's jobs. The instance's fonts (`configureFonts`) are one. |
 | **pin** | A handle bound to the lane whose executor holds its engine handle. |
 | **engine handle** | The id of a document, editor or builder in one executor's engine state. Ids collide across executors. |
 | **global handle id** | The router's id for a pinned handle. It never collides. |
@@ -103,6 +103,7 @@ runtime, the Rust host layer, the web executor script and every document.
 | **thread budget** | Rust's cap on started executor threads, `MAX_EXECUTORS_GLOBAL`, with a first-in-first-out queue of pending starts. |
 | **slot** | One started-thread allowance in the thread budget. |
 | **host layer** | `vendor/pdf_oxide/src/host/`: everything of ours inside the engine. |
+| **engine crate** | `engine/`: the crate the shipped library is built from. It depends on the fork by path and adds no code of its own. |
 | **mode** | The I/O mode, `PdfIoMode`: native, atomics, jspi, opfs or asyncify. |
 
 ---
@@ -223,15 +224,15 @@ core at once (prune glyphs, prune images, scrub font subsets) and stage the
 editor.applyRedactions()
   │  RegionSet = /Redact annots + regions queued by markRedaction
   │  destroy_regions_on_page()          ← the removal happens NOW
-  ├─→ redacted_content[page]      = the rewritten content bytes
-  └─→ redacted_orphan_ids        += object ids of the ORIGINAL /Contents
-                              ↓
+  └─→ redacted_pages[page]        = the regions, the report, and what the
+                              ↓       pass decided (copies, dropped annotations)
                         save_to_bytes()
-                          ├ redacted_content becomes the page's single new
-                          │ /Contents; the cosmetic overlay path is skipped
-                          └ redacted_orphan_ids are dropped BEFORE the
-                            reachability check — pre-redaction bytes can
-                            never be emitted, even if GC would keep them
+                          ├ the pass runs again from the source into the
+                          │ page's single new /Contents, and must decide
+                          │ the same; the cosmetic overlay path is skipped
+                          └ only objects the document still reaches are
+                            written, whatever the save options say, so an
+                            original stays exactly when kept content names it
 ```
 
 The asymmetry is deliberate. Ordinary mutations are additive or positional, so
@@ -343,24 +344,24 @@ registry before it posts. So no thread calls a closed callback (a fatal abort on
 ### Engine state and reset
 
 `EngineState` holds an executor's documents, editors, builders, handle counter and
-`EngineCaches`: parsed fonts, CMaps and registered fallback fonts. `EngineState::new`
+`EngineCaches`: parsed fonts, CMaps, the font environment and the fonts a render substituted. `EngineState::new`
 installs the caches in a thread-local pointer for its life, so no upstream signature
 changed. With none installed (the bindings, upstream tests) `caches::with` uses one process
 default. On wasm32 a `thread_local!` is a plain static, so the same source is per executor
 on both platforms.
 
 A **reset** drops the engine state and makes a new one. Documents, editors, builders, caches
-and registered fonts go; the thread or Web Worker and the wasm instance stay. `install` also
+and the font environment go; the thread or Web Worker and the wasm instance stay. `install` also
 empties the thread-locals the engine keeps (warning sink, resolving stack, office context,
 rasteriser fill count) and starts the heap peak over. A reset is refused while a job is
 outstanding (`executorBusyMessage`).
 
-Registered fonts are per executor, so the router keeps each registration as a **prelude**
-and replays it at every lease. `engine_proofs/shared_state.txt` lists every
+The font environment (`PdfConfig.fonts`) is per executor, so the router keeps it as a **prelude**
+(`configureFonts`) and replays it at every lease. `engine_proofs/shared_state.txt` lists every
 static and thread-local of the engine with its class (`executor`, `thread`, `machine`,
 `registry`, `upstream-binding`); `shared_state.rs` fails on one that is not listed. The
-machine's own caches (system fonts, the renderer's font and face caches, the PDF/A font
-database) stay process-wide and are counted to the process (`heap::process_owned`).
+machine's own caches (the shipped faces, the bundled face database, the renderer's font and
+face caches) stay process-wide and are counted to the process (`heap::process_owned`).
 
 ### Thread budget and registry (native)
 
@@ -477,7 +478,7 @@ just before the submit, so a same-tick dispose cannot start a lane nothing ends.
 |---|---|---|
 | native | The job's `AtomicBool`, filed in `cancel_flags` before the job is queued, and the executor's (terminate). `CancelFlags` holds both. | `CancelCheck::from_flags` loads both. |
 | web with `SharedArrayBuffer` | A word of a per-job `SharedArrayBuffer` (`cancelSabBytes`). The main thread stores 1. | The wasm import `host_cancelled` loads it. |
-| web without (OPFS, and JSPI or Asyncify on such a page) | A per-job blob URL (`cancelUrl`). The main thread revokes it. | `host_cancelled` polls it with a synchronous XHR, at most once per `CANCEL_POLL_MS`. A poll that times out (`CANCEL_POLL_TIMEOUT_MS`) is not a cancel; a failed poll is. Asyncify keeps this path: it reads the flag where it already does, and unwinding at the poll would add nothing. |
+| web without (OPFS, and JSPI or Asyncify on such a page) | A per-job blob URL (`cancelUrl`). The main thread revokes it. | `host_cancelled` polls it with a synchronous XHR, at the job's start and then at most once per `CANCEL_POLL_MS`, with a fragment the URL never had (Safari answers a repeated blob URL after its revoke; a blob URL is looked up without its fragment, so every other browser answers as before). A poll that times out (`CANCEL_POLL_TIMEOUT_MS`) is not a cancel; a failed poll is one only when a blob URL the worker made itself and never revoked still answers. The worker asks that URL once at boot, and where it fails (a content policy whose `connect-src` lacks `blob:`) the boot fails with `PdfUnsupported`. Asyncify keeps this path: it reads the flag where it already does, and unwinding at the poll would add nothing. |
 
 Parked I/O is woken separately. Native: a job cancel takes each channel's pair mutex, sets
 `FLAG_CANCELLED` and notifies. Web: a pending read or write is answered with the cancelled
@@ -571,11 +572,16 @@ of live and peak bytes, and in a process-wide pair.
   `heap::adopt` for the request and channel lists that Dart allocates and the executor
   frees, `heap::release` for the response the executor allocates and Dart frees.
   `engine_proofs/heap_counts.rs` and `executor_boundary.rs` assert it.
-- The machine's font caches (`MACHINE_FONT_BYTES`, `MACHINE_FACE_BYTES`) serve every
-  executor. Their inserts and evictions run inside `heap::process_owned`, which counts
-  them to the process. An evicted value that another executor still holds can lower that
-  executor's figure by its size. That can only keep an executor that should be kept,
-  never retire one wrongly.
+- The bundled faces, their parsed form and their database serve every executor. They are
+  made inside `heap::process_owned`, which counts them to the process. A caller's face
+  belongs to its executor's env and is counted there: the env parses it once, when something
+  first draws with it, and keeps it with no budget while the env lives, a view of about 3 KB
+  into the bytes the env already holds that copies no table.
+- A font the machine has no face for is drawn with a bundled Liberation face
+  (`host/font_embed/faces.rs`). A face is decoded when a page first draws with it, held
+  once for the life of the process and counted to the process. One text face is about
+  0.37 MB, all twelve 4.4 MB; the ZapfDingbats face is 38 KB. On web each worker is its own wasm instance, so each lane
+  that renders holds its own copy: the ceiling is 4.4 MB times the number of those lanes.
 - The web `mem` field is the wasm linear memory. It never falls and no decision reads it.
 - On web, a non-Blob source under the transfer budget is copied once into the worker, as the
   pre-copy copies it to disk. The worker's `held` field is the sum of those copies; it is a
@@ -586,10 +592,13 @@ of live and peak bytes, and in a process-wide pair.
 `KEEP_BYTES` (`host/heap.rs`) is the heap peak at which a returned executor is retired
 instead of reset. The next job boots a replacement. The line is one resident document
 (its object cache `DEFAULT_OBJECT_CACHE_MAX_BYTES`, its content cache
-`CONTENT_CACHE_BYTES`, its fonts `DOCUMENT_FONT_BYTES`) plus one operation, which peaks at
+`CONTENT_CACHE_BYTES`, its fonts `DOCUMENT_FONT_BYTES`, or the two fonts it used last where
+they take more) plus one operation, which holds up to `PAGE_HELD_FONT_BYTES` of the large
+fonts (`PAGE_HELD_FONT_MIN` or more) of the page it reads and `PAGE_HELD_FORM_BYTES` of its
+large forms' images, and peaks at
 most the ceiling above its own baseline. The rows of `limit()` that hold a whole raster or
 model are exceptions with their own ceilings: `hugeJpeg`, `hugeJpeg1to1` and `hugeCmykJpeg`
-(render, reduceImages), `hugeJbig2` (render, extractImages), `convertToPdfA xmp64` (the
+(render, reduceImages), `hugeJbig2` (render, extractImages: the decoder's 1-bit page bitmap, read a row at a time; a page that needs more than `DECODED_IMAGE_LIMIT`, 256 MiB, is a resource-limit error), `convertToPdfA xmp64` (the
 ceiling plus the packet) and `convertToPdf docx64` and `pptx64`. Their executors are retired
 by design. Dart's `kKeepBytes` mirrors the constant, and
 `keep_bytes_test.dart` reads `heap.rs` and compares them.
@@ -689,7 +698,8 @@ JBIG2 images stay at one bit a pixel, and a stencil is kept the same way, so onl
 samples a band reaches become pixels. These limits hold:
 
 - A progressive JPEG and a JPEG 2000 image at full size are one raster (the `hugeJpeg` row
-  states the peak).
+  states the peak). A gray or RGB JPEG is read by MCU rows, holding three MCU rows of samples
+  and the raster at the reduction; a CMYK JPEG is still decoded whole.
 - A JPEG that no reduction covers is decoded from its stream at its size. jpeg-decoder holds a
   plane per channel beside the raster it returns, so the peak is about two rasters (the
   `hugeJpeg1to1` and `hugeCmykJpeg` rows); the file itself is never held.
@@ -766,8 +776,10 @@ PDF serialization needs byte offsets for the xref table but never seeks backward
 
 Each source gets its own `CallbackReader` and channel. Each sink gets its own
 `CallbackWriter` and channel. The executor thread reads and writes through shared memory
-with condvar synchronization, and checks `CancelFlags` at every wait. Dart serves the bytes
-on the main isolate through `NativeCallable.listener`. No helper isolate exists.
+with condvar synchronization, and checks `CancelFlags` at every wait. A thread asks for
+bytes by posting to a `RawReceivePort`, and Dart serves them on the main isolate. It posts
+rather than calls, since a call into a VM that has shut down aborts the process. No helper
+isolate exists.
 
 Dart answers a request with one call, `channel_answer_read` or `channel_answer_write`,
 which locks the channel's mutex, stores the response word and signals the condvar. The
@@ -776,13 +788,30 @@ before the call, and for a write it overwrites the chunk only after Dart has rea
 Dart never stores the word: a plain store can become visible on ARM before the bytes
 stored ahead of it.
 
+A reader keeps the last blocks the host answered (`host/read_blocks.rs`): one window each, fetched
+at an aligned offset, least recently used out, and a read inside one is a copy. The engine does
+not read a source front to back. A merge walks the page dictionaries and the content streams in
+two ascending runs far apart, and a watermark walks the streams from the last page to the
+first, so a reader that kept only the last window missed on every read and asked the host for
+the same block over and over: thousands of reads for a merge of two 1000-page PDFs or a
+watermark of one, against a few dozen with the blocks. The readers of a job, and the readers a
+handle holds from its earlier jobs, share a 4 MiB budget; each keeps between one and four
+blocks, so the memory a source costs does not grow with the number of inputs past one block
+each. The window of a source is its length rounded up to a power of two, between 64 KiB and
+1 MiB and within its share of that budget (`constants::source_window`). The host sizes the
+read channel to it (`channel_read_window`, the capacity word at offset 48 of the channel) and
+the engine reads in blocks of it, so the `DataSource` is asked for at most that many bytes, at
+an aligned offset: 64 KiB for a source of 64 KiB or less, up to 1 MiB for a large one. On web
+the page's read buffer and the pre-copy bites follow the same function (`SabLayout.windowFor`,
+pinned to the engine's table by `test/runtime/web/read_window_test.dart`).
+
 ### Web I/O — four modes, auto-detected
 
 | Mode | Mechanism | Requires |
 |---|---|---|
 | **JSPI** | `WebAssembly.Suspending` suspends wasm, JS fetches async, wasm resumes | Chrome 137+ / Firefox 153+ |
 | **Atomics** | `Atomics.wait` blocks wasm, JS fills a SAB, `Atomics.notify` wakes it | `SharedArrayBuffer` (COOP/COEP headers) |
-| **Asyncify** | The instrumented wasm unwinds at the read or write, the worker awaits the answer and rewinds | The app shipped the Asyncify module (an entry in `pdf_oxide_manifest.json`, `asyncify: true`) |
+| **Asyncify** | The instrumented wasm unwinds at the read or write, the worker awaits the answer and rewinds | The app shipped the Asyncify module (an entry in `pdf_manipulator_engine_manifest.json`, `asyncify: true`) |
 | **OPFS** | Sources past the transfer budget (see **Web reader backings**) are pre-copied to OPFS disk, wasm reads through `SyncAccessHandle` | All modern browsers |
 
 Detection (`WebExecutorBooter.resolveMode`, asynchronous: it first fetches the manifest, once per page and location), best first:
@@ -790,7 +819,8 @@ Detection (`WebExecutorBooter.resolveMode`, asynchronous: it first fetches the m
 ```
 if (SharedArrayBuffer)           → Atomics  (streaming, needs COOP/COEP)
 else if ("Suspending" in WebAssembly) → JSPI (streaming, no headers)
-else if (getDirectory() resolves)→ OPFS     (pre-copy; Asyncify measured ~2.2x slower)
+else if (getDirectory() resolves and a worker has createSyncAccessHandle)
+                               → OPFS     (pre-copy; Asyncify measured ~2.2x slower)
 else if (the manifest lists the  → Asyncify (streaming, no headers, larger wasm)
          Asyncify module)
 else                             → PdfUnsupported naming both
@@ -805,7 +835,7 @@ fallback for a reader with none. The lane picks them per source when a job start
 | Backing | Source | Moved how | Cost |
 |---|---|---|---|
 | **Blob** | a `BlobSource`, in JSPI, Atomics and Asyncify | the `Blob` goes in the exec message (`blobs`), by reference | none; the worker reads slices with `FileReaderSync`, any size |
-| **Bytes** | any other source whose `length` fits in what is left of the transfer budget | read whole in 64 KB bites on the main thread, then transferred as an `ArrayBuffer` (`buffers`); the caller's bytes are never the transferred buffer | its size, held in the worker |
+| **Bytes** | any other source whose `length` fits in what is left of the transfer budget | read whole in bites of its window (64 KB to 1 MiB) on the main thread, then transferred as an `ArrayBuffer` (`buffers`); the caller's bytes are never the transferred buffer | its size, held in the worker |
 | **OPFS handle** | a `BlobSource` in OPFS mode, whatever its size; any other source past the budget, in OPFS mode only | the pre-copy; for a `BlobSource` the worker makes it itself (`copyBlobToOpfs`: `FileReaderSync` slices through the same write, the `Blob` and its `opfsFiles` name both in the exec message, no chunk from the page) | disk, as before |
 
 In OPFS mode a Blob read slice by slice in the worker measured slower than the pre-copy (about 30% on open+extract and 2x on merge of 105 MB), so a `BlobSource` is pre-copied there, and the Blob backing is for the three streaming modes.
@@ -822,16 +852,75 @@ completes the job cancelled before its exec is posted, and a read that returns f
 than asked fails the job. A `File` changed on disk makes `FileReaderSync` throw, which the
 host reports as an I/O error to the engine.
 
+A worker mounts the readers its handle holds in front of a job's own, and passes their count to
+the engine's door, `execute_own_sources`, which gives the op its own alone. The door's name says
+that it takes the count: a worker that does not know it finds no export to call. Web files of
+another version never run. The boot reads the record `setup` wrote and refuses another version,
+or none; and a worker says at boot whether the loaded engine has the door (`heldApart` on
+`ready`, `tellsHeld` on `booted`), so one that does not say it is refused with the same setup
+message even when the record cannot be reached.
+
+No document file is empty, so on web a job that writes one (`document_ops.dart` sorts the ops)
+and ends ok with no byte in its sink fails with `PdfUnsupported`: the worker and the engine
+beside it are of different versions, whichever they are.
+
+### The font environment and the shipped faces
+
+An executor draws and embeds with one immutable `FontEnv` (`host/font_env.rs`): the standard
+faces (`bundled`, `none` or the caller's own), the caller's families by name, and an ordered
+list of fallbacks, all from `PdfConfig.fonts`. The router replays it as the `configureFonts`
+prelude on every lease. No font is read from the machine: `tool/check_device_fonts.sh` fails
+a source of the shipped path that scans a font folder, and a proof renders with an env that
+holds no face. A render notes, per page, each font it drew with a face of the env or with none
+(boxes), and the end frame of the page carries it (`substitutedFonts`). A write that must
+embed a face the env lacks throws `PdfFontMissing`; one whose face has a licence flag
+(`fsType`) that forbids embedding throws `PdfFontNotEmbeddable`.
+
+Builder and office-import text goes through one router (`host/builder_fonts.rs`), run by the
+writer before it subsets its fonts: every `ShowText` whose font cannot encode a character splits
+into runs, each shown from the first candidate that has a glyph for it (the env's fallbacks,
+then the standard sans) and may be embedded, so a table cell, a header, a footnote and a
+structure's children are routed alike. Layout measures each character in the face that draws it.
+A watermark, a free text and a form field draw from an appearance stream the writer builds the
+same way. An editable field names a whole copy of its face in its `DA` and in the form's
+resources, which one object serves every field; a read-only field and every appearance use a
+subset. A character no candidate covers fails the call or the save with `FontMissing`, and a
+script that needs shaping fails with `Unsupported`; a `?` is never written, and the writer's
+record of a character it could not encode fails any build the router did not reach.
+
+The twelve faces behind Helvetica, Times and Courier are Liberation 2, stored brotli-compressed
+(1.9 MB). A thirteenth face, PdfManipulator Dingbats (23 KB), draws ZapfDingbats: every code of the
+font's encoding (ISO 32000-2, Table D.6), in the shapes of Noto Sans Symbols and Symbols 2
+(SIL OFL, renamed), each fitted to the font's standard box and advance by the fork's
+`tools/dingbats_face.py`. It draws only for the name ZapfDingbats, with the bundled standard
+faces and with a caller's own (which hold no symbols), never with none. A `/Differences`
+glyph name of the font (`a1` to `a206`, `fonts/zapf_names.rs`) picks the mark, and what the
+face lacks no fallback draws. The catalogue
+(`host/font_embed/faces.rs`) names each with its family, weight, style,
+file, size and SHA-256 and a test proves every row against its file. The face database of the
+bundled env is built from the catalogue and reads no face: a face is decoded once for the
+process when something first draws with it. A native engine has the stored files compiled in.
+The web wasm has none: the worker imports `host_face_size` and `host_face_read`, which fetch
+`fonts/<file>` beside the worker with a synchronous request in every mode (neither pauses, so
+the Asyncify list does not name them), and the engine refuses a file that is not the catalogue's
+by size and hash. A file that is missing or wrong, or does not decode, fails the operation that
+needs it with `PdfIoFailed` naming the file, in a render too: "missing" means only that
+`PdfConfig.fonts` has no face for a name. A font of the caller's that does not parse fails every
+operation of the instance the same way, since the first lane installs the fonts before any other
+lane replays them. The files are named `<name>.face` so that no host takes them for an
+encoding. `build.json` lists the files, `writeShippedFaces` copies them from the engine source
+into `web_assets/fonts/`, and the release ships them as `wasm-<file>` assets.
+
 ### Web assets — the manifest and the parts
 
 Static hosts cap each uploaded file (Cloudflare Pages and Workers: 25 MiB), not the size of
 a module a browser compiles, so every wasm the package ships is cut into parts: consecutive
 pieces of exactly `wasmPartBytes` (16 MiB, `build_constants.dart`), the last one shorter,
 named `<module>.<n>.wasm` (the extension makes hosts pick `application/wasm` and compression).
-The modules are `pdf_oxide_bg` and, with `asyncify: true`, `pdf_oxide_asyncify_bg`. Every module
+The modules are `pdf_manipulator_engine_bg` and, with `asyncify: true`, `pdf_manipulator_engine_asyncify_bg`. Every module
 is cut, even one that would fit in a file, so every mode runs the same join path.
 
-`pdf_oxide_manifest.json` sits beside `executor_worker.js` and lists each module: its bytes,
+`pdf_manipulator_engine_manifest.json` sits beside `executor_worker.js` and lists each module: its bytes,
 the SHA-256 of the whole, and its parts (file, bytes, SHA-256). It is the only way the runtime
 learns which modules exist: there is no probe, so a host that answers any path with an HTML
 page cannot pass for one that shipped Asyncify. One function, `writeWasmParts`
@@ -902,6 +991,22 @@ instrument; the rest are left as they are, and the pass is run by `bindgen_runne
   41 s in OPFS (pre-copy included), and a merge of two such files 16–19 s against 9–10 s: the
   source is read in many small pieces, and each costs a round trip. So the automatic order
   puts OPFS before Asyncify.
+- **What a held Blob costs in each mode.** A `BlobSource` of 332,754,357 bytes (6741 pages),
+  Chrome on the 4-core machine, opened and then rendered at page 1, in milliseconds, first
+  run (cold) and second (warm):
+
+  | Mode | Open, cold / warm | Render page 1, cold / warm |
+  |---|---|---|
+  | JSPI | 107 / 5 | 67 / 42 |
+  | Atomics | 128 / 5 | 57 / 41 |
+  | Asyncify | 95 / 7 | 78 / 53 |
+  | OPFS | 659 / 627 | 65 / 55 |
+
+  The worker reads the Blob in place in the three streaming modes, so opening it costs the
+  file's tail and the page's own bytes. OPFS copies the whole file to disk first, which is the
+  difference in the open column. The measurement does not move the automatic order above:
+  the modes are close for one page, and JSPI and Atomics stay first because they start
+  fastest and never copy.
 
 **Web hold registry.** Each web executor keeps a reader map. A kept reader belongs to a group: the
 id of the job that created the handle. A later job on that handle that keeps a source (an
@@ -1089,6 +1194,8 @@ lib/
     │   ├── host_stub.dart                  ← neutral default target (no platform library,
     │   │                                      so pub.dev keeps web supported)
     │   ├── wire_peek.dart                  ← minimal wire reads (op, handle id)
+    │   ├── document_ops.dart               ← which ops write a document file (never empty)
+    │   ├── held_rule.dart                  ← which calls an older version's web files would misread
     │   ├── native/
     │   │   ├── lease.dart                  ← NativeExecutor, NativeLease: the verbs over FFI
     │   │   ├── host.dart                   ← NativeExecutorBooter (part of lease.dart)
@@ -1108,6 +1215,7 @@ lib/
     └── hook/                               ← build and setup support (not consumer API)
         ├── asset_hashes.dart               ← SHA-256 hashes for all release assets
         ├── resolver.dart                   ← ResolveRequest + 5-step waterfall
+        ├── receipt.dart                    ← what a build asked for and which step answered
         ├── wasm_parts.dart                 ← the cut: writeWasmParts, the manifest, the walls
         ├── web_set.dart                    ← setup's web files: staged, switched together, recorded
         ├── asyncify_list.dart              ← the wasm call graph, the Asyncify instrumentation
@@ -1118,12 +1226,12 @@ lib/
 web_assets/                                 ← committed in git (except .wasm, which is too large)
 ├── executor_worker.js                      ← the executor body: reader registry, 4 I/O modes,
 │                                              reset, execute (no routing logic)
-├── pdf_oxide.js                            ← wasm-bindgen glue (committed, paired with .wasm)
-├── pdf_oxide_bg.<n>.wasm                   ← the wasm binary in 16 MiB parts (gitignored; built or
+├── pdf_manipulator_engine.js                            ← wasm-bindgen glue (committed, paired with .wasm)
+├── pdf_manipulator_engine_bg.<n>.wasm                   ← the wasm binary in 16 MiB parts (gitignored; built or
 │                                              downloaded from releases)
-├── pdf_oxide_asyncify_bg.<n>.wasm          ← its Asyncify twin's parts, for apps with `asyncify: true`
+├── pdf_manipulator_engine_asyncify_bg.<n>.wasm          ← its Asyncify twin's parts, for apps with `asyncify: true`
 │                                              (gitignored)
-└── pdf_oxide_manifest.json                 ← the modules, parts and hashes (gitignored)
+└── pdf_manipulator_engine_manifest.json                 ← the modules, parts and hashes (gitignored)
 
 build.json                                  ← single source of truth: crate name, repo,
                                                cargo features, web asset map
@@ -1142,9 +1250,14 @@ tool/                                       ← .sh = orchestration wrappers; .d
 ├── analyze.sh                              ← format + Dart + Rust static analysis
 ├── check_cancel_polls.sh                   ← the loop poll lint (in make test-guards)
 ├── check_whole_buffers.sh                  ← the whole-buffer lint (in make test-guards)
+├── check_test_teardown.sh                  ← the test teardown wall (in make test-guards)
+├── test_teardown.dart                      ← its logic, and the codemod that fixes a failure (`fix`)
 ├── nextest.toml                            ← the Rust suites' leak rule, and on CI the per-test limit
 ├── compile.dart                            ← Rust → native / wasm / per-target / both
 ├── asyncify_list.dart                      ← the Asyncify list of a built wasm, with its counts
+├── release_assets.tsv                      ← what a release ships and the ask each file answers
+├── accept.dart, accept/                    ← a user's build of each target from the pub archive, no Rust
+├── check_receipts.dart, release_table.dart ← the builds' receipts held to the release table
 ├── generate_fixtures.dart                  ← test fixture generator (make fixtures; stamp-protected)
 ├── memprobe/                               ← the memory wall (make test-memory)
 ├── fuelprobe/                              ← the cancel fuel wall (make test-fuel)
@@ -1168,21 +1281,26 @@ vendor/pdf_oxide/src/
 │   ├── binary_codec.rs                     ← wire format parser and encoder
 │   ├── dispatch.rs                         ← every op as a typed function
 │   ├── engine_state.rs                     ← EngineState: the state of one executor (no locks)
-│   ├── caches.rs                           ← EngineCaches: fonts, CMaps and fallback fonts per executor
+│   ├── caches.rs                           ← EngineCaches: fonts, CMaps, font environment and substituted-font report per executor
 │   ├── heap.rs                             ← the counting allocator, heap, KEEP_BYTES
 │   ├── font_budget.rs                      ← byte budgets of the font caches
 │   ├── constants.rs                        ← buffer sizes, host I/O codes
 │   ├── incremental.rs                      ← append-only save: source bytes, then one update section
 │   ├── page_prune.rs                       ← what a full rewrite drops with dropped pages
+│   ├── redact_scrub.rs, redact_fonts.rs    ← what a redaction scrubs beside the content, and where a font puts its glyphs
+│   ├── state_fonts.rs                      ← the font an ExtGState sets, for extraction and redaction
+│   ├── text_elsewhere.rs                   ← which places outside the pages hold text, for the redaction report
 │   ├── positioned_write.rs                 ← CountingWriter, DigestWriter
 │   ├── sanitize_objects.rs                 ← what sanitize strips from every object but the catalog
+│   ├── sanitize_xfa.rs, image_metadata.rs  ← what an XFA layer runs and its metadata, and the metadata inside a JPEG or JPEG 2000 file
+│   ├── stream_cut.rs                       ← a stream read round the parts a sanitize takes out
 │   ├── sign.rs                             ← signing by one appended update section
 │   ├── chunked.rs, render_stream.rs, extract_stream.rs  ← the chunked wire of render and extractImages
 │   ├── images/                             ← image reducer behind reduceImages and compress
 │   │   └── inventory, classify, policy, execute, encode, resample, report, stream, dct, redact_copy
 │   ├── content/                            ← content-stream reading as operators
 │   ├── font_subset/                        ← font subsets (TrueType, CFF)
-│   ├── font_embed/                         ← font embedding: the retrofit of a non-embedded simple font
+│   ├── font_embed/                         ← the bundled faces, and the retrofit of a non-embedded simple font
 │   ├── font_optimizer.rs                   ← Standard 14 unembedding
 │   ├── probe.rs                            ← the out-of-crate door that tool/memprobe runs requests through
 │   ├── cpu_clock.rs                        ← the thread CPU clock every timing proof and guard reads
@@ -1198,7 +1316,7 @@ vendor/pdf_oxide/src/
 │       └── js_writer.rs                    ← Write via host_write_chunk
 │
 ├── cancel.rs                               ← CancelCheck, Stride, cancel::enter and poll (fork-only)
-├── compliance/fonts/                       ← 12 Liberation TTF files (SIL OFL)
+├── compliance/fonts/                       ← 12 Liberation faces and the Dingbats face, brotli-compressed (SIL OFL)
 ├── ffi.rs                                  ← UPSTREAM (never called; patched only where the engine's types force it)
 ├── wasm.rs                                 ← UPSTREAM (never called; patched only where the engine's types force it)
 └── (engine: document.rs, editor/, renderer/, search/, signatures/, ...)
@@ -1239,7 +1357,7 @@ user-facing text (README, pubspec).
    call the SAME core — `compileEngineForTarget` / `compileWasmEngine` in
    `lib/src/hook/engine_compiler.dart` — so the two can't drift. Deps are
    auto-handled there: Rust targets install via `ensureRustTarget`
-   (rustc-probe first, rustup fallback); the aarch64 Linux cross-linker
+   (rustc-probe first, rustup fallback); the Linux linker (zig)
    and the Android NDK auto-install / resolve on CI, error with
    instructions on dev. wasm-bindgen + wasm-opt need no install at all —
    they run as library calls inside the `bindgen_runner` crate,
@@ -1259,7 +1377,7 @@ user-facing text (README, pubspec).
    cargo wrapper is now the same code as the consumer path.
 
 4. **A job runs a row.** The capability model and the row action are
-   whuppi/ci's: [docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v14.0.0/docs/ARCHITECTURE.md), "row,
+   whuppi/ci's: [docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v15.0.1/docs/ARCHITECTURE.md), "row,
    the orchestration contract". This repository has no capability or
    orchestrator of its own.
 
@@ -1288,7 +1406,7 @@ linker, so a wrapper at a 100 % hit rate still rebuilt the expensive step
 every job. The only thing that reuses it is cargo's fingerprint inside
 `target/`, so `target/` is what CI caches. How the caches are keyed, restored
 and saved is the shared rust capability's:
-[actions/capabilities/rust](https://github.com/whuppi/ci/blob/v14.0.0/actions/capabilities/rust/action.yml).
+[actions/capabilities/rust](https://github.com/whuppi/ci/blob/v15.0.1/actions/capabilities/rust/action.yml).
 What this package sets:
 
 | Piece | How |
@@ -1329,7 +1447,7 @@ for, or GitHub refuses the run.
 
 `triage` and `retry` are privileged (fork-triggerable write). The hardening
 lives once in the shared reusables; see [whuppi/ci
-docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v14.0.0/docs/ARCHITECTURE.md), "The repo guard".
+docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v15.0.1/docs/ARCHITECTURE.md), "The repo guard".
 
 ### The rows of checks.yml
 
@@ -1379,7 +1497,7 @@ tool pins.
 |---|---|---|---|
 | Rust targets | `tool/compile.dart`, `hook/build.dart` | Auto-install (safe) | Auto-install (safe) |
 | wasm-bindgen + wasm-opt | `bindgen_runner` (vendor workspace crate) | Built by cargo, Cargo.lock-pinned | Same |
-| gcc-aarch64 cross | `tool/compile.dart` | Auto-install | Error with instructions |
+| zig + cargo-zigbuild (Linux x64 and arm64 libraries against glibc 2.28; the Dart SDK itself needs 2.34 on arm64, measured on Dart 3.14.0) | `tool/zig/install.sh`, run by `tool/compile.dart` | Auto-install | Error with instructions |
 | GTK + ninja | Makefile | Auto-install | Error with instructions |
 | build.json reads | `tool/compile.dart` (Dart), `release.sh` (jq) | build.json | Same |
 
@@ -1417,7 +1535,7 @@ tool pins.
 7. **One charter per battery.** Each battery's header names exactly
    what it alone proves; no two tests prove the same claim.
 8. **Per-test timeouts + O(1) I/O guards always on.** `TestSource`
-   throws on `readAt > 64KB`; `TestSink` on `write > 256KB`. Exceeds
+   throws on `readAt > 1 MiB`; `TestSink` on `write > 256KB`. Exceeds
    a budget → fix the algorithm, never the timeout.
 9. **Tests must be able to fail.** Every assertion answers: "if the
    feature silently did nothing, does this go red?" If not, it is
@@ -1485,6 +1603,7 @@ test/
 │       ├── web_atomics_runner_test.dart
 │       ├── web_asyncify_runner_test.dart
 │       ├── web_auto_mode_test.dart         ← the mode auto-detection picks, with and without COOP/COEP
+│       ├── web_content_policy_test.dart    ← cancel on a page whose content policy blocks blob:
 │       └── web_io_measure_test.dart        ← timing of the sources and modes (skipped unless sized)
 │
 ├── bridge/                         Unit tests (no engine)
@@ -1546,10 +1665,10 @@ state.
 - **`engine_proofs/shared_state.rs`** — every static and thread-local of the
   engine is listed in `shared_state.txt` with its class, and the `executor` class
   holds only the pointer to the installed caches and the allocator's counters.
-- **`tool/audit/sections/pdfa.dart`** (`make test-audit ONLY=pdfa`) — veraPDF, pinned in `tool/versions.env`, judges the conversion of every gate fixture at a1, a2 and a3: an output is marked as PDF/A only when veraPDF passes it, and `validatePdfA` never passes a file veraPDF fails.
+- **`tool/audit/sections/pdfa.dart`** (`make test-audit ONLY=pdfa`) — veraPDF, pinned in `tool/versions.env`, judges the conversion of every gate fixture at a1, a2 and a3: a row either is conformant (marked, and veraPDF passes it) or is refused (the conversion throws and nothing is converted), and `validatePdfA` never passes a file veraPDF fails; `test/ops/platform/native/native_pdfa_contract_battery.dart` holds every `pdfa*` fixture to the same contract at every level.
 - **`tool/audit/sections/forms.dart`** (`make test-audit ONLY=forms`) — qpdf's `acroform` JSON and pdftotext judge reading, filling, flattening, exporting (FDF and XFDF) and removing form fields: names, kinds, values, widgets and the regenerated appearance text.
 - **`tool/audit/sections/text.dart`** (`make test-audit ONLY=text`) — pdftotext judges `text` and `search`: the same words in the same order, and for three words per fixture the same hit count on the same pages.
-- **`tool/audit/sections/images.dart`** (`make test-audit ONLY=images`) — pdfimages and qpdf judge `extractImages` (count, size, bits and decoded pixels against `pdfimages -png`), `reduceImages` (qpdf check, image count, stream sizes) and `pageImages` (count per page).
+- **`tool/audit/sections/images.dart`** (`make test-audit ONLY=images`) — pdfimages and qpdf judge `extractImages` (count, size, bits and decoded pixels against `pdfimages -png`), `reduceImages` (qpdf check, image count, stream sizes) and `pageImages` (count per page against every image `pdfimages -list` shows, through forms too).
 - **`tool/audit/sections/build.dart`** (`make test-audit ONLY=build`) — each builder feature writes one document that qpdf, pdfinfo, pdftotext, pdffonts, pdfimages and qpdf's acroform view judge: page count and sizes, every string in order, every font embedded with a ToUnicode map, every form widget under its name.
 - **`tool/audit/sections/decorate.dart`** (`make test-audit ONLY=decorate`) — stamps, watermark, image stamp, attachments, metadata, crop boxes and rotation, judged per page by pdftotext, pdfimages, pdfdetach and pdfinfo.
 - **`tool/audit/sections/pdfua.dart`** (`make test-audit ONLY=pdfua`) — veraPDF's PDF/UA-1 profile judges every gate fixture, and `validatePdfUa` never passes a file veraPDF fails.
@@ -1580,7 +1699,9 @@ this table summarizes what each patched file carries and why.
 | `source.rs` | Fork-only: `Source` (the reader and the encryption handler behind one lock each), `SourceRead`, `SourceCursor`, `Window`, `Counter` |
 
 | `editor/document_editor.rs` | State accessors, `merge_from_reader()` + shared merge core, zero-clone GC BFS that follows the save's page-prune plan (`host/page_prune.rs`: dropped pages, inner `/Pages` nodes and the dropped pages' own annotations are never written, kept pages are re-parented to the root with their inherited attributes, and destinations, outline items, links, `/OpenAction` and form fields that pointed at a dropped page are removed), `write_full_to_writer(PositionedWrite)` (function-wide streaming offsets), per-save page-ref cache, scoped destructive erase (`erase_regions_destructive`), appearance generation for AP-less annotation types, §12.5.5 appearance placement, `add_page_annotation()`, `all_media_boxes()`, image modifications applied in page space (`rewrite_content_stream_with_image_mods` composes with the enclosing CTM, matching `get_page_images`), `staged_or_source_object()` so the resource walk writes a staged XObject/ExtGState instead of the source copy (the sweep skips ids already written), form field properties reach the saved file (`flush_form_fields_to_modified_objects` writes every dirty wrapper's `/TU`, `/Rect`, `/MaxLen`, `/Q`, `/Ff`, `/MK`, `/BS`, `/DA`, not only `/V`) and `remove_deleted_form_fields_from_acroform` drops removed fields from `/Fields` and `/Annots`, `incremental_refusal()` / `incremental_value_only()` / `incremental_objects()` (what an append can carry, and the objects it appends), and the full-rewrite sweep never copies a source object stream or xref stream, and a full save of a source with no usable `/ID` writes one from the digest of the bytes it wrote |
-| `redaction/sanitize.rs` + `editor/document_editor.rs` | `collect_ref_ids` is crate-visible, and `sanitize_document_cancellable` runs `host/sanitize_objects.rs`'s `sanitize_object` over every object: sanitize strips JavaScript actions, `/AA`, attachments (`/EF`, `/AF`, FileAttachment annotations) and `/Metadata` from every object, not only the catalog |
+| `redaction/sanitize.rs` + `editor/document_editor.rs` | `collect_ref_ids` is crate-visible, and `sanitize_document_cancellable` runs `host/sanitize_objects.rs`'s `sanitize_object` over every object: sanitize strips scripts, other actions, attachments, media annotations and metadata from every object, not only the catalog. The editor keeps what was asked (`sanitized`), so a document merged in later is read clean through its `staged` overlay |
+| `content/graphics_state.rs` + `extractors/text.rs` + `redaction/text_engine.rs` | The text operators and the glyph advance are methods of `GraphicsState`, read by the extractor and the redactor alike, so `q`/`Q`, `gs` and a Type 3 `/FontMatrix` mean the same to both. A rule of text placement goes there, never into one of the two |
+| `fonts/ink.rs` + `fonts/standard_widths.rs` | How far a glyph inks above and below its baseline, from the outlines of its font program, or from Adobe's AFM files for a standard font: the box a redaction tests, and the `ink` of a span. The advances of the standard fonts above ASCII |
 | `extractors/images.rs` | `PdfImageHandle::object_ref()` and `ctm()` — the identity and composed placement the host image reducer groups and measures by; `extract_image_from_xobject` returns a JPEG's file (`jpeg_file`) while `extract_image_from_xobject_at` decodes it from its stream (`decode_dct_stream`, the Adobe CMYK inversion read from the marker segments); the fax arm reads the line decoder; a palette, a CIDToGIDMap and raw samples are read to their declared length; an illegal bit depth declines its image |
 | `api/pdf_builder.rs` | `to_bytes` saves to memory, with no temporary file |
 | `xfa/parser.rs` | Packets are read as XML events from a reader |
@@ -1661,9 +1782,9 @@ Users speak capabilities, never cargo features. Core
 
 | Capability | Gates |
 |---|---|
-| `render` | page rasterization, image re-compression |
+| `render` | page rasterization, image re-compression; carries the 12 Liberation faces (1.9 MB, brotli-compressed) and the ZapfDingbats face (23 KB) a font with no face on the machine is drawn with, and the CJK CID→Unicode tables a CID font the file does not embed is drawn through |
 | `signatures` | signing + verification |
-| `pdfa` | PDF/A validation + conversion; with `render` it carries the 12 Liberation faces the conversion embeds for Helvetica, Times and Courier |
+| `pdfa` | PDF/A validation + conversion; a face of `PdfConfig.fonts` is embedded for a font the file does not embed, and with `render` the bundled faces for Helvetica, Times, Courier and ZapfDingbats |
 | `office` | PDF ↔ DOCX/PPTX/XLSX (gates the office_oxide crate; requires `extract`) |
 | `extract` | text extraction + search + page/document classification (includes the CJK CID→Unicode tables) |
 
@@ -1700,7 +1821,7 @@ The design rules behind that grammar:
 
 | Detector | Status | How |
 |---|---|---|
-| `scan` (default) | stable | dependency-free text scan over the app source (`lib/src/keep/detector.dart`): files importing the package (directly or through a re-export barrel) are searched for capability member names; errs only toward over-keeping. Any unreadable file → full binary + warning (fail closed) |
+| `scan` (default) | stable | dependency-free text scan over the app source (`lib/src/keep/detector.dart`): once any file of the app imports the package, every file is searched for capability member names, and what a capability may need for some files is kept with it; errs toward over-keeping. It cannot see the text a call draws (without `render`, text the standard fonts cannot write needs a face in `PdfConfig.fonts`) or an import that reaches the package only through another package's re-export. Any unreadable file → full binary + warning (fail closed) |
 | `record-use` | EXPERIMENTAL, internal | the SDK's `@RecordUse` recordings, read in the link hook after AOT; dormant until the SDK experiment activates |
 | `compare` | internal | the scan trims; the link hook reports the recorded set for diffing |
 
@@ -1719,7 +1840,7 @@ statics-only limit; the shim absorbs it.
 | record-use trim | prebuilt full binary (debug skips linking) | link hook compiles trimmed |
 
 The scan detector trims debug builds too, on purpose: a too-narrow
-`keep:` surfaces its typed "not enabled in this build" error at the
+`keep:` surfaces its typed error naming the capability at the
 developer's desk, not in release testing. Debug/release parity beats a
 one-time compile.
 
