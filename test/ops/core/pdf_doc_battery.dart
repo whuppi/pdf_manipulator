@@ -670,11 +670,13 @@ void registerDocTests(Pdf Function() createPdf) {
       });
       final bytes = built.takeBytes();
       final doc = await pdf.open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
       final hit = (await doc.search('SECRET')).hits.single;
       await doc.dispose();
 
       final redacted = TestSink();
       final editor = await pdf.edit(PdfInput(src(bytes)));
+      addTearDown(editor.dispose);
       await editor.redact(hit.page, hit.rects);
       await editor.save(redacted);
       await editor.dispose();
@@ -2431,6 +2433,7 @@ Uint8List _taggedDeep(int levels) {
 
 Future<void> _openOnly(Pdf pdf, DataSource source) async {
   final doc = await pdf.open(PdfInput(source));
+  addTearDown(doc.dispose);
   await doc.dispose();
 }
 
