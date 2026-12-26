@@ -1752,6 +1752,7 @@ void registerDocTests(Pdf Function() createPdf) {
 
         Future<int> errors(String before) async {
           final doc = await pdf.open(PdfInput(src(_xfaAndXmp(before: before))));
+          addTearDown(doc.dispose);
           final report = await doc.validatePdfA();
           await doc.dispose();
           return report.errorCount;
@@ -2383,24 +2384,23 @@ final _calls = <String, Future<void> Function(Pdf, DataSource Function())>{
 };
 
 /// [_calls], and the reads of the outline and the form.
-final _readingCalls =
-    <String, Future<void> Function(Pdf, DataSource Function())>{
-      ..._calls,
-      'bookmarkRanges': (pdf, source) => _onDoc(pdf, source(), (doc) async {
-        try {
-          await doc.bookmarkRanges();
-        } on PdfEngineFailed catch (e) {
-          // These files have no outline to split at, which the call says by failing.
-          if (!e.message.contains('bookmark')) rethrow;
-        }
-      }),
-      'annotations': (pdf, source) => _onDoc(pdf, source(), (doc) async {
-        await doc.annotations(0);
-      }),
-      'formFields': (pdf, source) => _onDoc(pdf, source(), (doc) async {
-        await doc.formFields();
-      }),
-    };
+final _readingCalls = <String, Future<void> Function(Pdf, DataSource Function())>{
+  ..._calls,
+  'bookmarkRanges': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+    try {
+      await doc.bookmarkRanges();
+    } on PdfEngineFailed catch (e) {
+      // These files have no outline to split at, which the call says by failing.
+      if (!e.message.contains('bookmark')) rethrow;
+    }
+  }),
+  'annotations': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+    await doc.annotations(0);
+  }),
+  'formFields': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+    await doc.formFields();
+  }),
+};
 
 /// A one-page file that names object 9, which it holds nowhere: the table
 /// leaves the number out, or lists it at offset 0 when [listed].
@@ -2442,6 +2442,7 @@ Future<void> _onDoc(
   Future<void> Function(PdfDocument) run,
 ) async {
   final doc = await pdf.open(PdfInput(source));
+  addTearDown(doc.dispose);
   try {
     await run(doc);
   } finally {
@@ -2511,11 +2512,13 @@ Uint8List _xfaAndXmp({required String before}) {
 
 Future<void> _openOnly(Pdf pdf, DataSource source) async {
   final doc = await pdf.open(PdfInput(source));
+  addTearDown(doc.dispose);
   await doc.dispose();
 }
 
 Future<void> _renderFirst(Pdf pdf, DataSource source) async {
   final doc = await pdf.open(PdfInput(source));
+  addTearDown(doc.dispose);
   try {
     await doc.bitmap(0, size: const PdfRenderSize.dpi(36));
   } finally {
@@ -2525,6 +2528,7 @@ Future<void> _renderFirst(Pdf pdf, DataSource source) async {
 
 Future<void> _extractImages(Pdf pdf, DataSource source) async {
   final doc = await pdf.open(PdfInput(source));
+  addTearDown(doc.dispose);
   try {
     await extractedImages(doc, pages: const PdfPages.all());
   } finally {

@@ -1,6 +1,8 @@
 // The resolver puts a binary into an app. A release asset is used only when it
 // matches the pinned hash, on every path: the download, and the file a
 // download left behind.
+//
+// io-exempt: the resolver reads and writes files, and downloads from a server.
 
 import 'dart:convert';
 import 'dart:io';
