@@ -1,10 +1,11 @@
 # Changelog
 
-The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANGELOG_STANDARD.md
+The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANGELOG_STANDARD.md
 
 <!-- Add new versions below, newest first. -->
 
 ## 7.0.0
+<!-- release: hold: not yet started -->
 
 7.0.0 changes what a few calls mean: a search reads plain text, fonts come from the `Pdf` configuration, and a signature check answers a status. It also fixes a small file that froze `open`, forged signed files that were reported valid, deleted content that was read and saved again, a crash on quit and sideways photos. iOS builds need no Rust, and Linux needs glibc 2.28. Migrating from 6.0.9: the [migration guide](https://github.com/whuppi/pdf_manipulator/blob/dev/docs/MIGRATION.md#from-609-to-700) has the before and after code for every breaking change below.
 
@@ -56,7 +57,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed `flattenForms` and `flattenAnnotations` to throw `PdfUnsupported` for a merged page that holds something to draw, where they left it; [migration](https://github.com/whuppi/pdf_manipulator/blob/dev/docs/MIGRATION.md#a-flatten-of-a-merged-page)
 - Changed builder text with an emoji joined by U+200D, such as a family, to throw `PdfUnsupported`, since it needs shaping
 - Changed `render` to clip an annotation's appearance to its `/BBox`, as other readers do, so ink drawn outside its box no longer shows, and a stamp's border stays inside its bounds
-- Changed how a file that marks an object free is read: the object is null even when its bytes are still there, so a table that wrongly marks a live object free shows it blank
+- Changed how a file that marks an object free is read: the object is null even when its bytes are still there, so a wrong free mark shows it blank, except in a table of 21-byte entries, where free marks are not believed, as other readers read it
 - Changed `convertToPdfA` to draw a form field that has no appearance with `PdfConfig.fonts`, and to throw `PdfFontMissing` when they hold no face for its font
 - Changed `convertToPdfA` to convert an unembedded Arial, Helvetica, Times or Courier of a weight the bundled faces lack, such as Arial-Black, using the widths the file states
 - Changed `convertToPdfA` to work at level `a1`, saving PDF 1.4; a file with transparency or a JPEG 2000 image is refused
@@ -69,7 +70,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed the web engine to download at `ensureInitialized()` or the first operation, where constructing a `Pdf` downloaded it
 - Changed the web engine to read a Blob or a file in windows of up to 1 MiB, where it read 64 KiB, so large merges run faster
 - Changed the first operation of a `Pdf` on a page whose Content-Security-Policy blocks `blob:` to throw `PdfUnsupported`, where every job ended as cancelled: add `connect-src blob:`
-- Changed the package download to 13 MB, from 24 MB: the vendored engines ship without their tests, docs and language bindings
+- Changed the package download to 13 MB, from 23 MB: the vendored engines ship without their tests, docs and language bindings
 - Changed the release to hold no Android x86 library, which no supported Flutter can ask for
 - Changed the oldest stated release to Flutter 3.38 with Dart 3.10, with lower minimums for `hooks`, `code_assets`, `ffi`, `package_config` and `web`; use Flutter 3.38.1 or newer
 - Changed the download of a release file to stop past 512 MiB or 15 minutes an attempt, and to refuse a redirect off https
@@ -102,7 +103,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed an XFA form or XMP metadata that follows a stray closing tag not being read
 - Fixed a valid PDF being refused or read with wrong bytes, rarely, on ARM devices
 - Fixed a name with a non-ASCII byte, such as a font named with é, changing in every full save, merge and conversion
-- Fixed `keep: auto` dropping what an app calls, such as office conversion, `bitmap` and `text`; it cannot see the text you draw, so keep `render` for Greek, and it cannot see an import that comes only through another package
+- Fixed `keep: auto` dropping what an app calls, such as office conversion, `bitmap` and `text`; it cannot see the text you draw, so for text Helvetica cannot write keep `render` or give a face that has it in `PdfFonts.fallbacks`, and it cannot see an import that comes only through another package
 - Fixed a trimmed build answering `signatures()` with an empty list, or `reduceImages` with an empty report; both now throw
 - Fixed a `Pdf` losing its fonts after a worker failed to start
 - Fixed reading and saving a document with thousands of pages under one node of its page tree taking far too long
