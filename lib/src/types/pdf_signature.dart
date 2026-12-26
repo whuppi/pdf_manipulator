@@ -73,12 +73,12 @@ enum PdfUpdatesAfterSigning implements PdfWire {
   /// or not. A drawn one can cover what the page showed.
   signatures('signatures'),
 
-  /// Form field values, with what a viewer redraws for them. The engine does
-  /// not tell these apart yet: it answers [other].
+  /// Form field values, with what a viewer redraws for them. 7.0.0 reports such
+  /// a change as [other]; this value is returned from a later release.
   formFilling('formFilling'),
 
-  /// Annotations added, changed or removed. The engine does not tell these
-  /// apart yet: it answers [other].
+  /// Annotations added, changed or removed. 7.0.0 reports such a change as
+  /// [other]; this value is returned from a later release.
   annotations('annotations'),
 
   /// Something not recognized as one of the kinds above, so the pages may not
