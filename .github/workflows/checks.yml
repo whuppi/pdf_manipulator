@@ -53,7 +53,7 @@ jobs:
         with:
           persist-credentials: false
       - id: decide
-        uses: whuppi/ci/actions/plan@v15.0.1
+        uses: whuppi/ci/actions/plan@v15.0.2
         with:
           event: ${{ github.event_name }}
           action: ${{ github.event.action }}
@@ -82,7 +82,7 @@ jobs:
     name: "static: Pull request checks"
     permissions:
       contents: read  # the reusable jobs only check out and lint
-    uses: whuppi/ci/.github/workflows/pr-checks.yml@v15.0.1
+    uses: whuppi/ci/.github/workflows/pr-checks.yml@v15.0.2
 
   pins:
     name: "static: Pin availability"
@@ -125,7 +125,7 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - name: Run the row
-        uses: whuppi/ci/actions/row@v15.0.1
+        uses: whuppi/ci/actions/row@v15.0.2
         with:
           row: ${{ toJSON(matrix) }}
           # Only a push to dev writes caches: a pull request reads the archives of its
@@ -222,7 +222,7 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - name: Run the row
-        uses: whuppi/ci/actions/row@v15.0.1
+        uses: whuppi/ci/actions/row@v15.0.2
         with:
           row: ${{ toJSON(matrix) }}
           # Only a push to dev writes caches: a pull request reads the archives of its
@@ -278,7 +278,7 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - name: Run the row
-        uses: whuppi/ci/actions/row@v15.0.1
+        uses: whuppi/ci/actions/row@v15.0.2
         with:
           row: ${{ toJSON(matrix) }}
           # Only a push to dev writes caches: a pull request reads the archives of its
@@ -341,7 +341,7 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - name: Run the row
-        uses: whuppi/ci/actions/row@v15.0.1
+        uses: whuppi/ci/actions/row@v15.0.2
         with:
           row: ${{ toJSON(matrix) }}
           # Only a push to dev writes caches: a pull request reads the archives of its
@@ -385,7 +385,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Judge the needed jobs
-        uses: whuppi/ci/actions/gate@v15.0.1
+        uses: whuppi/ci/actions/gate@v15.0.2
         with:
           needs: ${{ toJSON(needs) }}
           jobs: ${{ needs.plan.outputs.jobs }}

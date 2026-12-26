@@ -1377,7 +1377,7 @@ user-facing text (README, pubspec).
    cargo wrapper is now the same code as the consumer path.
 
 4. **A job runs a row.** The capability model and the row action are
-   whuppi/ci's: [docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v15.0.1/docs/ARCHITECTURE.md), "row,
+   whuppi/ci's: [docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v15.0.2/docs/ARCHITECTURE.md), "row,
    the orchestration contract". This repository has no capability or
    orchestrator of its own.
 
@@ -1406,7 +1406,7 @@ linker, so a wrapper at a 100 % hit rate still rebuilt the expensive step
 every job. The only thing that reuses it is cargo's fingerprint inside
 `target/`, so `target/` is what CI caches. How the caches are keyed, restored
 and saved is the shared rust capability's:
-[actions/capabilities/rust](https://github.com/whuppi/ci/blob/v15.0.1/actions/capabilities/rust/action.yml).
+[actions/capabilities/rust](https://github.com/whuppi/ci/blob/v15.0.2/actions/capabilities/rust/action.yml).
 What this package sets:
 
 | Piece | How |
@@ -1447,7 +1447,7 @@ for, or GitHub refuses the run.
 
 `triage` and `retry` are privileged (fork-triggerable write). The hardening
 lives once in the shared reusables; see [whuppi/ci
-docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v15.0.1/docs/ARCHITECTURE.md), "The repo guard".
+docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v15.0.2/docs/ARCHITECTURE.md), "The repo guard".
 
 ### The rows of checks.yml
 
