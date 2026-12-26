@@ -153,7 +153,8 @@ void main() {
       reason: 'unsigned fixture — a phantom signature is worse '
           'than none',
     );
-    expect(await doc.verifySignatures(), isFalse);
+    // Null is the answer for a file with no signature.
+    expect(await doc.verifySignatures(), isNull);
     await doc.dispose();
   });
 
