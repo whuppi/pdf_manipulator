@@ -23,6 +23,7 @@ import '../../fixtures/third_party/tp_encrypted.dart';
 import '../../fixtures/third_party/tp_encrypted_legacy.dart';
 import '../../harness/extract_images.dart';
 import '../../harness/extract_text.dart';
+import '../../harness/forged_signature.dart';
 import '../../harness/render_pages.dart';
 import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
@@ -2130,6 +2131,45 @@ void registerDocTests(Pdf Function() createPdf) {
       addTearDown(doc.dispose);
       expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
       await doc.dispose();
+    }, timeout: t(1));
+
+    test('a forgery whose signed bytes still match is invalid', () async {
+      final pdf = createPdf();
+      final signed = await signWith(
+        pdf,
+        const PdfSigningCredentials.pem(testCertPem, testKeyPem),
+      );
+      final forgeries = {
+        'the gap holds more than /Contents': forgeSignature(signed),
+        'the gap starts after its <': forgeSignature(signed, moved: 3),
+        'the gap starts before its <': forgeSignature(signed, moved: -3),
+        'the gap holds no /Contents': forgeSignature(
+          signed,
+          keepContents: false,
+        ),
+        'the first range starts past byte 0': forgeSignature(
+          signed,
+          prefix: true,
+        ),
+      };
+      for (final MapEntry(key: name, value: forged) in forgeries.entries) {
+        final doc = await pdf.open(PdfInput(src(forged)));
+        addTearDown(doc.dispose);
+        expect(
+          await extractTextToString(doc),
+          contains(forgedText),
+          reason: '$name: the file must open and show the forged page',
+        );
+        expect(
+          await doc.verifySignatures(),
+          PdfDocumentSignatureStatus.invalid,
+          reason: name,
+        );
+        final signature = (await doc.signatures()).single;
+        expect(signature.status, PdfSignatureStatus.invalid, reason: name);
+        expect(signature.coversWholeDocument, isFalse, reason: name);
+        await doc.dispose();
+      }
     }, timeout: t(1));
   });
 }
