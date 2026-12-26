@@ -96,6 +96,7 @@ abstract class PdfBridge {
     DataSource document,
     DataSink output, {
     required PdfOfficeFormat format,
+    CancelHook? scope,
   });
 
   // ── Editor handle ──

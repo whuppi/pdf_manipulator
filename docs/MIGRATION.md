@@ -641,6 +641,25 @@ try {
 }
 ```
 
+**`PdfFile`, `PdfInput.owning`** — An input that cannot open, such as a file that is missing, threw its error as it was in every call. It is now the `cause` of a `PdfIoFailed`, and so is what an input throws as it closes and what a source's `length` throws.
+
+Before:
+```dart
+try {
+  await pdf.info(PdfFile(File(path)));
+} on FileSystemException catch (e) {
+  print(e);
+}
+```
+After:
+```dart
+try {
+  await pdf.info(PdfFile(File(path)));
+} on PdfIoFailed catch (e) {
+  print(e.cause);
+}
+```
+
 ### A page builder you keep
 
 **`PdfPageBuilder`** — A page builder writes its own page. Once the next page is added, a call on an earlier one throws `StateError`, where it wrote onto the page that was added last.

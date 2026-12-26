@@ -134,11 +134,11 @@ PdfTask<void> _compress(
       (editor, ownHook) async {
         await ownHook.guard(editor.reduceImages(images));
         const save = PdfSave.full(mergeDuplicates: true, pruneResources: true);
-        if (source.length <= _compressInMemoryLimit) {
+        if (sourceLength(source) <= _compressInMemoryLimit) {
           final result = MemorySink();
           await ownHook.guard(editor.save(result, save: save));
           final bytes = result.takeBytes();
-          if (bytes.length < source.length) {
+          if (bytes.length < sourceLength(source)) {
             for (var at = 0; at < bytes.length; at += _compressChunk) {
               final end = min(at + _compressChunk, bytes.length);
               await callingHost(
@@ -152,7 +152,7 @@ PdfTask<void> _compress(
           final size = await ownHook.guard(
             editor._handle.measureSave(save: save),
           );
-          if (size < source.length) {
+          if (size < sourceLength(source)) {
             await ownHook.guard(editor.save(output, save: save));
           } else {
             await _copyUnchanged(source, output);
@@ -172,11 +172,11 @@ const _compressInMemoryLimit = 4 * 1024 * 1024;
 const _compressChunk = 64 * 1024;
 
 Future<void> _copyUnchanged(DataSource source, DataSink output) async {
-  for (var at = 0; at < source.length;) {
+  for (var at = 0; at < sourceLength(source);) {
     final chunk = await readExactly(
       source,
       at,
-      min(_compressChunk, source.length - at),
+      min(_compressChunk, sourceLength(source) - at),
     );
     await callingHost(() => output.write(chunk));
     at += chunk.length;

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:meta/meta.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
+import 'package:pdf_manipulator/src/types/host_failure.dart';
 
 /// A PDF to open: where its bytes come from and the password that unlocks
 /// them. Every door that opens a PDF takes one, and nothing else names a
@@ -24,7 +25,9 @@ base class PdfInput {
 
   /// Opens the PDF [open] returns, with [password] when it is encrypted. The
   /// job calls [open] when it needs the source and closes the source it
-  /// returns when the job is done with it, on success, error and cancel.
+  /// returns when the job is done with it, on success, error and cancel. What
+  /// [open] or that close throws ends the call with `PdfIoFailed`, which
+  /// carries it as its `cause`; a `PdfError` is thrown as it is.
   const PdfInput.owning(FutureOr<DataSource> Function() open, {this.password})
     : _source = null,
       _open = open;
@@ -41,7 +44,7 @@ base class PdfInput {
   Future<OpenedPdfInput> get opened async {
     final open = _open;
     if (open == null) return OpenedPdfInput._(_source!, password, null);
-    final source = await open();
+    final source = await callingHost(open);
     return OpenedPdfInput._(source, password, source.close);
   }
 
@@ -80,6 +83,6 @@ final class OpenedPdfInput {
   Future<void> close() async {
     final close = _close;
     _close = null;
-    if (close != null) await close();
+    if (close != null) await callingHost(close);
   }
 }
