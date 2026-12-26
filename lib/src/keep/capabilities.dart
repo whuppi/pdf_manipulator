@@ -23,19 +23,29 @@ enum PdfCapability {
   /// PDF/A validation and conversion. The conversion embeds a face of
   /// `PdfConfig.fonts` for a font the file does not embed. With [render] also
   /// kept, it has the bundled substitutes for Helvetica, Times and Courier too.
-  pdfa('pdfa', 'pdfa'),
+  pdfa('pdfa', 'pdfa', mayNeed: {PdfCapability.render}),
 
   /// PDF ↔ office conversion (DOCX / PPTX / XLSX, both directions).
   /// Converting a PDF to office extracts its content first, so this
   /// capability requires [extract] — keep-lists expand it automatically.
-  office('office', 'office', requires: {PdfCapability.extract}),
+  office(
+    'office',
+    'office',
+    requires: {PdfCapability.extract},
+    mayNeed: {PdfCapability.render},
+  ),
 
   /// Text extraction and everything built on it: plain/markdown/HTML
   /// extraction, search, page/document classification (includes the CJK
   /// CID→Unicode tables).
   extract('extract', 'extract');
 
-  const PdfCapability(this.wire, this.cargoFeature, {this.requires = const {}});
+  const PdfCapability(
+    this.wire,
+    this.cargoFeature, {
+    this.requires = const {},
+    this.mayNeed = const {},
+  });
 
   /// The name used in `keep: [...]`.
   final String wire;
@@ -48,6 +58,18 @@ enum PdfCapability {
   /// Must mirror the engine's cargo feature dependencies (a parity test
   /// reads the engine manifest and fails on drift).
   final Set<PdfCapability> requires;
+
+  /// What some files make this capability call for: a picture that only
+  /// [render] decodes, or an appearance it draws. `keep: auto` keeps these;
+  /// a `keep:` list does not, so the engine's message names what to add.
+  final Set<PdfCapability> mayNeed;
+
+  /// What `keep: auto` keeps for the capabilities an app reaches: them, and
+  /// what each may need for some files.
+  static Set<PdfCapability> underAuto(Set<PdfCapability> reached) => {
+    ...reached,
+    for (final c in expandRequires(reached)) ...c.mayNeed,
+  };
 
   /// [set] closed over [requires], transitively — `{office}` becomes
   /// `{office, extract}`.
@@ -63,8 +85,9 @@ enum PdfCapability {
   }
 
   /// Public API members whose reachability implies this capability.
-  /// Consumed by the detector. Verified against the engine's cfg gates —
-  /// update BOTH together.
+  /// Consumed by the detector. It must equal the `KeepRecord.op` calls in the
+  /// members themselves, which a guard in `test/keep/` holds; the calls are
+  /// verified against the engine's cfg gates.
   ///
   /// Key shapes document the API surface: `Class.member` for class
   /// members, bare names for extension and one-shot members. The text
@@ -73,6 +96,8 @@ enum PdfCapability {
   /// readers and for the README drift guard, not for lookup precision.
   static const Map<String, PdfCapability> apiMembers = {
     'PdfDocument.render': PdfCapability.render,
+    'PdfDocument.bitmap': PdfCapability.render,
+    'PdfDocument.extractImages': PdfCapability.render,
     'PdfEdits.reduceImages': PdfCapability.render,
     'compress': PdfCapability.render,
     'PdfEdits.redact': PdfCapability.render,
@@ -90,6 +115,7 @@ enum PdfCapability {
     'Pdf.convertFromOffice': PdfCapability.office,
     'convertFromOffice': PdfCapability.office,
     'PdfDocument.extractText': PdfCapability.extract,
+    'PdfDocument.text': PdfCapability.extract,
     'PdfDocument.search': PdfCapability.extract,
     'PdfDocument.classifyPages': PdfCapability.extract,
     'PdfDocument.classifyDocument': PdfCapability.extract,

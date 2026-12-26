@@ -1821,7 +1821,7 @@ The design rules behind that grammar:
 
 | Detector | Status | How |
 |---|---|---|
-| `scan` (default) | stable | dependency-free text scan over the app source (`lib/src/keep/detector.dart`): files importing the package (directly or through a re-export barrel) are searched for capability member names; errs only toward over-keeping. Any unreadable file → full binary + warning (fail closed) |
+| `scan` (default) | stable | dependency-free text scan over the app source (`lib/src/keep/detector.dart`): once any file of the app imports the package, every file is searched for capability member names, and what a capability may need for some files is kept with it; errs toward over-keeping. It cannot see the text a call draws (without `render`, text the standard fonts cannot write needs a face in `PdfConfig.fonts`) or an import that reaches the package only through another package's re-export. Any unreadable file → full binary + warning (fail closed) |
 | `record-use` | EXPERIMENTAL, internal | the SDK's `@RecordUse` recordings, read in the link hook after AOT; dormant until the SDK experiment activates |
 | `compare` | internal | the scan trims; the link hook reports the recorded set for diffing |
 
@@ -1840,7 +1840,7 @@ statics-only limit; the shim absorbs it.
 | record-use trim | prebuilt full binary (debug skips linking) | link hook compiles trimmed |
 
 The scan detector trims debug builds too, on purpose: a too-narrow
-`keep:` surfaces its typed "not enabled in this build" error at the
+`keep:` surfaces its typed error naming the capability at the
 developer's desk, not in release testing. Debug/release parity beats a
 one-time compile.
 

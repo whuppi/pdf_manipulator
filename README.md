@@ -783,7 +783,7 @@ A mistake in your own code is not a `PdfError`: an empty page list, an empty `me
 
 pdf_manipulator's engine is its own Rust core ([source](https://github.com/whuppi/pdf_oxide)). It builds on PDFOxide and other open-source projects, compiled for each platform and run off the main thread.
 
-The default binary carries every capability. If your app only uses some of them, tell the build which capabilities to `keep` and it deletes the rest at compile time. It follows the same safety rule as Dart's own tree shaking: when the build cannot prove that your app skips something, it keeps it. The worst case is a slightly bigger binary — never a missing feature.
+The default binary carries every capability. If your app only uses some of them, tell the build which capabilities to `keep` and it deletes the rest at compile time. With `keep: auto`, the build never drops a capability that a call in your app names or may need for some file, when your app imports this package itself: the worst case is a bigger binary. What it cannot know is the text you draw, which is data and not a call ([below](#the-engine-binary)).
 
 Two knobs decide the size — **`keep`** (which capabilities go in) and **`build`** (`speed`, the default, or `size` for denser code, no features lost). Each row is one engine you can build; the columns are the two platforms:
 
@@ -823,7 +823,7 @@ hooks:
       keep: auto              # a source scan decides what to keep
 ```
 
-The scan reads your app's own `lib/` and `bin/`. Keeping source somewhere else? Point it there — paths are relative to your app, and they add to `lib/` and `bin/` rather than replacing them:
+The scan matches a method's name as a word, so a common name such as `text` keeps `extract` when any file of an app that imports this package uses that word. Matching by word costs size only: it never drops a feature. Once any `.dart` file of your app's `lib/` or `bin/` (or of a `scan-dirs` folder) imports this package, it reads every `.dart` file in them, and keeps what a call may need for some files. Keeping source somewhere else? Point it there — paths are relative to your app, and they add to `lib/` and `bin/` rather than replacing them:
 
 ```yaml
       keep: auto
@@ -832,7 +832,9 @@ The scan reads your app's own `lib/` and `bin/`. Keeping source somewhere else? 
 
 In a [pub workspace](https://dart.dev/tools/pub/workspaces) the scan cannot tell which member is being built, so `keep: auto` keeps the full engine unless `scan-dirs` names your code. Name every member that calls this package, as paths relative to the workspace `pubspec.yaml`: what only a member you leave out calls is trimmed away.
 
-The one thing no scan can see is a call made *inside* a package you depend on. If that's your case, name those capabilities yourself with the manual form below — `keep:` takes one value, so it is `auto` or an explicit set, not both.
+No scan can see a call made *inside* a package you depend on. If that's your case, name those capabilities yourself with the manual form below — `keep:` takes one value, so it is `auto` or an explicit set, not both. The same goes for an app that imports this package only through another package that re-exports it: the scan sees no import and keeps nothing.
+
+The text you draw is data, not a call, so no scan can know it. Without `render` the engine has no bundled faces, so Greek, Cyrillic and the other characters the bundled sans covers throw `PdfFontMissing` in a page you build, a watermark or a flattened form value. Keep `render`, or give a face that has them in `PdfConfig.fonts`, as one of its `fallbacks`.
 
 Prefer to say it yourself? The manual form keeps exactly these capabilities (plus the always-included core — parse, write, edit, forms, build):
 
@@ -892,7 +894,7 @@ dart run pdf_manipulator:setup
 <details>
 <summary><b>🧩 how keep works</b></summary>
 
-- `auto` reads your app's code and keeps every capability it can reach. If any file can't be analyzed, you get the full binary and a warning — it never guesses.
+- `auto` reads your app's code and never drops a capability that a call in it names or may need for some file, when the app imports this package itself; the worst case is a bigger binary. It cannot know what your text holds (above). If any file can't be read, you get the full binary and a warning.
 - The custom engine compiles once and is cached — later builds reuse it.
 - Call something you left out and you get a clear error saying what to add to `keep:`. No crashes, no silent misbehavior. Text that only a left-out bundled face draws is the exception: it throws `PdfFontMissing`, which names no capability.
 - A typo in `keep:` fails the build and prints the valid options.
