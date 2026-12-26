@@ -103,8 +103,35 @@ final class PdfAFix {
   String toString() => 'PdfAFix(${kind.wire}: $description)';
 }
 
+/// A font the file only named, embedded as a substitute face whose glyphs were
+/// scaled sideways to the widths the file states, so every line stays where it
+/// was. The substitute's letter shapes are not the named font's: a narrow or a
+/// black name is drawn with the upright or the bold face of its family,
+/// squeezed or widened.
+@immutable
+final class PdfAFontSubstitution {
+  /// Creates a substitution.
+  const PdfAFontSubstitution({required this.font, required this.face});
+
+  /// The font's name, as the file has it.
+  final String font;
+
+  /// The PostScript name of the substitute face.
+  final String face;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PdfAFontSubstitution && other.font == font && other.face == face;
+
+  @override
+  int get hashCode => Object.hash(font, face);
+
+  @override
+  String toString() => 'PdfAFontSubstitution($font: $face)';
+}
+
 /// What `convertToPdfA` did to a file it now claims as PDF/A: the [level]
-/// claimed and every fix made, in order.
+/// claimed, every fix made, in order, and the fonts it drew with a substitute.
 ///
 /// A conversion that cannot claim its file throws `PdfAConversionRefused`, or
 /// `PdfFontMissing` or `PdfFontNotEmbeddable` for a font, and changes nothing,
@@ -113,7 +140,15 @@ final class PdfAFix {
 @immutable
 final class PdfAConversionReport {
   /// Creates a report.
-  const PdfAConversionReport({required this.level, required this.fixes});
+  const PdfAConversionReport({
+    required this.level,
+    required this.fixes,
+    this.fontSubstitutions = const [],
+  });
+
+  /// The fonts embedded with a substitute whose glyphs were scaled to the
+  /// file's widths. Empty when every font had a face of its own name and widths.
+  final List<PdfAFontSubstitution> fontSubstitutions;
 
   /// The PDF/A level the file claims.
   final PdfALevel level;
@@ -130,13 +165,19 @@ final class PdfAConversionReport {
       other is PdfAConversionReport &&
       other.level == level &&
       other.fixes.length == fixes.length &&
+      other.fontSubstitutions.length == fontSubstitutions.length &&
       [
         for (var i = 0; i < fixes.length; i++) other.fixes[i] == fixes[i],
+        for (var i = 0; i < fontSubstitutions.length; i++)
+          other.fontSubstitutions[i] == fontSubstitutions[i],
       ].every((same) => same);
 
   @override
-  int get hashCode => Object.hash(level, fixes.length);
+  int get hashCode =>
+      Object.hash(level, fixes.length, fontSubstitutions.length);
 
   @override
-  String toString() => 'PdfAConversionReport(${level.wire}, $fixCount fixes)';
+  String toString() =>
+      'PdfAConversionReport(${level.wire}, $fixCount fixes, '
+      '${fontSubstitutions.length} font substitutions)';
 }

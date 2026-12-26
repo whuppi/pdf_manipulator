@@ -273,7 +273,7 @@ for (final page in pages) {
 
 **`convertToPdfA`** — A conversion that leaves a problem it cannot fix throws `PdfAConversionRefused`, with the problems in `issues`, and one that needs a face for a font the file does not embed throws `PdfFontMissing`, with the font in `query`. Before, it returned and the file stayed unmarked, so a caller learned that only by validating it. The editor stands as it was after either, so nothing partial is saved.
 
-A conversion either claims its file or throws. What it returns, where it returned nothing, is a `PdfAConversionReport`: the `level` the file now claims and each `PdfAFix`, with its kind, a sentence and the `clauses` of ISO 19005 that the problems it cleared broke. Code that ignored the result needs no change.
+A conversion either claims its file or throws. What it returns, where it returned nothing, is a `PdfAConversionReport`: the `level` the file now claims and each `PdfAFix`, with its kind, a sentence and the `clauses` of ISO 19005 that the problems it cleared broke. Code that ignored the result needs no change. One case converts with a substitute rather than asking for a face: an Arial, Helvetica, Times or Courier in a weight or width the bundled faces lack (Helvetica-Narrow, Arial-Black), whose widths the file states, has the nearest face scaled to them, and `report.fontSubstitutions` names each such font and the face; read it when the letter shapes matter, or add the family to `PdfConfig.fonts`.
 
 Before:
 ```dart

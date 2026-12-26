@@ -3061,6 +3061,39 @@ void registerEditorTests(Pdf Function() createPdf) {
       timeout: t(1),
     );
 
+    test(
+      'convertToPdfA names each substituted font, and refuses a font of no bundled family',
+      () async {
+        final pdf = createPdf();
+        for (final (bytes, name) in [
+          (narrowFontPdf, 'Helvetica-Narrow'),
+          (lightFontPdf, 'Helvetica-Light'),
+          (blackFontPdf, 'Arial-Black'),
+        ]) {
+          final editor = await pdf.edit(PdfInput(src(bytes)));
+          addTearDown(editor.dispose);
+          final report = await editor.convertToPdfA();
+          expect(report.fontSubstitutions.single.font, name);
+          expect(report.fontSubstitutions.single.face, contains('Liberation'));
+          await editor.dispose();
+        }
+        final editor = await pdf.edit(PdfInput(src(unknownFontPdf)));
+        addTearDown(editor.dispose);
+        await expectLater(
+          editor.convertToPdfA(),
+          throwsA(
+            isA<PdfFontMissing>().having(
+              (e) => e.query.fontName,
+              'fontName',
+              'Garamond',
+            ),
+          ),
+        );
+        await editor.dispose();
+      },
+      timeout: t(1),
+    );
+
     test('a converted Helvetica page draws its text', () async {
       final pdf = createPdf();
       final doc = await pdf.open(

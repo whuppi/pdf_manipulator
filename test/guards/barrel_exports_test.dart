@@ -131,6 +131,7 @@ const _pdfManipulator = <String>[
   'PdfAConversionReport',
   'PdfAFix',
   'PdfAFixKind',
+  'PdfAFontSubstitution',
   // src/types/pdf_page_info.dart
   'PdfPageInfo',
   // src/types/pdf_page_size.dart

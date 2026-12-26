@@ -96,3 +96,15 @@ appearancePatternPdf	a3	conformant	65536
 appearanceType3Pdf	a1	conformant	65536
 appearanceType3Pdf	a2	conformant	65536
 appearanceType3Pdf	a3	conformant	65536
+narrowFontPdf	a1	conformant	65536
+narrowFontPdf	a2	conformant	65536
+narrowFontPdf	a3	conformant	65536
+lightFontPdf	a1	conformant	65536
+lightFontPdf	a2	conformant	65536
+lightFontPdf	a3	conformant	65536
+blackFontPdf	a1	conformant	65536
+blackFontPdf	a2	conformant	65536
+blackFontPdf	a3	conformant	65536
+unknownFontPdf	a1	refused	65536
+unknownFontPdf	a2	refused	65536
+unknownFontPdf	a3	refused	65536

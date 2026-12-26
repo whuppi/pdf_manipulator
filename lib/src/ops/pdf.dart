@@ -462,7 +462,9 @@ class Pdf {
     );
   }
 
-  /// Converts the Office [document] of the given [format] into a PDF.
+  /// Converts the Office [document] of the given [format] into a PDF. A
+  /// character no font of the instance has a glyph for, after the document's
+  /// own, throws [PdfFontMissing] and writes nothing.
   PdfTask<void> convertFromOffice(
     DataSource document,
     DataSink output, {

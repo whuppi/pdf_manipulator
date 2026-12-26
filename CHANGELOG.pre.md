@@ -47,6 +47,8 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed the first operation of a `Pdf` on a page whose Content-Security-Policy blocks `blob:` to throw `PdfUnsupported`, where every job ended as cancelled: add `connect-src blob:`, or send the COOP and COEP headers
 - Changed the first text value set on each form field of a session to stop reading every field of the form, so filling thousands of text fields takes time in proportion to what you fill
 - Changed flattening a form of thousands of fields to take time in proportion to its fields, where it grew with their square
+- Changed `render` to clip an annotation's appearance to its `/BBox`, as the standard and other readers do, so ink an annotation draws outside its box no longer shows; a stamp's border and label now stay inside its bounds, where half the border was lost on flatten
+- Changed `convertToPdfA` to convert an unembedded Arial, Helvetica, Times or Courier in a weight or width the bundled faces lack (Helvetica-Narrow, Arial-Black), when the file states its widths: the nearest face is scaled to them, and `PdfAConversionReport.fontSubstitutions` names it; a font of any other family still throws `PdfFontMissing`
 - Changed `convertToPdfA` to read a document's fonts once, where it walked every page again for each font it embedded, so a document with many fonts converts faster
 - Fixed a justified line, and a name with an accent drawn over its letter, being read out of order: their letters were placed points short of where they are drawn, or a whole word to the right; an accent TeX draws over its letter now reads as one accented letter
 - Fixed the text of pages with a `/Rotate`: on a half-turned page upright lines were joined and read out of order, and turned lines ran into one another
@@ -91,6 +93,17 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed a native app aborting as it exited while the engine was still working, when the engine answered or asked for bytes after the Dart VM had shut down; 6.0.9 had the same fault
 - Fixed a justified line, and a name with an accent drawn over its letter, being read out of order: their letters were placed points short of where they are drawn, or a whole word to the right
 - Fixed a search of some pages reading the whole document once for each page asked, a word drawn in two fonts that a search did not find, a whole-word search that missed `m²` or matched inside a Hindi word, and searches slow on pages of very many lines
+- Fixed `addWatermark` with `layer: background` drawing non-ASCII text as other characters, turning darker as `opacity` fell and dropping the fonts of a page that inherits its resources: both layers now draw the same text at the asked opacity, and throw `PdfFontMissing` for a character no font has
+- Fixed `addStamp` with an `opacity` below 1 drawing a solid stamp, and `opacity: 0` drawing it too
+- Fixed `convertFromOffice` drawing a character the document's font lacks as a blank box, or a curly quote as a straight one: another font that has it draws it now, and when none does the import throws `PdfFontMissing`
+- Fixed a flatten of stamps or form fields on a page with a background watermark removing the watermark from that page
+- Fixed `convertToPdfA` at `a1` claiming a file whose watermark, stamp or image added in the same session is translucent, which PDF/A-1 does not allow; it throws `PdfAConversionRefused` now
+- Fixed a render drawing a transparency group solid, so a translucent overlay or veil hid the page under it, when the opacity or blend mode was set before the group was drawn
+- Fixed a render placing a soft mask at the page origin instead of where the matrix put it, so masked content vanished or appeared cut wrongly, and drawing the mask again for every shape under it
+- Fixed a render drawing a dash pattern of an odd number of lengths, such as `[3]`, as a solid line
+- Fixed a render ignoring `Tz` in the letter shapes and in `TJ` spacing, so condensed or stretched text overlapped or drifted
+- Fixed a render spacing Type 3 text by the wrong widths when the font sets its own matrix, and drawing its glyphs black, solid and past the clip
+- Fixed a save with `pruneResources` emptying accented letters of a TrueType font that names its glyphs by the Mac encoding, which left them blank in every viewer
 
 ## 6.0.17-dev.0
 

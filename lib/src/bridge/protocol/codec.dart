@@ -598,6 +598,16 @@ PdfAConversionReport decodePdfaConversionReport(Map<String, Object?> r) =>
             clauses: (fix['clauses'] as List?)?.cast<String>() ?? const [],
           ),
       ],
+      fontSubstitutions: [
+        for (final substitution
+            in (r['fontSubstitutions'] as List?)
+                    ?.cast<Map<String, Object?>>() ??
+                const [])
+          PdfAFontSubstitution(
+            font: substitution['font'] as String? ?? '',
+            face: substitution['face'] as String? ?? '',
+          ),
+      ],
     );
 
 /// Decodes the handle ID from an editor-open response.

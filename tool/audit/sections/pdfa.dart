@@ -56,6 +56,10 @@ final Map<String, Uint8List> _registry = {
   'appearanceNestedPdf': appearanceNestedPdf,
   'appearancePatternPdf': appearancePatternPdf,
   'appearanceType3Pdf': appearanceType3Pdf,
+  'narrowFontPdf': narrowFontPdf,
+  'lightFontPdf': lightFontPdf,
+  'blackFontPdf': blackFontPdf,
+  'unknownFontPdf': unknownFontPdf,
 };
 
 const _levels = [PdfALevel.a1, PdfALevel.a2, PdfALevel.a3];
