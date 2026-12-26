@@ -36,7 +36,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed the first value set on each form field of a session to stop reading every field of the form, so filling a form of thousands of fields takes time in proportion to what you fill
 - Fixed a small file stopping `open`, `extractText`, `render`, `search`, `save` or `merge` forever on native, and failing them on the web, as 6.x releases also do
 - Fixed a file whose table had to be rebuilt answering with a different copy of an object after a large read, or with a stale copy from an object stream in place of the live one
-- Fixed a file whose page tree counts fewer pages than it holds showing only the counted ones, and losing the rest on a save, as 6.x releases also do
+- Fixed a file whose page tree root counts fewer pages than it lists showing only the counted ones, and losing the rest on a save, as 6.x releases also do
 - Fixed content that an update to a file had deleted being read and drawn, and being written back by a full save, `merge` or `redact`, as 6.x releases also do
 - Changed how a file that marks an object free is read: the object is null even when its bytes are still in the file, so a table that wrongly marks a live object free shows it blank
 - Fixed a file whose table marks its compressed catalog and pages free failing to open as corrupted
