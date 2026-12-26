@@ -63,8 +63,9 @@ enum PdfCapability {
   }
 
   /// Public API members whose reachability implies this capability.
-  /// Consumed by the detector. Verified against the engine's cfg gates —
-  /// update BOTH together.
+  /// Consumed by the detector. It must equal the `KeepRecord.op` calls in the
+  /// members themselves, which a guard in `test/keep/` holds; the calls are
+  /// verified against the engine's cfg gates.
   ///
   /// Key shapes document the API surface: `Class.member` for class
   /// members, bare names for extension and one-shot members. The text
@@ -73,6 +74,8 @@ enum PdfCapability {
   /// readers and for the README drift guard, not for lookup precision.
   static const Map<String, PdfCapability> apiMembers = {
     'PdfDocument.render': PdfCapability.render,
+    'PdfDocument.bitmap': PdfCapability.render,
+    'PdfDocument.extractImages': PdfCapability.render,
     'PdfEdits.reduceImages': PdfCapability.render,
     'compress': PdfCapability.render,
     'PdfEdits.redact': PdfCapability.render,
@@ -90,6 +93,7 @@ enum PdfCapability {
     'Pdf.convertFromOffice': PdfCapability.office,
     'convertFromOffice': PdfCapability.office,
     'PdfDocument.extractText': PdfCapability.extract,
+    'PdfDocument.text': PdfCapability.extract,
     'PdfDocument.search': PdfCapability.extract,
     'PdfDocument.classifyPages': PdfCapability.extract,
     'PdfDocument.classifyDocument': PdfCapability.extract,

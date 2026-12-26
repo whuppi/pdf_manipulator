@@ -91,6 +91,34 @@ void main() {
   });
 
   test(
+    'a read that is an app\'s only call keeps the capability it needs',
+    () async {
+      const reads = {
+        'doc.bitmap(0)': PdfCapability.render,
+        'doc.text()': PdfCapability.extract,
+        'doc.extractImages((image) => sink)': PdfCapability.render,
+      };
+      for (final MapEntry(key: call, value: capability) in reads.entries) {
+        final dir = _fixture({
+          'main.dart':
+              '''
+import 'package:pdf_manipulator/pdf_manipulator.dart';
+
+Future<void> use(PdfDocument doc, DataSink sink) async {
+  await $call;
+}
+''',
+        });
+        addTearDown(() => dir.deleteSync(recursive: true));
+
+        final result = detectCapabilities(dir.path);
+        expect(result.resolved, isTrue);
+        expect(result.keep, {capability}, reason: call);
+      }
+    },
+  );
+
+  test(
     'both office conversions keep office and the extract it needs',
     () async {
       const toOffice = '''

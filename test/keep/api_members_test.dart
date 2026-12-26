@@ -5,40 +5,11 @@
 // guards do) and checks that every key's class declares, or inherits, a public
 // member of that name, in a file the package barrel exports.
 
-// io-exempt: reads the package's own source from disk; build-time tooling
-// that never runs in a browser.
-import 'dart:io';
-
 import 'package:pdf_manipulator/src/keep/capabilities.dart';
 import 'package:test/test.dart';
 
 import '../guards/source_scan.dart';
 import '../harness/timeouts.dart';
-
-/// The barrel's exported files, and the `part` files of each.
-Map<String, String> _reachableSources() {
-  final sources = <String, String>{};
-  void add(String path) {
-    if (sources.containsKey(path)) return;
-    final text = stripComments(File(path).readAsStringSync());
-    sources[path] = text;
-    for (final m in RegExp(
-      r"^part '([^']+)';",
-      multiLine: true,
-    ).allMatches(text)) {
-      add('${File(path).parent.path}/${m.group(1)}');
-    }
-  }
-
-  final barrel = File('lib/pdf_manipulator.dart').readAsStringSync();
-  for (final m in RegExp(
-    r"^export '(src/[^']+)'",
-    multiLine: true,
-  ).allMatches(barrel)) {
-    add('lib/${m.group(1)}');
-  }
-  return sources;
-}
 
 /// The body of the class named [name], and the class it extends, or null when
 /// no class of that name is declared.
@@ -80,7 +51,7 @@ bool _declares(Map<String, String> sources, String className, String member) {
 }
 
 void main() {
-  final sources = _reachableSources();
+  final sources = reachableSources();
 
   test('every apiMembers key names a public member the barrel exports', () {
     for (final key in PdfCapability.apiMembers.keys) {

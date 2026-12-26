@@ -798,7 +798,7 @@ hooks:
       keep: auto              # a source scan decides what to keep
 ```
 
-The scan reads your app's own `lib/` and `bin/`. Keeping source somewhere else? Point it there — paths are relative to your app, and they add to `lib/` and `bin/` rather than replacing them:
+The scan matches a method's name as a word, so a common name such as `text` keeps `extract` when any file that can see this package uses that word. Matching by word costs size only: it never drops a feature. It reads your app's own `lib/` and `bin/`. Keeping source somewhere else? Point it there — paths are relative to your app, and they add to `lib/` and `bin/` rather than replacing them:
 
 ```yaml
       keep: auto

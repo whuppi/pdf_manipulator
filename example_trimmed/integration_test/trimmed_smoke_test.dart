@@ -19,14 +19,13 @@ import 'package:integration_test/integration_test.dart';
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:pdf_manipulator/src/keep/capabilities.dart';
 
+/// What the refusal of a capability left out of the build says.
+const _leftOut = 'under `keep:`';
+
 /// An operation excluded from this build must answer [PdfUnsupported] that
 /// says so — the fail-closed contract consumers rely on.
 final Matcher throwsNotEnabled = throwsA(
-  isA<PdfUnsupported>().having(
-    (e) => e.message.toLowerCase(),
-    'message',
-    contains('not enabled'),
-  ),
+  isA<PdfUnsupported>().having((e) => e.message, 'message', contains(_leftOut)),
 );
 
 /// The `keep:` list this app is built with: the one copy in the test, equal
@@ -63,6 +62,15 @@ Future<void> _withEditor(Future<void> Function(PdfEditor e) body) async {
 final probes = <String, Future<void> Function()>{
   'PdfDocument.render': () => _withDoc((d) async {
     await d.render((page) => MemorySink(), pages: const PdfPages.single(0));
+  }),
+  'PdfDocument.bitmap': () => _withDoc((d) async {
+    await d.bitmap(0);
+  }),
+  'PdfDocument.extractImages': () => _withDoc((d) async {
+    await d.extractImages(
+      (image) => MemorySink(),
+      pages: const PdfPages.single(0),
+    );
   }),
   'PdfEdits.reduceImages': () => _withEditor((e) async {
     await e.reduceImages(PdfImagePolicy.lossless);
@@ -101,6 +109,9 @@ final probes = <String, Future<void> Function()>{
   'convertFromOffice': _convertFromOffice,
   'PdfDocument.extractText': () => _withDoc((d) async {
     await d.extractText(MemorySink(), pages: const PdfPages.single(0));
+  }),
+  'PdfDocument.text': () => _withDoc((d) async {
+    await d.text(pages: const PdfPages.single(0));
   }),
   'PdfDocument.search': () => _withDoc((d) async {
     await d.search('trimmed');
@@ -217,9 +228,7 @@ void main() {
             probe,
             throwsA(
               isA<PdfError>().having(
-                (e) =>
-                    e is PdfUnsupported &&
-                    e.message.toLowerCase().contains('not enabled'),
+                (e) => e is PdfUnsupported && e.message.contains(_leftOut),
                 'is the not-enabled error',
                 isFalse,
               ),
