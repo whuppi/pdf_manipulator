@@ -39,7 +39,7 @@ jobs:
           key: bench-corpus-${{ hashFiles('tool/bench/corpus.toml') }}
       # The bench links the host engine the consumer hook builds: the `native`
       # family, the one the package tests share.
-      - uses: whuppi/ci/actions/row@v14.0.0
+      - uses: whuppi/ci/actions/row@v15.0.1
         with:
           row: >-
             {"make":"bench-gate","rust":true,"rust-cache-key":"native","rust-vendor-paths":"vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser","rust-engine-glob":"*_oxide","rust-target-dir-file":".pdf_manipulator/cargo-target-dir","cache-backend":"ghcr","rust-cache-save":${{ github.event_name == 'schedule' }},"cache-save":${{ github.event_name == 'schedule' }},"timeout_minutes":120}
