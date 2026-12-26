@@ -22,6 +22,10 @@ web_assets/fonts/
 web_assets/pdf_manipulator_engine_manifest.json
 example/web/pdf_manipulator/
 
+# The tools the guards install, and what a test run reports.
+target/
+test-results/
+
 # The vendored forks' own tests, docs, language bindings and tooling: no build
 # of the engine reads them. Their benches, and their examples where Cargo.toml
 # declares them, stay: cargo refuses a manifest that names a missing target.
