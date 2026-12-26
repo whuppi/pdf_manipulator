@@ -18,6 +18,6 @@ jobs:
     permissions:
       contents: read  # the shared workflow checks out its own script
       packages: write  # list and delete versions of the cache package
-    uses: whuppi/ci/.github/workflows/registry-cache-prune.yml@v14.0.0
+    uses: whuppi/ci/.github/workflows/registry-cache-prune.yml@v15.0.0
     with:
       retention-days: 14

@@ -24,7 +24,7 @@ jobs:
       contents: write  # pushes the upgrade branches
       issues: read  # reads the labels the pull requests take
       pull-requests: write  # opens and edits the upgrade pull requests
-    uses: whuppi/ci/.github/workflows/upgrade-check.yml@v14.0.0
+    uses: whuppi/ci/.github/workflows/upgrade-check.yml@v15.0.0
     with:
       branch: dev
       sweepActions: true

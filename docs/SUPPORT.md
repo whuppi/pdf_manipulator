@@ -79,7 +79,6 @@ Every call the code makes outside the package, and the first version that has it
 | `member LockManager.request` | `api.LockManager.request` | 69 | 69 | 96 | 15.4 | 15.4 | 79 | 10.0 |  |
 | `member MessageEvent.data` | `api.MessageEvent.data` | 2 | 18 | 3 | 4 | 3.2 | 12 | 1.0 |  |
 | `member Navigator.hardwareConcurrency` | `api.Navigator.hardwareConcurrency` | 37 | 37 | 48 | 15.4 | 15.4 | 15 | 3.0 |  |
-| `member Navigator.locks` | `api.Navigator.locks` | 69 | 69 | 96 | 15.4 | 15.4 | 79 | 10.0 |  |
 | `member Navigator.storage` | `api.Navigator.storage` | 55 | 55 | 57 | 15.2 | 15.2 | 79 | 6.0 |  |
 | `member ReadableStream.getReader` | `api.ReadableStream.getReader` | 43 | 43 | 65 | 10.1 | 10.3 | 14 | 4.0 |  |
 | `member ReadableStreamDefaultController.close` | `api.ReadableStreamDefaultController.close` | 52 | 52 | 65 | 10 | 10 | 79 | 6.0 |  |
@@ -122,6 +121,7 @@ Every call the code makes outside the package, and the first version that has it
 | `type FileSystemGetDirectoryOptions` |  |  |  |  |  |  |  |  | an options object, no data of its own |
 | `type FileSystemRemoveOptions` |  |  |  |  |  |  |  |  | an options object, no data of its own |
 | `type Lock` | `api.Lock` | 69 | 69 | 96 | 15.4 | 15.4 | 79 | 10.0 |  |
+| `type LockManager` | `api.LockManager` | 69 | 69 | 96 | 15.4 | 15.4 | 79 | 10.0 |  |
 | `type LockOptions` |  |  |  |  |  |  |  |  | an options object, no data of its own |
 | `type MessageEvent` | `api.MessageEvent` | 2 | 18 | 3 | 4 | 3.2 | 12 | 1.0 |  |
 | `type ReadableStream` | `api.ReadableStream` | 43 | 43 | 65 | 10.1 | 10.3 | 14 | 4.0 |  |
@@ -133,123 +133,172 @@ Every call the code makes outside the package, and the first version that has it
 | `type Worker` | `api.Worker` | 2 | 18 | 3.5 | 4 | 5 | 12 | 1.0 |  |
 | `type WorkerOptions` |  |  |  |  |  |  |  |  | an options object, no data of its own |
 
+## Proofs: claimed, not checked
+
+The model states the name, kind and subject of each proof. What `make check` checks is its writer, its data files and, for an artifact, the release job that runs it.
+
+| Proof | Kind | Subject | Data | Writer | Check | Rows | Release |
+|---|---|---|---|---|---|---|---|
+| `analyze` | build | source |  |  | `analyze` | pkg: Analyze (ubuntu-x64) |  |
+| `test-floor` | build | source |  |  | `test-floor` | pkg: Floor dependencies (ubuntu-x64) |  |
+| `support` | sync | source | `tool/support.yaml` `tool/support.lock.json` | `support-write` | `support` | pkg: Support file (ubuntu-x64) |  |
+| `platforms` | outside | source |  |  | `platforms` | pkg: Platforms (ubuntu-x64) |  |
+| `test-rust` | test | product |  |  | `test-rust` | pkg: Rust tests (ubuntu-x64) |  |
+| `check-keep-sets` | build | source |  |  | `check-keep-sets` | pkg: Keep sets (ubuntu-x64) |  |
+| `walls` | lint | source |  |  | `test-guards` | pkg: Guards (ubuntu-x64) |  |
+| `tracked-files` | lint | source |  |  | `test-guards` | pkg: Guards (ubuntu-x64) |  |
+| `ci-scripts` | test | source |  |  | `test-guards` | pkg: Guards (ubuntu-x64) |  |
+| `notices` | sync | source | `NOTICES` `tool/notices/notices.toml` | `notices` | `test-guards` | pkg: Guards (ubuntu-x64) |  |
+| `licences` | outside | source | `tool/notices/notices.toml` |  | `test-guards` | pkg: Guards (ubuntu-x64) |  |
+| `advisories` | outside | source |  |  | `test-guards` | pkg: Guards (ubuntu-x64) |  |
+| `changelog-shape` | lint | doc | `CHANGELOG.md` `CHANGELOG.pre.md` |  | `test-guards` | pkg: Guards (ubuntu-x64) |  |
+| `migration` | lint | doc | `docs/MIGRATION.md` |  | `test-guards` | pkg: Guards (ubuntu-x64) |  |
+| `migration-snippets` | build | doc | `docs/MIGRATION.md` |  | `test-guards` | pkg: Guards (ubuntu-x64) |  |
+| `verify-tarball` | test | artifact |  |  | `verify-tarball` | pkg: Pub archive (ubuntu-x64) | `.github/workflows/release.yml` |
+| `check-bindings` | build | source |  |  | `check-bindings` | pkg: Engine bindings (ubuntu-x64) |  |
+| `test-memory` | test | product |  |  | `test-memory` | pkg: Memory wall (ubuntu-x64) |  |
+| `test-audit` | outside | product |  |  | `test-audit` | pkg: Outside checks (ubuntu-x64) |  |
+| `test-fuel` | budget | product | `tool/fuelprobe/totals.tsv` | `fuel-totals` | `test-fuel` | pkg: Cancel fuel wall (ubuntu-x64) |  |
+| `test-pkg-native` | test | product |  |  | `test-pkg-native` | pkg: Native (ubuntu-x64); pkg: Native (macos-arm64) [portability]; pkg: Native (windows-x64) [portability] |  |
+| `test-ops-web` | test | product |  |  | `test-ops-web` | pkg: Web (ubuntu-x64); pkg: Web (macos-arm64) [portability]; pkg: Web (windows-x64) [portability]; pkg: Web Firefox (ubuntu-x64); pkg: Web Safari (macos-arm64); pkg: Web iPhone Safari (macos-arm64); pkg: Web 92 (ubuntu-x64); pkg: Web Firefox, 114 (ubuntu-x64); pkg: Web iPhone Safari, 15.4 (macos-arm64) |  |
+| `test-example-android` | test | product |  |  | `test-example-android` | int: Android (ubuntu-x64); int: Android (macos-x64) [portability]; int: Android (windows-x64) [portability] |  |
+| `test-example-ios` | test | product |  |  | `test-example-ios` | int: iOS (macos-arm64) |  |
+| `test-example-linux` | test | product |  |  | `test-example-linux` | int: Linux (ubuntu-x64) |  |
+| `test-example-trimmed` | test | product |  |  | `test-example-trimmed` | int: Linux trimmed (ubuntu-x64) |  |
+| `test-example-matrix` | test | product |  |  | `test-example-matrix` | int: Device matrix (ubuntu-x64) |  |
+| `test-example-macos` | test | product |  |  | `test-example-macos` | int: macOS (macos-arm64) |  |
+| `test-example-web` | test | product |  |  | `test-example-web` | int: Web (ubuntu-x64); int: Web (macos-arm64) [portability]; int: Web (windows-x64) [portability] |  |
+| `test-example-windows` | test | product |  |  | `test-example-windows` | int: Windows (windows-x64) |  |
+| `verify-android` | build | product |  |  | `verify-android` | verify: Android (ubuntu-x64); verify: Android (macos-arm64) [portability]; verify: Android (windows-x64) [portability] |  |
+| `verify-ios` | build | product |  |  | `verify-ios` | verify: iOS (macos-arm64) |  |
+| `verify-linux` | build | product |  |  | `verify-linux` | verify: Linux (ubuntu-x64) |  |
+| `verify-macos` | build | product |  |  | `verify-macos` | verify: macOS (macos-arm64) |  |
+| `verify-web` | build | product |  |  | `verify-web` | verify: Web (ubuntu-x64); verify: Web (macos-arm64) [portability]; verify: Web (windows-x64) [portability] |  |
+| `verify-windows` | build | product |  |  | `verify-windows` | verify: Windows (windows-x64) |  |
+| `compile-macos` | build | artifact |  |  | `compile-macos` | compile: macOS (macos-arm64) | `.github/workflows/release.yml` |
+| `compile-ios` | build | artifact |  |  | `compile-ios` | compile: iOS (macos-arm64) | `.github/workflows/release.yml` |
+| `compile-android` | build | artifact |  |  | `compile-android` | compile: Android (ubuntu-x64) | `.github/workflows/release.yml` |
+| `compile-linux` | build | artifact |  |  | `compile-linux` | compile: Linux (ubuntu-x64) | `.github/workflows/release.yml` |
+| `compile-wasm` | build | artifact |  |  | `compile-wasm` | compile: WASM (ubuntu-x64) | `.github/workflows/release.yml` |
+| `compile-windows` | build | artifact |  |  | `compile-windows` | compile: Windows (windows-x64) | `.github/workflows/release.yml` |
+
 ## World: linux
 
 19 combinations, 19 exist: tested 19.
 
-### `make analyze`: each target, normal and with one thing changed
+### `make analyze`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| linux | 🟩 run |
+| linux | 🟩 tested |
 
-### `make test-floor`: each target, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| linux | 🟩 run |
-
-### `make support`: each target, normal and with one thing changed
+### `make test-floor`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| linux | 🟩 run |
+| linux | 🟩 tested |
 
-### `make platforms`: each target, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| linux | 🟩 run |
-
-### `make test-rust`: each target, normal and with one thing changed
+### `make support`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| linux | 🟩 run |
+| linux | 🟩 tested |
 
-### `make check-keep-sets`: each target, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| linux | 🟩 run |
-
-### `make test-guards`: each target, normal and with one thing changed
+### `make platforms`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| linux | 🟩 run |
+| linux | 🟩 tested |
 
-### `make verify-tarball`: each target, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| linux | 🟩 run |
-
-### `make check-bindings`: each target, normal and with one thing changed
+### `make test-rust`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| linux | 🟩 run |
+| linux | 🟩 tested |
 
-### `make test-memory`: each target, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| linux | 🟩 run |
-
-### `make test-audit`: each target, normal and with one thing changed
+### `make check-keep-sets`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| linux | 🟩 run |
+| linux | 🟩 tested |
 
-### `make test-fuel`: each target, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| linux | 🟩 run |
-
-### `make test-example-linux`: each target, normal and with one thing changed
+### `make test-guards`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| linux | 🟩 run |
+| linux | 🟩 tested |
 
-### `make test-example-trimmed`: each target, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| linux | 🟩 run |
-
-### `make test-example-matrix`: each target, normal and with one thing changed
+### `make verify-tarball`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| linux | 🟩 run |
+| linux | 🟩 tested |
 
-### `make verify-linux`: each target, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| linux | 🟩 run |
-
-### `make compile-android`: each target, normal and with one thing changed
+### `make check-bindings`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| linux | 🟩 run |
+| linux | 🟩 tested |
 
-### `make compile-linux`: each target, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| linux | 🟩 run |
-
-### `make compile-wasm`: each target, normal and with one thing changed
+### `make test-memory`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| linux | 🟩 run |
+| linux | 🟩 tested |
+
+### `make test-audit`: each place, normal and with one thing changed
+
+| host | normal |
+|---|---|
+| linux | 🟩 tested |
+
+### `make test-fuel`: each place, normal and with one thing changed
+
+| host | normal |
+|---|---|
+| linux | 🟩 tested |
+
+### `make test-example-linux`: each place, normal and with one thing changed
+
+| host | normal |
+|---|---|
+| linux | 🟩 tested |
+
+### `make test-example-trimmed`: each place, normal and with one thing changed
+
+| host | normal |
+|---|---|
+| linux | 🟩 tested |
+
+### `make test-example-matrix`: each place, normal and with one thing changed
+
+| host | normal |
+|---|---|
+| linux | 🟩 tested |
+
+### `make verify-linux`: each place, normal and with one thing changed
+
+| host | normal |
+|---|---|
+| linux | 🟩 tested |
+
+### `make compile-android`: each place, normal and with one thing changed
+
+| host | normal |
+|---|---|
+| linux | 🟩 tested |
+
+### `make compile-linux`: each place, normal and with one thing changed
+
+| host | normal |
+|---|---|
+| linux | 🟩 tested |
+
+### `make compile-wasm`: each place, normal and with one thing changed
+
+| host | normal |
+|---|---|
+| linux | 🟩 tested |
 
 ### Rows that run
 
@@ -278,27 +327,27 @@ Every call the code makes outside the package, and the first version that has it
 <details>
 <summary>All 19 cells of linux</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
-| `linux/analyze/linux` | 🟩 run | pkg: Analyze (ubuntu-x64) |
-| `linux/test-floor/linux` | 🟩 run | pkg: Floor dependencies (ubuntu-x64) |
-| `linux/support/linux` | 🟩 run | pkg: Support file (ubuntu-x64) |
-| `linux/platforms/linux` | 🟩 run | pkg: Platforms (ubuntu-x64) |
-| `linux/test-rust/linux` | 🟩 run | pkg: Rust tests (ubuntu-x64) |
-| `linux/check-keep-sets/linux` | 🟩 run | pkg: Keep sets (ubuntu-x64) |
-| `linux/test-guards/linux` | 🟩 run | pkg: Guards (ubuntu-x64) |
-| `linux/verify-tarball/linux` | 🟩 run | pkg: Pub archive (ubuntu-x64) |
-| `linux/check-bindings/linux` | 🟩 run | pkg: Engine bindings (ubuntu-x64) |
-| `linux/test-memory/linux` | 🟩 run | pkg: Memory wall (ubuntu-x64) |
-| `linux/test-audit/linux` | 🟩 run | pkg: Outside checks (ubuntu-x64) |
-| `linux/test-fuel/linux` | 🟩 run | pkg: Cancel fuel wall (ubuntu-x64) |
-| `linux/test-example-linux/linux` | 🟩 run | int: Linux (ubuntu-x64) |
-| `linux/test-example-trimmed/linux` | 🟩 run | int: Linux trimmed (ubuntu-x64) |
-| `linux/test-example-matrix/linux` | 🟩 run | int: Device matrix (ubuntu-x64) |
-| `linux/verify-linux/linux` | 🟩 run | verify: Linux (ubuntu-x64) |
-| `linux/compile-android/linux` | 🟩 run | compile: Android (ubuntu-x64) |
-| `linux/compile-linux/linux` | 🟩 run | compile: Linux (ubuntu-x64) |
-| `linux/compile-wasm/linux` | 🟩 run | compile: WASM (ubuntu-x64) |
+| `linux/analyze/linux` | 🟩 tested | pkg: Analyze (ubuntu-x64) |
+| `linux/test-floor/linux` | 🟩 tested | pkg: Floor dependencies (ubuntu-x64) |
+| `linux/support/linux` | 🟩 tested | pkg: Support file (ubuntu-x64) |
+| `linux/platforms/linux` | 🟩 tested | pkg: Platforms (ubuntu-x64) |
+| `linux/test-rust/linux` | 🟩 tested | pkg: Rust tests (ubuntu-x64) |
+| `linux/check-keep-sets/linux` | 🟩 tested | pkg: Keep sets (ubuntu-x64) |
+| `linux/test-guards/linux` | 🟩 tested | pkg: Guards (ubuntu-x64) |
+| `linux/verify-tarball/linux` | 🟩 tested | pkg: Pub archive (ubuntu-x64) |
+| `linux/check-bindings/linux` | 🟩 tested | pkg: Engine bindings (ubuntu-x64) |
+| `linux/test-memory/linux` | 🟩 tested | pkg: Memory wall (ubuntu-x64) |
+| `linux/test-audit/linux` | 🟩 tested | pkg: Outside checks (ubuntu-x64) |
+| `linux/test-fuel/linux` | 🟩 tested | pkg: Cancel fuel wall (ubuntu-x64) |
+| `linux/test-example-linux/linux` | 🟩 tested | int: Linux (ubuntu-x64) |
+| `linux/test-example-trimmed/linux` | 🟩 tested | int: Linux trimmed (ubuntu-x64) |
+| `linux/test-example-matrix/linux` | 🟩 tested | int: Device matrix (ubuntu-x64) |
+| `linux/verify-linux/linux` | 🟩 tested | verify: Linux (ubuntu-x64) |
+| `linux/compile-android/linux` | 🟩 tested | compile: Android (ubuntu-x64) |
+| `linux/compile-linux/linux` | 🟩 tested | compile: Linux (ubuntu-x64) |
+| `linux/compile-wasm/linux` | 🟩 tested | compile: WASM (ubuntu-x64) |
 
 </details>
 
@@ -306,41 +355,41 @@ Every call the code makes outside the package, and the first version that has it
 
 6 combinations, 6 exist: tested 6.
 
-### `make test-example-ios`: each target, normal and with one thing changed
+### `make test-example-ios`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| macos | 🟩 run |
+| macos | 🟩 tested |
 
-### `make test-example-macos`: each target, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| macos | 🟩 run |
-
-### `make verify-ios`: each target, normal and with one thing changed
+### `make test-example-macos`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| macos | 🟩 run |
+| macos | 🟩 tested |
 
-### `make verify-macos`: each target, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| macos | 🟩 run |
-
-### `make compile-macos`: each target, normal and with one thing changed
+### `make verify-ios`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| macos | 🟩 run |
+| macos | 🟩 tested |
 
-### `make compile-ios`: each target, normal and with one thing changed
+### `make verify-macos`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| macos | 🟩 run |
+| macos | 🟩 tested |
+
+### `make compile-macos`: each place, normal and with one thing changed
+
+| host | normal |
+|---|---|
+| macos | 🟩 tested |
+
+### `make compile-ios`: each place, normal and with one thing changed
+
+| host | normal |
+|---|---|
+| macos | 🟩 tested |
 
 ### Rows that run
 
@@ -356,14 +405,14 @@ Every call the code makes outside the package, and the first version that has it
 <details>
 <summary>All 6 cells of macos</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
-| `macos/test-example-ios/macos` | 🟩 run | int: iOS (macos-arm64) |
-| `macos/test-example-macos/macos` | 🟩 run | int: macOS (macos-arm64) |
-| `macos/verify-ios/macos` | 🟩 run | verify: iOS (macos-arm64) |
-| `macos/verify-macos/macos` | 🟩 run | verify: macOS (macos-arm64) |
-| `macos/compile-macos/macos` | 🟩 run | compile: macOS (macos-arm64) |
-| `macos/compile-ios/macos` | 🟩 run | compile: iOS (macos-arm64) |
+| `macos/test-example-ios/macos` | 🟩 tested | int: iOS (macos-arm64) |
+| `macos/test-example-macos/macos` | 🟩 tested | int: macOS (macos-arm64) |
+| `macos/verify-ios/macos` | 🟩 tested | verify: iOS (macos-arm64) |
+| `macos/verify-macos/macos` | 🟩 tested | verify: macOS (macos-arm64) |
+| `macos/compile-macos/macos` | 🟩 tested | compile: macOS (macos-arm64) |
+| `macos/compile-ios/macos` | 🟩 tested | compile: iOS (macos-arm64) |
 
 </details>
 
@@ -371,23 +420,23 @@ Every call the code makes outside the package, and the first version that has it
 
 3 combinations, 3 exist: tested 3.
 
-### `make test-example-windows`: each target, normal and with one thing changed
+### `make test-example-windows`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| windows | 🟩 run |
+| windows | 🟩 tested |
 
-### `make verify-windows`: each target, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| windows | 🟩 run |
-
-### `make compile-windows`: each target, normal and with one thing changed
+### `make verify-windows`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| windows | 🟩 run |
+| windows | 🟩 tested |
+
+### `make compile-windows`: each place, normal and with one thing changed
+
+| host | normal |
+|---|---|
+| windows | 🟩 tested |
 
 ### Rows that run
 
@@ -400,11 +449,11 @@ Every call the code makes outside the package, and the first version that has it
 <details>
 <summary>All 3 cells of windows</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
-| `windows/test-example-windows/windows` | 🟩 run | int: Windows (windows-x64) |
-| `windows/verify-windows/windows` | 🟩 run | verify: Windows (windows-x64) |
-| `windows/compile-windows/windows` | 🟩 run | compile: Windows (windows-x64) |
+| `windows/test-example-windows/windows` | 🟩 tested | int: Windows (windows-x64) |
+| `windows/verify-windows/windows` | 🟩 tested | verify: Windows (windows-x64) |
+| `windows/compile-windows/windows` | 🟩 tested | compile: Windows (windows-x64) |
 
 </details>
 
@@ -412,29 +461,29 @@ Every call the code makes outside the package, and the first version that has it
 
 9 combinations, 9 exist: tested 9.
 
-### `make test-pkg-native`: each target, normal and with one thing changed
+### `make test-pkg-native`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| linux | 🟩 run |
-| macos | 🟩 run |
-| windows | 🟩 run |
+| linux | 🟩 tested |
+| macos | 🟩 tested |
+| windows | 🟩 tested |
 
-### `make verify-android`: each target, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| linux | 🟩 run |
-| macos | 🟩 run |
-| windows | 🟩 run |
-
-### `make verify-web`: each target, normal and with one thing changed
+### `make verify-android`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| linux | 🟩 run |
-| macos | 🟩 run |
-| windows | 🟩 run |
+| linux | 🟩 tested |
+| macos | 🟩 tested |
+| windows | 🟩 tested |
+
+### `make verify-web`: each place, normal and with one thing changed
+
+| host | normal |
+|---|---|
+| linux | 🟩 tested |
+| macos | 🟩 tested |
+| windows | 🟩 tested |
 
 ### Rows that run
 
@@ -453,17 +502,17 @@ Every call the code makes outside the package, and the first version that has it
 <details>
 <summary>All 9 cells of hosts</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
-| `hosts/test-pkg-native/linux` | 🟩 run | pkg: Native (ubuntu-x64) |
-| `hosts/test-pkg-native/macos` | 🟩 run | pkg: Native (macos-arm64) [portability] |
-| `hosts/test-pkg-native/windows` | 🟩 run | pkg: Native (windows-x64) [portability] |
-| `hosts/verify-android/linux` | 🟩 run | verify: Android (ubuntu-x64) |
-| `hosts/verify-android/macos` | 🟩 run | verify: Android (macos-arm64) [portability] |
-| `hosts/verify-android/windows` | 🟩 run | verify: Android (windows-x64) [portability] |
-| `hosts/verify-web/linux` | 🟩 run | verify: Web (ubuntu-x64) |
-| `hosts/verify-web/macos` | 🟩 run | verify: Web (macos-arm64) [portability] |
-| `hosts/verify-web/windows` | 🟩 run | verify: Web (windows-x64) [portability] |
+| `hosts/test-pkg-native/linux` | 🟩 tested | pkg: Native (ubuntu-x64) |
+| `hosts/test-pkg-native/macos` | 🟩 tested | pkg: Native (macos-arm64) [portability] |
+| `hosts/test-pkg-native/windows` | 🟩 tested | pkg: Native (windows-x64) [portability] |
+| `hosts/verify-android/linux` | 🟩 tested | verify: Android (ubuntu-x64) |
+| `hosts/verify-android/macos` | 🟩 tested | verify: Android (macos-arm64) [portability] |
+| `hosts/verify-android/windows` | 🟩 tested | verify: Android (windows-x64) [portability] |
+| `hosts/verify-web/linux` | 🟩 tested | verify: Web (ubuntu-x64) |
+| `hosts/verify-web/macos` | 🟩 tested | verify: Web (macos-arm64) [portability] |
+| `hosts/verify-web/windows` | 🟩 tested | verify: Web (windows-x64) [portability] |
 
 </details>
 
@@ -471,13 +520,13 @@ Every call the code makes outside the package, and the first version that has it
 
 3 combinations, 3 exist: tested 3.
 
-### `make test-example-web`: each target, normal and with one thing changed
+### `make test-example-web`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| linux | 🟩 run |
-| macos | 🟩 run |
-| windows | 🟩 run |
+| linux | 🟩 tested |
+| macos | 🟩 tested |
+| windows | 🟩 tested |
 
 ### Rows that run
 
@@ -490,11 +539,11 @@ Every call the code makes outside the package, and the first version that has it
 <details>
 <summary>All 3 cells of web</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
-| `web/test-example-web/linux` | 🟩 run | int: Web (ubuntu-x64) |
-| `web/test-example-web/macos` | 🟩 run | int: Web (macos-arm64) [portability] |
-| `web/test-example-web/windows` | 🟩 run | int: Web (windows-x64) [portability] |
+| `web/test-example-web/linux` | 🟩 tested | int: Web (ubuntu-x64) |
+| `web/test-example-web/macos` | 🟩 tested | int: Web (macos-arm64) [portability] |
+| `web/test-example-web/windows` | 🟩 tested | int: Web (windows-x64) [portability] |
 
 </details>
 
@@ -502,18 +551,18 @@ Every call the code makes outside the package, and the first version that has it
 
 24 combinations, 16 exist: tested 9, covered 1, argued 6.
 
-### `make test-ops-web`: each target, normal and with one thing changed
+### `make test-ops-web`: each place, normal and with one thing changed
 
 | browser / host | normal | floor |
 |---|---|---|
-| chrome / linux | 🟩 run | 🟩 run |
-| chrome / macos | 🟩 run | 🟦 pairs |
-| chrome / windows | 🟩 run | 🟨 argued |
-| firefox / linux | 🟩 run | 🟩 run |
+| chrome / linux | 🟩 tested | 🟩 tested |
+| chrome / macos | 🟩 tested | 🟦 covered |
+| chrome / windows | 🟩 tested | 🟨 argued |
+| firefox / linux | 🟩 tested | 🟩 tested |
 | firefox / macos | 🟨 argued | 🟨 argued |
 | firefox / windows | 🟨 argued | 🟨 argued |
-| safari / macos | 🟩 run | 🟨 argued |
-| iphone-safari / macos | 🟩 run | 🟩 run |
+| safari / macos | 🟩 tested | 🟨 argued |
+| iphone-safari / macos | 🟩 tested | 🟩 tested |
 
 ### Rows that run
 
@@ -552,24 +601,24 @@ Rule 3 is argued by its `rests_on` cell and assumes these pairs do not interact:
 <details>
 <summary>All 16 cells of browsers</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
-| `browsers/test-ops-web/chrome/linux/newest` | 🟩 run | pkg: Web (ubuntu-x64) |
-| `browsers/test-ops-web/chrome/linux/floor` | 🟩 run | pkg: Web 92 (ubuntu-x64) |
-| `browsers/test-ops-web/chrome/macos/newest` | 🟩 run | pkg: Web (macos-arm64) [portability] |
-| `browsers/test-ops-web/chrome/macos/floor` | 🟦 pairs | every pair of its values meets in a run row |
-| `browsers/test-ops-web/chrome/windows/newest` | 🟩 run | pkg: Web (windows-x64) [portability] |
+| `browsers/test-ops-web/chrome/linux/newest` | 🟩 tested | pkg: Web (ubuntu-x64) |
+| `browsers/test-ops-web/chrome/linux/floor` | 🟩 tested | pkg: Web 92 (ubuntu-x64) |
+| `browsers/test-ops-web/chrome/macos/newest` | 🟩 tested | pkg: Web (macos-arm64) [portability] |
+| `browsers/test-ops-web/chrome/macos/floor` | 🟦 covered | every pair of its values meets in a tested row |
+| `browsers/test-ops-web/chrome/windows/newest` | 🟩 tested | pkg: Web (windows-x64) [portability] |
 | `browsers/test-ops-web/chrome/windows/floor` | 🟨 argued | rule 2 |
-| `browsers/test-ops-web/firefox/linux/newest` | 🟩 run | pkg: Web Firefox (ubuntu-x64) |
-| `browsers/test-ops-web/firefox/linux/floor` | 🟩 run | pkg: Web Firefox, 114 (ubuntu-x64) |
+| `browsers/test-ops-web/firefox/linux/newest` | 🟩 tested | pkg: Web Firefox (ubuntu-x64) |
+| `browsers/test-ops-web/firefox/linux/floor` | 🟩 tested | pkg: Web Firefox, 114 (ubuntu-x64) |
 | `browsers/test-ops-web/firefox/macos/newest` | 🟨 argued | rule 3 |
 | `browsers/test-ops-web/firefox/macos/floor` | 🟨 argued | rule 2 |
 | `browsers/test-ops-web/firefox/windows/newest` | 🟨 argued | rule 3 |
 | `browsers/test-ops-web/firefox/windows/floor` | 🟨 argued | rule 2 |
-| `browsers/test-ops-web/safari/macos/newest` | 🟩 run | pkg: Web Safari (macos-arm64) |
+| `browsers/test-ops-web/safari/macos/newest` | 🟩 tested | pkg: Web Safari (macos-arm64) |
 | `browsers/test-ops-web/safari/macos/floor` | 🟨 argued | rule 1 |
-| `browsers/test-ops-web/iphone-safari/macos/newest` | 🟩 run | pkg: Web iPhone Safari (macos-arm64) |
-| `browsers/test-ops-web/iphone-safari/macos/floor` | 🟩 run | pkg: Web iPhone Safari, 15.4 (macos-arm64) |
+| `browsers/test-ops-web/iphone-safari/macos/newest` | 🟩 tested | pkg: Web iPhone Safari (macos-arm64) |
+| `browsers/test-ops-web/iphone-safari/macos/floor` | 🟩 tested | pkg: Web iPhone Safari, 15.4 (macos-arm64) |
 
 </details>
 
@@ -577,13 +626,13 @@ Rule 3 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 3 combinations, 3 exist: tested 3.
 
-### `make test-example-android`: each target, normal and with one thing changed
+### `make test-example-android`: each place, normal and with one thing changed
 
 | host | normal |
 |---|---|
-| linux | 🟩 run |
-| windows | 🟩 run |
-| macos-intel | 🟩 run |
+| linux | 🟩 tested |
+| windows | 🟩 tested |
+| macos-intel | 🟩 tested |
 
 ### Rows that run
 
@@ -596,11 +645,11 @@ Rule 3 is argued by its `rests_on` cell and assumes these pairs do not interact:
 <details>
 <summary>All 3 cells of emulator</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
-| `emulator/test-example-android/linux` | 🟩 run | int: Android (ubuntu-x64) |
-| `emulator/test-example-android/windows` | 🟩 run | int: Android (windows-x64) [portability] |
-| `emulator/test-example-android/macos-intel` | 🟩 run | int: Android (macos-x64) [portability] |
+| `emulator/test-example-android/linux` | 🟩 tested | int: Android (ubuntu-x64) |
+| `emulator/test-example-android/windows` | 🟩 tested | int: Android (windows-x64) [portability] |
+| `emulator/test-example-android/macos-intel` | 🟩 tested | int: Android (macos-x64) [portability] |
 
 </details>
 
@@ -608,8 +657,8 @@ Rule 3 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 | Word | Means |
 |---|---|
-| 🟩 run | a Checks row runs it |
-| 🟦 pairs | no row runs it, but every pair of its values meets in a row that runs |
+| 🟩 tested | a Checks row runs it |
+| 🟦 covered | no row runs it, but every pair of its values meets in a row that runs |
 | 🟨 argued | not run; a rule below gives the reason |
 | 🟪 upstream | the layer below us promises it |
 | 🟧 todo | a gap we mean to close; it has a line in the roadmap |

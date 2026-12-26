@@ -365,7 +365,10 @@ class WebExecutorBooter implements ExecutorBooter {
 
   /// What a page that is not a secure context lacks, appended to a refusal it
   /// can cause; empty on a secure page.
-  static String get _insecureNote => web.window.isSecureContext
+  static String get _insecureNote =>
+      // Read by name: the property is the global's, and the compat data the
+      // support model reads files it under no interface.
+      (globalContext['isSecureContext']! as JSBoolean).toDart
       ? ''
       : ' This page is not a secure context (plain http on a host other than '
             'localhost), so it has no origin private file system and no '

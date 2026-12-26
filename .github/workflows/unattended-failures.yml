@@ -19,7 +19,7 @@ jobs:
     permissions:
       actions: read  # the runs and their jobs
       issues: write  # the one issue and its comments
-    uses: whuppi/ci/.github/workflows/unattended-failures.yml@v14.0.0
+    uses: whuppi/ci/.github/workflows/unattended-failures.yml@v15.0.0
     with:
       workflows: Checks
       branch: dev

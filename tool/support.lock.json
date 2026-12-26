@@ -850,19 +850,6 @@
       }
     },
     {
-      "call": "web member Navigator.locks",
-      "key": "api.Navigator.locks",
-      "since": {
-        "chrome": "69",
-        "chrome_android": "69",
-        "firefox": "96",
-        "safari": "15.4",
-        "safari_ios": "15.4",
-        "edge": "79",
-        "samsunginternet_android": "10.0"
-      }
-    },
-    {
       "call": "web member Navigator.storage",
       "key": "api.Navigator.storage",
       "since": {
@@ -1322,6 +1309,19 @@
     {
       "call": "web type Lock",
       "key": "api.Lock",
+      "since": {
+        "chrome": "69",
+        "chrome_android": "69",
+        "firefox": "96",
+        "safari": "15.4",
+        "safari_ios": "15.4",
+        "edge": "79",
+        "samsunginternet_android": "10.0"
+      }
+    },
+    {
+      "call": "web type LockManager",
+      "key": "api.LockManager",
       "since": {
         "chrome": "69",
         "chrome_android": "69",

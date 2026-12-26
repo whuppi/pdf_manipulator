@@ -17,7 +17,7 @@ jobs:
       actions: read   # the runs and their first attempts' jobs
       contents: read  # the workflow files the time report reads at each run's commit
       issues: write   # the one ledger issue and its comments
-    uses: whuppi/ci/.github/workflows/absorbed-failures.yml@v14.0.0
+    uses: whuppi/ci/.github/workflows/absorbed-failures.yml@v15.0.0
     with:
       workflows: "Checks"
       days: 7
