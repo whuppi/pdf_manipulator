@@ -13,6 +13,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:image/image.dart' as img;
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
@@ -1860,6 +1861,233 @@ void registerDocTests(Pdf Function() createPdf) {
       }
     }
 
+    // ── A reference to an object the file holds none of ───────────
+
+    // Null by ISO 32000-1 7.3.10, whether the table leaves the number out or
+    // lists it at offset 0.
+    for (final (place, catalog, page, resources) in const [
+      ('the annotations', '', '/Contents 4 0 R /Annots [9 0 R]', '<< >>'),
+      ('the content', '', '/Contents [4 0 R 9 0 R]', '<< >>'),
+      ('the only content', '', '/Contents 9 0 R', '<< >>'),
+      ('the resources', '', '/Contents 4 0 R', '9 0 R'),
+      ('a form', '', '/Contents 4 0 R', '<< /XObject << /X 9 0 R >> >>'),
+      ('a font', '', '/Contents 4 0 R', '<< /Font << /F1 9 0 R >> >>'),
+      ('an outline item', '/Outlines 6 0 R', '/Contents 4 0 R', '<< >>'),
+      (
+        'a form field',
+        '/AcroForm << /Fields [7 0 R] >>',
+        '/Contents 4 0 R /Annots [7 0 R]',
+        '<< >>',
+      ),
+    ]) {
+      for (final listed in [false, true]) {
+        for (final MapEntry(key: call, value: run) in _readingCalls.entries) {
+          test('$call answers when $place names a missing object'
+              '${listed ? ' listed at offset 0' : ''}', () async {
+            final bytes = _missingObject(
+              catalog: catalog,
+              page: page,
+              resources: resources,
+              listed: listed,
+            );
+            await run(createPdf(), () => src(bytes));
+          }, timeout: t(5));
+        }
+      }
+    }
+
+    test(
+      'content an update deleted is not read, drawn or written back',
+      () async {
+        final pdf = createPdf();
+        final kept = _deletedByUpdate();
+        Matcher gone() => isNot(
+          anyOf(
+            contains('DELETEDSECRET'),
+            contains('DELETEDNOTE'),
+            contains('DELETEDVALUE'),
+          ),
+        );
+
+        final doc = await pdf.open(PdfInput(src(kept)));
+        addTearDown(doc.dispose);
+        expect(await doc.text(), allOf(gone(), contains('KEPTTEXT')));
+        expect((await doc.annotations(0)).map((a) => a.contents), isEmpty);
+        expect(
+          (await doc.formFields()).map((f) => '${f.value}').join(),
+          gone(),
+        );
+        final drawn = await doc.bitmap(0, size: const PdfRenderSize.dpi(72));
+        final pixels = img.decodePng(drawn.bytes)!;
+        expect(
+          pixels.every((p) => p.r == 255 && p.g == 255 && p.b == 255),
+          isTrue,
+          reason: 'a blank page',
+        );
+        await doc.dispose();
+
+        Future<void> writesNone(
+          String call,
+          Future<void> Function(TestSink sink) write,
+        ) async {
+          final sink = TestSink();
+          await write(sink);
+          final saved = sink.takeBytes();
+          expect(_allText(saved), gone(), reason: call);
+          expect(_allText(saved), contains('KEPTTEXT'), reason: call);
+        }
+
+        await writesNone(
+          'resave',
+          (sink) => pdf.resave(PdfInput(src(kept)), sink),
+        );
+        await writesNone(
+          'merge as the first input',
+          (sink) =>
+              pdf.merge([PdfInput(src(kept)), PdfInput(src(minimalPdf))], sink),
+        );
+        await writesNone(
+          'merge as a later input',
+          (sink) =>
+              pdf.merge([PdfInput(src(minimalPdf)), PdfInput(src(kept))], sink),
+        );
+        await writesNone('a save after an edit', (sink) async {
+          final editor = await pdf.edit(PdfInput(src(kept)));
+          addTearDown(editor.dispose);
+          await editor.rotatePages(by: PdfRotation.r90);
+          await editor.save(sink);
+          await editor.dispose();
+        });
+        for (final area in const [
+          PdfRect(x: 120, y: 80, width: 30, height: 10),
+          PdfRect(x: 5, y: 45, width: 190, height: 18),
+        ]) {
+          await writesNone(
+            'redact $area',
+            (sink) => pdf.editOnce(PdfInput(src(kept)), sink).redact(0, [area]),
+          );
+        }
+
+        // An incremental save keeps the old bytes, and its table says free.
+        final sink = TestSink();
+        final editor = await pdf.edit(PdfInput(src(kept)));
+        addTearDown(editor.dispose);
+        await editor.rotatePages(by: PdfRotation.r90);
+        await editor.save(sink, save: const PdfSave.incremental());
+        await editor.dispose();
+        final updated = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(updated.dispose);
+        expect(await updated.text(), allOf(gone(), contains('KEPTTEXT')));
+        expect(await updated.annotations(0), isEmpty);
+        await updated.dispose();
+      },
+      timeout: t(10),
+    );
+
+    test(
+      'two object streams that hold one note answer with the last',
+      () async {
+        final pdf = createPdf();
+        final doc = await pdf.open(
+          PdfInput(
+            src(_rebuilt([_noteStream(5, 'old'), _noteStream(6, 'new')])),
+          ),
+        );
+        addTearDown(doc.dispose);
+        expect((await doc.annotations(0)).map((a) => a.contents), ['new']);
+        await doc.dispose();
+      },
+      timeout: t(5),
+    );
+
+    test('a note the table names is not replaced by one in a stream', () async {
+      final pdf = createPdf();
+      // The page names a note the file lacks first, which starts the search.
+      final bytes = _rebuilt([
+        _noteStream(5, 'stale'),
+        '8 0 obj\n<< /Type /Annot /Subtype /Text /Rect [1 1 2 2] /Contents (live) >>\nendobj\n',
+      ], annots: '[15 0 R 8 0 R]');
+      final doc = await pdf.open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
+      expect(
+        (await doc.annotations(0)).map((a) => a.contents),
+        contains('live'),
+      );
+      expect(
+        (await doc.annotations(0)).map((a) => a.contents),
+        isNot(contains('stale')),
+      );
+      await doc.dispose();
+    }, timeout: t(5));
+
+    test(
+      'a page tree that counts too few keeps every page on a save',
+      () async {
+        final pdf = createPdf();
+        const names = ['First', 'Second', 'Third'];
+        final bytes = _fileOf([
+          '<< /Type /Catalog /Pages 2 0 R >>',
+          '<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 1 >>',
+          for (var i = 0; i < 3; i++) _textPage(contents: 6 + i, font: 9),
+          for (final name in names)
+            _stream('', 'BT /F1 12 Tf 10 10 Td ($name) Tj ET'),
+          '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        ]);
+        final sink = TestSink();
+        await pdf.resave(PdfInput(src(bytes)), sink);
+        final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
+        expect((await doc.text()).split(RegExp(r'\s+')), containsAll(names));
+        await doc.dispose();
+      },
+      timeout: t(5),
+    );
+
+    test('a ToUnicode map holding a byte that is no hex digit is read', () async {
+      const map =
+          'begincmap\n1 begincodespacerange <00> <FF> endcodespacerange\n'
+          '1 beginbfchar <01> <004100\u00e942> endbfchar\nendcmap\n';
+      final bytes = _onePage(
+        content: 'BT /F1 12 Tf 10 10 Td <01> Tj ET',
+        resources: '<< /Font << /F1 5 0 R >> >>',
+        more: [
+          '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R >>',
+          _stream('', map),
+        ],
+      );
+      final doc = await createPdf().open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
+      await extractTextToString(doc, pages: PdfPages.single(0));
+      await doc.dispose();
+    }, timeout: t(3));
+
+    test(
+      'an XFA form and an XMP packet after a stray closing tag are read',
+      () async {
+        final pdf = createPdf();
+        final sink = TestSink();
+        await pdf.convertXfaToAcroForm(
+          PdfInput(src(_xfaAndXmp(before: '</xfa:config>'))),
+          sink,
+        );
+        final converted = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(converted.dispose);
+        expect(await converted.formFields(), isNotEmpty);
+        await converted.dispose();
+
+        Future<int> errors(String before) async {
+          final doc = await pdf.open(PdfInput(src(_xfaAndXmp(before: before))));
+          addTearDown(doc.dispose);
+          final report = await doc.validatePdfA();
+          await doc.dispose();
+          return report.errorCount;
+        }
+
+        expect(await errors('</x:xmpmeta>\n'), await errors(''));
+      },
+      timeout: t(5),
+    );
+
     // ── Signatures ────────────────────────────────────────────────
 
     test('signatures empty for unsigned PDF', () async {
@@ -2723,12 +2951,66 @@ final _calls = <String, Future<void> Function(Pdf, DataSource Function())>{
       pdf.merge([PdfInput(src(minimalPdf)), PdfInput(source())], TestSink()),
 };
 
+/// [_calls], and the reads of the outline and the form.
+final _readingCalls = <String, Future<void> Function(Pdf, DataSource Function())>{
+  ..._calls,
+  'bookmarkRanges': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+    try {
+      await doc.bookmarkRanges();
+    } on PdfEngineFailed catch (e) {
+      // These files have no outline to split at, which the call says by failing.
+      if (!e.message.contains('bookmark')) rethrow;
+    }
+  }),
+  'annotations': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+    await doc.annotations(0);
+  }),
+  'formFields': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+    await doc.formFields();
+  }),
+};
+
+/// A one-page file that names object 9, which it holds nowhere: the table
+/// leaves the number out, or lists it at offset 0 when [listed].
+Uint8List _missingObject({
+  required String catalog,
+  required String page,
+  required String resources,
+  required bool listed,
+}) {
+  const content = 'BT /F1 12 Tf 10 10 Td (Hidden) Tj ET';
+  final objects = <String>[
+    '<< /Type /Catalog /Pages 2 0 R $catalog >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] $page /Resources $resources >>',
+    _stream('', content),
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Type /Outlines /First 9 0 R /Last 9 0 R /Count 1 >>',
+    '<< /FT /Tx /T (n) /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /Kids [9 0 R] >>',
+  ];
+  final out = StringBuffer('%PDF-1.7\n');
+  final offsets = <int>[];
+  for (var i = 0; i < objects.length; i++) {
+    offsets.add(out.length);
+    out.write('${i + 1} 0 obj\n${objects[i]}\nendobj\n');
+  }
+  final table = out.length;
+  out.write('xref\n0 8\n0000000000 65535 f \n');
+  for (final offset in offsets) {
+    out.write('${'$offset'.padLeft(10, '0')} 00000 n \n');
+  }
+  if (listed) out.write('9 1\n0000000000 00000 n \n');
+  out.write('trailer\n<< /Size 10 /Root 1 0 R >>\nstartxref\n$table\n%%EOF\n');
+  return latin1.encode(out.toString());
+}
+
 Future<void> _onDoc(
   Pdf pdf,
   DataSource source,
   Future<void> Function(PdfDocument) run,
 ) async {
   final doc = await pdf.open(PdfInput(source));
+  addTearDown(doc.dispose);
   try {
     await run(doc);
   } finally {
@@ -2775,6 +3057,108 @@ Uint8List _freedObject({
   return latin1.encode(out.toString());
 }
 
+/// A file with one XFA template field and an XMP packet, each after [before].
+Uint8List _xfaAndXmp({required String before}) {
+  const template =
+      '<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/">'
+      '<subform name="form1"><field name="given"><ui><textEdit/></ui></field>'
+      '</subform></template>';
+  const packet =
+      '<x:xmpmeta xmlns:x="adobe:ns:meta/">'
+      '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+      '<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">'
+      '<pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance>'
+      '</rdf:Description></rdf:RDF></x:xmpmeta>';
+  return _fileOf([
+    '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] /XFA 4 0 R >> /Metadata 5 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>',
+    _stream('', '$before$template'),
+    _stream('/Type /Metadata /Subtype /XML', '$before$packet'),
+  ]);
+}
+
+/// [bytes] as text, with every stream that inflates beside it.
+String _allText(Uint8List bytes) {
+  final raw = latin1.decode(bytes);
+  final out = StringBuffer(raw);
+  for (final match in RegExp(r'stream\r?\n').allMatches(raw)) {
+    final end = raw.indexOf('endstream', match.end);
+    if (end < 0 || !raw.startsWith('x', match.end)) continue;
+    out.write(
+      latin1.decode(
+        const ZLibDecoder().decodeBytes(
+          Uint8List.sublistView(bytes, match.end, end),
+        ),
+      ),
+    );
+  }
+  return out.toString();
+}
+
+/// Two pages, whose first page's content, note and field widget a second
+/// section of the table marks free, their bodies still in the file and the
+/// page and field still naming them.
+Uint8List _deletedByUpdate() {
+  String line(String text) => 'BT /F1 12 Tf 10 50 Td ($text) Tj ET';
+  const fonts = '/Resources << /Font << /F1 5 0 R >> >>';
+  final objects = <String>[
+    '<< /Type /Catalog /Pages 2 0 R /AcroForm 6 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 10 0 R] /Count 2 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] $fonts /Contents 4 0 R /Annots [7 0 R 9 0 R] >>',
+    _stream('', line('DELETEDSECRET')),
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Fields [8 0 R] >>',
+    '<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents (DELETEDNOTE) >>',
+    '<< /FT /Tx /T (f) /Kids [9 0 R] >>',
+    '<< /Type /Annot /Subtype /Widget /Parent 8 0 R /Rect [40 10 90 30] /P 3 0 R /V (DELETEDVALUE) >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] $fonts /Contents 11 0 R >>',
+    _stream('', line('KEPTTEXT')),
+  ];
+  final base = _fileOf(objects);
+  final out = StringBuffer(latin1.decode(base));
+  final before = latin1.decode(base).lastIndexOf('\nxref\n') + 1;
+  final update = out.length;
+  out.write('xref\n');
+  for (final number in [4, 7, 9]) {
+    out.write('$number 1\n0000000000 00001 f \n');
+  }
+  out.write(
+    'trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Prev $before >>\n'
+    'startxref\n$update\n%%EOF\n',
+  );
+  return latin1.encode(out.toString());
+}
+
+/// Object [id]: an object stream that holds the note 8, saying [text].
+String _noteStream(int id, String text) {
+  final member =
+      '<< /Type /Annot /Subtype /Text /Rect [1 1 2 2] /Contents ($text) >>';
+  const first = '8 0 ';
+  return '$id 0 obj\n'
+      '${_stream('/Type /ObjStm /N 1 /First ${first.length}', '$first$member')}'
+      '\nendobj\n';
+}
+
+/// One page naming [annots], and [bodies], in a file with no usable
+/// `startxref`, so its table is rebuilt.
+Uint8List _rebuilt(
+  List<String> bodies, {
+  String annots = '[8 0 R]',
+}) => latin1.encode(
+  '%PDF-1.7\n'
+  '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n'
+  '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n'
+  '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots $annots >>\nendobj\n'
+  '${bodies.join()}'
+  'trailer\n<< /Size 20 /Root 1 0 R >>\nstartxref\n999999\n%%EOF\n',
+);
+
+/// A page of the tree at object 2 that draws [contents] with the font [font].
+String _textPage({required int contents, required int font}) =>
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] '
+    '/Resources << /Font << /F1 $font 0 R >> >> /Contents $contents 0 R >>';
+
 Future<void> _openOnly(Pdf pdf, DataSource source) async {
   final doc = await pdf.open(PdfInput(source));
   addTearDown(doc.dispose);
@@ -2783,6 +3167,7 @@ Future<void> _openOnly(Pdf pdf, DataSource source) async {
 
 Future<void> _renderFirst(Pdf pdf, DataSource source) async {
   final doc = await pdf.open(PdfInput(source));
+  addTearDown(doc.dispose);
   try {
     await doc.bitmap(0, size: const PdfRenderSize.dpi(36));
   } finally {
@@ -2792,6 +3177,7 @@ Future<void> _renderFirst(Pdf pdf, DataSource source) async {
 
 Future<void> _extractImages(Pdf pdf, DataSource source) async {
   final doc = await pdf.open(PdfInput(source));
+  addTearDown(doc.dispose);
   try {
     await extractedImages(doc, pages: const PdfPages.all());
   } finally {

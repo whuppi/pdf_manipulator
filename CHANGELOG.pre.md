@@ -63,7 +63,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed a web render to fail with `PdfIoFailed` when a face in `fonts/` is not served within 30 seconds, where it held the worker for good
 - Changed the first operation of a `Pdf` on a page whose Content-Security-Policy blocks `blob:` to throw `PdfUnsupported`, where every job ended as cancelled: add `connect-src blob:`, or send the COOP and COEP headers
 - Changed the first text value set on each form field of a session to stop reading every field of the form, so filling thousands of text fields takes time in proportion to what you fill
-- Fixed a small file stopping `open`, `extractText`, `render`, `search`, `save` or `merge` forever on native, and failing them on the web, as 6.x releases also do; an object the file marks free now reads as the null object
+- Fixed a small file stopping `open`, `extractText`, `render`, `search`, `save` or `merge` forever on native, and failing them on the web, as 6.x releases also do
 - Fixed a file whose table marks its compressed catalog and pages free failing to open as corrupted
 - Fixed `verifySignatures` accepting a forged copy of a signed file: content put beside a signature's `/Contents`, where no digest covers it, could change what the pages show, so a signature whose `/ByteRange` gap holds anything else is now invalid
 - Changed `verifySignatures` to answer `valid` when only later signatures and validation data follow a signature, and `changedAfterSigning` when anything else follows, even under a newer signature that covers it
@@ -72,6 +72,14 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed `signatures` missing a field that inherits its type or that the form does not list, and listing one signature twice when two fields share it
 - Fixed an encrypted save leaving the `/Contents` of any dictionary that had the two keys of a signature unencrypted, such as an annotation's note
 - Fixed two faults with encrypted files from other tools: a good signature in one read as invalid, and one whose update trailer writes its `/ID` as raw bytes failed to open with `PdfPasswordRequired`
+- Fixed a file whose table had to be rebuilt answering with a different copy of an object after a large read, or with a stale copy from an object stream in place of the live one
+- Fixed a file whose page tree root counts fewer pages than it lists showing only the counted ones, and losing the rest on a save, as 6.x releases also do
+- Fixed content that an update to a file had deleted being read and drawn, and being written back by a full save, `merge` or `redact`, as 6.x releases also do
+- Changed how a file that marks an object free is read: the object is null even when its bytes are still in the file, so a table that wrongly marks a live object free shows it blank
+- Fixed `merge`, `resave`, `render` and `formFields` failing on a file that lists a missing object at offset 0; it now reads as null
+- Fixed text extraction ending in an engine failure, and on the web stopping the engine, on a ToUnicode map that holds a byte that is not hex
+- Fixed an object whose header holds a comment failing to load
+- Fixed an XFA form or XMP metadata that follows a stray closing tag not being read
 - Fixed reading and saving a document with thousands of pages under one node of its page tree taking time with the square of the page count
 - Changed the download of a release file to stop past 512 MiB or 15 minutes an attempt, and to refuse a redirect off https; the error that ends the build repeats why a download was refused
 - Changed a git ref with no pinned hash for its version to build from source, so it needs Rust, where it used the download with a warning
