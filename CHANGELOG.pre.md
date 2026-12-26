@@ -1,10 +1,11 @@
 # Prerelease Changelog
 
-The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANGELOG_STANDARD.md
+The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANGELOG_STANDARD.md
 
 <!-- Add new versions below, newest first. -->
 
 ## 7.0.0-dev.0
+<!-- release: hold: not yet started -->
 
 7.0.0 changes what a few calls mean: a search reads plain text, fonts come from the `Pdf` instance's configuration, and a form's images can be moved. Migrating from 6.0.9: the [migration guide](https://github.com/whuppi/pdf_manipulator/blob/dev/docs/MIGRATION.md#from-609-to-700) has the before and after code for every breaking change below.
 
@@ -24,7 +25,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** `convertToPdfA` throws `PdfAConversionRefused`, listing what it could not fix, or `PdfFontMissing` for a font with no face in `PdfConfig.fonts`, where it returned an unmarked file; the editor stays as it was → catch both, and add a `PdfFonts` family for the font
 - **Breaking:** `flattenForms` and `convertToPdfA` throw `PdfFontNotEmbeddable` when a font of `PdfConfig.fonts` has a licence flag (`fsType`) that forbids embedding it or a subset of it, where they embedded it; a render still draws with it → give `PdfFonts` a font whose licence allows embedding
 - **Breaking:** the web engine fetches the twelve faces that draw an unembedded standard font from `fonts/` beside its worker, where its wasm carried them, and a face it cannot load fails the operation with `PdfIoFailed` → run `dart run pdf_manipulator:setup` again, and when you host the worker yourself, host `fonts/` beside it; the wasm is 1.9 MB smaller
-- **Breaking:** the web engine refuses to run on web files of another version than your app, or with no setup record, where 6.0.x only warned; the first operation throws `PdfUnsupported` naming the command → run `dart run pdf_manipulator:setup` after every upgrade and deploy `pdf_manipulator_setup.json` with the other files
+- **Breaking:** the web engine refuses to run on web files of another version than your app, or with no setup record, where 6.0.16-dev.0 only warned and 6.0.9 said nothing; the first operation throws `PdfUnsupported` naming the command → run `dart run pdf_manipulator:setup` after every upgrade and deploy `pdf_manipulator_setup.json` with the other files
 - **Breaking:** `convertToPdfA` returns a `PdfAConversionReport`, the level it claims and each fix with its kind and the clauses of the standard it cleared, where it returned nothing, and it never returns a file it has not claimed → read the result instead of validating the file, when the conversion is the last edit before the save and the save does not encrypt
 - **Breaking:** `PdfError` is no longer `sealed`, so a later release can add errors, has three new subtypes (`PdfFontMissing`, `PdfFontNotEmbeddable`, `PdfAConversionRefused`), and every subtype is `final` → give a `switch` expression over it a default and a `switch` statement a `default` that rethrows, since a statement still compiles without one, and do not extend or implement a subtype
 - **Breaking:** builder and office-import text a standard font cannot encode is drawn from `PdfConfig.fonts` in every path (paragraphs, tables, headers, watermarks, free text, form fields), where it was written as `?`, and a character no face covers throws `PdfFontMissing`, and a script that needs shaping throws `PdfUnsupported` → add a fallback that covers the text
@@ -46,9 +47,19 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed `PdfRenderFormat.png()`, `.rgba()` and the `PdfStandardFonts` choices to compare by value, so ones built without `const` are equal, and a format prints its name
 - Added `fonts/OFL.txt`, the licences of the shipped faces, to what `dart run pdf_manipulator:setup` writes: add it to a precache list or file list of your own
 - Changed the web engine to download at `ensureInitialized()` or the first operation, where constructing a `Pdf` downloaded it
-- Changed the package download to 13 MB, from 24 MB: the vendored engines ship without their tests, docs and language bindings
+- Changed the package download to 13 MB, from 23 MB: the vendored engines ship without their tests, docs and language bindings
 - Changed `convertToOffice` to throw `PdfUnsupported`, naming the limit, for an image over a size or scan limit, where it wrote the file without the image
 - Changed the message for a capability you left out to name it as `keep:` writes it, where it named a build flag of the engine
+- Changed the engine to leave out its TIFF decoder, which no operation can reach as the API accepts PNG and JPEG images only; a native render engine is 0.3 MB smaller
+- Changed the engine to compile in the twelve fonts `convertToPdfA` embeds for Helvetica, Times and Courier compressed, so a native engine that carries them is 2.4 MB smaller; the embedded fonts are the same bytes
+- Changed a native engine that keeps `render` without `pdfa` to carry those twelve faces, so it is 1.9 MB larger; an engine with both is the same size
+- Changed the web engine to read a Blob, a copy or a file of a document in windows of up to 1 MiB, from 64 KiB, so a merge of two 150 MB Blobs on JSPI takes 1017 ms, from 2483 ms; a job with many sources shares 4 MiB of windows between them
+- Changed the engine to read a JBIG2 image's rows off the decoder's page bitmap and to take `hayro-jbig2` 0.5: rendering a 20000 x 20000 JBIG2 page peaks at 57 MB, from 102 MB
+- Changed the engine to decode a gray or RGB JPEG by MCU rows, with chroma widened as before: rendering a 4096 x 3072 progressive JPEG peaks at 20 MB over the baseline, from 52 MB, and reducing it at 18 MB, from 50 MB
+- Changed the engine's check for a two-column page to copy no text run: reading the runs of a 20,000-run page peaks at 528 B a run over its start, from 644
+- Changed the engine to join and sort the text runs of a page without holding a second copy of them, so the read pass of a 20,000-run page peaks at 458 B a run, from 619
+- Changed the engine to sort and reorder the characters, spans and blocks of a page in place, so sorting 20,000 spans takes 0.16 MB, from 3.8 MB
+- Changed the engine to hold the structure of a tagged page with no spare room, to build its table of bare marked-content ids only for a page that needs it, and to keep the ids it has emitted as bits: extracting the text of a 600,000-run tagged page peaks at 327 MB, from 409 MB
 - Fixed `convertToPdfA` under `keep: [pdfa]` refusing a font you gave in `PdfConfig.fonts`; it embeds it now
 - Fixed `render` without `extract` drawing the wrong characters for a Chinese, Japanese or Korean font the file does not embed; `render` grows by 0.9 MB
 - Changed `convertToPdfA` to draw a form field that has no appearance with your `PdfConfig.fonts`, and to throw `PdfFontMissing` when they hold no face for its font, where it took the bundled face
@@ -76,7 +87,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed a file whose table had to be rebuilt answering with a different copy of an object after a large read, or with a stale copy from an object stream in place of the live one
 - Fixed a file whose page tree root counts fewer pages than it lists showing only the counted ones, and losing the rest on a save, as 6.x releases also do
 - Fixed content that an update to a file had deleted being read and drawn, and being written back by a full save, `merge` or `redact`, as 6.x releases also do
-- Changed how a file that marks an object free is read: the object is null even when its bytes are still in the file, so a table that wrongly marks a live object free shows it blank, except in a table whose entries are 21 bytes long, which is read as other readers read it
+- Changed how a file that marks an object free is read: the object is null even when its bytes are still there, so a wrong free mark shows it blank, except in a table of 21-byte entries, where free marks are not believed, as other readers read it
 - Fixed `merge`, `resave`, `render` and `formFields` failing on a file that lists a missing object at offset 0; it now reads as null
 - Fixed text extraction ending in an engine failure, and on the web stopping the engine, on a ToUnicode map that holds a byte that is not hex
 - Fixed an object whose header holds a comment failing to load
@@ -98,7 +109,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed `extractText`, `search` and `convertToOffice` dropping curly quotes and dashes, or giving control characters in their place, for a font that copies the codes of WinAnsiEncoding into Unicode or maps them to nothing, as many files made from Word do
 - Fixed Arial, Times New Roman and Courier New without `/Widths` being measured with one width for every character, which joined words in extracted text and misplaced glyphs in a render; `convertToPdfA` no longer gives a name such as `Arial-Black` or `ArialNarrow` a stand-in of other widths, and asks for its family
 - Fixed accented letters and symbols of Helvetica, Times and Arial without `/Widths` being measured with one default width, which joined or split words
-- Fixed `extractText` as Markdown passing a page's own text on as markup, such as `<script>`, an image or a `javascript:` link, which a web view showing the result would run or load
+- Fixed `extractText` as Markdown passing a page's own text on as markup, such as `<script>`, an image or a `javascript:` link, which a web view showing the result would run or load; footnote definitions are still not escaped
 - Fixed the font subsets the engine embeds for Helvetica, Times and Courier being named `+Unknown`: each now keeps the name of its face after the tag, such as `+LiberationSans`
 - Fixed `convertToPdfA` skipping a font written inline in a page's resources: it refused the file as if the font were missing, or, beside an indirect font of the same name, returned a file marked PDF/A with the inline one not embedded
 - Fixed `flattenAnnotations` and `flattenForms` of one page drawing each form field that has an appearance twice, one copy over the other, as released versions did
@@ -157,27 +168,8 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Fixed a render ignoring `Tz` in the letter shapes and in `TJ` spacing, so condensed or stretched text overlapped or drifted
 - Fixed a render spacing Type 3 text by the wrong widths when the font sets its own matrix, and drawing its glyphs black, solid and past the clip
 - Fixed a save with `pruneResources` emptying accented letters of a TrueType font that names its glyphs by the Mac encoding, which left them blank in every viewer
-
-## 6.0.17-dev.0
-
-- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
-- Changed the engine to leave out its TIFF decoder, which no operation can reach as the API accepts PNG and JPEG images only; a native render engine is 0.3 MB smaller
-- Changed the engine to compile in the twelve fonts `convertToPdfA` embeds for Helvetica, Times and Courier compressed, so a native or web engine that carries them is 2.4 MB smaller; the embedded fonts are the same bytes
-- Changed an engine that keeps `render` without `pdfa` to carry those twelve faces, so it is 1.9 MB larger; an engine with both is the same size
 - Fixed a native merge or watermark of 1000-page PDFs asking its sources for the same 64 KiB thousands of times: the engine keeps the last blocks it read of each source, so it asks a few dozen times
-- Changed the web engine to read a Blob, a copy or a file of a document in windows of up to 1 MiB, from 64 KiB, so a merge of two 150 MB Blobs on JSPI takes 1017 ms, from 2483 ms; a job with many sources shares 4 MiB of windows between them
-- Changed the engine to read a JBIG2 image's rows off the decoder's page bitmap and to take `hayro-jbig2` 0.5: rendering a 20000 x 20000 JBIG2 page peaks at 57 MB, from 102 MB, and a page past 256 MiB fails with a resource-limit error
-- Changed the engine to decode a gray or RGB JPEG by MCU rows, with chroma widened as before: rendering a 4096 x 3072 progressive JPEG peaks at 20 MB over the baseline, from 52 MB, and reducing it at 18 MB, from 50 MB
-- Changed the engine's check for a two-column page to copy no text run: reading the runs of a 20,000-run page peaks at 528 B a run over its start, from 644
-- Changed the engine to join and sort the text runs of a page without holding a second copy of them, so the read pass of a 20,000-run page peaks at 458 B a run, from 619
-- Changed the engine to sort and reorder the characters, spans and blocks of a page in place, so sorting 20,000 spans takes 0.16 MB, from 3.8 MB
-- Changed the engine to hold the structure of a tagged page with no spare room, to build its table of bare marked-content ids only for a page that needs it, and to keep the ids it has emitted as bits: extracting the text of a 600,000-run tagged page peaks at 327 MB, from 409 MB
 - Fixed `render` and `bitmap` drawing a solid block for each letter of an unembedded Helvetica, Times or Courier font on the web and Android, and bold or italic Helvetica and Courier in a Times face on macOS ([#356](https://github.com/whuppi/pdf_manipulator/issues/356) reported by [@SerenGTI](https://github.com/SerenGTI), who also sent the fix)
-
-## 6.0.16-dev.1
-
-- **Action:** web: re-run `flutter pub run pdf_manipulator:setup --force web` — the fix for calls using the wrong file only takes effect with the new web files
-- Fixed web files left from an older version still using an earlier call's file, with no error: a second attachment, image stamp, appended or builder image, and `merge` of three or more files, now fail with `PdfUnsupported` naming `setup`, as does a save or conversion that writes nothing
 
 ## 6.0.16-dev.0
 
