@@ -17,8 +17,10 @@ import 'package:hooks/hooks.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'package:pdf_manipulator/src/hook/receipt.dart';
 import 'package:pdf_manipulator/src/setup_command.dart';
 
+import '../../tool/check_receipts.dart';
 import '../harness/timeouts.dart';
 
 const _parts = [
@@ -226,6 +228,21 @@ class _Scene {
     );
   }
 
+  /// Adds [bytes] to the release as the library [asset] of 1.0.0, with its
+  /// pinned hash.
+  void publishNative(String asset, List<int> bytes) {
+    releases.versions['1.0.0']![asset] = bytes;
+    final hashes = File(
+      p.join(package.path, 'lib', 'src', 'hook', 'asset_hashes.dart'),
+    );
+    hashes.writeAsStringSync(
+      hashes.readAsStringSync().replaceFirst(
+        '};',
+        "  '$asset': '${_hash(bytes)}',\n};",
+      ),
+    );
+  }
+
   Future<Process> start(
     List<String> args, {
     String? from,
@@ -339,6 +356,7 @@ Future<({int code, String out})> _runHook(
   _Scene scene, {
   LinkModePreference linkMode = LinkModePreference.dynamic,
   Directory? cargoBin,
+  Map<String, Object?> userDefines = const {},
 }) async {
   // The hook only needs to see that the fork ships, not to build it.
   File(p.join(scene.package.path, 'vendor', 'pdf_oxide', 'Cargo.toml'))
@@ -352,6 +370,12 @@ Future<({int code, String out})> _runHook(
       packageName: 'pdf_manipulator',
       outputFile: work.uri.resolve('output.json'),
       outputDirectoryShared: work.uri.resolve('shared/'),
+      userDefines: PackageUserDefines(
+        workspacePubspec: PackageUserDefinesSource(
+          defines: userDefines,
+          basePath: scene.app.uri,
+        ),
+      ),
     )
     ..setupBuildInput()
     ..config.setupBuild(linkingEnabled: false);
@@ -607,6 +631,164 @@ void main() {
       timeout: timeout,
       testOn: '!windows',
     );
+  });
+
+  group('a build with no Rust says why it needs it', () {
+    const asked = 'Asked for linux arm64, link mode dynamic';
+    const library = 'linux-arm64-libpdf_manipulator_engine.so';
+
+    /// The error the hook ends with: the text after the last unhandled
+    /// exception.
+    String errorOf(String out) =>
+        out.substring(out.indexOf('Unhandled exception:'));
+
+    test(
+      'the release holds no file for the ask',
+      () async {
+        final result = await _runHook(await _Scene.create());
+        expect(result.code, isNot(0), reason: result.out);
+        final error = errorOf(result.out);
+        expect(error, contains(asked));
+        expect(error, contains('release v1.0.0 holds no $library'));
+        expect(error, contains('needs Rust'));
+        expect(error.indexOf(asked), lessThan(error.indexOf('needs Rust')));
+        expect(error, isNot(contains('trimmed')));
+        expect(error, isNot(contains('failed')));
+      },
+      timeout: timeout,
+      testOn: '!windows',
+    );
+
+    test(
+      'the download failed',
+      () async {
+        final port = await _closedPort();
+        final scene = await _Scene.create(
+          releaseBase: 'http://127.0.0.1:$port',
+        );
+        final result = await _runHook(scene);
+        expect(result.code, isNot(0), reason: result.out);
+        final error = errorOf(result.out);
+        expect(error, contains(asked));
+        expect(error, contains('The download of $library'));
+        expect(error, contains('failed:'));
+        expect(error, contains('needs Rust'));
+        expect(error, isNot(contains('holds no')));
+        expect(error, isNot(contains('trimmed')));
+      },
+      timeout: timeout,
+      testOn: '!windows',
+    );
+
+    for (final (setting, userDefines) in [
+      ('build', {'build': 'size'}),
+      (
+        'keep',
+        {
+          'keep': ['render'],
+        },
+      ),
+    ]) {
+      test(
+        'the app sets $setting',
+        () async {
+          final result = await _runHook(
+            await _Scene.create(),
+            userDefines: userDefines,
+          );
+          expect(result.code, isNot(0), reason: result.out);
+          final error = errorOf(result.out);
+          expect(error, contains(asked));
+          expect(error, contains('`keep` or `build`'));
+          expect(error, contains('needs Rust'));
+          expect(error, isNot(contains('release v')));
+          expect(error, isNot(contains('download')));
+        },
+        timeout: timeout,
+        testOn: '!windows',
+      );
+    }
+  });
+
+  group('the receipt', () {
+    const library = 'linux-arm64-libpdf_manipulator_engine.so';
+
+    /// Every entry of every receipt under [dir].
+    List<Map<String, dynamic>> receipts(Directory dir) => [
+      for (final file in dir.listSync(recursive: true).whereType<File>())
+        if (p.basename(file.path) == receiptFileName)
+          ...((jsonDecode(file.readAsStringSync()) as Map)['asks'] as List)
+              .cast<Map<String, dynamic>>(),
+    ];
+
+    test(
+      'a build hook says which rung answered, and where to read it',
+      () async {
+        final scene = await _Scene.create();
+        scene.publishNative(library, utf8.encode('the library'));
+        final work = Directory(p.join(scene.root.path, 'hook'));
+        for (final rung in ['download', 'cache']) {
+          final result = await _runHook(scene);
+          expect(result.code, 0, reason: result.out);
+          expect(receipts(work), [
+            {
+              'asset': library,
+              'os': 'linux',
+              'arch': 'arm64',
+              'sdk': '-',
+              'link': 'dynamic',
+              'rung': rung,
+              'verified': true,
+            },
+          ]);
+          // The acceptance check takes a download alone: a file that was
+          // already there says nothing about the release.
+          expect(
+            receiptProblems(receipts(work), {library}),
+            rung == 'download'
+                ? isEmpty
+                : ['$library was answered by cache, not by a download'],
+          );
+        }
+      },
+      timeout: timeout,
+      testOn: '!windows',
+    );
+
+    test(
+      'a build that must compile says so, even when it cannot',
+      () async {
+        final scene = await _Scene.create();
+        final result = await _runHook(scene);
+        expect(result.code, isNot(0), reason: result.out);
+        final entry = receipts(
+          Directory(p.join(scene.root.path, 'hook')),
+        ).single;
+        expect((entry['asset'], entry['rung']), (library, 'compile'));
+        expect(entry['verified'], isFalse);
+      },
+      timeout: timeout,
+      testOn: '!windows',
+    );
+
+    test('the web setup lists every file and its rung', () async {
+      final scene = await _Scene.create();
+      final build = Directory(p.join(scene.app.path, '.dart_tool'));
+      final names = {
+        for (final name in _installed) 'wasm-${p.url.basename(name)}',
+      };
+      for (final rung in ['download', 'cache']) {
+        await scene.install();
+        final asks = receipts(build);
+        expect({for (final ask in asks) ask['asset']}, names);
+        expect({for (final ask in asks) ask['rung']}, {rung});
+        // The kept manifest is rewritten without Asyncify, so it stands on
+        // its parts and not on the pinned hash.
+        if (rung == 'download') {
+          expect({for (final ask in asks) ask['verified']}, {true});
+        }
+      }
+    }, timeout: timeout);
   });
 
   group('a source build', () {

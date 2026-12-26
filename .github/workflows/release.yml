@@ -1,4 +1,10 @@
-# Release pipeline: gate → discover → compile → upload → publish.
+# Release pipeline: gate → discover → compile → upload → package → accept →
+# verdict → publish. Package makes the pub archive once; accept builds apps from
+# it with no Rust, one row per target, against the files just uploaded; verdict
+# holds the receipts of all rows to tool/release_assets.tsv; publish uploads
+# that very archive, its sha256 checked, and builds none of its own. When accept or verdict fails, the tag and
+# the GitHub release exist and nothing is on pub.dev: fix forward under the next
+# version.
 #
 # All release logic lives in the shared whuppi/ci release.sh, run via the
 # release-tool action. Every file the build hook and the setup command ask a
@@ -244,25 +250,26 @@ jobs:
           echo ""
           cat CHANGELOG.md
 
-  # ── Publish to pub.dev ───────────────────────────────────────────
-  publish:
-    name: "release: Publish to pub.dev"
+  # ── The pub archive, once ────────────────────────────────────────
+  package:
+    name: "release: Package"
     needs: [inputs, discover, upload-assets]
     if: needs.discover.outputs.has_release == 'true'
     runs-on: ${{ needs.inputs.outputs.runner }}
     timeout-minutes: 20
-    environment: ${{ inputs.branch || github.ref_name }}
     permissions:
-      contents: write  # ephemeral stamp commit + release-notes install snippet
+      contents: read  # checkout + changelog stamping, read-only
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: '${{ needs.discover.outputs.tag }}'
           fetch-depth: 0
           persist-credentials: false
-      # Use the verified fvm capability, not an unverified pub global activate:
-      # this job holds the pub.dev credentials, so don't weaken its tooling path.
       - uses: whuppi/ci/actions/capabilities/fvm@v14.0.0
+      # The archive is made here once: the changelog is built from what pub.dev
+      # holds at this moment, so a second build could differ.
       - name: Build filtered changelog
         uses: whuppi/ci/actions/release-tool@v14.0.0
         env:
@@ -282,14 +289,118 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -m "stamp: $TAG" --allow-empty
+      - run: fvm dart pub get --no-example
+      - name: Pack the archive
+        id: pack
+        run: |
+          fvm dart --packages=.dart_tool/package_config.json tool/accept.dart pack "$RUNNER_TEMP/pdf_manipulator.tar.gz"
+          echo "sha256=$(shasum -a 256 < "$RUNNER_TEMP/pdf_manipulator.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pub-archive
+          path: ${{ runner.temp }}/pdf_manipulator.tar.gz
+
+  # ── A user's build of every target, with no Rust ─────────────────
+  accept:
+    needs: [discover, package]
+    if: needs.discover.outputs.has_release == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Android, row: android, runner: ubuntu-24.04, keys: ',"java":true' }
+          - { name: iOS, row: ios, runner: macos-15, keys: '' }
+          - { name: iOS simulator, row: ios-sim, runner: macos-15, keys: '' }
+          - { name: macOS, row: macos, runner: macos-15, keys: '' }
+          - { name: Linux x64, row: linux, runner: ubuntu-24.04, keys: ',"headless-display":true,"linux-packages":"ninja-build libgtk-3-dev"' }
+          - { name: "Linux x64, Ubuntu 20.04", row: dart, id: linux-old, runner: ubuntu-24.04, keys: ',"linux-vm":"ubuntu-20.04"' }
+          - { name: Linux arm64, row: dart, id: linux-arm64, runner: ubuntu-24.04-arm, keys: '' }
+          - { name: Windows x64, row: windows, runner: windows-2025-vs2026, keys: '' }
+          - { name: Windows arm64, row: dart, id: windows-arm64, runner: windows-11-arm, keys: '' }
+          - { name: Web, row: web, runner: ubuntu-24.04, keys: ',"chrome":true,"headless-display":true' }
+    name: "accept: ${{ matrix.name }}"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read  # checkout; the files come from the public release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.discover.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: pub-archive, path: accept/ }
+      # No "rust" key: accept.dart moves the runner's own toolchain away.
+      - uses: whuppi/ci/actions/row@v14.0.0
+        with:
+          row: '{"make":"accept","args":"ROW=${{ matrix.row }} ARCHIVE=accept/pdf_manipulator.tar.gz RECEIPTS=accept/receipts"${{ matrix.keys }},"timeout_minutes":45}'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: receipts-${{ matrix.id || matrix.row }}
+          path: accept/receipts/
+          if-no-files-found: ignore
+
+  # ── Every file of the release was consumed ───────────────────────
+  verdict:
+    name: "release: Verdict"
+    needs: [inputs, discover, accept]
+    if: needs.discover.outputs.has_release == 'true'
+    runs-on: ${{ needs.inputs.outputs.runner }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.discover.outputs.tag }}
+          persist-credentials: false
+      - uses: whuppi/ci/actions/capabilities/fvm@v14.0.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: receipts-*, path: receipts/ }
+      - name: Hold the receipts to the release table
+        run: |
+          fvm dart pub get --no-example
+          fvm dart --packages=.dart_tool/package_config.json tool/check_receipts.dart --all receipts
+
+  # ── Publish to pub.dev ───────────────────────────────────────────
+  publish:
+    name: "release: Publish to pub.dev"
+    needs: [inputs, discover, package, verdict]
+    if: needs.discover.outputs.has_release == 'true'
+    runs-on: ${{ needs.inputs.outputs.runner }}
+    timeout-minutes: 20
+    environment: ${{ inputs.branch || github.ref_name }}
+    permissions:
+      contents: write  # release-notes install snippet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: '${{ needs.discover.outputs.tag }}'
+          fetch-depth: 0
+          persist-credentials: false
+      # Use the verified fvm capability, not an unverified pub global activate:
+      # this job holds the pub.dev credentials, so don't weaken its tooling path.
+      - uses: whuppi/ci/actions/capabilities/fvm@v14.0.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: pub-archive, path: '${{ runner.temp }}/accepted' }
+      - name: The archive is the one that was accepted
+        env:
+          ACCEPTED: ${{ needs.package.outputs.sha256 }}
+        run: |
+          got=$(shasum -a 256 < "$RUNNER_TEMP/accepted/pdf_manipulator.tar.gz" | cut -d' ' -f1)
+          if [ "$got" != "$ACCEPTED" ]; then
+            echo "::error::this archive's sha256 $got is not the accepted $ACCEPTED" >&2
+            exit 1
+          fi
       - name: Materialize pub.dev credentials
         env:
           PUB_CREDS: ${{ secrets.PUB_CREDENTIALS }}
         run: |
           mkdir -p "$HOME/.config/dart"
           printf '%s' "$PUB_CREDS" > "$HOME/.config/dart/pub-credentials.json"
-      - run: fvm dart pub get --no-example
-      - run: fvm dart pub publish --force
+      # --from-archive uploads the file as it is; pub builds nothing here.
+      - run: fvm dart pub publish --from-archive="$RUNNER_TEMP/accepted/pdf_manipulator.tar.gz" --force
       - name: Add pub.dev install snippet
         uses: whuppi/ci/actions/release-tool@v14.0.0
         env:

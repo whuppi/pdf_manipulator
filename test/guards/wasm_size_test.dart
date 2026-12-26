@@ -176,9 +176,9 @@ void main() {
     });
   });
 
-  test('build.json, the build outputs and the release asset check agree', () {
+  test('build.json, the build outputs and the release table agree', () {
     final constants = BuildConstants.load(Directory.current.uri);
-    final release = File('tool/ci/release_check_assets.sh').readAsStringSync();
+    final release = File('tool/release_assets.tsv').readAsStringSync();
     final shipped = [
       ...constants.webAssets.keys.where((n) => n.endsWith('.wasm')),
       wasmManifestFile,
@@ -194,7 +194,7 @@ void main() {
       );
       expect(
         release,
-        contains('  $asset\n'),
+        contains('\n$asset\t'),
         reason: 'the release verifies $asset is present',
       );
     }

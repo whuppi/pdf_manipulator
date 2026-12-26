@@ -1,0 +1,51 @@
+# What a release ships, and the ask each file answers. One row a file, tab
+# separated: asset, os, arch, sdk, links, asker, note.
+#
+# links: the link mode preferences the file answers. The release holds dynamic
+# libraries, so a preference for a static one is met with the dynamic library
+# for the default engine.
+# A row whose asset is "-" is an ask that no file answers, and says why.
+# A file that no ask reaches has "-" as its asker, and says why it ships.
+#
+# tool/ci/release_check_assets.sh holds the release folder to the asset column;
+# test/hook/release_assets_test.dart holds the hook's names, tool/compile.dart's
+# targets and build.json's web files to the rows.
+#
+# asset	os	arch	sdk	links	asker	note
+android-arm-libpdf_manipulator_engine.so	android	arm	-	dynamic,prefer-dynamic,prefer-static	build hook	-
+android-arm64-libpdf_manipulator_engine.so	android	arm64	-	dynamic,prefer-dynamic,prefer-static	build hook	-
+android-x64-libpdf_manipulator_engine.so	android	x64	-	dynamic,prefer-dynamic,prefer-static	build hook	-
+ios-arm64-libpdf_manipulator_engine.dylib	ios	arm64	iphoneos	dynamic,prefer-dynamic,prefer-static	build hook	-
+ios-sim-arm64-libpdf_manipulator_engine.dylib	ios	arm64	iphonesimulator	dynamic,prefer-dynamic,prefer-static	build hook	-
+ios-sim-x64-libpdf_manipulator_engine.dylib	ios	x64	iphonesimulator	dynamic,prefer-dynamic,prefer-static	build hook	-
+linux-arm64-libpdf_manipulator_engine.so	linux	arm64	-	dynamic,prefer-dynamic,prefer-static	build hook	-
+linux-x64-libpdf_manipulator_engine.so	linux	x64	-	dynamic,prefer-dynamic,prefer-static	build hook	-
+macos-arm64-libpdf_manipulator_engine.dylib	macos	arm64	-	dynamic,prefer-dynamic,prefer-static	build hook	-
+macos-x64-libpdf_manipulator_engine.dylib	macos	x64	-	dynamic,prefer-dynamic,prefer-static	build hook	-
+windows-arm64-pdf_manipulator_engine.dll	windows	arm64	-	dynamic,prefer-dynamic,prefer-static	build hook	-
+windows-x64-pdf_manipulator_engine.dll	windows	x64	-	dynamic,prefer-dynamic,prefer-static	build hook	-
+wasm-pdf_manipulator_engine.js	web	wasm32	-	-	setup	-
+wasm-pdf_manipulator_engine_manifest.json	web	wasm32	-	-	setup	-
+wasm-pdf_manipulator_engine_bg.0.wasm	web	wasm32	-	-	setup	-
+wasm-pdf_manipulator_engine_bg.1.wasm	web	wasm32	-	-	setup	-
+wasm-pdf_manipulator_engine_asyncify_bg.0.wasm	web	wasm32	-	-	setup, asyncify: true	-
+wasm-pdf_manipulator_engine_asyncify_bg.1.wasm	web	wasm32	-	-	setup, asyncify: true	-
+wasm-executor_worker.js	web	wasm32	-	-	setup	-
+wasm-LiberationMono-Bold.face	web	wasm32	-	-	setup	-
+wasm-LiberationMono-BoldItalic.face	web	wasm32	-	-	setup	-
+wasm-LiberationMono-Italic.face	web	wasm32	-	-	setup	-
+wasm-LiberationMono-Regular.face	web	wasm32	-	-	setup	-
+wasm-LiberationSans-Bold.face	web	wasm32	-	-	setup	-
+wasm-LiberationSans-BoldItalic.face	web	wasm32	-	-	setup	-
+wasm-LiberationSans-Italic.face	web	wasm32	-	-	setup	-
+wasm-LiberationSans-Regular.face	web	wasm32	-	-	setup	-
+wasm-LiberationSerif-Bold.face	web	wasm32	-	-	setup	-
+wasm-LiberationSerif-BoldItalic.face	web	wasm32	-	-	setup	-
+wasm-LiberationSerif-Italic.face	web	wasm32	-	-	setup	-
+wasm-LiberationSerif-Regular.face	web	wasm32	-	-	setup	-
+wasm-PdfManipulatorDingbats-Regular.face	web	wasm32	-	-	setup	-
+NOTICES.txt	any	any	-	-	-	no code asks for it: the licence notices are carried beside the binaries
+-	any	any	-	static	build hook	no supported SDK sends it: the hook compiles from source
+-	android	ia32	-	dynamic,prefer-dynamic,prefer-static	build hook	no supported Flutter can ask for Android x86: the hook compiles from source
+-	linux	riscv64	-	dynamic,prefer-dynamic,prefer-static,static	build hook	the hook refuses the target, so nothing is built either
+-	any	any	-	any	build hook	a custom keep or build setting, or the record-use lane, is compiled from source by design

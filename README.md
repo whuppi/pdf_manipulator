@@ -759,6 +759,20 @@ Two knobs decide the size — **`keep`** (which capabilities go in) and **`build
 
 The top row is the default; the bottom row is the smallest — core + `size`, about three quarters off. `keep` does the heavy lifting (full → core is about 67% of the native library gone); `build: size` shaves about 30% more on top. `size` trades a little runtime speed for the bytes: the cost lands on rendering and image work, and is negligible for parse, edit, and metadata.
 
+### When a build needs Rust
+
+A default build downloads its engine, checked against its pinned hash, and needs no Rust:
+
+| Your build | Needs Rust |
+|---|---|
+| Default settings on Android (arm, arm64, x64), iOS devices and simulators, macOS (arm64, x64), Linux (x64, arm64), Windows (x64, arm64) | No |
+| Web, default or `asyncify: true`, installed by `setup` | No |
+| `keep`, `build: size` or `build: debug` | Yes: the engine is compiled on your machine |
+| `detector: record-use` with `keep: auto` | Yes, in a release build |
+| An SDK that asks for a static library only (no supported SDK does) | Yes |
+| The download fails (no network to GitHub Releases, or a proxy in the way) | Yes: the engine is compiled instead |
+| Linux riscv64 | Not supported |
+
 A custom engine — only the capabilities you keep — compiles on your machine. There is nothing to set up in advance: if a piece is missing, the build stops with the exact instruction. What it will ask for:
 
 - **Native** (iOS, Android, macOS, Windows, Linux): [Rust](https://rustup.rs) — the same one-line installer on every OS.
@@ -875,7 +889,7 @@ Every platform Flutter runs on, one API. Native platforms run a Rust core; web r
 
 | Target | Architectures | Minimum version | Engine |
 |---|---|---|---|
-| Android | arm64, arm, x64, x86 | API 21 (Android 5.0) | Native (Rust) |
+| Android | arm64, arm, x64 | API 21 (Android 5.0) | Native (Rust) |
 | iOS | arm64 device, arm64 + x64 simulator | 13.0 | Native (Rust) |
 | macOS | arm64, x64 | 10.15 (Catalina) | Native (Rust) |
 | Linux | x64, arm64 | glibc 2.28+ (x64), 2.34 (arm64); see the note below | Native (Rust) |

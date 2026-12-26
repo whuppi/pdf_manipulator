@@ -1212,6 +1212,7 @@ lib/
     └── hook/                               ← build and setup support (not consumer API)
         ├── asset_hashes.dart               ← SHA-256 hashes for all release assets
         ├── resolver.dart                   ← ResolveRequest + 5-step waterfall
+        ├── receipt.dart                    ← what a build asked for and which step answered
         ├── wasm_parts.dart                 ← the cut: writeWasmParts, the manifest, the walls
         ├── web_set.dart                    ← setup's web files: staged, switched together, recorded
         ├── asyncify_list.dart              ← the wasm call graph, the Asyncify instrumentation
@@ -1251,6 +1252,9 @@ tool/                                       ← .sh = orchestration wrappers; .d
 ├── nextest.toml                            ← the Rust suites' leak rule, and on CI the per-test limit
 ├── compile.dart                            ← Rust → native / wasm / per-target / both
 ├── asyncify_list.dart                      ← the Asyncify list of a built wasm, with its counts
+├── release_assets.tsv                      ← what a release ships and the ask each file answers
+├── accept.dart, accept/                    ← a user's build of each target from the pub archive, no Rust
+├── check_receipts.dart, release_table.dart ← the builds' receipts held to the release table
 ├── generate_fixtures.dart                  ← test fixture generator (make fixtures; stamp-protected)
 ├── memprobe/                               ← the memory wall (make test-memory)
 ├── fuelprobe/                              ← the cancel fuel wall (make test-fuel)

@@ -711,7 +711,8 @@ versioned-release model + the stamping rule".
 
 ### The release pipeline
 
-The gate → discover → compile → upload → publish orchestration (changelog
+The gate → discover → compile → upload → package → accept → verdict →
+publish orchestration (changelog
 gate, version discovery, the approval-gate pause, `pub publish`, version-level
 concurrency, idempotent reruns) is the shared release engine. See
 whuppi/ci/docs/ARCHITECTURE.md "The release surface".
@@ -725,13 +726,28 @@ What pdf's release adds on top:
 - **Asset hashes into the tag** — after upload, `--update-tag-hashes` writes
   the binary hashes back into the tag, so `git: ref: <tag>` users get verified
   binary downloads.
+- **What ships is consumed as shipped** — `tool/release_assets.tsv` lists
+  every file of a release with the ask it answers. `package` makes the pub
+  archive once; `accept` builds an app from it on each target with no Rust
+  (`make accept ROW=...`, the header of `tool/accept.dart`), and every file a
+  build asks for must be downloaded; `verdict` holds the receipts of all rows
+  to the table; `publish` uploads that very archive, its sha256 checked,
+  and builds none of its own.
+  A new or renamed file starts in the table, and `test/hook/release_assets_test.dart`
+  holds the hook, `tool/compile.dart` and `build.json` to it.
+- **What the accept rows prove** — the Android, iOS, macOS, Linux x64, Windows
+  x64 and web rows run a Flutter build of the example, and the desktop and web
+  ones also launch it. The Linux x64 on Ubuntu 20.04, Linux arm64 and Windows
+  arm64 rows run only a small Dart program that writes and reads a document:
+  the released library loads and answers there. They run no Flutter build and
+  no part of the suite, so [SUPPORT.md](SUPPORT.md) gets no cell from them.
 
 ### Prerelease
 
 ```
 1. Add ## X.Y.Z-dev.N at top of CHANGELOG.pre.md
 2. PR to dev → squash and merge
-3. (automatic) gate → discover → compile → upload
+3. (automatic) gate → discover → compile → upload → package → accept → verdict
 4. (manual) approve "publish" environment → pub.dev
 ```
 
@@ -744,7 +760,7 @@ What pdf's release adds on top:
 2. PR to dev → squash and merge (dev ignores stable changelog — no release triggered)
 3. PR from dev → prod: it shows out-of-date → Update branch (merge, NOT rebase)
 4. PR from dev → prod → create a merge commit (NOT squash, NOT rebase)
-5. (automatic) gate → discover → compile → upload
+5. (automatic) gate → discover → compile → upload → package → accept → verdict
 6. (manual) approve "publish" environment → pub.dev
 ```
 
@@ -801,6 +817,8 @@ docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v14.0.0/docs/ARCHITECTUR
 | Compile failed (infra) | Rerun via workflow_dispatch (idempotent) |
 | Compile failed (code bug) | Fix on dev via PR, bump prerelease version |
 | Upload failed | Rerun — clobber overwrites |
+| Accept or verdict failed on the runner itself | Rerun the failed jobs |
+| Accept or verdict failed on a file (missing, wrong, compiled) | Nothing is on pub.dev. Do not move the tag: note the reason in the release, fix on dev and release the next version |
 | Publish failed | Rerun — approval gate shows again |
 | Tag exists but no Release | Rerun via workflow_dispatch |
 | Wrong release notes | Delete release + tag, re-trigger |
@@ -883,7 +901,8 @@ changelog" step of the upload-assets job — right before the publish
 approval gate. Open the workflow run, expand that step, and review
 the full changelog that will be published.
 
-To preview locally, run the same mode the publish job runs. `release.sh`
+To preview locally, run the same mode the package job runs, the job whose
+archive publish uploads. `release.sh`
 lives in the shared [whuppi/ci](https://github.com/whuppi/ci) repo, not
 this one — CI reaches it through the `release-tool` action, and locally
 `tool/ci_tool.sh` runs it from the release the workflows pin. Run from this
