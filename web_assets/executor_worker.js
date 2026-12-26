@@ -900,6 +900,23 @@ function setAside(name, why) {
   setTimeout(() => removeOverdue(name, entry), Math.max(0, due - now));
 }
 
+// Removes the file [name] of [dir]; a file that is not there counts as
+// removed, and any other failure is thrown. The removal's own error cannot say
+// which it was: Safari 15.4 throws a TypeError for a missing file. getFileHandle
+// says NotFoundError for one everywhere.
+async function removeFile(dir, name) {
+  try {
+    await dir.removeEntry(name);
+  } catch (err) {
+    try {
+      await dir.getFileHandle(name);
+    } catch (probe) {
+      if (probe && probe.name === 'NotFoundError') return;
+    }
+    throw err;
+  }
+}
+
 // One removal by name of a set-aside file whose create is overdue. In Chromium
 // a create that never sent its request holds no lock and the removal succeeds;
 // one that holds the lock is refused, and the note says which.
@@ -907,13 +924,9 @@ function removeOverdue(name, entry) {
   if (abandonedFiles.get(name) !== entry) return;
   entry.removal = 'removing';
   laneDir()
-    .then((dir) => dir.removeEntry(name))
+    .then((dir) => removeFile(dir, name))
     .then(() => { entry.removal = 'removed while unanswered'; },
-          (err) => {
-            entry.removal = err && err.name === 'NotFoundError'
-              ? 'removed while unanswered'
-              : 'removal refused (' + ((err && err.name) || err) + ')';
-          });
+          (err) => { entry.removal = 'removal refused (' + ((err && err.name) || err) + ')'; });
 }
 
 async function finishAbandoned(name, created) {
@@ -921,9 +934,9 @@ async function finishAbandoned(name, created) {
   try { await (await created).close(); } catch (err) { outcome = 'rejected (' + (err.name || err) + ')'; }
   let removed = 'removed';
   try {
-    await (await laneDir()).removeEntry(name);
+    await removeFile(await laneDir(), name);
   } catch (err) {
-    if (!err || err.name !== 'NotFoundError') removed = 'NOT removed (' + ((err && err.name) || err) + ')';
+    removed = 'NOT removed (' + ((err && err.name) || err) + ')';
   }
   const a = abandonedFiles.get(name);
   abandonedFiles.delete(name);
@@ -1115,11 +1128,7 @@ async function emptyLaneDir() {
   for await (const name of dir.keys()) names.push(name);
   for (const name of names) {
     if (abandonedFiles.has(name)) continue;
-    try {
-      await dir.removeEntry(name);
-    } catch (err) {
-      if (!err || err.name !== 'NotFoundError') throw err;
-    }
+    await removeFile(dir, name);
   }
 }
 

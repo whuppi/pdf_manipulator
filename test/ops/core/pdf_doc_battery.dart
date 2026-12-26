@@ -1372,11 +1372,11 @@ void registerDocTests(Pdf Function() createPdf) {
           final text = latin1.decode(bytes);
           // an attribute, or the start tag of an element, not its end tag
           expect(
-            RegExp('(?<!/)pdfaid:part[=>]').allMatches(text),
+            RegExp('(?:^|[^/])pdfaid:part[=>]').allMatches(text),
             hasLength(1),
           );
           expect(
-            RegExp('(?<!/)pdfaid:conformance[=>]').allMatches(text),
+            RegExp('(?:^|[^/])pdfaid:conformance[=>]').allMatches(text),
             hasLength(1),
           );
           expect(text, isNot(contains('pdfaid:amd')));
@@ -1396,7 +1396,10 @@ void registerDocTests(Pdf Function() createPdf) {
         final bytes = await refusedAtA2(pdfaBadDatePdf);
         final text = latin1.decode(bytes);
         expect(text, contains('<xmp:CreateDate>yesterday</xmp:CreateDate>'));
-        expect(RegExp('(?<!/)pdfaid:part[=>]').allMatches(text), hasLength(1));
+        expect(
+          RegExp('(?:^|[^/])pdfaid:part[=>]').allMatches(text),
+          hasLength(1),
+        );
         expect(text, isNot(contains('OutputIntents')));
         expect(await compliantA2(bytes), isFalse);
       },

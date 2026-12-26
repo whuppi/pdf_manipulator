@@ -14,7 +14,7 @@ const forgedText = 'PAY 9999';
 /// The number and body of the newest signature dictionary of [signed].
 (int, String) signatureObject(Uint8List signed) {
   final match = RegExp(
-    r'(?<=\n)(\d+) 0 obj\s(<<(?:(?!endobj)[\s\S])*?/ByteRange[\s\S]*?>>)\s*endobj',
+    r'\n(\d+) 0 obj\s(<<(?:(?!endobj)[\s\S])*?/ByteRange[\s\S]*?>>)\s*endobj',
   ).allMatches(latin1.decode(signed)).last;
   return (int.parse(match[1]!), match[2]!);
 }
@@ -33,7 +33,7 @@ int pageNumber(Uint8List file) => int.parse(
 
 /// The body of the newest definition of object [id] in [file].
 String objectBody(Uint8List file, int id) => RegExp(
-  '(?<=\\n)$id 0 obj\\s([\\s\\S]*?)\\sendobj',
+  '\\n$id 0 obj\\s([\\s\\S]*?)\\sendobj',
 ).allMatches(latin1.decode(file)).last[1]!.trim();
 
 /// [file] with [objects] appended as one more update, table and trailer.
@@ -95,11 +95,11 @@ Uint8List forgeSignature(
   final bodies = <int, String>{};
   final offsets = <int, int>{};
   for (final m in RegExp(
-    r'(?<=\n)(\d+) 0 obj\s([\s\S]*?)\sendobj',
+    r'\n(\d+) 0 obj\s([\s\S]*?)\sendobj',
   ).allMatches(file)) {
     final id = int.parse(m[1]!);
     bodies[id] = m[2]!.trim();
-    offsets[id] = m.start;
+    offsets[id] = m.start + 1; // past the line break
   }
   final signatureId = bodies.keys.lastWhere(
     (id) => bodies[id]!.contains('/ByteRange'),

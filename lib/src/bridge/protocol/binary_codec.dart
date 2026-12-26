@@ -110,7 +110,7 @@ Map<String, Object?> decodeResponse(Uint8List bytes) {
     final message = map['message'] as String? ?? '';
     final kind = WireErrorKind.fromByte(byte);
     throw switch (kind) {
-      WireErrorKind.engine => PdfEngineFailed(message),
+      WireErrorKind.engine => PdfEngineFailed(message, cause: map['detail']),
       WireErrorKind.invalidArgument => PdfEngineFailed(
         message,
         cause: const RefusedArgument(),

@@ -468,7 +468,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
       final raw = String.fromCharCodes(plain); // bytegrep-exempt
       for (final id in const [4, 10]) {
         expect(
-          RegExp('(?<![0-9])$id 0 R').hasMatch(raw),
+          RegExp('(?:^|[^0-9])$id 0 R').hasMatch(raw),
           isFalse,
           reason: 'object $id is not written, so nothing may point at it',
         );
