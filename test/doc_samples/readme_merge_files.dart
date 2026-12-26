@@ -1,3 +1,4 @@
+// io-exempt: the sample merges files on disk, as the README shows.
 // dart format off
 // #region merge_files
 import 'dart:io';

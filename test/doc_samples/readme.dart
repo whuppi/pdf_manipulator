@@ -1,3 +1,5 @@
+// io-exempt: the samples open and write files on disk, as the README shows.
+
 import 'dart:io';
 import 'dart:typed_data';
 

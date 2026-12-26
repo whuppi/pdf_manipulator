@@ -1,6 +1,8 @@
 // CHARTER — this battery alone proves what a file that cannot be opened looks
 // like to the caller: a PdfFile ends its operation with PdfIoFailed, whose
 // cause is the FileSystemException.
+//
+// io-exempt: native-only; it names a file that is missing from a real folder.
 
 import 'dart:io';
 
