@@ -300,7 +300,8 @@ abstract base class PdfReads {
   /// - what the signer saw before signing: a document prepared to show one
   ///   thing and reveal another is signed honestly, and only the later update
   ///   can be reported;
-  /// - the certification permissions a `/DocMDP` signature grants;
+  /// - form filling and annotation changes after signing: both answer as a
+  ///   change, whatever a `/DocMDP` signature permits;
   /// - trust in the certificate, and whether it was revoked: an app that must
   ///   know who signed compares [PdfCertificateInfo.sha256Fingerprint];
   /// - timestamps: no signing time is verified.

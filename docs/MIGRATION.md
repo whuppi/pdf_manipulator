@@ -787,6 +787,20 @@ final names = [
 ];
 ```
 
+**`PdfSignatureInfo` you build yourself**, in a test or a fake: it takes `updatesAfterSigning`, and `coversWholeDocument` is read from it.
+
+Before:
+```dart
+const PdfSignatureInfo(isValid: true, coversWholeDocument: true);
+```
+After:
+```dart
+const PdfSignatureInfo(
+  status: PdfSignatureStatus.valid,
+  updatesAfterSigning: PdfUpdatesAfterSigning.none,
+);
+```
+
 ### A file past a limit
 
 **`PdfUnsupported`**: a file that asks for more than the engine takes throws it, and the message names the limit: a stream, object or image that would expand past 1 GiB, a JBIG2 page past it, objects nested past 256 levels, `q` nested past 65,536, more than 100,000 draws inside a page's forms, or an xref table section of more than 1,000,000 entries in a file the engine cannot rebuild. A JBIG2 page past its limit was `PdfEngineFailed`; an app that showed "damaged file" or "internal error" for these can now say the file is too large for this engine.

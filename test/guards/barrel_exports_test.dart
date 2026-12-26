@@ -180,6 +180,7 @@ const _pdfManipulator = <String>[
   'PdfDocumentSignatureStatus',
   'PdfSignatureDigest',
   'PdfSignatureInfo',
+  'PdfUpdatesAfterSigning',
   'PdfSignatureStatus',
   // src/types/pdf_split.dart
   'PdfSplitPart',

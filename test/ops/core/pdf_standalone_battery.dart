@@ -225,6 +225,11 @@ void registerStandaloneTests(Pdf Function() createPdf) {
       }, reason: 'the second signature must not replace the first field');
       expect(await doc.verifySignatures(), PdfDocumentSignatureStatus.valid);
       expect(sigs.first.coversWholeDocument, isFalse);
+      expect(
+        sigs.first.updatesAfterSigning,
+        PdfUpdatesAfterSigning.signatures,
+        reason: 'a second signature is no change to what the first one saw',
+      );
       expect(sigs.last.coversWholeDocument, isTrue);
       await doc.dispose();
     }, timeout: t(1));

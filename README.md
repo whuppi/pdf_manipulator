@@ -572,12 +572,13 @@ final info = await pdf.info(input); // page count, version, metadata, encryption
 
 #### Checking signatures
 
-`doc.verifySignatures()` answers `null` for an unsigned file, else a `PdfDocumentSignatureStatus`: `valid`, `changedAfterSigning` (every signature holds, but bytes were appended after the newest one, which an honest update such as a long-term validation store does too), `invalid` or `notChecked`. `doc.signatures()` lists each one with its `status`, the `digest` it used, the certificate and its SHA-256 fingerprint.
+`doc.verifySignatures()` answers `null` for an unsigned file, else a `PdfDocumentSignatureStatus`: `valid`, `changedAfterSigning` (every signature holds, but after one of them the file holds more than later signatures and validation data, or more than that signature permits), `invalid` or `notChecked`. `doc.signatures()` lists each one with its `status`, the `digest` it used, the certificate and its SHA-256 fingerprint, what was appended after it (`updatesAfterSigning`) and how many bytes it covers (`signedSizeBytes`). The judgment of what was appended is this package's list of allowed updates, not a proof: anything it does not know reads as `other`.
 
 A `valid` answer does not say:
 
 - what the signer saw before signing: a document prepared to show one thing and reveal another is signed honestly, and only the later update can be reported
-- what a certifying `/DocMDP` signature permits to change
+- that a later signature leaves the page looking the same: a drawn one can cover what was there
+- form filling and annotations after signing: both read as a change, whatever a certifying `/DocMDP` signature permits
 - that the certificate is trusted or unrevoked: compare `certificate.sha256Fingerprint` with the signers you trust
 - when it was signed: no timestamp is verified, and `signingTime` is the file's own claim
 

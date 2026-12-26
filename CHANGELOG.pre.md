@@ -38,9 +38,10 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - **Breaking:** `PdfSearchHit.bounds` is where the page draws the text, before `/Rotate` turns it, on a page turned by 180 degrees and for text drawn sideways, where it was in the turned page or lay flat over upright text → remove your own correction for the turn
 - **Breaking:** `sanitize` takes a set of `PdfSanitizeCategory`, with no default, and returns a `PdfSanitizeReport`, where it took `stripMetadata`, `stripJavaScript` and `stripAttachments` → call `sanitize({.metadata, .applicationData, .scripts})` for `sanitize()`; the migration guide has the table
 - **Breaking:** the counts of `PdfRedactionReport` are `removedGlyphCount`, `removedImageCount`, `changedImageCount`, `changedPathCount` and `copiedSharedObjectCount`, where they were `glyphsRemoved`, `imagesRemoved`, `imagesModified`, `pathsPruned` and `xobjectsSpecialized` → use the new names
+- **Breaking:** `PdfSignatureInfo` is built with `updatesAfterSigning`, where it took `coversWholeDocument`, which is now read from it → pass `updatesAfterSigning: PdfUpdatesAfterSigning.none` where you passed `true`
+- Added `PdfSignatureInfo.updatesAfterSigning` (what was appended after the revision a signature covers), `permittedUpdates` (its DocMDP limit) and `signedSizeBytes` (where that revision ends); 7.0.0 reports form filling and annotations as `other`, and returns their two values from a later release
 - Changed the operations that skip what they cannot read (`render`, `bitmap`, `extractImages`, text and search, open, compress and image reduction, save, resave and merge) to fail the whole job when what they would skip is past one of these limits; anything else they cannot read is skipped as before
 - Changed a file that points at itself to end in a typed error, where it could close the app
-- Changed a signature whose `/ByteRange` gap holds anything but its `/Contents` string to count as invalid, where it was called valid
 - Added `isReadOnly` to `textField`, `checkbox`, `comboBox`, `radioGroup` and `pushButton` of the page builder: the person who opens the file cannot change a read-only field or click a read-only button
 - Changed `PdfRenderFormat.png()`, `.rgba()` and the `PdfStandardFonts` choices to compare by value, so ones built without `const` are equal, and a format prints its name
 - Added `fonts/OFL.txt`, the licences of the shipped faces, to what `dart run pdf_manipulator:setup` writes: add it to a precache list or file list of your own
@@ -58,6 +59,13 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed the first text value set on each form field of a session to stop reading every field of the form, so filling thousands of text fields takes time in proportion to what you fill
 - Fixed a small file stopping `open`, `extractText`, `render`, `search`, `save` or `merge` forever on native, and failing them on the web, as 6.x releases also do; an object the file marks free now reads as the null object
 - Fixed a file whose table marks its compressed catalog and pages free failing to open as corrupted
+- Fixed `verifySignatures` accepting a forged copy of a signed file: content put beside a signature's `/Contents`, where no digest covers it, could change what the pages show, so a signature whose `/ByteRange` gap holds anything else is now invalid
+- Changed `verifySignatures` to answer `valid` when only later signatures and validation data follow a signature, and `changedAfterSigning` when anything else follows, even under a newer signature that covers it
+- Fixed a signature reading `valid` beside a reason, name or time written after it was signed; its dictionary must now stand inside the bytes it signs, or it is invalid
+- Fixed signatures in a file whose cross-reference table had to be rebuilt being judged valid; they are now `notChecked`
+- Fixed `signatures` missing a field that inherits its type or that the form does not list, and listing one signature twice when two fields share it
+- Fixed an encrypted save leaving the `/Contents` of any dictionary that had the two keys of a signature unencrypted, such as an annotation's note
+- Fixed two faults with encrypted files from other tools: a good signature in one read as invalid, and one whose update trailer writes its `/ID` as raw bytes failed to open with `PdfPasswordRequired`
 - Fixed reading and saving a document with thousands of pages under one node of its page tree taking time with the square of the page count
 - Changed the download of a release file to stop past 512 MiB or 15 minutes an attempt, and to refuse a redirect off https; the error that ends the build repeats why a download was refused
 - Changed a git ref with no pinned hash for its version to build from source, so it needs Rust, where it used the download with a warning
