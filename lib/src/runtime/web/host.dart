@@ -398,6 +398,10 @@ class WebExecutorBooter implements ExecutorBooter {
   /// failed.
   static final Map<String, Future<JSObject?>> _compilesInFlight = {};
 
+  /// Counts the times the compiled modules were set aside or put back: a
+  /// compile started before the last one does not store what it compiled.
+  static int _modulesEpoch = 0;
+
   /// A boot fetches the engine, so none runs before an instance is used.
   @override
   bool get warmsAtCreation => false;
@@ -851,11 +855,10 @@ class WebExecutorBooter implements ExecutorBooter {
     final here = '$_baseUrl $key';
     final compiling = _compilesInFlight.putIfAbsent(here, () async {
       final clock = Stopwatch()..start();
+      final epoch = _modulesEpoch;
       try {
-        final compiled = _cachedModules[key] = await _compileParts(
-          _baseUrl,
-          entry,
-        );
+        final compiled = await _compileParts(_baseUrl, entry);
+        if (epoch == _modulesEpoch) _cachedModules[key] = compiled;
         _note('compile $module: ${clock.elapsedMilliseconds} ms');
         return compiled;
       } on PdfIoFailed catch (error) {
@@ -890,6 +893,7 @@ class WebExecutorBooter implements ExecutorBooter {
     final aside = Map.of(_cachedModules);
     _cachedModules.clear();
     _compilesInFlight.clear();
+    _modulesEpoch++;
     return aside;
   }
 
@@ -899,6 +903,7 @@ class WebExecutorBooter implements ExecutorBooter {
       ..clear()
       ..addAll(aside);
     _compilesInFlight.clear();
+    _modulesEpoch++;
   }
 
   /// The worker URL and I/O mode the page's later bare instances inherit.

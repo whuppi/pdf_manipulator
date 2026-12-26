@@ -133,6 +133,34 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
       );
     }, timeout: t(4));
 
+    // A compile still running when the modules are set aside must not fill the
+    // page's cache when it ends: the boot after it would fetch no part.
+    test('a compile that ends after the modules were set aside is not '
+        'kept', () async {
+      final part = _partPath(module, 0);
+      await server.begin(const [], slow: [part]);
+      // An open waits for its whole boot, so once it returns the compile has
+      // ended; ensureInitialized only starts the warm-up.
+      final opening = pdfOn().open(PdfInput(src(minimalPdf)));
+      for (var i = 0; i < 200 && server.asked(part).isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await server.settle();
+      }
+      expect(server.asked(part), isNotEmpty, reason: 'the compile is running');
+      WebExecutorBooter.setCompiledModulesAside();
+      await (await opening).dispose();
+
+      await server.begin(const []);
+      final doc = await pdfOn().open(PdfInput(src(minimalPdf)));
+      await doc.dispose();
+      await server.settle();
+      expect(
+        server.asked(part),
+        isNotEmpty,
+        reason: 'nothing compiled before the modules were set aside is used',
+      );
+    }, timeout: t(12));
+
     // The proof that "never asked" means never asked: a request the server
     // saw is in the log when settle returns, however late its event travels.
     // A timed wait would return first and let every "never asks" test below
