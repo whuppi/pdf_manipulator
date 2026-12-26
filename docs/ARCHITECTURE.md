@@ -572,11 +572,14 @@ of live and peak bytes, and in a process-wide pair.
   `heap::adopt` for the request and channel lists that Dart allocates and the executor
   frees, `heap::release` for the response the executor allocates and Dart frees.
   `engine_proofs/heap_counts.rs` and `executor_boundary.rs` assert it.
-- The machine's font caches (`MACHINE_FONT_BYTES`, `MACHINE_FACE_BYTES`) serve every
-  executor. Their inserts and evictions run inside `heap::process_owned`, which counts
-  them to the process. An evicted value that another executor still holds can lower that
-  executor's figure by its size. That can only keep an executor that should be kept,
-  never retire one wrongly.
+- The cache of faces parsed from a caller's fonts serves every executor. Each face is parsed
+  once and kept while its env lives, with no budget: the faces are the ones the caller
+  configured, their bytes are held by the env already, and a parsed face is a view into them
+  of about 3 KB that copies no table. An env that goes takes its faces with it. The cache's
+  inserts and removals run inside `heap::process_owned`, which counts them to the process. A
+  face removed while another executor still draws with it can lower that executor's figure
+  by its few KB. That can only keep an executor that should be kept, never retire one
+  wrongly.
 - A font the machine has no face for is drawn with a bundled Liberation face
   (`host/font_embed/faces.rs`). A face is decoded when a page first draws with it, held
   once for the life of the process and counted to the process. One text face is about
@@ -592,7 +595,10 @@ of live and peak bytes, and in a process-wide pair.
 `KEEP_BYTES` (`host/heap.rs`) is the heap peak at which a returned executor is retired
 instead of reset. The next job boots a replacement. The line is one resident document
 (its object cache `DEFAULT_OBJECT_CACHE_MAX_BYTES`, its content cache
-`CONTENT_CACHE_BYTES`, its fonts `DOCUMENT_FONT_BYTES`) plus one operation, which peaks at
+`CONTENT_CACHE_BYTES`, its fonts `DOCUMENT_FONT_BYTES`, or the two fonts it used last where
+they take more) plus one operation, which holds up to `PAGE_HELD_FONT_BYTES` of the large
+fonts (`PAGE_HELD_FONT_MIN` or more) of the page it reads and `PAGE_HELD_FORM_BYTES` of its
+large forms' images, and peaks at
 most the ceiling above its own baseline. The rows of `limit()` that hold a whole raster or
 model are exceptions with their own ceilings: `hugeJpeg`, `hugeJpeg1to1` and `hugeCmykJpeg`
 (render, reduceImages), `hugeJbig2` (render, extractImages: the decoder's 1-bit page bitmap, read a row at a time; a page that needs more than `DECODED_IMAGE_LIMIT`, 256 MiB, is a resource-limit error), `convertToPdfA xmp64` (the
