@@ -256,7 +256,13 @@ class _Scene {
       ...args,
     ],
     workingDirectory: from ?? app.path,
-    environment: {..._noProxy, 'PATH': ?path, ...env},
+    // A home of the scene's own: the runner's may name where cargo builds.
+    environment: {
+      ..._noProxy,
+      'PATH': ?path,
+      Platform.isWindows ? 'USERPROFILE' : 'HOME': p.join(root.path, 'home'),
+      ...env,
+    },
   );
 
   Future<({int code, String out})> run(
