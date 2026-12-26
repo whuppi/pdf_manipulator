@@ -551,7 +551,7 @@ void registerStandaloneTests(Pdf Function() createPdf) {
       addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(text, contains(winAnsiMarksLine));
-      expect(await doc.search(winAnsiMarksLine), hasLength(1));
+      expect((await doc.search(winAnsiMarksLine)).hits, hasLength(1));
       await doc.dispose();
 
       final sink = TestSink();
