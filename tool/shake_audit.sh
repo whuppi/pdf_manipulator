@@ -45,9 +45,12 @@ CORE_FEATURES=$(empty_keep_set native)
 # the README size numbers, so it must be build.json's actual features, never a
 # hand-copied duplicate that silently goes stale.
 FULL_FEATURES=$(json_get '.features.native' "$ROOT/build.json")
-# Ceiling with headroom over the measured core-only size; a breach means a
-# heavy module leaked back into the core build.
-CORE_CEILING_BYTES=$((9 * 1024 * 1024))
+# The core build measured 9,508,272 bytes at this release, about 630 KB more
+# than before its redaction, font and other fixes. The ceiling is a trip wire for a heavy
+# module coming back into core, which costs megabytes, not kilobytes. The
+# planned size cuts bring core down, and the ceiling follows them down in the
+# same commit.
+CORE_CEILING_BYTES=$((19 * 1024 * 1024 / 2))
 
 # File size in bytes — wc -c is POSIX; BSD wc pads with spaces, so trim.
 fsize() {
