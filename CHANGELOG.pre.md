@@ -202,6 +202,11 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 ## 6.0.3-dev.0
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
+- Changed `sanitize(stripMetadata: true)` to also remove the private data of applications (`/PieceInfo`) and the metadata inside JPEG and JPEG 2000 images, such as EXIF, without encoding the pictures again
+- Changed `sanitize(stripJavaScript: true)` to also remove links to `javascript:` addresses, the scripts of 3D models and a form's XFA layer that has a script
+- Changed `sanitize` with `stripJavaScript` to throw `PdfUnsupported` for a form that is XFA alone and has a script, where it left the script in the file → run `convertXfaToAcroForm` first
+- Changed `sanitize(stripAttachments: true)` to also remove sound, movie, screen, 3D and rich media annotations, with what they play
+- Fixed `sanitize` leaving the scripts, metadata and files of appended pages, and failing the save beside a field value set in the same session; it now gives the same file wherever it stands among the edits
 - Fixed `sanitize` leaving JavaScript, attachments and metadata in every place but the document catalog — the `/AA` actions and JavaScript of pages, fields and links, file attachment annotations with their embedded files, and the XMP of images are removed too
 - Fixed a save after `redact` or `applyRedactions` writing a partly covered image without its stream length, which readers had to repair
 

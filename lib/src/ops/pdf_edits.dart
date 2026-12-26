@@ -353,9 +353,30 @@ abstract base class PdfEdits {
   );
 
   /// Strips what [stripMetadata], [stripJavaScript] and [stripAttachments]
-  /// name: document, XMP and image metadata; document and field JavaScript
-  /// with `/OpenAction` and `/AA`; embedded files and file attachment
-  /// annotations.
+  /// name, wherever it stands in the document:
+  ///
+  /// - [stripMetadata]: the document's title, author and other properties,
+  ///   every XMP packet, the private data applications keep in the file
+  ///   (`/PieceInfo`), and the metadata inside JPEG and JPEG 2000 images, such
+  ///   as EXIF. The pictures are not encoded again.
+  /// - [stripJavaScript]: the scripts of the document, its pages, fields,
+  ///   links and 3D models, links to `javascript:` addresses, and the actions
+  ///   that run when the document opens or a page or field is used
+  ///   (`/OpenAction`, `/AA`). A form's XFA layer that has a script is removed
+  ///   whole, and the form's fields stay.
+  /// - [stripAttachments]: embedded files, and file attachment, sound, movie,
+  ///   screen, 3D and rich media annotations with what they play.
+  ///
+  /// Actions that are not JavaScript stay: links to web addresses and other
+  /// files, and actions that start a program, submit a form or import data.
+  ///
+  /// The call works the same before or after the other edits of a session:
+  /// pages appended later are saved as clean as the rest. What you set
+  /// yourself after it, with [setMetadata] or [addAttachment], stays.
+  ///
+  /// A form that is XFA alone, with a script, throws [PdfUnsupported] when
+  /// [stripJavaScript] is set, since nothing of the form would be left: run
+  /// `Pdf.convertXfaToAcroForm` first and sanitize its output.
   PdfTask<void> sanitize({
     bool stripMetadata = true,
     bool stripJavaScript = true,

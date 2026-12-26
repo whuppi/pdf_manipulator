@@ -449,7 +449,7 @@ What you can edit:
 | Marks | `addWatermark`, `addStamp`, `addImageStamp`, `addAttachment` (with description, mime type and relationship) |
 | Forms | `editor.field(name)` ¹, `flattenForms`, `flattenAnnotations` (each takes `pages:`) |
 | Images and fonts | `pageImages` ¹ with `setImageBounds`, `reduceImages`, `unembedStandardFonts` |
-| Removal | `redact`, `markRedaction` / `applyRedactions` / `clearRedactions` ¹, `sanitize` (metadata, scripts, attached files) |
+| Removal | `redact`, `markRedaction` / `applyRedactions` / `clearRedactions` ¹, `sanitize` (metadata, scripts, attached files and media) |
 | Document | `setMetadata`, `convertToPdfA` |
 | Read back ¹ | `pageCount`, `version`, `isModified`, `metadata`, `pageInfo` |
 

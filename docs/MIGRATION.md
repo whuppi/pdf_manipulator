@@ -137,7 +137,8 @@ Each section covers one release that broke something, newest first; a release th
 12. [A switch over `PdfError`](#a-switch-over-pdferror) has three more cases.
 13. [A signature field](#a-signature-field) stays a field through both flattens.
 14. [A value no font draws](#a-value-no-font-draws) makes both flattens throw `PdfFontMissing`.
-15. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
+15. [A sanitize of an XFA form](#a-sanitize-of-an-xfa-form) that has no other fields throws `PdfUnsupported`.
+16. [The names of the shipped files](#the-names-of-the-shipped-files) are `pdf_manipulator_engine`.
 
 How to migrate: update the dependency, run `dart analyze`, and read each entry below.
 
@@ -438,6 +439,20 @@ try {
 } on PdfFontMissing catch (missing) {
   print('add a fallback for ${missing.query.fontName} to PdfConfig.fonts');
 }
+```
+
+### A sanitize of an XFA form
+
+**`sanitize`** — With `stripJavaScript`, its default, it throws `PdfUnsupported` for a form that is XFA alone and has a script, where it left the script in the file. Such a form has no other fields, so removing the script would leave nothing of it. `doc.xfa` says whether a document has an XFA layer. Convert the form first, then open the output and sanitize it. A form that has fields beside its XFA layer loses the layer and keeps the fields.
+
+Before:
+```dart
+await editor.sanitize(); // an XFA form kept its scripts
+```
+After:
+```dart
+await pdf.convertXfaToAcroForm(PdfInput(source), output);
+// Open what was written to `output`, and sanitize that.
 ```
 
 ### The names of the shipped files

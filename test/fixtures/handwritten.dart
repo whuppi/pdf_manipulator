@@ -12242,3 +12242,72 @@ final Uint8List redactionLeftoversPdf = () {
     _streamBody('', '500 0 d0'),
   ]);
 }();
+
+/// One page with a text field `given`, and a mark in every place a sanitize
+/// strips: `JS-` in a script, `META-` in metadata, `FILE-` in a file or media.
+/// `KEPT-URI` is the address of a link and `KEPT-SCAN` the picture of a JPEG.
+final Uint8List sanitizePlacesPdf = () {
+  String segment(int marker, String data) =>
+      '\u00FF${String.fromCharCode(marker)}\u0000'
+      '${String.fromCharCode(data.length + 2)}$data';
+  return _offsetPdf([
+    // 1: catalog
+    '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /XFA 5 0 R >> '
+        '/PieceInfo << /App << /Private (META-PIECE) >> >> /Metadata 6 0 R >>',
+    // 2: page tree
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    // 3: page
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /AA << /O << /S /JavaScript /JS (JS-PAGE) >> >> '
+        '/PieceInfo << /App << /Private (META-PAGEPIECE) >> >> /Annots [4 0 R 7 0 R 8 0 R 9 0 R 10 0 R 13 0 R] '
+        '/Resources << /XObject << /Im0 12 0 R >> >> >>',
+    // 4: the field and its widget
+    '<< /Type /Annot /Subtype /Widget /FT /Tx /T (given) /V (v) /Rect [10 10 50 20] '
+        '/AA << /K << /S /JavaScript /JS (JS-FIELD) >> >> >>',
+    // 5: the form's XFA layer
+    _streamBody(
+      '',
+      '<template><event><script>JS-XFA</script></event></template>',
+    ),
+    // 6: XMP
+    _streamBody('/Type /Metadata /Subtype /XML', 'META-XMP'),
+    // 7 to 9: links
+    '<< /Type /Annot /Subtype /Link /Rect [10 30 50 40] /A << /S /URI /URI (javascript:JS-LINK) >> >>',
+    '<< /Type /Annot /Subtype /Link /Rect [10 50 50 60] /PA << /S /JavaScript /JS (JS-PA) >> >>',
+    '<< /Type /Annot /Subtype /Link /Rect [10 70 50 80] /A << /S /URI /URI (KEPT-URI) >> >>',
+    // 10 and 11: a sound
+    '<< /Type /Annot /Subtype /Sound /Rect [10 90 50 100] /Sound 11 0 R >>',
+    _streamBody('/R 8000', 'FILE-SOUND'),
+    // 12: a JPEG with metadata inside it
+    _streamBody(
+      '/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray '
+          '/BitsPerComponent 8 /Filter /DCTDecode',
+      '\u00FF\u00D8${segment(0xE1, 'Exif\u0000\u0000META-EXIF')}'
+          '${segment(0xFE, 'META-COMMENT')}${segment(0xDA, '\u0001')}KEPT-SCAN\u00FF\u00D9',
+    ),
+    // 13 and 14: a 3D model with a script
+    '<< /Type /Annot /Subtype /3D /Rect [10 110 50 120] /3DD 14 0 R >>',
+    _streamBody('/Type /3D /Subtype /U3D /OnInstantiate 15 0 R', 'FILE-MODEL'),
+    _streamBody('', 'JS-MODEL'),
+  ]);
+}();
+
+/// A form that is XFA alone, with a script in it.
+final Uint8List scriptedXfaFormPdf = _offsetPdf([
+  // 1: catalog
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] /XFA 4 0 R >> >>',
+  // 2: page tree
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  // 3: page
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>',
+  // 4: the XFA document
+  _streamBody(
+    '/Filter /ASCIIHexDecode',
+    _asciiHex(
+      '<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">'
+      '<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/">'
+      '<subform name="form1"><field name="given"><ui><textEdit/></ui>'
+      '<event activity="exit"><script>JS-XFAFORM</script></event>'
+      '</field></subform></template></xdp:xdp>',
+    ),
+  ),
+]);

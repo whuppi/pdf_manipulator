@@ -109,7 +109,7 @@ changes one.
 | Add attachment | `edit_embed_file` | `addAttachment` | DONE — after save, `attachments` reads back the name, the description, the mime type and the declared size, and `extractAttachment` returns its bytes; checked by `pdfdetach -list` and `-save` in `make test-audit ONLY=decorate` |
 | Crop margins | `edit_crop_margins` | `cropMargins` | DONE; checked by `pdfinfo -box` in `make test-audit ONLY=decorate` |
 | Set image bounds | `edit_set_image_bounds` | `setImageBounds` | DONE — `pageImages` supplies the XObject name, its `formPath` and the same `PdfRect`; a placement the page no longer has throws `PdfNotFound`; an image a form draws moves on copies of the forms on its path, for that page alone; verified through `pageImages` after save |
-| Sanitize document | `edit_sanitize` | `sanitize` | DONE — `stripMetadata`, `stripJavaScript` and `stripAttachments`; the scrub of the metadata alone is `sanitize(stripJavaScript: false)` |
+| Sanitize document | `edit_sanitize` | `sanitize` | DONE — `stripMetadata`, `stripJavaScript` and `stripAttachments`, the same wherever the call stands in a session; actions that are not JavaScript stay; the scrub of the metadata alone is `sanitize(stripJavaScript: false)` |
 
 ---
 

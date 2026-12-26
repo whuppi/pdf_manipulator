@@ -4872,6 +4872,111 @@ void registerEditorTests(Pdf Function() createPdf) {
       await editor.dispose();
     }, timeout: t(1));
 
+    group('sanitize', () {
+      Set<String> marks(String saved) => {
+        for (final match in RegExp(
+          '(JS|META|FILE|KEPT)-[A-Z]+',
+        ).allMatches(saved))
+          match[0]!,
+      };
+      const kept = {'KEPT-URI', 'KEPT-SCAN'};
+
+      test('strips each kind wherever it stands, and leaves other actions and '
+          'the picture', () async {
+        final pdf = createPdf();
+        final all = marks(latin1.decode(sanitizePlacesPdf));
+        for (final (metadata, scripts, files) in [
+          (true, false, false),
+          (false, true, false),
+          (false, false, true),
+          (true, true, true),
+        ]) {
+          final editor = await pdf.edit(PdfInput(src(sanitizePlacesPdf)));
+          addTearDown(editor.dispose);
+          await editor.sanitize(
+            stripMetadata: metadata,
+            stripJavaScript: scripts,
+            stripAttachments: files,
+          );
+          final left = marks(await plainText(editor));
+          expect(left, {
+            for (final mark in all)
+              if (kept.contains(mark) ||
+                  (mark.startsWith('META') && !metadata) ||
+                  // The script of a model goes with the model.
+                  (mark.startsWith('JS') &&
+                      !scripts &&
+                      !(files && mark == 'JS-MODEL')) ||
+                  (mark.startsWith('FILE') && !files))
+                mark,
+          }, reason: 'metadata $metadata, scripts $scripts, files $files');
+          await editor.dispose();
+        }
+      }, timeout: t(1));
+
+      test('saves the same whether it runs before or after a field is set or '
+          'pages are appended', () async {
+        final pdf = createPdf();
+        Future<void> strip(PdfEditor editor) =>
+            editor.sanitize(stripAttachments: true);
+        final steps = <String, List<Future<void> Function(PdfEditor)>>{
+          'a field': [
+            (e) => e
+                .field('given')
+                .setValue(const PdfFormFieldValue.text('typed')),
+          ],
+          'pages': [(e) => e.appendPages(PdfInput(src(sanitizePlacesPdf)))],
+        };
+        for (final MapEntry(key: name, value: edits) in steps.entries) {
+          for (final order in [
+            [strip, ...edits],
+            [...edits, strip],
+          ]) {
+            final editor = await pdf.edit(PdfInput(src(sanitizePlacesPdf)));
+            addTearDown(editor.dispose);
+            for (final step in order) {
+              await step(editor);
+            }
+            final saved = await plainText(editor);
+            expect(marks(saved), kept, reason: name);
+            if (name == 'a field') expect(saved, contains('(typed)'));
+            if (name == 'pages') expect(saved, contains('/Count 2'));
+            await editor.dispose();
+          }
+        }
+      }, timeout: t(1));
+
+      test('refuses to empty a form that is XFA alone, and strips it once '
+          'converted', () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(scriptedXfaFormPdf)));
+        addTearDown(editor.dispose);
+        await expectLater(
+          editor.sanitize(),
+          throwsA(
+            isA<PdfUnsupported>().having(
+              (e) => '$e',
+              'names the call that goes first',
+              contains('convertXfaToAcroForm'),
+            ),
+          ),
+        );
+        await editor.dispose();
+        final converted = TestSink();
+        await pdf.convertXfaToAcroForm(
+          PdfInput(src(scriptedXfaFormPdf)),
+          converted,
+        );
+        final form = await pdf.edit(PdfInput(src(converted.takeBytes())));
+        addTearDown(form.dispose);
+        await form.sanitize();
+        final saved = await plainText(form);
+        expect(marks(saved), <String>{});
+        expect(saved, contains('given'));
+        await form.dispose();
+      }, timeout: t(1));
+    });
+
     test('redact removes the text and reports it', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(croppedPagePdf)));
