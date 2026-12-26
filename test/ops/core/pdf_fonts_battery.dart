@@ -606,6 +606,29 @@ void registerFontsTests(
         await flattenCjk(pdf);
       });
 
+      test('a PDF/A conversion with no standard fonts names the font a form '
+          'field needs', () async {
+        final pdf = createPdfWithFonts(
+          const PdfFonts(standard: PdfStandardFonts.none()),
+        );
+        addTearDown(pdf.dispose);
+        final editor = await pdf.edit(PdfInput(src(unbuiltHelveticaFieldPdf)));
+        addTearDown(editor.dispose);
+        await expectLater(
+          editor.convertToPdfA(),
+          throwsA(
+            isA<PdfFontMissing>()
+                .having((e) => e.op, 'op', 'convertToPdfA')
+                .having((e) => e.query.fontName, 'fontName', 'Helvetica')
+                .having(
+                  (e) => e.message,
+                  'message',
+                  contains('PdfConfig.fonts'),
+                ),
+          ),
+        );
+      }, timeout: t(2));
+
       test('is refused by a PDF/A conversion, and the same font without '
           'the flag is not', () async {
         PdfFonts helveticaFrom(Uint8List font) => PdfFonts(

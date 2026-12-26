@@ -2621,6 +2621,16 @@ final Uint8List dctSeparationImagePdf = _imagePage(
   ),
 );
 
+/// A text field with a value and no appearance, in the form's Helvetica, on a
+/// page that draws no text: the field alone needs the font.
+final Uint8List unbuiltHelveticaFieldPdf = _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DR << /Font << /Helv 5 0 R >> >> /DA (/Helv 0 Tf 0 g) >> >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [4 0 R] >>',
+  '<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Hello) /Rect [50 150 150 170] /DA (/Helv 12 Tf 0 g) /F 4 >>',
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+]);
+
 /// A progressive CMYK JPEG up to its first scan.
 final Uint8List _cmykJpegHead = base64Decode(
   '/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwAGBAUGBQQGBgUGBwcGCAoQCgoJCQoUDg8MEBcUGBgX'
