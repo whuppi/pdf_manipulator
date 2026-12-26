@@ -5,6 +5,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 <!-- Add new versions below, newest first. -->
 
 ## 7.0.0-dev.0
+<!-- release: hold: not yet started -->
 
 7.0.0 changes what a few calls mean: a search reads plain text, fonts come from the `Pdf` instance's configuration, and a form's images can be moved. Migrating from 6.0.9: the [migration guide](https://github.com/whuppi/pdf_manipulator/blob/dev/docs/MIGRATION.md#from-609-to-700) has the before and after code for every breaking change below.
 
@@ -49,6 +50,16 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Changed the package download to 13 MB, from 23 MB: the vendored engines ship without their tests, docs and language bindings
 - Changed `convertToOffice` to throw `PdfUnsupported`, naming the limit, for an image over a size or scan limit, where it wrote the file without the image
 - Changed the message for a capability you left out to name it as `keep:` writes it, where it named a build flag of the engine
+- Changed the engine to leave out its TIFF decoder, which no operation can reach as the API accepts PNG and JPEG images only; a native render engine is 0.3 MB smaller
+- Changed the engine to compile in the twelve fonts `convertToPdfA` embeds for Helvetica, Times and Courier compressed, so a native engine that carries them is 2.4 MB smaller; the embedded fonts are the same bytes
+- Changed a native engine that keeps `render` without `pdfa` to carry those twelve faces, so it is 1.9 MB larger; an engine with both is the same size
+- Changed the web engine to read a Blob, a copy or a file of a document in windows of up to 1 MiB, from 64 KiB, so a merge of two 150 MB Blobs on JSPI takes 1017 ms, from 2483 ms; a job with many sources shares 4 MiB of windows between them
+- Changed the engine to read a JBIG2 image's rows off the decoder's page bitmap and to take `hayro-jbig2` 0.5: rendering a 20000 x 20000 JBIG2 page peaks at 57 MB, from 102 MB
+- Changed the engine to decode a gray or RGB JPEG by MCU rows, with chroma widened as before: rendering a 4096 x 3072 progressive JPEG peaks at 20 MB over the baseline, from 52 MB, and reducing it at 18 MB, from 50 MB
+- Changed the engine's check for a two-column page to copy no text run: reading the runs of a 20,000-run page peaks at 528 B a run over its start, from 644
+- Changed the engine to join and sort the text runs of a page without holding a second copy of them, so the read pass of a 20,000-run page peaks at 458 B a run, from 619
+- Changed the engine to sort and reorder the characters, spans and blocks of a page in place, so sorting 20,000 spans takes 0.16 MB, from 3.8 MB
+- Changed the engine to hold the structure of a tagged page with no spare room, to build its table of bare marked-content ids only for a page that needs it, and to keep the ids it has emitted as bits: extracting the text of a 600,000-run tagged page peaks at 327 MB, from 409 MB
 - Fixed `convertToPdfA` under `keep: [pdfa]` refusing a font you gave in `PdfConfig.fonts`; it embeds it now
 - Fixed `render` without `extract` drawing the wrong characters for a Chinese, Japanese or Korean font the file does not embed; `render` grows by 0.9 MB
 - Changed `convertToPdfA` to draw a form field that has no appearance with your `PdfConfig.fonts`, and to throw `PdfFontMissing` when they hold no face for its font, where it took the bundled face
@@ -157,27 +168,8 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Fixed a render ignoring `Tz` in the letter shapes and in `TJ` spacing, so condensed or stretched text overlapped or drifted
 - Fixed a render spacing Type 3 text by the wrong widths when the font sets its own matrix, and drawing its glyphs black, solid and past the clip
 - Fixed a save with `pruneResources` emptying accented letters of a TrueType font that names its glyphs by the Mac encoding, which left them blank in every viewer
-
-## 6.0.17-dev.0
-
-- **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
-- Changed the engine to leave out its TIFF decoder, which no operation can reach as the API accepts PNG and JPEG images only; a native render engine is 0.3 MB smaller
-- Changed the engine to compile in the twelve fonts `convertToPdfA` embeds for Helvetica, Times and Courier compressed, so a native engine that carries them is 2.4 MB smaller; the embedded fonts are the same bytes
-- Changed a native engine that keeps `render` without `pdfa` to carry those twelve faces, so it is 1.9 MB larger; an engine with both is the same size
 - Fixed a native merge or watermark of 1000-page PDFs asking its sources for the same 64 KiB thousands of times: the engine keeps the last blocks it read of each source, so it asks a few dozen times
-- Changed the web engine to read a Blob, a copy or a file of a document in windows of up to 1 MiB, from 64 KiB, so a merge of two 150 MB Blobs on JSPI takes 1017 ms, from 2483 ms; a job with many sources shares 4 MiB of windows between them
-- Changed the engine to read a JBIG2 image's rows off the decoder's page bitmap and to take `hayro-jbig2` 0.5: rendering a 20000 x 20000 JBIG2 page peaks at 57 MB, from 102 MB
-- Changed the engine to decode a gray or RGB JPEG by MCU rows, with chroma widened as before: rendering a 4096 x 3072 progressive JPEG peaks at 20 MB over the baseline, from 52 MB, and reducing it at 18 MB, from 50 MB
-- Changed the engine's check for a two-column page to copy no text run: reading the runs of a 20,000-run page peaks at 528 B a run over its start, from 644
-- Changed the engine to join and sort the text runs of a page without holding a second copy of them, so the read pass of a 20,000-run page peaks at 458 B a run, from 619
-- Changed the engine to sort and reorder the characters, spans and blocks of a page in place, so sorting 20,000 spans takes 0.16 MB, from 3.8 MB
-- Changed the engine to hold the structure of a tagged page with no spare room, to build its table of bare marked-content ids only for a page that needs it, and to keep the ids it has emitted as bits: extracting the text of a 600,000-run tagged page peaks at 327 MB, from 409 MB
 - Fixed `render` and `bitmap` drawing a solid block for each letter of an unembedded Helvetica, Times or Courier font on the web and Android, and bold or italic Helvetica and Courier in a Times face on macOS ([#356](https://github.com/whuppi/pdf_manipulator/issues/356) reported by [@SerenGTI](https://github.com/SerenGTI), who also sent the fix)
-
-## 6.0.16-dev.1
-
-- **Action:** web: re-run `flutter pub run pdf_manipulator:setup --force web` — the fix for calls using the wrong file only takes effect with the new web files
-- Fixed web files left from an older version still using an earlier call's file, with no error: a second attachment, image stamp, appended or builder image, and `merge` of three or more files, now fail with `PdfUnsupported` naming `setup`, as does a save or conversion that writes nothing
 
 ## 6.0.16-dev.0
 
