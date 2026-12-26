@@ -622,37 +622,39 @@ await flat.dispose();
 
 ### A source or sink that fails
 
-What your source, sink or sink factory throws is the `cause` of a `PdfIoFailed`, in every operation. A render, `extractImages` and `extractText` threw it as it was, and other operations lost it, with `host write failed` as the whole message. A `PdfError` your code throws is still thrown as it is.
+**`PdfIoFailed.cause`** — What your source, sink or sink factory throws is the `cause` of a `PdfIoFailed`, in every operation. A render, `extractImages` and `extractText` threw it as it was, and other operations lost it, with `host write failed` as the whole message. A `PdfError` your code throws is still thrown as it is.
 
+Before:
 ```dart
-// Before
 try {
-  await doc.render(sinkFor);
+  await doc.render((page) => output);
 } on FileSystemException catch (e) {
-  report(e);
+  print(e);
 }
-
-// After
+```
+After:
+```dart
 try {
-  await doc.render(sinkFor);
+  await doc.render((page) => output);
 } on PdfIoFailed catch (e) {
-  report(e.cause);
+  print(e.cause);
 }
 ```
 
 ### A page builder you keep
 
-A page builder writes its own page. Once the next page is added, a call on an earlier one throws `StateError`, where it wrote onto the page that was added last.
+**`PdfPageBuilder`** — A page builder writes its own page. Once the next page is added, a call on an earlier one throws `StateError`, where it wrote onto the page that was added last.
 
+Before:
 ```dart
-// Before: 'x' landed on the second page
 final first = await builder.addPage();
 final second = await builder.addPage();
-await first.text('x');
-
-// After: write a page, then add the next
+await first.text('x'); // landed on the second page
+```
+After:
+```dart
 final first = await builder.addPage();
-await first.text('x');
+await first.text('x'); // write a page, then add the next
 final second = await builder.addPage();
 ```
 
@@ -703,17 +705,18 @@ print('${found.hits.length} hits');
 
 ### A call from inside a source or sink
 
-A source, sink or factory runs while its operation waits for it. A call on a document of the same `Pdf` from there can wait for that same operation, so neither ends. The library throws `StateError` for the ones it sees. A call you did not await, such as a progress listener, used to run after the operation; now it throws too.
+**A document call made from inside** — A source, sink or factory runs while its operation waits for it. A call on a document of the same `Pdf` from there can wait for that same operation, so neither ends. The library throws `StateError` for the ones it sees. A call you did not await, such as a progress listener, used to run after the operation; now it throws too.
 
+Before:
 ```dart
-// Before: asked while the render runs
 await doc.render((page) {
-  doc.pageInfo();
+  doc.pageInfo(); // asked while the render runs
   return output;
 });
-
-// After: ask first
-final pages = await doc.pageInfo();
+```
+After:
+```dart
+final pages = await doc.pageInfo(); // ask first
 await doc.render((page) => output);
 ```
 
