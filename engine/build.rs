@@ -3,6 +3,21 @@ fn main() {
     // inherit the NDK's 16 KB default, and a link arg of a dependency's build
     // script does not reach this crate's library, so it is emitted here.
     let target = std::env::var("TARGET").unwrap_or_default();
+    // Size exploration: the linker writes its map where SIZE_MAP says.
+    println!("cargo:rerun-if-env-changed=SIZE_MAP");
+    println!("cargo:rerun-if-env-changed=SIZE_LINK_ARGS");
+    if let Ok(args) = std::env::var("SIZE_LINK_ARGS") {
+        for arg in args.split(';').filter(|a| !a.is_empty()) {
+            println!("cargo:rustc-link-arg={arg}");
+        }
+    }
+    if let Ok(map) = std::env::var("SIZE_MAP") {
+        if target.starts_with("wasm32") {
+            println!("cargo:rustc-link-arg=-Map={map}");
+        } else if target.contains("apple") {
+            println!("cargo:rustc-link-arg=-Wl,-map,{map}");
+        }
+    }
     if target.contains("android") {
         println!("cargo:rustc-link-arg=-Wl,-z,max-page-size=16384");
         println!("cargo:rustc-link-arg=-Wl,-z,common-page-size=16384");
