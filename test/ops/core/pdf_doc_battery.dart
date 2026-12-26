@@ -1807,6 +1807,42 @@ void registerDocTests(Pdf Function() createPdf) {
       timeout: t(10),
     );
 
+    test(
+      'two object streams that hold one note answer with the last',
+      () async {
+        final pdf = createPdf();
+        final doc = await pdf.open(
+          PdfInput(
+            src(_rebuilt([_noteStream(5, 'old'), _noteStream(6, 'new')])),
+          ),
+        );
+        addTearDown(doc.dispose);
+        expect((await doc.annotations(0)).map((a) => a.contents), ['new']);
+        await doc.dispose();
+      },
+      timeout: t(5),
+    );
+
+    test('a note the table names is not replaced by one in a stream', () async {
+      final pdf = createPdf();
+      // The page names a note the file lacks first, which starts the search.
+      final bytes = _rebuilt([
+        _noteStream(5, 'stale'),
+        '8 0 obj\n<< /Type /Annot /Subtype /Text /Rect [1 1 2 2] /Contents (live) >>\nendobj\n',
+      ], annots: '[15 0 R 8 0 R]');
+      final doc = await pdf.open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
+      expect(
+        (await doc.annotations(0)).map((a) => a.contents),
+        contains('live'),
+      );
+      expect(
+        (await doc.annotations(0)).map((a) => a.contents),
+        isNot(contains('stale')),
+      );
+      await doc.dispose();
+    }, timeout: t(5));
+
     test('a ToUnicode map holding a byte that is no hex digit is read', () async {
       const map =
           'begincmap\n1 begincodespacerange <00> <FF> endcodespacerange\n'
@@ -2650,6 +2686,30 @@ Uint8List _deletedByUpdate() {
   );
   return latin1.encode(out.toString());
 }
+
+/// Object [id]: an object stream that holds the note 8, saying [text].
+String _noteStream(int id, String text) {
+  final member =
+      '<< /Type /Annot /Subtype /Text /Rect [1 1 2 2] /Contents ($text) >>';
+  const first = '8 0 ';
+  return '$id 0 obj\n'
+      '${_stream('/Type /ObjStm /N 1 /First ${first.length}', '$first$member')}'
+      '\nendobj\n';
+}
+
+/// One page naming [annots], and [bodies], in a file with no usable
+/// `startxref`, so its table is rebuilt.
+Uint8List _rebuilt(
+  List<String> bodies, {
+  String annots = '[8 0 R]',
+}) => latin1.encode(
+  '%PDF-1.7\n'
+  '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n'
+  '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n'
+  '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots $annots >>\nendobj\n'
+  '${bodies.join()}'
+  'trailer\n<< /Size 20 /Root 1 0 R >>\nstartxref\n999999\n%%EOF\n',
+);
 
 Future<void> _openOnly(Pdf pdf, DataSource source) async {
   final doc = await pdf.open(PdfInput(source));
