@@ -365,6 +365,9 @@ function hostFaceSize(file) {
       // A synchronous request holds the worker, the cancel poll with it.
       request.timeout = FACE_TIMEOUT_MS;
       request.send(null);
+      // Status 0 is no answer at all. Firefox 114 returns from a send that
+      // timed out instead of throwing, so it is fetched on like a timeout.
+      if (request.status === 0) fetchFaceOn(file);
       if (request.status !== 200) return P.hostIoError;
       bytes = new Uint8Array(request.response);
       heldFaces.set(file, bytes);
@@ -411,7 +414,13 @@ function blobAnswers(url) {
     // after it is revoked, so only a URL it has not fetched says so.
     xhr.open('GET', url + '#' + ++cancelPolls, false);
     xhr.timeout = CANCEL_POLL_TIMEOUT_MS;
+    const began = performance.now();
     xhr.send();
+    // Firefox 114 returns from a send that timed out instead of throwing. A
+    // revoked URL fails at once, so only the time taken tells them apart.
+    if (xhr.status === 0 && performance.now() - began > CANCEL_POLL_TIMEOUT_MS / 2) {
+      return null;
+    }
     return xhr.status === 200;
   } catch (err) {
     return err && err.name === 'TimeoutError' ? null : false;
