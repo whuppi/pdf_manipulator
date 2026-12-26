@@ -36,6 +36,10 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 - Changed the first value set on each form field of a session to stop reading every field of the form, so filling a form of thousands of fields takes time in proportion to what you fill
 - Fixed a small file stopping `open`, `extractText`, `render`, `search`, `save` or `merge` forever on native, and failing them on the web, as 6.x releases also do; an object the file marks free now reads as the null object
 - Fixed a file whose table marks its compressed catalog and pages free failing to open as corrupted
+- Fixed `merge`, `resave`, `render` and `formFields` failing on a file that lists a missing object at offset 0; it now reads as null
+- Fixed text extraction ending in an engine failure, and on the web stopping the engine, on a ToUnicode map that holds a byte that is not hex
+- Fixed an object whose header holds a comment failing to load
+- Fixed an XFA form or XMP metadata that follows a stray closing tag not being read
 - Fixed reading and saving a document with thousands of pages under one node of its page tree taking time with the square of the page count
 - Changed the download of a release file to stop past 512 MiB or 15 minutes an attempt, and to refuse a redirect off https; the error that ends the build repeats why a download was refused
 - Changed a git ref with no pinned hash for its version to build from source, so it needs Rust, where it used the download with a warning

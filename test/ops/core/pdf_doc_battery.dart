@@ -1683,6 +1683,85 @@ void registerDocTests(Pdf Function() createPdf) {
       }
     }
 
+    // ── A reference to an object the file holds none of ───────────
+
+    // Null by ISO 32000-1 7.3.10, whether the table leaves the number out or
+    // lists it at offset 0.
+    for (final (place, catalog, page, resources) in const [
+      ('the annotations', '', '/Contents 4 0 R /Annots [9 0 R]', '<< >>'),
+      ('the content', '', '/Contents [4 0 R 9 0 R]', '<< >>'),
+      ('the only content', '', '/Contents 9 0 R', '<< >>'),
+      ('the resources', '', '/Contents 4 0 R', '9 0 R'),
+      ('a form', '', '/Contents 4 0 R', '<< /XObject << /X 9 0 R >> >>'),
+      ('a font', '', '/Contents 4 0 R', '<< /Font << /F1 9 0 R >> >>'),
+      ('an outline item', '/Outlines 6 0 R', '/Contents 4 0 R', '<< >>'),
+      (
+        'a form field',
+        '/AcroForm << /Fields [7 0 R] >>',
+        '/Contents 4 0 R /Annots [7 0 R]',
+        '<< >>',
+      ),
+    ]) {
+      for (final listed in [false, true]) {
+        for (final MapEntry(key: call, value: run) in _readingCalls.entries) {
+          test('$call answers when $place names a missing object'
+              '${listed ? ' listed at offset 0' : ''}', () async {
+            final bytes = _missingObject(
+              catalog: catalog,
+              page: page,
+              resources: resources,
+              listed: listed,
+            );
+            await run(createPdf(), () => src(bytes));
+          }, timeout: t(5));
+        }
+      }
+    }
+
+    test('a ToUnicode map holding a byte that is no hex digit is read', () async {
+      const map =
+          'begincmap\n1 begincodespacerange <00> <FF> endcodespacerange\n'
+          '1 beginbfchar <01> <004100\u00e942> endbfchar\nendcmap\n';
+      final bytes = _onePage(
+        content: 'BT /F1 12 Tf 10 10 Td <01> Tj ET',
+        resources: '<< /Font << /F1 5 0 R >> >>',
+        more: [
+          '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R >>',
+          _stream('', map),
+        ],
+      );
+      final doc = await createPdf().open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
+      await extractTextToString(doc, pages: PdfPages.single(0));
+      await doc.dispose();
+    }, timeout: t(3));
+
+    test(
+      'an XFA form and an XMP packet after a stray closing tag are read',
+      () async {
+        final pdf = createPdf();
+        final sink = TestSink();
+        await pdf.convertXfaToAcroForm(
+          PdfInput(src(_xfaAndXmp(before: '</xfa:config>'))),
+          sink,
+        );
+        final converted = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(converted.dispose);
+        expect(await converted.formFields(), isNotEmpty);
+        await converted.dispose();
+
+        Future<int> errors(String before) async {
+          final doc = await pdf.open(PdfInput(src(_xfaAndXmp(before: before))));
+          final report = await doc.validatePdfA();
+          await doc.dispose();
+          return report.errorCount;
+        }
+
+        expect(await errors('</x:xmpmeta>\n'), await errors(''));
+      },
+      timeout: t(5),
+    );
+
     // ── Signatures ────────────────────────────────────────────────
 
     test('signatures empty for unsigned PDF', () async {
@@ -2303,6 +2382,60 @@ final _calls = <String, Future<void> Function(Pdf, DataSource Function())>{
       pdf.merge([PdfInput(src(minimalPdf)), PdfInput(source())], TestSink()),
 };
 
+/// [_calls], and the reads of the outline and the form.
+final _readingCalls =
+    <String, Future<void> Function(Pdf, DataSource Function())>{
+      ..._calls,
+      'bookmarkRanges': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+        try {
+          await doc.bookmarkRanges();
+        } on PdfEngineFailed catch (e) {
+          // These files have no outline to split at, which the call says by failing.
+          if (!e.message.contains('bookmark')) rethrow;
+        }
+      }),
+      'annotations': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+        await doc.annotations(0);
+      }),
+      'formFields': (pdf, source) => _onDoc(pdf, source(), (doc) async {
+        await doc.formFields();
+      }),
+    };
+
+/// A one-page file that names object 9, which it holds nowhere: the table
+/// leaves the number out, or lists it at offset 0 when [listed].
+Uint8List _missingObject({
+  required String catalog,
+  required String page,
+  required String resources,
+  required bool listed,
+}) {
+  const content = 'BT /F1 12 Tf 10 10 Td (Hidden) Tj ET';
+  final objects = <String>[
+    '<< /Type /Catalog /Pages 2 0 R $catalog >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] $page /Resources $resources >>',
+    _stream('', content),
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Type /Outlines /First 9 0 R /Last 9 0 R /Count 1 >>',
+    '<< /FT /Tx /T (n) /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /Kids [9 0 R] >>',
+  ];
+  final out = StringBuffer('%PDF-1.7\n');
+  final offsets = <int>[];
+  for (var i = 0; i < objects.length; i++) {
+    offsets.add(out.length);
+    out.write('${i + 1} 0 obj\n${objects[i]}\nendobj\n');
+  }
+  final table = out.length;
+  out.write('xref\n0 8\n0000000000 65535 f \n');
+  for (final offset in offsets) {
+    out.write('${'$offset'.padLeft(10, '0')} 00000 n \n');
+  }
+  if (listed) out.write('9 1\n0000000000 00000 n \n');
+  out.write('trailer\n<< /Size 10 /Root 1 0 R >>\nstartxref\n$table\n%%EOF\n');
+  return latin1.encode(out.toString());
+}
+
 Future<void> _onDoc(
   Pdf pdf,
   DataSource source,
@@ -2353,6 +2486,27 @@ Uint8List _freedObject({
     'trailer\n<< /Size 10 /Root 1 0 R $trailer >>\nstartxref\n$table\n%%EOF\n',
   );
   return latin1.encode(out.toString());
+}
+
+/// A file with one XFA template field and an XMP packet, each after [before].
+Uint8List _xfaAndXmp({required String before}) {
+  const template =
+      '<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/">'
+      '<subform name="form1"><field name="given"><ui><textEdit/></ui></field>'
+      '</subform></template>';
+  const packet =
+      '<x:xmpmeta xmlns:x="adobe:ns:meta/">'
+      '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+      '<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">'
+      '<pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance>'
+      '</rdf:Description></rdf:RDF></x:xmpmeta>';
+  return _fileOf([
+    '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] /XFA 4 0 R >> /Metadata 5 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>',
+    _stream('', '$before$template'),
+    _stream('/Type /Metadata /Subtype /XML', '$before$packet'),
+  ]);
 }
 
 Future<void> _openOnly(Pdf pdf, DataSource source) async {
