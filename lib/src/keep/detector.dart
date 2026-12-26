@@ -1,15 +1,14 @@
 // The stable keep detector: a dependency-free text scan over the app's
-// source. Files that can see pdf_manipulator's API — a direct import,
-// or an import of an app file that re-exports it (barrel files, tracked
-// transitively) — are searched for capability member names.
+// source. Once any file of the app imports or exports pdf_manipulator,
+// every file is searched for capability member names: a call can stand in a
+// file that no chain of imports leads to from the package, on a `dynamic`
+// value or through an interface.
 //
-// The scan errs toward OVER-keeping (a same-named identifier in a
-// scanned file keeps a capability the app never calls) — the app always
-// works, the binary is just less trimmed. It does not under-keep: a
-// call site always spells the member name in the text, including
-// dynamic calls that resolution-based analysis silently skips, and the
-// re-export tracking covers barrel-mediated usage. Users who want the
-// exact minimum state `keep: [...]`.
+// The scan errs toward OVER-keeping (a same-named identifier anywhere in
+// the app keeps a capability the app never calls) — the app always works,
+// the binary is just less trimmed. A call site always spells the member
+// name in the text, including dynamic calls that resolution-based analysis
+// silently skips. Users who want the exact minimum state `keep: [...]`.
 //
 // Deliberately NOT built on package:analyzer: a runtime package must
 // never put the analyzer in a consumer's dependency graph (it fights
@@ -170,25 +169,21 @@ DetectorResult detectCapabilities(
     walk(Directory(root));
   }
 
-  // Without the pubspec there is no app name, so package:<self>/ barrel
-  // imports cannot be resolved — a possible under-keep. Report it as
-  // unresolved: the caller falls back to the full binary.
-  final pubspec = _tryRead('$appRoot/pubspec.yaml');
-  if (pubspec == null) {
-    unresolved.add('$appRoot/pubspec.yaml');
-  }
-
-  final visible = _filesSeeingApi(appRoot, pubspec, sources);
+  // Match against comment-blanked source: a member name or an import in a
+  // `//` or `/* */` comment is prose, and kept capabilities it caused were
+  // pure over-keep (issue #175). Blanking preserves offsets, so match
+  // positions map straight to source lines.
+  final code = {
+    for (final e in sources.entries) e.key: _blankComments(e.value),
+  };
 
   final keep = <PdfCapability>{};
   final matched = <String>{};
   final sites = <String, String>{};
-  for (final path in visible) {
-    // Match against comment-blanked source: a member name in a `//` or
-    // `/* */` comment is prose, not a call site, and kept capabilities
-    // it caused were pure over-keep (issue #175). Blanking preserves
-    // offsets, so match positions map straight to source lines.
-    final source = _blankComments(sources[path]!);
+  final searched = code.values.any(_importsPackage)
+      ? code.entries
+      : const <MapEntry<String, String>>[];
+  for (final MapEntry(key: path, value: source) in searched) {
     for (final e in patterns.entries) {
       final m = e.value.firstMatch(source);
       if (m != null) {
@@ -203,7 +198,7 @@ DetectorResult detectCapabilities(
   }
 
   return DetectorResult(
-    keep: keep,
+    keep: PdfCapability.underAuto(keep),
     resolved: unresolved.isEmpty,
     unresolvedPaths: unresolved,
     matchedMembers: matched,
@@ -359,89 +354,9 @@ final _directive = RegExp(
 );
 final _directiveUri = RegExp(r'''['"]([^'"]+)['"]''');
 
-/// The files that can see pdf_manipulator's API: a direct import or
-/// export, or an import/export of an app file that RE-EXPORTS it,
-/// tracked transitively (barrel files). [pubspec] resolves
-/// `package:<self>/` imports; when it is null the caller has already
-/// recorded the pubspec as unresolved (full-binary fallback).
-Set<String> _filesSeeingApi(
-  String appRoot,
-  String? pubspec,
-  Map<String, String> sources,
-) {
-  // package:<appName>/x.dart resolves into <appRoot>/lib/x.dart. YAML
-  // allows a quoted name (name: "my_app") — the quotes are syntax, not
-  // part of the package name, so strip them or the prefix never matches.
-  final rawName = RegExp(
-    r'^name:\s*(\S+)',
-    multiLine: true,
-  ).firstMatch(pubspec ?? '')?[1];
-  final appName = rawName != null && (rawName[0] == '"' || rawName[0] == "'")
-      ? rawName.substring(1, rawName.length - 1)
-      : rawName;
-  final selfPrefix = appName == null ? null : 'package:$appName/';
-
-  String? resolve(String fromFile, String uri) {
-    if (selfPrefix != null && uri.startsWith(selfPrefix)) {
-      return p.canonicalize(
-        p.join(appRoot, 'lib', uri.substring(selfPrefix.length)),
-      );
-    }
-    if (!uri.contains(':')) {
-      return p.canonicalize(p.join(p.dirname(fromFile), uri));
-    }
-    return null; // other packages / dart: — not app files
-  }
-
-  // Parse directives once; build the reverse export graph so exposure
-  // propagates as a worklist from the direct exporters — O(files + edges)
-  // instead of re-scanning every file per fixpoint round.
-  final direct = <String>{}; // imports OR exports pdf_manipulator itself
-  final dependsOn = <String, Set<String>>{}; // file → app files it pulls in
-  final exportedBy = <String, List<String>>{}; // target → files exporting it
-  final seeds = <String>[]; // files exporting pdf_manipulator directly
-
-  for (final e in sources.entries) {
-    for (final d in _directive.allMatches(e.value)) {
-      for (final u in _directiveUri.allMatches(d[2]!)) {
-        final uri = u[1]!;
-        if (uri.startsWith('package:pdf_manipulator/')) {
-          direct.add(e.key);
-          if (d[1] == 'export') seeds.add(e.key);
-          continue;
-        }
-        final target = resolve(e.key, uri);
-        if (target == null) continue;
-        (dependsOn[e.key] ??= {}).add(target);
-        if (d[1] == 'export') {
-          (exportedBy[target] ??= []).add(e.key);
-        }
-      }
-    }
-  }
-
-  // A file re-exposes the API if it exports pdf_manipulator directly,
-  // or exports a file that re-exposes it.
-  final exposes = <String>{};
-  final worklist = [...seeds];
-  while (worklist.isNotEmpty) {
-    final file = worklist.removeLast();
-    if (!exposes.add(file)) continue;
-    worklist.addAll(exportedBy[file] ?? const []);
-  }
-
-  return {
-    for (final e in sources.entries)
-      if (direct.contains(e.key) ||
-          (dependsOn[e.key]?.any(exposes.contains) ?? false))
-        e.key,
-  };
-}
-
-String? _tryRead(String path) {
-  try {
-    return File(path).readAsStringSync();
-  } on IOException {
-    return null;
-  }
-}
+/// Whether [source] imports or exports pdf_manipulator, under any branch of
+/// a conditional directive.
+bool _importsPackage(String source) => _directive
+    .allMatches(source)
+    .expand((d) => _directiveUri.allMatches(d[2]!))
+    .any((u) => u[1]!.startsWith('package:pdf_manipulator/'));

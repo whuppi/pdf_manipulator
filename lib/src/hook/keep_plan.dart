@@ -161,7 +161,8 @@ bool _isWorkspaceRoot(String root) {
 /// The capabilities the compiler recorded as reachable, extracted from
 /// `KeepRecord.op('<capability>')` call sites that survived Dart's own
 /// tree shake. Unknown names are ignored (a newer engine may record
-/// capabilities this package version doesn't know).
+/// capabilities this package version doesn't know), and what each capability
+/// may need for some files comes with it, as under the scan.
 Set<PdfCapability> recordedCapabilities(Recordings recordings) {
   final recorded = <String>{};
   for (final entry in recordings.calls.entries) {
@@ -179,5 +180,7 @@ Set<PdfCapability> recordedCapabilities(Recordings recordings) {
       }
     }
   }
-  return recorded.map(PdfCapability.byWire).nonNulls.toSet();
+  return PdfCapability.underAuto(
+    recorded.map(PdfCapability.byWire).nonNulls.toSet(),
+  );
 }

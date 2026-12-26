@@ -1821,7 +1821,7 @@ The design rules behind that grammar:
 
 | Detector | Status | How |
 |---|---|---|
-| `scan` (default) | stable | dependency-free text scan over the app source (`lib/src/keep/detector.dart`): files importing the package (directly or through a re-export barrel) are searched for capability member names; errs only toward over-keeping. Any unreadable file → full binary + warning (fail closed) |
+| `scan` (default) | stable | dependency-free text scan over the app source (`lib/src/keep/detector.dart`): once any file of the app imports the package, every file is searched for capability member names, and what a capability may need for some files is kept with it; errs only toward over-keeping. Any unreadable file → full binary + warning (fail closed) |
 | `record-use` | EXPERIMENTAL, internal | the SDK's `@RecordUse` recordings, read in the link hook after AOT; dormant until the SDK experiment activates |
 | `compare` | internal | the scan trims; the link hook reports the recorded set for diffing |
 

@@ -4,10 +4,10 @@
 // The detector's one dangerous failure mode is a keep-set that misses a
 // capability the app reaches: `keep: auto` would then strip code the
 // app calls, and the user meets the typed not-enabled error at runtime.
-// The text scan's contract: any spelled member name in a file that
-// imports pdf_manipulator keeps its capability (over-keep is allowed,
-// under-keep is not), and files that never import the package are
-// ignored entirely.
+// The text scan's contract: once any file of the app imports
+// pdf_manipulator, a spelled member name in any file of the app keeps its
+// capability (over-keep is allowed, under-keep is not), and an app that
+// never imports the package keeps nothing.
 
 import 'dart:io';
 
@@ -36,8 +36,8 @@ Future<void> use(Pdf pdf, DataSource src, DataSink out) async {
 }
 ''';
 
-// Spells capability member names, but never imports pdf_manipulator —
-// these are the app's own identifiers and must keep nothing.
+// Spells capability member names without importing pdf_manipulator: in an
+// app that imports it nowhere, these keep nothing.
 const _unrelated = '''
 class Reporter {
   void sign(String name) {}
@@ -142,28 +142,14 @@ Future<void> use(Pdf pdf, DataSource doc, DataSink out) =>
         expect(PdfCapability.expandRequires(result.keep), {
           PdfCapability.office,
           PdfCapability.extract,
+          PdfCapability.render,
         }, reason: source);
       }
     },
   );
 
-  test('files that do not import pdf_manipulator keep nothing', () async {
-    final dir = _fixture({'reporter.dart': _unrelated});
-    addTearDown(() => dir.deleteSync(recursive: true));
-
-    final result = detectCapabilities(dir.path);
-    expect(result.resolved, isTrue);
-    expect(
-      result.keep,
-      isEmpty,
-      reason:
-          'same-named identifiers outside importing files must not '
-          'inflate the keep-set',
-    );
-  });
-
   test('core-only app trims every capability', () async {
-    final dir = _fixture({'main.dart': _coreOnly, 'reporter.dart': _unrelated});
+    final dir = _fixture({'main.dart': _coreOnly});
     addTearDown(() => dir.deleteSync(recursive: true));
 
     final result = detectCapabilities(dir.path);
@@ -200,89 +186,137 @@ Future<void> use(PdfEdits edits, PdfRect box) => edits.redact(0, [box]);
     }
   });
 
-  test('usage through a re-export barrel is detected', () async {
+  // Once one file imports the package, every file is scanned: a call can
+  // stand in a file that no chain of imports leads to from the package.
+  const imports =
+      "import 'package:pdf_manipulator/pdf_manipulator.dart';\n\n"
+      'Future<PdfDocument> openDoc(Pdf pdf, PdfInput input) =>\n'
+      '    pdf.open(input);\n';
+  for (final (what, files) in [
+    (
+      'a file that imports only a helper',
+      {
+        'open.dart': imports,
+        'main.dart': '''
+import 'open.dart';
+
+Future<String> read(Pdf pdf, PdfInput input) async =>
+    (await openDoc(pdf, input)).text();
+''',
+      },
+    ),
+    (
+      'a file with no import at all, on a dynamic receiver',
+      {
+        'open.dart': imports,
+        'read.dart': 'Future<String> read(dynamic d) => d.text();\n',
+      },
+    ),
+    (
+      'a part file',
+      {
+        'open.dart': "$imports\npart 'read.dart';\n",
+        'read.dart':
+            "part of 'open.dart';\n\n"
+            'Future<String> read(PdfDocument d) => d.text();\n',
+      },
+    ),
+    (
+      'a file behind a barrel',
+      {
+        'barrel.dart':
+            "export 'package:pdf_manipulator/pdf_manipulator.dart';\n",
+        'deps.dart': "export 'barrel.dart';\n",
+        'main.dart':
+            "import 'deps.dart';\n\n"
+            'Future<String> read(PdfDocument d) => d.text();\n',
+      },
+    ),
+    (
+      'a file behind a conditional import',
+      {
+        'stub.dart': '// inert stub\n',
+        'main.dart':
+            "import 'stub.dart'\n"
+            "    if (dart.library.io) "
+            "'package:pdf_manipulator/pdf_manipulator.dart';\n\n"
+            'Future<String> read(dynamic d) => d.text();\n',
+      },
+    ),
+  ]) {
+    test('a call in $what is kept', () async {
+      final dir = _fixture(files);
+      addTearDown(() => dir.deleteSync(recursive: true));
+
+      final result = detectCapabilities(dir.path);
+      expect(result.resolved, isTrue);
+      expect(result.keep, {PdfCapability.extract});
+      expect(result.scannedFiles, hasLength(files.length));
+    });
+  }
+
+  test('an app that never imports the package keeps nothing', () async {
     final dir = _fixture({
-      'deps/barrel.dart':
-          "export 'package:pdf_manipulator/"
-          "pdf_manipulator.dart';\n",
-      // Relative import of the barrel — no direct pdf_manipulator import.
-      'sign_flow.dart': '''
-import 'deps/barrel.dart';
-
-Future<void> use(Pdf pdf, DataSource src, DataSink out) => pdf.sign(src, out,
-    credentials: const PdfSigningCredentials.pem('c', 'k'));
-''',
-      // Second hop: a barrel re-exporting the barrel, imported by name.
-      'deps/deps.dart': "export 'barrel.dart';\n",
-      'render_flow.dart': '''
-import 'package:fixture_app/deps/deps.dart';
-
-Future<List<PdfRenderedPage>> use(PdfDocument doc) =>
-    doc.render((page) => MemorySink(), pages: const PdfPages.all());
-''',
+      'main.dart':
+          "// import 'package:pdf_manipulator/pdf_manipulator.dart';\n"
+          'Future<String> read(dynamic d) => d.text();\n',
+      'reporter.dart': _unrelated,
     });
     addTearDown(() => dir.deleteSync(recursive: true));
 
     final result = detectCapabilities(dir.path);
     expect(result.resolved, isTrue);
-    expect(
-      result.keep,
-      containsAll({PdfCapability.signatures, PdfCapability.render}),
-      reason:
-          'barrel-mediated usage must be kept — under-keeping strips '
-          'code the app calls',
-    );
+    expect(result.keep, isEmpty);
   });
 
-  test('conditional imports track every branch URI', () async {
+  test('an import under a scan dir opens lib/ to the scan', () async {
     final dir = _fixture({
-      'stub.dart': '// inert stub for the non-io branch\n',
-      'deps/barrel.dart':
-          "export 'package:pdf_manipulator/pdf_manipulator.dart';\n",
-      // Only the second (conditional) URI reaches the API.
-      'sign_flow.dart': '''
-import 'stub.dart' if (dart.library.io) 'deps/barrel.dart';
-
-Future<void> use(Pdf pdf, DataSource src, DataSink out) => pdf.sign(src, out,
-    credentials: const PdfSigningCredentials.pem('c', 'k'));
-''',
+      'read.dart': 'Future<String> read(dynamic d) => d.text();\n',
     });
+    File('${dir.path}/shared/open.dart')
+      ..parent.createSync()
+      ..writeAsStringSync(imports);
     addTearDown(() => dir.deleteSync(recursive: true));
 
-    final result = detectCapabilities(dir.path);
-    expect(result.resolved, isTrue);
-    expect(
-      result.keep,
-      contains(PdfCapability.signatures),
-      reason:
-          'a conditional import branch is a real path to the API — '
-          'dropping it under-keeps',
+    final result = detectCapabilities(
+      dir.path,
+      extraDirs: ['${dir.path}/shared'],
     );
+    expect(result.keep, {PdfCapability.extract});
   });
 
-  test('quoted pubspec name still resolves self-imports', () async {
-    final dir = _fixture({
-      'deps/barrel.dart':
-          "export 'package:pdf_manipulator/pdf_manipulator.dart';\n",
-      'sign_flow.dart': '''
-import 'package:fixture_app/deps/barrel.dart';
+  group('what a call may need for some files', () {
+    for (final (member, expected) in [
+      (
+        'convertToOffice',
+        {PdfCapability.office, PdfCapability.extract, PdfCapability.render},
+      ),
+      ('convertToPdfA', {PdfCapability.pdfa, PdfCapability.render}),
+    ]) {
+      test('auto keeps it for $member', () async {
+        final dir = _fixture({
+          'main.dart':
+              "import 'package:pdf_manipulator/pdf_manipulator.dart';\n\n"
+              'Future<void> use(dynamic on) => on.$member();\n',
+        });
+        addTearDown(() => dir.deleteSync(recursive: true));
 
-Future<void> use(Pdf pdf, DataSource src, DataSink out) => pdf.sign(src, out,
-    credentials: const PdfSigningCredentials.pem('c', 'k'));
-''',
+        final result = detectCapabilities(dir.path);
+        expect(
+          PdfCapability.expandRequires(result.keep),
+          expected,
+          reason: member,
+        );
+      });
+    }
+
+    test('a keep list is not widened', () {
+      expect(KeepConfig.parse(['office']).keep, {
+        PdfCapability.office,
+        PdfCapability.extract,
+      });
+      expect(KeepConfig.parse(['pdfa']).keep, {PdfCapability.pdfa});
     });
-    File('${dir.path}/pubspec.yaml').writeAsStringSync('name: "fixture_app"\n');
-    addTearDown(() => dir.deleteSync(recursive: true));
-
-    final result = detectCapabilities(dir.path);
-    expect(result.resolved, isTrue);
-    expect(
-      result.keep,
-      contains(PdfCapability.signatures),
-      reason:
-          'YAML quotes around the name are syntax, not part of the '
-          'package name — dropping them must not lose the barrel chain',
-    );
   });
 
   test('member names in comments do not keep capabilities', () async {
@@ -373,21 +407,5 @@ Future<void> use(Pdf pdf, DataSource src, DataSink out) => pdf.sign(src, out,
     final result = detectCapabilities(dir.path);
     expect(result.resolved, isTrue);
     expect(result.matchSites['sign'], '${p.join('lib', 'main.dart')}:4');
-  });
-
-  test('missing pubspec fails closed — self-imports cannot resolve', () async {
-    final dir = _fixture({'main.dart': _usesEverything});
-    File('${dir.path}/pubspec.yaml').deleteSync();
-    addTearDown(() => dir.deleteSync(recursive: true));
-
-    final result = detectCapabilities(dir.path);
-    expect(
-      result.resolved,
-      isFalse,
-      reason:
-          'without the app name, package:<self>/ barrel imports '
-          'cannot be tracked — the caller must keep the full binary',
-    );
-    expect(result.unresolvedPaths, contains(endsWith('pubspec.yaml')));
   });
 }

@@ -23,19 +23,29 @@ enum PdfCapability {
   /// PDF/A validation and conversion. The conversion embeds a face of
   /// `PdfConfig.fonts` for a font the file does not embed. With [render] also
   /// kept, it has the bundled substitutes for Helvetica, Times and Courier too.
-  pdfa('pdfa', 'pdfa'),
+  pdfa('pdfa', 'pdfa', mayNeed: {PdfCapability.render}),
 
   /// PDF ↔ office conversion (DOCX / PPTX / XLSX, both directions).
   /// Converting a PDF to office extracts its content first, so this
   /// capability requires [extract] — keep-lists expand it automatically.
-  office('office', 'office', requires: {PdfCapability.extract}),
+  office(
+    'office',
+    'office',
+    requires: {PdfCapability.extract},
+    mayNeed: {PdfCapability.render},
+  ),
 
   /// Text extraction and everything built on it: plain/markdown/HTML
   /// extraction, search, page/document classification (includes the CJK
   /// CID→Unicode tables).
   extract('extract', 'extract');
 
-  const PdfCapability(this.wire, this.cargoFeature, {this.requires = const {}});
+  const PdfCapability(
+    this.wire,
+    this.cargoFeature, {
+    this.requires = const {},
+    this.mayNeed = const {},
+  });
 
   /// The name used in `keep: [...]`.
   final String wire;
@@ -48,6 +58,18 @@ enum PdfCapability {
   /// Must mirror the engine's cargo feature dependencies (a parity test
   /// reads the engine manifest and fails on drift).
   final Set<PdfCapability> requires;
+
+  /// What some files make this capability call for: a picture that only
+  /// [render] decodes, or an appearance it draws. `keep: auto` keeps these;
+  /// a `keep:` list does not, so the engine's message names what to add.
+  final Set<PdfCapability> mayNeed;
+
+  /// What `keep: auto` keeps for the capabilities an app reaches: them, and
+  /// what each may need for some files.
+  static Set<PdfCapability> underAuto(Set<PdfCapability> reached) => {
+    ...reached,
+    for (final c in expandRequires(reached)) ...c.mayNeed,
+  };
 
   /// [set] closed over [requires], transitively — `{office}` becomes
   /// `{office, extract}`.
