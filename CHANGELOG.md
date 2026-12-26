@@ -4,6 +4,189 @@ The standard for this file: https://github.com/whuppi/ci/blob/v14.0.0/docs/CHANG
 
 <!-- Add new versions below, newest first. -->
 
+## 7.0.0
+
+7.0.0 changes what a few calls mean: a search reads plain text, fonts come from the `Pdf` configuration, and a signature check answers a status. It also fixes a small file that froze `open`, forged signed files that were reported valid, deleted content that was read and saved again, a crash on quit and sideways photos. iOS builds need no Rust, and Linux needs glibc 2.28. Migrating from 6.0.9: the [migration guide](https://github.com/whuppi/pdf_manipulator/blob/dev/docs/MIGRATION.md#from-609-to-700) has the before and after code for every breaking change below.
+
+- **Action:** engine updated — web: re-run `dart run pdf_manipulator:setup` (native updates itself)
+- **Breaking:** `verifySignatures` answers a `PdfDocumentSignatureStatus`, or null for an unsigned file, where it answered `bool`; `PdfSignatureInfo.isValid` is `status`, `signerName` comes from the certificate with the file's claim in `statedName`, and `digest` and `certificate` are filled → compare with `PdfDocumentSignatureStatus.valid`
+- **Breaking:** `PdfSignatureInfo` is built with `updatesAfterSigning`, where it took `coversWholeDocument`, which is now read from it → pass `updatesAfterSigning: PdfUpdatesAfterSigning.none` where you passed `true`
+- **Breaking:** `search` reads its query as plain text, where it read a regular expression, and an expression that does not parse throws a `FormatException`, where it threw `PdfEngineFailed` → pass `regex: true` to keep the old reading; `caseSensitive: false` and `wholeWord: true` are new
+- **Breaking:** `search` returns a `PdfSearchResults`, where it returned a list, and gives at most 10,000 hits unless `limit` says another number or `null` → read `hits`, and `isTruncated` for whether there were more
+- **Breaking:** a search hit's `bounds` is the characters that matched, before `/Rotate` turns the page, where it was the run of text around them, sometimes in the turned page or flat over sideways text → pass the new `rects`, one for each line of the match, to `redact`, and drop your own correction for the turn
+- **Breaking:** `sanitize` takes a set of `PdfSanitizeCategory`, with no default, returns a `PdfSanitizeReport`, and leaves two rare actions (`Thread` to another file, `Named`), where it took `stripMetadata`, `stripJavaScript` and `stripAttachments` → call `sanitize({.metadata, .applicationData, .scripts})` for `sanitize()`
+- **Breaking:** the counts of `PdfRedactionReport` are `removedGlyphCount`, `removedImageCount`, `changedImageCount`, `changedPathCount` and `copiedSharedObjectCount`, where they were `glyphsRemoved`, `imagesRemoved`, `imagesModified`, `pathsPruned` and `xobjectsSpecialized` → use the new names
+- **Breaking:** `registerFallbackFont` and `PdfFallbackFontKind` are gone, and fonts are `PdfConfig.fonts` → pass `PdfConfig(fonts: PdfFonts(fallbacks: [PdfFont(source)]))` to `Pdf`; the engine picks the fallback by the characters it covers, so no kind is named
+- **Breaking:** text in a font the document does not embed uses the bundled standard faces and the families you pass in `PdfFonts`, never the machine's fonts, so a render no longer depends on what is installed → pass `PdfFonts(families: {'Arial': PdfFontFamily(regular: PdfFont(source))})` for a face of your own
+- **Breaking:** builder and office-import text that a standard font cannot write is drawn from `PdfConfig.fonts`, where it was written as `?`; a character no face covers throws `PdfFontMissing`, and a script that needs shaping throws `PdfUnsupported` → add a fallback that covers the text
+- **Breaking:** `flattenForms` and `flattenAnnotations` throw `PdfFontMissing` for a value no font of the instance can draw, where they wrote `?` in its place → add a covering font to `PdfFonts.fallbacks`
+- **Breaking:** `flattenForms`, `flattenAnnotations` and `convertToPdfA` throw `PdfFontNotEmbeddable` when a font of `PdfConfig.fonts` has a licence flag (`fsType`) that forbids embedding, where they embedded it; a render still draws with it → give `PdfFonts` a font whose licence allows embedding
+- **Breaking:** `flattenAnnotations` also flattens the stamps added earlier in the same session, and draws a field value set in it, where it left the stamps as annotations and drew the old value → to keep a stamp live, add it after the flatten
+- **Breaking:** `flattenForms` and `flattenAnnotations` no longer draw a signature field, which stays a field, signed or empty, where they drew its look and removed it → render the page if you need its picture
+- **Breaking:** `convertToPdfA` throws `PdfAConversionRefused`, listing what it could not fix, or `PdfFontMissing` for a font with no face in `PdfConfig.fonts`, where it returned an unmarked file → catch both, and add a `PdfFonts` family for the font
+- **Breaking:** `convertToPdfA` returns a `PdfAConversionReport`, the level it claims and each fix with its clauses of the standard, where it returned nothing, and it never returns a file it has not claimed → read the result instead of validating the file, when the conversion is the last edit before an unencrypted save
+- **Breaking:** `pageImages` lists the images a form draws too, each with a `formPath`, and `setImageBounds` takes the `PdfImagePlacement` where it took its name → pass the placement you listed
+- **Breaking:** `pageImages` and `setImageBounds` give and take the box of the image as drawn on the page, where a turned image gave the corner of its pixels and the lengths of its sides → list the images again rather than apply numbers stored from 6.0.9, and read `transform` for the old pair
+- **Breaking:** `PdfRenderFormat` is a sealed class, where it was an enum → write `const PdfRenderFormat.png()` or `.rgba()`, and use `PdfRenderFormat.all` where you used `values`
+- **Breaking:** the sink function of `render` receives a `PdfRenderTarget` (page and size); `render` returns each `PdfRenderedPage` with `substitutedFonts`, and text whose font has no face (`isMissing`) is not painted → type the parameter `PdfRenderTarget`; an untyped `(page) => sink` needs no change
+- **Breaking:** `DataSource.readAt` is asked for up to 1 MiB a call, where it was asked for 64 KiB at most; a small source, or one of many in a job, is still asked for 64 KiB → allocate the `count` you are given
+- **Breaking:** what a source, sink or sink factory throws is the `cause` of a `PdfIoFailed` in a render, `extractImages` and `extractText` too, where they threw it as it was → catch `PdfIoFailed` and read `cause`
+- **Breaking:** a call on a document from inside a source, sink or factory of the same `Pdf` throws `StateError` when it would wait for itself, where it hung if awaited and ran afterwards if not → make the call before or after the operation, or on another `Pdf`
+- **Breaking:** a page builder throws `StateError` once the next page is added, where it wrote onto that next page → finish a page before you add another
+- **Breaking:** `PdfError` is no longer `sealed`, so a later release can add errors, and has three new subtypes (`PdfFontMissing`, `PdfFontNotEmbeddable`, `PdfAConversionRefused`) → give a `switch` expression over it a default, a `switch` statement a `default` that rethrows, and do not extend a subtype
+- **Breaking:** a file that asks for more than the engine takes (an object or image past 1 GiB, deep nesting, very many draws in forms) ends in `PdfUnsupported` naming the limit, where a JBIG2 page was `PdfEngineFailed` and others could close the app → catch `PdfUnsupported` for "too large for this engine"
+- **Breaking:** the web engine fetches the twelve faces for unembedded standard fonts from `fonts/` beside its worker, where its wasm held them; a face not served within 30 seconds fails with `PdfIoFailed` → run `dart run pdf_manipulator:setup` again, and host `fonts/` beside a worker you host yourself
+- **Breaking:** the web engine refuses to run on web files of another version than your app, or with no setup record, where 6.0.9 ran on them; the first operation throws `PdfUnsupported` naming the command → run `dart run pdf_manipulator:setup` after every upgrade and deploy `pdf_manipulator_setup.json` with the other files
+- **Breaking:** the web files are `pdf_manipulator_engine.js`, `pdf_manipulator_engine_manifest.json` and `pdf_manipulator_engine_bg.<n>.wasm`, where they were named `pdf_oxide`, as were the native libraries → run `dart run pdf_manipulator:setup`, which removes the old files, and rename them in a service worker or host config
+- Changed the Linux libraries, x64 and arm64, to need glibc 2.28, where 6.0.9 needed 2.35; on arm64 the Dart SDK itself needs 2.34, as measured on Dart 3.14.0
+- Changed `addImagePage` and `addImageStamp` to show a photo the way up its EXIF orientation says, so a phone photo is no longer sideways; remove any turn your app made itself
+- Added `PdfSignatureInfo.updatesAfterSigning`, `permittedUpdates` and `signedSizeBytes`; form filling and annotations read as `other` in 7.0.0, and their own values come in a later release
+- Added `PdfRedactionReport.unredactedParts`, the parts of the document that may repeat what a redaction removed: bookmarks, metadata, attachments, form values and hidden pages
+- Added `isReadOnly` to `textField`, `checkbox`, `comboBox`, `radioGroup` and `pushButton` of the page builder, so the person who opens the file cannot change or click them
+- Added `setup --check`, which writes nothing and fails when the installed web files are not what this version and your pubspec would install, for CI
+- Added `fonts/OFL.txt`, the licences of the shipped faces, to what `dart run pdf_manipulator:setup` writes; add it to a precache list of your own
+- Added `NOTICES`, the licence notices of the code the package is built from, to the package and each release; an app's licence page shows it too
+- Added a receipt, `pdf_manipulator_receipt.json`, to the build hook's output and, for web, to `.dart_tool/pdf_manipulator/`: it says which file a build asked for and how it got it
+- Added a reload message to a web start that fails because you deployed an update while the page was open
+- Changed `setup` to refuse an unknown flag, naming it, and to refuse an app with no `web/` folder, where it skipped the one and created the other
+- Changed the operations that skip what they cannot read (`render`, `bitmap`, `extractImages`, text and search, open, `compress`, save and `merge`) to fail the whole job when what they would skip is past a limit
+- Changed a file that points at itself to end in a typed error, where it could close the app
+- Changed `convertToOffice` to throw `PdfUnsupported`, naming the limit, for an image over a size or scan limit, where it wrote the file without the image
+- Changed a page that draws more than 100,000 images to be refused by `pageImages`, `setImageBounds`, `reduceImages` and `extractImages`, where a small file could take all memory
+- Changed `flattenForms` and `flattenAnnotations` to throw `PdfUnsupported` for a merged page that holds something to draw, where they left it; [migration](https://github.com/whuppi/pdf_manipulator/blob/dev/docs/MIGRATION.md#a-flatten-of-a-merged-page)
+- Changed builder text with an emoji joined by U+200D, such as a family, to throw `PdfUnsupported`, since it needs shaping
+- Changed `render` to clip an annotation's appearance to its `/BBox`, as other readers do, so ink drawn outside its box no longer shows, and a stamp's border stays inside its bounds
+- Changed how a file that marks an object free is read: the object is null even when its bytes are still there, so a table that wrongly marks a live object free shows it blank
+- Changed `convertToPdfA` to draw a form field that has no appearance with `PdfConfig.fonts`, and to throw `PdfFontMissing` when they hold no face for its font
+- Changed `convertToPdfA` to convert an unembedded Arial, Helvetica, Times or Courier of a weight the bundled faces lack, such as Arial-Black, using the widths the file states
+- Changed `convertToPdfA` to work at level `a1`, saving PDF 1.4; a file with transparency or a JPEG 2000 image is refused
+- Changed `validatePdfA` to check the PDF/A-1b rules at level `a1`, where it reported every file as not compliant
+- Changed `convertToPdfA` to embed a colour profile under a permissive licence, where the profile's licence did not allow this use; the converted files stay valid PDF/A
+- Changed `PdfImagePlacement.name` to hold the PDF's resource name byte for byte, so a name with a non-ASCII byte may read differently than before; `setImageBounds` still finds the image
+- Changed the message for a capability you left out to name it as `keep:` writes it, where it named a build flag of the engine
+- Changed `keep: auto` in a pub workspace to keep the full engine unless `scan-dirs` names your code, so a trimmed app grows until you name every member that calls the package
+- Changed the oldest web browsers to Chrome 92, Firefox 114 and Safari 15.4; Chrome 92 to 101 needs the COOP and COEP headers or the Asyncify engine
+- Changed the web engine to download at `ensureInitialized()` or the first operation, where constructing a `Pdf` downloaded it
+- Changed the web engine to read a Blob or a file in windows of up to 1 MiB, where it read 64 KiB, so large merges run faster
+- Changed the first operation of a `Pdf` on a page whose Content-Security-Policy blocks `blob:` to throw `PdfUnsupported`, where every job ended as cancelled: add `connect-src blob:`
+- Changed the package download to 13 MB, from 24 MB: the vendored engines ship without their tests, docs and language bindings
+- Changed the release to hold no Android x86 library, which no supported Flutter can ask for
+- Changed the oldest stated release to Flutter 3.38 with Dart 3.10, with lower minimums for `hooks`, `code_assets`, `ffi`, `package_config` and `web`; use Flutter 3.38.1 or newer
+- Changed the download of a release file to stop past 512 MiB or 15 minutes an attempt, and to refuse a redirect off https
+- Changed a git ref with no pinned hash for its version to build from source, so it needs Rust
+- Changed a source build of the engine to run `cargo --locked`, so it builds the crate versions the package ships
+- Changed a native build that asks for `LinkModePreference.preferStatic` to use the prebuilt dynamic library, where it compiled the engine from source
+- Changed the engine to leave out its TIFF decoder, which the PNG and JPEG inputs never use; a native render engine is 0.3 MB smaller
+- Changed the engine to carry the twelve standard faces compressed, so a native engine with them is 2.4 MB smaller; an engine that keeps `render` without `pdfa` is 1.9 MB larger
+- Changed `render` of a large JBIG2 or JPEG image to use much less memory
+- Changed reading the text of pages with many text runs, or of a tagged page, to use less memory
+- Changed filling and flattening forms of thousands of fields to take time in proportion to the fields, where it grew much faster
+- Changed `convertToPdfA` to read a document's fonts once, so a document with many fonts converts faster
+- Fixed a small crafted file stopping `open`, `extractText`, `render`, `search`, `save` or `merge` for good on native, and failing them on the web
+- Fixed `verifySignatures` accepting a forged copy of a signed file, where content put beside a signature could change the pages; such a signature is now invalid
+- Fixed a signature reading `valid` beside a reason, name or time written after signing; the signature now covers its own details, or it is invalid
+- Fixed `verifySignatures` reporting a file that was added to after signing as valid; it now answers `valid` only for later signatures and validation data, and `changedAfterSigning` otherwise
+- Fixed signatures in a file whose cross-reference table had to be rebuilt being judged valid; they are now `notChecked`
+- Fixed `signatures` missing a signature field that inherits its type or that the form does not list, and listing one signature twice when two fields share it
+- Fixed two faults with encrypted files from other tools: a good signature read as invalid, and a file failed to open with `PdfPasswordRequired`
+- Fixed an encrypted save leaving a note's text unencrypted when the note had the two keys a signature has
+- Fixed content that an update to a file had deleted being read, drawn and written back by a full save, `merge` or `redact`
+- Fixed a file whose table had to be rebuilt answering with a stale copy of an object
+- Fixed a file whose page tree counts fewer pages than it lists showing only the counted ones, and losing the rest on a save
+- Fixed a native app aborting as it exited while the engine was still working
+- Fixed iOS apps needing Rust to build: the release now holds the libraries Flutter asks for
+- Fixed `merge`, `resave`, `render` and `formFields` failing on a file that lists a missing object at offset 0
+- Fixed a file whose table marks its compressed catalog and pages free failing to open as corrupted
+- Fixed text extraction ending in an engine failure on a damaged character map
+- Fixed an object whose header holds a comment failing to load, and an object being cut short when a string or comment inside it holds `endobj`
+- Fixed an XFA form or XMP metadata that follows a stray closing tag not being read
+- Fixed a valid PDF being refused or read with wrong bytes, rarely, on ARM devices
+- Fixed a name with a non-ASCII byte, such as a font named with é, changing in every full save, merge and conversion
+- Fixed `keep: auto` dropping what an app calls, such as office conversion, `bitmap` and `text`; it cannot see the text you draw, so keep `render` for Greek, or imports through another package's re-export
+- Fixed a trimmed build answering `signatures()` with an empty list, or `reduceImages` with an empty report; both now throw
+- Fixed a `Pdf` losing its fonts after a worker failed to start
+- Fixed reading and saving a document with thousands of pages under one node of its page tree taking far too long
+- Fixed large fonts and a logo a page repeats being read again at each use, which could make a few pages take half a minute
+- Fixed a render with a large fallback font copying and reading the whole font again for every character
+- Fixed a search reading the whole document once for each page, missing a word drawn in two fonts or a whole word such as `m²`, and being slow on pages of very many lines
+- Fixed a native merge or watermark of 1000-page PDFs asking its sources for the same bytes thousands of times
+- Fixed stamps taking longer on each later page of a long document
+- Fixed `redact` and `applyRedactions` leaving words under the box in the file, hidden in restored state, Type 3 or graphics-state fonts, alternate text, thumbnails, XFA or annotations; redact affected files again from their originals
+- Fixed `redact` and `applyRedactions` leaving copies of removed content in places other pages share: field values, tagged text, and unused images and text; redact affected files again from their originals
+- Fixed `redact` with the box of a search hit missing the word on a turned page or sideways text; redact affected files again from their originals
+- Fixed `redact` and `applyRedactions` leaving a letter of an embedded Type 1 font whose tip was under the box; a font that cannot be read now throws `PdfUnsupported`
+- Fixed `redact` and `applyRedactions` keeping text or pictures judged at the wrong place; patterns, soft masks and shadings now throw `PdfUnsupported`
+- Fixed `redact` and `applyRedactions` moving lines after a removed word, taking letters of the line below, and failing the save when pages share a content stream
+- Fixed `redact` and `applyRedactions` leaving a field value named by the form's calculation order, an inherited form and the tagged text of a removed form
+- Fixed `redact` and `applyRedactions` leaving the name and measures of a viewport under the box, and refusing a page with a blank Type 3 glyph
+- Fixed `redact` and `applyRedactions` on a page edited in the same session losing a background watermark or keeping a stamp under the box
+- Fixed `applyRedactions` ignoring a `/Redact` annotation written inside the page, and applying one the session had removed
+- Fixed a redaction that rewrote a page with a space in a font or image name losing that font or image
+- Fixed the `PdfUnsupported` of a redaction not naming the page it refused
+- Fixed `pageImages` listing an image a redaction of the session had removed, or old bounds after `setImageBounds`
+- Fixed `reduceImages` mismeasuring an image inside a scaled or turned form, so that it could shrink it too much or too little
+- Fixed a JPEG much wider than it is tall, or the reverse, being decoded too small and stretched
+- Fixed damaged JPEG files crashing, hanging or drawing noise, RGB and Adobe CMYK JPEGs drawn in wrong colours, and a lossless `reduceImages` cutting 16-bit images to 8
+- Fixed `setImageBounds` moving what is drawn after an image or losing a watermark under it
+- Fixed `removeFormField` not holding when the same save flattened, so removed data came back
+- Fixed `flattenAnnotations` and `flattenForms` leaving the text of a page that inherits its resources with no font, and drawing over an earlier flatten
+- Fixed `flattenAnnotations` and `flattenForms` drawing each form field with an appearance twice on one page
+- Fixed flattens drawing annotations and fields flagged Hidden or NoView, which showed what the author hid
+- Fixed `flattenAnnotations` removing the links of a page where it drew another annotation; links, attachments and annotations that act or carry data now stay
+- Fixed `flattenAnnotations` removing a `/Redact` annotation that redacted nothing; it now stays, so call `applyRedactions` first
+- Fixed a flatten of stamps or form fields removing a background watermark from the page
+- Fixed `addWatermark` with `layer: background` drawing non-ASCII text as other characters, darker at low `opacity` and losing fonts of the page
+- Fixed `addStamp` and `addImageStamp` with `opacity` below 1 drawing solid
+- Fixed `addImagePage` sizing a page wrongly from a JPEG when no page size was named
+- Fixed `convertFromOffice` drawing a character the document's font lacks as a blank box, or a curly quote as a straight one; when no font has it, it throws `PdfFontMissing`
+- Fixed `extractText`, `search` and `convertToOffice` dropping curly quotes and dashes in many files made from Word
+- Fixed words joined or split, and boxes off their place, for Arial, Times and Courier New without `/Widths`; `convertToPdfA` no longer stands in other widths for them
+- Fixed many characters of the standard Symbol font reading wrongly, such as `×` as `÷`
+- Fixed a justified line, and a name with an accent over its letter, being read out of order
+- Fixed text on a page with `/Rotate` being read out of order
+- Fixed `extractText` as Markdown passing a page's own text on as markup, such as `<script>`; footnote definitions are still not escaped
+- Fixed `render` drawing wrong characters for a Chinese, Japanese or Korean font the file does not embed, when `extract` is left out; `render` grows by 0.9 MB
+- Fixed `render` and `bitmap` drawing solid blocks for unembedded Helvetica, Times or Courier on web and Android, and wrong faces on macOS ([#356](https://github.com/whuppi/pdf_manipulator/issues/356) reported by [@SerenGTI](https://github.com/SerenGTI))
+- Fixed `render` drawing an unembedded ZapfDingbats mostly as a disc, so a ticked box looked empty
+- Fixed `render` drawing a transparency group solid, so a translucent veil hid the page under it
+- Fixed `render` placing a soft mask at the page origin, so masked content vanished or was cut wrongly
+- Fixed `render` drawing a dash pattern of an odd number of lengths as a solid line
+- Fixed `render` ignoring `Tz`, so condensed or stretched text overlapped or drifted
+- Fixed `render` spacing and drawing Type 3 text wrongly when the font sets its own matrix
+- Fixed `render` smoothing a stencil mask, such as a scanned page of black text, whenever it was enlarged
+- Fixed the font subsets the engine embeds for Helvetica, Times and Courier being named `+Unknown`
+- Fixed a save with `pruneResources` emptying accented letters of a TrueType font, which left them blank in every viewer
+- Fixed `convertToPdfA` skipping a font written inline, so it refused the file or marked it PDF/A with the font not embedded
+- Fixed `convertToPdfA` and `validatePdfA` passing a file whose annotations, forms or patterns draw with a font that is not embedded
+- Fixed `convertToPdfA` claiming level `a1` for a file with a translucent watermark, stamp or image added in the same session
+- Fixed `convertToPdfA` leaving a form widget written inside a page's annotation list unmarked
+- Fixed `convertToPdfA` keeping a PDF/UA identification without describing it, which PDF/A-2 and PDF/A-3 checkers reject, and `validatePdfA` passing it
+- Fixed `convertToPdfA` leaving annotation flags, extra appearances, forbidden actions and `NeedAppearances` as they were, and refusing a file of another PDF/A part
+- Fixed `convertToPdfA` leaving forbidden graphics, font, embedded-file and byte defects as they were
+- Fixed `validatePdfA` rejecting a PDF/A file that writes its identification as XMP attributes
+- Fixed `validatePdfA` reading a UTF-16 or UTF-32 XMP packet as missing, and a hex string with a NUL byte as invalid
+- Fixed `validatePdfA` rejecting a device colour that a default colour space covers
+- Fixed `validatePdfA` passing files whose XMP properties break their schemas
+- Fixed `validatePdfA` passing files with forbidden annotations or actions, `NeedAppearances` or an XFA form
+- Fixed `validatePdfA` passing files that break the graphics or font rules, including wrong CID-keyed CFF widths
+- Fixed `validatePdfA` passing files whose bytes or limits break PDF/A, or whose cross-reference header has extra spaces
+- Fixed `validatePdfA` at PDF/A-3 passing an embedded file missing its type, name or relationship keys
+- Fixed `validatePdfUa` reporting a missing title for a file whose title is only in its XMP metadata
+- Fixed `cancel()` in Safari not stopping a running operation on a page without the COOP and COEP headers
+- Fixed OPFS mode failing on Chrome 102 to 107 and Safari 15.4 to 16.3
+- Fixed a plain-http web page failing at the first `Pdf()`, OPFS saves held in memory, and a failed worker leaving its operation pending for ever
+- Fixed web using an earlier file instead of yours for a second attachment, stamp or image, or in a `merge` of three or more files
+- Fixed `setup` writing from a subfolder into that folder, leaving mixed or missing files after a failure, and keeping old files that you deployed
+- Fixed `setup` with `keep:` or `build:` compiling again on every run, and a native target not starting `flutter` on Windows
+- Fixed a long-caching host serving old engine parts after an upgrade
+- Fixed a failed merge or image stamp leaving a partly made edit, which could crash a later save
+- Fixed `rotatePages`, `pageInfo`, a background watermark and `PdfPages.from` acting on another page after pages were removed or moved
+- Fixed a `sign`, `compress`, `convertToOffice` or `convertXfaToAcroForm` that fails or is cancelled aborting its output twice
+- Fixed `dispose()` of a handle throwing `PdfCancelled` when its `Pdf` goes first, and a failed source or sink losing its exception
+- Fixed a failed engine download naming only "no prebuilt"; the build now names the URL and why
+- Fixed a source build writing into the package; it now compiles under your app's `.dart_tool`
+
+
 ## 6.0.9
 
 - **Action:** engine updated — web: re-run `flutter pub run pdf_manipulator:setup --force web` (native updates itself)
