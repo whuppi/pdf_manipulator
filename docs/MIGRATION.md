@@ -99,11 +99,11 @@ STYLE
 |:---|:---|
 | 6.x | [6.0.9 → 7.0.0](#from-609-to-700) |
 | 5.x | [5.0.1 → 6.0.0](#from-501-to-600), then each one above |
-| 4.x | [4.2.0 → 5.0.0](#from-420-to-500), then 5.0.1 → 6.0.0 |
+| 4.x | [4.2.0 → 5.0.0](#from-420-to-500), then 5.0.1 → 6.0.0, then [6.0.9 → 7.0.0](#from-609-to-700) |
 | 3.x | [3.0.0 → 4.0.0](#from-300-to-400), then each one above |
 | 2.x | [2.1.4 → 3.0.0](#from-214-to-300), then each one above |
 | 1.x | [1.0.6 → 2.0.0](#from-106-to-200), then each one above |
-| 0.x, the old Android-only plugin | [0.5.9 → 6.0.0](#from-059-to-600) alone: it is a rewrite, so it goes straight to 6.0.0 |
+| 0.x, the old Android-only plugin | [0.5.9 → 6.0.0](#from-059-to-600) (it is a rewrite, so it goes straight to 6.0.0), then [6.0.9 → 7.0.0](#from-609-to-700) |
 
 **Migrating with an AI assistant.** The renames are mechanical, so an assistant can do most of the work if it reads this guide instead of guessing. Give it the raw file, <https://raw.githubusercontent.com/whuppi/pdf_manipulator/dev/docs/MIGRATION.md>, and a prompt like:
 
