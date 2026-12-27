@@ -64,6 +64,7 @@ const CASES: &[(&str, &str)] = &[
     ("pageImages", "long"),
     ("render", "knockout"),
     ("render", "type3"),
+    ("tables", "lattice"),
     ("render", "type3Clipped"),
     ("render", "inlineImage"),
     ("render", "knockoutPaints"),
@@ -428,6 +429,9 @@ fn run(op: &str, fixture: &str) -> Result<(), Failure> {
             mark();
         },
         ("render", "knockout") => render(gen::knockout_form(size::WHOLE_FORM_TRIPLES).finish(), &[0], 72, &cancel)?,
+        ("tables", "lattice") => {
+            assert_eq!(probe::table_lattice_detect(1_250, &cancel, mark), 1_250);
+        },
         ("render", "type3") => render(gen::type3_glyph(size::WHOLE_FORM_TRIPLES).finish(), &[0], 72, &cancel)?,
         ("render", "type3Clipped") => render(gen::type3_clipped(size::CLIPPED_GLYPH_LINES).finish(), &[0], 72, &cancel)?,
         ("render", "inlineImage") => render(gen::inline_image(size::INLINE_IMAGE_SIDE).finish(), &[0], 72, &cancel)?,
