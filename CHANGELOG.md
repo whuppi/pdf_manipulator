@@ -78,8 +78,8 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Changed a git ref with no pinned hash for its version to build from source, so it needs Rust
 - Changed a source build of the engine to run `cargo --locked`, so it builds the crate versions the package ships
 - Changed a native build that asks for `LinkModePreference.preferStatic` to use the prebuilt dynamic library, where it compiled the engine from source
-- Changed the engine to leave out its TIFF decoder, which the PNG and JPEG inputs never use; a native render engine is 0.3 MB smaller
-- Changed the engine to carry the twelve standard faces compressed, so a native engine with them is 2.4 MB smaller; an engine that keeps `render` without `pdfa` is 1.9 MB larger
+- Changed the engine to leave out its TIFF decoder, which the PNG and JPEG inputs never use
+- Changed the engine to carry the twelve standard faces compressed, 1.9 MB against 4.4 MB; an engine that keeps `render` without `pdfa` now carries those 1.9 MB of faces
 - Changed `render` of a large JBIG2 or JPEG image to use much less memory
 - Changed reading the text of pages with many text runs, or of a tagged page, to use less memory
 - Changed filling and flattening forms of thousands of fields to take time in proportion to the fields, where it grew much faster
@@ -150,7 +150,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Fixed a justified line, and a name with an accent over its letter, being read out of order
 - Fixed text on a page with `/Rotate` being read out of order
 - Fixed `extractText` as Markdown passing a page's own text on as markup, such as `<script>`; footnote definitions are still not escaped
-- Fixed `render` drawing wrong characters for a Chinese, Japanese or Korean font the file does not embed, when `extract` is left out; `render` grows by 0.9 MB
+- Fixed `render` drawing wrong characters for a Chinese, Japanese or Korean font the file does not embed, when `extract` is left out; `render` now carries the CJK character tables it draws them through
 - Fixed `render` and `bitmap` drawing solid blocks for unembedded Helvetica, Times or Courier on web and Android, and wrong faces on macOS ([#356](https://github.com/whuppi/pdf_manipulator/issues/356) reported by [@SerenGTI](https://github.com/SerenGTI))
 - Fixed `render` drawing an unembedded ZapfDingbats mostly as a disc, so a ticked box looked empty
 - Fixed `render` drawing a transparency group solid, so a translucent veil hid the page under it
