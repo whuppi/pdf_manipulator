@@ -56,7 +56,7 @@ on any ignore comment).
 
 ## Who authors a commit
 
-A person authors a commit and answers for it: see https://github.com/whuppi/ci/blob/v15.0.2/docs/COMMIT_PEOPLE.md
+A person authors a commit and answers for it: see https://github.com/whuppi/ci/blob/v16.0.0/docs/COMMIT_PEOPLE.md
 
 ---
 
@@ -69,7 +69,7 @@ your fork / feature branch ──PR──► dev
                                     ↓ CI: every row of checks.yml (analyze, package
                                       and integration tests, verify builds)
                                     ↓ PR title: Conventional Commits (feat: / fix: / etc.)
-                                    ↓ squash-merge when "gate: Checks" is green
+                                    ↓ squash-merge when both gates are green
 ```
 
 Each CI row runs a Makefile target, so the commands are the same locally and

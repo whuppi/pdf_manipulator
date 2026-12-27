@@ -1377,7 +1377,7 @@ user-facing text (README, pubspec).
    cargo wrapper is now the same code as the consumer path.
 
 4. **A job runs a row.** The capability model and the row action are
-   whuppi/ci's: [docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v15.0.2/docs/ARCHITECTURE.md), "row,
+   whuppi/ci's: [docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v16.0.0/docs/ARCHITECTURE.md), "row,
    the orchestration contract". This repository has no capability or
    orchestrator of its own.
 
@@ -1406,7 +1406,7 @@ linker, so a wrapper at a 100 % hit rate still rebuilt the expensive step
 every job. The only thing that reuses it is cargo's fingerprint inside
 `target/`, so `target/` is what CI caches. How the caches are keyed, restored
 and saved is the shared rust capability's:
-[actions/capabilities/rust](https://github.com/whuppi/ci/blob/v15.0.2/actions/capabilities/rust/action.yml).
+[actions/capabilities/rust](https://github.com/whuppi/ci/blob/v16.0.0/actions/capabilities/rust/action.yml).
 What this package sets:
 
 | Piece | How |
@@ -1428,7 +1428,8 @@ another row's artifact or a lighter profile.
 
 | Workflow | Runs on | Kind |
 |---|---|---|
-| `checks.yml` | pull request to `prod` or `dev`, push to `dev`, weekly, monthly, by hand | Local: every row, the static jobs and the one gate, `gate: Checks` |
+| `checks.yml` | pull request to `prod` or `dev`, push to `dev`, weekly, monthly, by hand | Local: every row, the static jobs and its gate, `gate: Checks` |
+| `pull-request.yml` | pull request to `prod` or `dev`, an edit of it too | Thin caller of whuppi/ci's `pull-request.yml`, with its gate, `gate: Pull request` |
 | `release.yml` | changelog push or by hand | Local: compile matrix and `release-tool` |
 | `sizes.yml` | pull request to `dev` that touches what sizes depend on, weekly, by hand | Local |
 | `bench.yml` | pull request to `dev` that touches `tool/bench`, weekly, by hand | Local |
@@ -1436,18 +1437,18 @@ another row's artifact or a lighter profile.
 | `triage.yml`, `retry.yml` | issues and pull requests; a finished `Checks` run | Thin caller of a whuppi/ci reusable (privileged) |
 | `auto-close.yml`, `labels.yml`, `upgrade-check.yml`, `cache-cleanup.yml`, `registry-cache-prune.yml`, `unattended-failures.yml`, `absorbed-failures.yml` | their own schedule or event | Thin caller of a whuppi/ci reusable |
 
-`checks.yml` also calls whuppi/ci's `pr-checks.yml` (title, promotion chain,
-required checks, changelog versions, workflow and shell lint, which is where
-`make lint-shell`'s script runs in CI) and checks that the pinned downloads
-are still there. A push and a scheduled run skip the jobs that read a pull
-request. A caller grants every permission a job of the called workflow asks
-for, or GitHub refuses the run.
+`checks.yml` also calls whuppi/ci's `pr-checks.yml` (changelog versions,
+workflow and shell lint, which is where `make lint-shell`'s script runs in CI)
+and checks that the pinned downloads are still there. `pull-request.yml` reads
+the pull request itself: its title, its commits' authors, the promotion chain
+and the base branch's required checks. A caller grants every permission a job
+of the called workflow asks for, or GitHub refuses the run.
 
 ### Workflow security
 
 `triage` and `retry` are privileged (fork-triggerable write). The hardening
 lives once in the shared reusables; see [whuppi/ci
-docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v15.0.2/docs/ARCHITECTURE.md), "The repo guard".
+docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v16.0.0/docs/ARCHITECTURE.md), "The repo guard".
 
 ### The rows of checks.yml
 
@@ -1459,8 +1460,9 @@ package. Every row builds what it tests itself: CI gets faster by caching
 what a row builds, never by removing the row or handing it another row's
 output.
 
-`gate: Checks` is the one required check. It needs every other job of the
-workflow and judges each against the plan, so a row that the plan lists and
+A branch requires two checks, named for it: `gate: Checks into <branch>` and
+`gate: Pull request into <branch>`. The first needs every other job of
+`checks.yml` and judges each against the plan, so a row that the plan lists and
 that did not run fails it. `test/guards/ci_reach_test.dart` fails when a
 check target of the Makefile, or a gate of `make check`, runs nowhere.
 
