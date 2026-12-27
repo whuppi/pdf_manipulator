@@ -76,6 +76,7 @@ Every call the code makes outside the package, and the first version that has it
 | `member FileSystemDirectoryHandle.getDirectoryHandle` | `api.FileSystemDirectoryHandle.getDirectoryHandle` | 86 | 109 | 111 | 15.2 | 15.2 | 86 | 21.0 | ignored: only OPFS mode needs the private file system: in the other modes the host catches the refusal and opens no directory |
 | `member FileSystemDirectoryHandle.removeEntry` | `api.FileSystemDirectoryHandle.removeEntry` | 86 | 109 | 111 | 15.2 | 15.2 | 86 | 21.0 | ignored: only OPFS mode needs the private file system: in the other modes the host catches the refusal and opens no directory |
 | `member Location.href` | `api.Location.href` | 1 | 18 | 1 | 1 | 1 | 12 | 1.0 |  |
+| `member Location.origin` | `api.Location.origin` | 8 | 18 | 21 | 5.1 | 5 | 12 | 1.0 |  |
 | `member LockManager.request` | `api.LockManager.request` | 69 | 69 | 96 | 15.4 | 15.4 | 79 | 10.0 |  |
 | `member MessageEvent.data` | `api.MessageEvent.data` | 2 | 18 | 3 | 4 | 3.2 | 12 | 1.0 |  |
 | `member Navigator.hardwareConcurrency` | `api.Navigator.hardwareConcurrency` | 37 | 37 | 48 | 15.4 | 15.4 | 15 | 3.0 |  |
@@ -94,6 +95,7 @@ Every call the code makes outside the package, and the first version that has it
 | `member StorageManager.getDirectory` | `api.StorageManager.getDirectory` | 86 | 109 | 111 | 15.2 | 15.2 | 86 | 21.0 | ignored: only OPFS mode needs the private file system: in the other modes the host catches the refusal and opens no directory |
 | `member SubtleCrypto.digest` | `api.SubtleCrypto.digest` | 41 | 41 | 34 | 7 | 7 | 79 | 4.0 |  |
 | `member URL.href` | `api.URL.href` | 32 | 32 | 22 | 10 | 10 | 13 | 2.0 |  |
+| `member URL.origin` | `api.URL.origin` | 32 | 32 | 26 | 10 | 10 | 12 | 6.0 |  |
 | `member Window.location` | `api.Window.location` | 1 | 18 | 1 | 1 | 1 | 12 | 1.0 |  |
 | `member Window.navigator` | `api.Window.navigator` | 1 | 18 | 1 | 1 | 1 | 12 | 1.0 |  |
 | `member Worker.postMessage` | `api.Worker.postMessage` | 2 | 18 | 3.5 | 4 | 5 | 12 | 1.0 |  |

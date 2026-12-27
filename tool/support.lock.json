@@ -811,6 +811,19 @@
       }
     },
     {
+      "call": "web member Location.origin",
+      "key": "api.Location.origin",
+      "since": {
+        "chrome": "8",
+        "chrome_android": "18",
+        "firefox": "21",
+        "safari": "5.1",
+        "safari_ios": "5",
+        "edge": "12",
+        "samsunginternet_android": "1.0"
+      }
+    },
+    {
       "call": "web member LockManager.request",
       "key": "api.LockManager.request",
       "since": {
@@ -1024,6 +1037,19 @@
         "safari_ios": "10",
         "edge": "13",
         "samsunginternet_android": "2.0"
+      }
+    },
+    {
+      "call": "web member URL.origin",
+      "key": "api.URL.origin",
+      "since": {
+        "chrome": "32",
+        "chrome_android": "32",
+        "firefox": "26",
+        "safari": "10",
+        "safari_ios": "10",
+        "edge": "12",
+        "samsunginternet_android": "6.0"
       }
     },
     {
