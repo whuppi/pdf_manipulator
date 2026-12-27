@@ -144,7 +144,8 @@ unread:
 # tree for all of them.
 #
 # Rows save caches only on a push to dev; a pull request, a scheduled run and a
-# manual run save none (.github/row-steps.yml). Writing ghcr needs `packages: write`,
+# manual run save none, but for the web modules that a pull request's verify-web
+# rows save (.github/row-steps.yml). Writing ghcr needs `packages: write`,
 # which GitHub lowers to read for a fork's pull request: `on_forks` keeps the
 # rows there, and they save nothing.
 checks:

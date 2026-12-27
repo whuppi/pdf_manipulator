@@ -1029,11 +1029,16 @@ verify-windows:
 	@echo "=== Verify: Windows ==="
 	cd example && $(FLUTTER) build windows --release $(VERBOSE)
 
+# In CI this row also saves the web modules the other rows restore: it drops
+# whatever web_assets/ holds, so that `setup` compiles for itself, and takes
+# `setup`'s modules back there once they passed. A local run touches neither.
 verify-web:
+	$(if $(CI),rm -f web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json)
 	$(call setup_example_web)
 	@echo "=== Verify: Web ==="
 	@FLUTTER="$(FLUTTER)" bash tool/ci_tool.sh tool/verify_web_gate.sh
 	@bash tool/check_exports.sh example/web/pdf_manipulator/pdf_manipulator_engine_bg.*.wasm
+	$(if $(CI),$(DART) tool/compile.dart web-take example/web/pdf_manipulator)
 
 # ═══════════════════════════════════════════════════════════════════
 # § 8 — Clean

@@ -125,6 +125,10 @@ Future<void> main(List<String> args) async {
       // Prints `whole` when web_assets/ holds the normal module and every part
       // its manifest lists, at the listed size and hash.
       _printWhole();
+    case 'web-take':
+      // Copies both modules of a set `setup` wrote (args[1]) into web_assets/,
+      // and fails unless what arrived is whole.
+      _takeWebModules(Directory(args[1]));
     case 'wasm-asyncify':
       await _doWasmAsyncify();
     case 'native':
@@ -325,13 +329,33 @@ Future<void> _doWasmAsyncify() async {
   _reportWasm(webAssets);
 }
 
+/// Whether [dir] holds the normal module and every part its manifest lists, at
+/// the listed size and hash.
+bool _isWhole(Directory dir) {
+  final manifest = WasmManifest.loadOrEmpty(dir);
+  return manifest.modules.containsKey(normalWasmModule) &&
+      verifyWasmParts(dir, manifest).isEmpty;
+}
+
 void _printWhole() {
-  final webAssets = Directory.fromUri(_pkgRoot.resolve('web_assets'));
-  final manifest = WasmManifest.loadOrEmpty(webAssets);
-  if (manifest.modules.containsKey(normalWasmModule) &&
-      verifyWasmParts(webAssets, manifest).isEmpty) {
+  if (_isWhole(Directory.fromUri(_pkgRoot.resolve('web_assets')))) {
     stdout.writeln('whole');
   }
+}
+
+void _takeWebModules(Directory from) {
+  final webAssets = Directory.fromUri(_pkgRoot.resolve('web_assets'));
+  final manifest = WasmManifest.load(from);
+  if (!manifest.modules.containsKey(asyncifyWasmModule)) {
+    throw StateError('${from.path} holds no $asyncifyWasmModule');
+  }
+  for (final name in [wasmManifestFile, ...manifest.files]) {
+    File(p.join(from.path, name)).copySync(p.join(webAssets.path, name));
+  }
+  if (!_isWhole(webAssets)) {
+    throw StateError('the modules copied from ${from.path} are not whole');
+  }
+  stderr.writeln('web_assets/ now holds the modules of ${from.path}');
 }
 
 /// Prints each module's parts, raw and gzip.
