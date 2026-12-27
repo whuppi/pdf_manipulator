@@ -33,6 +33,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -149,11 +150,43 @@ def about(cfg, work):
         binary, "generate", "--config", config_path, "--manifest-path", path(MANIFEST),
         "--features", " ".join(features()), "--locked", "--format", "json", "-o", out_path,
     ]
-    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
-    if result.returncode != 0:
-        fail("cargo-about failed:\n" + result.stdout + result.stderr)
+    run_clarified(command)
     with open(out_path, encoding="utf-8") as f:
         return json.load(f)
+
+
+# cargo-about only warns when a clarification fails, then goes on with the
+# generic licence template, so a run that warned of one is never used.
+CLARIFICATION_FAILED = re.compile(
+    r"failed to validate all files specified in clarification for crate (.+?): (.+)"
+)
+# The words of the reason when the text was not fetched: another try may get it.
+NOT_FETCHED = "unable to retrieve"
+RETRY_WAITS = (5, 10, 20)
+
+
+def run_clarified(command):
+    """Runs cargo-about until every clarification held, trying a failed fetch
+    again after each of RETRY_WAITS seconds. Its warnings are printed."""
+    for wait in (*RETRY_WAITS, None):
+        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+        if result.returncode != 0:
+            fail("cargo-about failed:\n" + result.stdout + result.stderr)
+        log = re.sub(r"\x1b\[[0-9;]*m", "", result.stderr)
+        failed = CLARIFICATION_FAILED.findall(log)
+        if not failed:
+            print(log, end="", file=sys.stderr)
+            return
+        words = "\n".join(f"  {crate}: {reason}" for crate, reason in failed)
+        if any(NOT_FETCHED not in reason for _, reason in failed):
+            fail("a clarification of notices.toml does not hold. cargo-about:\n" + words)
+        if wait is None:
+            fail(
+                f"a licence text could not be fetched in {len(RETRY_WAITS) + 1} tries. "
+                "cargo-about:\n" + words
+            )
+        print(f"notices: a licence text was not fetched, trying again in {wait} s:\n{words}", file=sys.stderr)
+        time.sleep(wait)
 
 
 def crate_blocks(cfg, data):

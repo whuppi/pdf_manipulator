@@ -258,6 +258,7 @@ test-guards: check-notices check-licenses check-advisories
 	@bash tool/ci/release_assets_test.sh
 	@bash tool/ci/sizes_inputs_test.sh
 	@bash tool/ci/merge_sizes_test.sh
+	@bash tool/ci/notices_fetch_test.sh
 	@bash tool/ci/keep_alive_test.sh
 	@bad=$$(for f in $$(grep -rln "dart:io" test/ --include="*.dart"); do \
 	  grep -q "io-exempt:" "$$f" || echo "$$f"; \
