@@ -497,7 +497,8 @@ What you can read:
 | Attachments | `attachments`, `extractAttachment` |
 | Facts | `pageCount`, `version`, `isTagged`, `metadata`, `encryption`: read when the document opens, so no `await` |
 
-- `search` returns a `PdfSearchResults`: its `hits` and `isTruncated`.
+`search` returns a `PdfSearchResults`: its `hits` and `isTruncated`.
+
 - It gives at most 10,000 hits, the first of them in page order, unless `limit` says another number or `null`.
 - With `regex: true`, the query is in the syntax of Rust's `regex` crate (no look-around, no back-reference), and an expression that does not parse throws a `FormatException`.
 - Each hit's `bounds` and `rects` (one rectangle for each line of the match) are in the page's own space, before `/Rotate` turns it, so you can pass `rects` to `redact`.
@@ -554,14 +555,16 @@ What you can edit:
 
 An edit that takes pages checks all of them before it changes one: a page the document does not have fails with `PdfPageOutOfRange`, and the document stays as it was. A page that the other document of `appendPages` does not have fails with `PdfEngineFailed`.
 
-- `sanitize` takes a set of `PdfSanitizeCategory`, with no default: `metadata`, `applicationData`, `scripts`, `attachments`, `multimedia`, `webLinks` and `externalActions`.
+`sanitize` takes a set of `PdfSanitizeCategory`, with no default: `metadata`, `applicationData`, `scripts`, `attachments`, `multimedia`, `webLinks` and `externalActions`.
+
 - `PdfSanitizeCategory.values.toSet()` is everything this version can remove.
 - It returns a `PdfSanitizeReport` with the count removed of each (`removedCounts`).
 - `externalActions` leaves two rare actions: a `Thread` that names another file, and a `Named` action that runs a command of the viewer.
 - No category removes actions that stay inside the document, bookmarks, form field values, layers, comments, thumbnails, page labels or pages outside the page tree.
 - A form that has only an XFA layer cannot lose its scripts: the call throws `PdfUnsupported`, so run `pdf.convertXfaToAcroForm` first.
 
-- `flattenAnnotations` takes the stamps added earlier in the same session too.
+`flattenAnnotations` takes the stamps added earlier in the same session too.
+
 - It leaves links, file attachments and media, hidden annotations, signature fields and `/Redact` marks as they are, and `flattenForms` also leaves a signature field a field.
 - A page appended in this session can't be stamped or flattened yet: `addStamp` refuses it, and a flatten of one with something to draw throws `PdfUnsupported`; save, reopen and flatten there.
 
@@ -1111,9 +1114,9 @@ Dependencies are handled for you: `keep: [office]` switches on `extract` as well
 
 The bundled faces (twelve Liberation faces and one for ZapfDingbats, whose marks fill check boxes) come with `render`: it draws a font the PDF names without embedding with them, unless `PdfConfig.fonts` names a face for it, and `convertToPdfA` embeds them when `pdfa` is kept too.
 
-With `pdfa` alone it embeds the faces you give in `PdfConfig.fonts`. On the web they are files in `fonts/` beside the worker, fetched when a render first needs one.
+With `pdfa` alone it embeds the faces you give in `PdfConfig.fonts`.
 
-A face that has not arrived within 30 seconds fails that operation with `PdfIoFailed` while the download goes on, so a retry finds it; a service worker that precaches `fonts/` avoids the wait.
+On the web they are files in `fonts/` beside the worker, fetched when a render first needs one. A face that has not arrived within 30 seconds fails that operation with `PdfIoFailed` while the download goes on, so a retry finds it; a service worker that precaches `fonts/` avoids the wait.
 
 A font the PDF embeds as a Type 1 program (`/FontFile`, common in LaTeX files) is drawn with a bundled face at the file's widths: letters read, and the glyphs of its math extension fonts (large operators and stretchy delimiters) are missing.
 
