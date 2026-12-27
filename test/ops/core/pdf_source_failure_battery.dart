@@ -267,9 +267,10 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
             expect(outcome, isNull, reason: 'no read threw');
             break;
           }
-          expect(
-            outcome,
-            isA<PdfIoFailed>(),
+          // Awaited, so each read is progress the time limit counts from.
+          await expectLater(
+            Future.value(outcome),
+            completion(isA<PdfIoFailed>()),
             reason: 'the source threw on read $read of the op',
           );
           met++;
@@ -296,9 +297,10 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
             await editor.dispose();
             break;
           }
-          expect(
-            outcome,
-            isA<PdfIoFailed>(),
+          // Awaited, so each read is progress the time limit counts from.
+          await expectLater(
+            Future.value(outcome),
+            completion(isA<PdfIoFailed>()),
             reason: 'the source threw on read $read of the append',
           );
           final sink = TestSink();
