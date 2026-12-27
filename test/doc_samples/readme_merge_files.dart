@@ -4,7 +4,8 @@
 import 'dart:io';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart';
-import 'package:pdf_manipulator/io.dart'; // adds PdfFile / FileSource / FileSink
+// adds PdfFile / FileSource / FileSink
+import 'package:pdf_manipulator/io.dart';
 
 // #endregion
 // dart format on
