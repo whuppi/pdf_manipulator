@@ -170,6 +170,14 @@ void main() {
     expect(annotations, hasLength(1));
   }, timeout: t(10));
 
+  test('keep one page of a long document', () async {
+    final output = MemorySink();
+    await keepOnePage(pdf, _input(_pages(5)), output);
+    final kept = await pdf.readOnce(_input(output.takeBytes())).text();
+    expect(kept, contains('Page 4'), reason: 'page 3, counted from 0');
+    expect(RegExp('Page ').allMatches(kept), hasLength(1));
+  }, timeout: t(10));
+
   test('await a task', () async {
     final output = MemorySink();
     final printed = await _printed(

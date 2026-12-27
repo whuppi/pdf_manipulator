@@ -26,6 +26,14 @@ Future<void> oneShots(Pdf pdf) async {
   // dart format on
 }
 
+Future<void> keepOnePage(Pdf pdf, PdfInput input, MemorySink output) async {
+  // dart format off
+  // #region keep_one_page
+  await pdf.editOnce(input, output).keepPages(PdfPages.single(3));
+  // #endregion
+  // dart format on
+}
+
 Future<void> awaitTask(
   Pdf pdf,
   PdfInput idScan,

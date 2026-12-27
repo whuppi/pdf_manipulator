@@ -536,7 +536,7 @@ What you can read:
 
 **Treat the Markdown of a file you don't trust as untrusted.** In Markdown and HTML, what a page prints comes out as text, not as markup, with one exception: Markdown footnote definitions are not escaped.
 
-A file that marks an object free reads it as null, even if its bytes are still there.
+A file that marks an object free reads it as null, even if its bytes are still there. The one exception: in a table of 21-byte entries in a file with no updates, a free mark that gives the object's exact position and generation is not believed.
 
 Which pages? A `PdfPages` says so: `.all()`, `.single(3)`, `.range(0, 10)` (pages 0 to 9, like `List.sublist`), `.from(5)`, `.list([1, 4, 7])`. A list that is empty, negative or names a page twice throws `ArgumentError` when you build it.
 
@@ -1071,12 +1071,12 @@ Two settings decide the size — **`keep`** (which capabilities go in) and **`bu
 
 | Engine | Native | Web — raw (gzipped) |
 |---|---|---|
-| Full · `speed` (default) | 26.2 MB | 24.2 MB (9.2 MB) |
-| Full · `size` | 17.9 MB | 16.3 MB (7.1 MB) |
-| Core only · `speed` | 8.7 MB | 8.1 MB (2.8 MB) |
-| Core only · `size` | 6.1 MB | 5.4 MB (2.1 MB) |
+| Full · `speed` (default) | 23.9 MB | 20.9 MB (7.2 MB) |
+| Full · `size` | 15.6 MB | 12.4 MB (4.9 MB) |
+| Core only · `speed` | 9.5 MB | 8.9 MB (3.1 MB) |
+| Core only · `size` | 6.5 MB | 5.7 MB (2.3 MB) |
 
-The top row is the default; the bottom row is the smallest — core + `size`, about three quarters off. `keep` does most of the work (full → core is about 67% of the native library gone); `build: size` takes off about 30% more.
+The top row is the default; the bottom row is the smallest — core + `size`, about three quarters off. `keep` does most of the work (full → core is about 60% of the native library gone); `build: size` takes off about 30% more.
 
 `size` pays for its bytes with a little runtime speed: rendering and image work carry the cost, and for parse, edit, and metadata it is negligible.
 
@@ -1167,12 +1167,12 @@ How do you know what to keep? Each capability covers a small set of methods. Cor
 
 | Capability | Keep it if you call | Also brings | Adds (native) |
 |---|---|---|---|
-| `core` | everything else — merge, split, forms, watermark, encrypt, build… | — | always included (~8.7 MB) |
+| `core` | everything else — merge, split, forms, watermark, encrypt, build… | — | always included (~9.5 MB) |
 | `render` | `doc.render()`, `doc.bitmap()`, `doc.extractImages()`, `editor.reduceImages()`, `pdf.compress()`, `editor.redact()`, `editor.markRedaction()`, `editor.applyRedactions()` | — | +5.2 MB |
-| `signatures` | `pdf.sign()`, `doc.signatures()`, `doc.verifySignatures()` | — | +1.3 MB |
+| `signatures` | `pdf.sign()`, `doc.signatures()`, `doc.verifySignatures()` | — | +1.4 MB |
 | `pdfa` | `doc.validatePdfA()`, `doc.validatePdfUa()`, `editor.convertToPdfA()` | — | +0.8 MB |
-| `extract` | `doc.extractText()`, `doc.text()`, `doc.search()`, `doc.classifyPages()`, `doc.classifyDocument()` | — | +3.5 MB |
-| `office` | `pdf.convertToOffice()`, `pdf.convertFromOffice()` (DOCX / PPTX / XLSX) | `extract`, automatically | +5.4 MB on top of `extract` |
+| `extract` | `doc.extractText()`, `doc.text()`, `doc.search()`, `doc.classifyPages()`, `doc.classifyDocument()` | — | +3.6 MB |
+| `office` | `pdf.convertToOffice()`, `pdf.convertFromOffice()` (DOCX / PPTX / XLSX) | `extract`, automatically | +4.5 MB on top of `extract` |
 
 Dependencies are handled for you: `keep: [office]` switches on `extract` as well. Costs are measured one capability at a time, and capabilities share some code — so a combination can total a little less than the sum of its rows.
 
@@ -1334,6 +1334,8 @@ With `webWorkerUrl` on another origin, the page's policy also needs:
 - `script-src <that origin>`, for the worker to load its script.
 - `connect-src <that origin>`, for the wasm parts the page fetches and the faces the worker fetches.
 
+**With the COOP and COEP headers on the page, that origin must send `Cross-Origin-Resource-Policy: cross-origin` with the web files.** Firefox before 120 refuses the worker's scripts without it, even where CORS allows the request.
+
 A page with `require-trusted-types-for 'script'` is not supported: the browser refuses to start the worker from a plain URL, and the first operation throws `PdfEngineFailed` naming `TrustedScriptURL`.
 
 ### How the web reads your file: the I/O modes
@@ -1389,7 +1391,7 @@ Forcing a mode the browser cannot run, or Asyncify when your app did not ship it
 
 A missing or unreadable `pdf_manipulator_engine_manifest.json` is the same error, naming the file and the setup command.
 
-**Self-hosting the assets.** Serve `.wasm` files as `application/wasm` with compression on: a static host picks the compression from the extension, and the parts total 9.2 MB gzipped (11.7 MB with Asyncify).
+**Self-hosting the assets.** Serve `.wasm` files as `application/wasm` with compression on: a static host picks the compression from the extension, and the parts total 7.2 MB gzipped (9.8 MB with Asyncify).
 
 - Keep every file beside `executor_worker.js`.
 - A service worker that precaches assets reads `pdf_manipulator_engine_manifest.json` and caches the parts it lists.
@@ -1403,7 +1405,7 @@ Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-**⚠️ These headers have side effects.** `require-corp` blocks *any* cross-origin resource (images, fonts, scripts, iframes) that doesn't opt in via `Cross-Origin-Resource-Policy` or CORS.
+**⚠️ These headers have side effects.** `require-corp` blocks *any* cross-origin resource (images, fonts, scripts, iframes) that doesn't opt in via `Cross-Origin-Resource-Policy` or CORS. For this package's web files on another origin, send `Cross-Origin-Resource-Policy: cross-origin`: CORS alone is not enough on Firefox before 120.
 
 Google Fonts, CDN images, analytics, OAuth popups, embedded video all break unless their servers send the right headers. Add them only if your app controls its resource origins, or you've tested thoroughly.
 
@@ -1431,7 +1433,7 @@ Setup then also provides the Asyncify wasm's parts, `pdf_manipulator_engine_asyn
 
 A browser fetches only the parts of the module its mode runs, so JSPI, Atomics and OPFS visitors never download the larger one; auto-detection picks Asyncify only where OPFS cannot run.
 
-The trade-off, plainly: the Asyncify module is about a third larger than the normal one (the full engine: 33.0 MB against 24.2 MB, 11.7 MB against 9.2 MB gzipped), because most of the engine can be in the middle of a read when it stops.
+The trade-off, plainly: the Asyncify module is about two fifths larger than the normal one (the full engine: 30.1 MB against 20.9 MB, 9.8 MB against 7.2 MB gzipped), because most of the engine can be in the middle of a read when it stops.
 
 Every module ships as parts of 16 MiB, so neither reaches the 25 MiB per-file limit of Cloudflare Pages and Workers static assets.
 
