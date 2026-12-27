@@ -30,6 +30,123 @@ import '../../harness/test_source_sink.dart';
 import '../../harness/timeouts.dart';
 
 void registerEditorTests(Pdf Function() createPdf) {
+  group('a page that cannot be read', () {
+    /// Whether [sink] holds no finished file.
+    Matcher noFinishedFile() => isNot(contains('%%EOF'));
+    String written(TestSink sink) => String.fromCharCodes(sink.takeBytes());
+
+    Future<int> pagesOf(Pdf pdf, Uint8List file) async {
+      final doc = await pdf.open(PdfInput(src(file)));
+      addTearDown(doc.dispose);
+      final count = doc.pageCount;
+      await doc.dispose();
+      return count;
+    }
+
+    final writers = <String, Future<void> Function(Pdf, Uint8List, TestSink)>{
+      'a full save': (pdf, file, sink) async {
+        final editor = await pdf.edit(PdfInput(src(file)));
+        addTearDown(editor.dispose);
+        await editor.save(sink);
+        await editor.dispose();
+      },
+      'a watermark and a save': (pdf, file, sink) async {
+        final editor = await pdf.edit(PdfInput(src(file)));
+        addTearDown(editor.dispose);
+        await editor.addWatermark('DRAFT');
+        await editor.save(sink);
+        await editor.dispose();
+      },
+      'a merge with a sound file after it': (pdf, file, sink) =>
+          pdf.merge([PdfInput(src(file)), PdfInput(src(minimalPdf))], sink),
+      'a merge into a sound file': (pdf, file, sink) =>
+          pdf.merge([PdfInput(src(minimalPdf)), PdfInput(src(file))], sink),
+    };
+
+    for (final MapEntry(key: name, value: write) in writers.entries) {
+      test('$name fails and finishes no file', () async {
+        final sink = TestSink();
+        await expectLater(
+          write(createPdf(), unreadablePagePdf, sink),
+          throwsA(isA<PdfCorrupted>()),
+        );
+        expect(written(sink), noFinishedFile());
+      }, timeout: t(2));
+
+      test('$name keeps every page of a sound file', () async {
+        final pdf = createPdf();
+        final sink = TestSink();
+        await write(pdf, threeWordPagesPdf, sink);
+        expect(
+          await pagesOf(pdf, sink.takeBytes()),
+          name.startsWith('a merge') ? 4 : 3,
+        );
+      }, timeout: t(2));
+    }
+
+    test('a split fails and finishes no part', () async {
+      final sinks = <TestSink>[];
+      await expectLater(
+        createPdf().split(PdfInput(src(unreadablePagePdf)), (part) {
+          final sink = TestSink();
+          sinks.add(sink);
+          return sink;
+        }, by: const PdfSplitRule.every(1)),
+        throwsA(isA<PdfCorrupted>()),
+      );
+      for (final sink in sinks) {
+        expect(written(sink), noFinishedFile());
+      }
+    }, timeout: t(2));
+
+    test('a split of a sound file makes a part for each page', () async {
+      var parts = 0;
+      await createPdf().split(PdfInput(src(threeWordPagesPdf)), (part) {
+        parts++;
+        return TestSink();
+      }, by: const PdfSplitRule.every(1));
+      expect(parts, 3);
+    }, timeout: t(2));
+
+    test('validatePdfUa gives the error, not a verdict', () async {
+      final doc = await createPdf().open(PdfInput(src(unreadablePagePdf)));
+      addTearDown(doc.dispose);
+      await expectLater(doc.validatePdfUa(), throwsA(isA<PdfCorrupted>()));
+      await doc.dispose();
+    }, timeout: t(2));
+
+    test('the pages that can be read still read', () async {
+      final doc = await createPdf().open(PdfInput(src(unreadablePagePdf)));
+      addTearDown(doc.dispose);
+      expect(
+        await doc.text(pages: const PdfPages.single(0)),
+        contains('alpha'),
+      );
+      expect(await doc.text(pages: const PdfPages.single(1)), contains('beta'));
+      await doc.dispose();
+    }, timeout: t(2));
+
+    test(
+      'an incremental save of a title keeps every byte of the file',
+      () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(unreadablePagePdf)));
+        addTearDown(editor.dispose);
+        await editor.setMetadata(const PdfMetadata(title: 'Kept'));
+        final sink = TestSink();
+        await editor.save(sink, save: const PdfSave.incremental());
+        await editor.dispose();
+        final saved = sink.takeBytes();
+        expect(saved.sublist(0, unreadablePagePdf.length), unreadablePagePdf);
+        final again = await pdf.edit(PdfInput(src(saved)));
+        addTearDown(again.dispose);
+        expect((await again.metadata()).title, 'Kept');
+        await again.dispose();
+      },
+      timeout: t(2),
+    );
+  });
+
   group('a selection from a page is one edit', () {
     /// The rotations of [editor]'s pages, in order.
     Future<List<PdfRotation>> rotations(PdfEditor editor) async => [

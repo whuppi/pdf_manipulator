@@ -1634,6 +1634,33 @@ final genOnePdf = _offsetPdf(
 /// fixture carries, not a fixture bug.
 final brokenObjectPdf = _brokenObjectPdf();
 
+/// Three pages that show `alpha`, `beta` and `gamma`.
+final Uint8List threeWordPagesPdf = _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>',
+  for (var i = 0; i < 3; i++)
+    [
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200]',
+      '/Resources << /Font << /F1 9 0 R >> >> /Contents ${6 + i} 0 R >>',
+    ].join(' '),
+  for (final word in ['alpha', 'beta', 'gamma'])
+    _streamBody('', 'BT /F1 12 Tf 20 100 Td ($word) Tj ET'),
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+]);
+
+/// [threeWordPagesPdf] with the bytes of its third page overwritten: the table
+/// still points at them and no object stands there, so that page cannot be
+/// read. Deliberately left out of handwritten_fixtures_test.dart, as
+/// [brokenObjectPdf] is.
+final Uint8List unreadablePagePdf = () {
+  final bytes = Uint8List.fromList(threeWordPagesPdf);
+  final text = String.fromCharCodes(bytes);
+  final start = text.indexOf('5 0 obj');
+  final end = text.indexOf('endobj', start) + 'endobj'.length;
+  bytes.fillRange(start, end, 0x23);
+  return bytes;
+}();
+
 Uint8List _brokenObjectPdf() {
   final b = StringBuffer('%PDF-1.7\n');
   final objects = <String>[
