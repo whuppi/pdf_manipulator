@@ -24,7 +24,12 @@ Middleware _cors() => createMiddleware(
   responseHandler: (res) => res.change(headers: _headers),
 );
 
-const _headers = {'Access-Control-Allow-Origin': '*'};
+// A host of these files sends both: an isolated page's browser may ask for the
+// second (Firefox before 120 does, of every module a worker imports).
+const _headers = {
+  'Access-Control-Allow-Origin': '*',
+  'Cross-Origin-Resource-Policy': 'cross-origin',
+};
 
 /// The marks by which the worker says what its engine can do.
 const _marks = [', tellsHeld: true', ', heldApart: engineHasDoor()'];

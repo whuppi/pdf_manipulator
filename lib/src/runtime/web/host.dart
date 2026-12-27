@@ -440,6 +440,8 @@ class WebExecutorBooter implements ExecutorBooter {
     // must still terminate the worker.
     StreamSubscription<web.MessageEvent>? sub;
     StreamSubscription<web.Event>? errSub;
+    // Whether the bootstrap's import of the worker script was refused.
+    var scriptRefused = false;
     try {
       final booted = Completer<void>();
       final ready = Completer<void>();
@@ -478,6 +480,7 @@ class WebExecutorBooter implements ExecutorBooter {
           }
         } else if ((type == LaneMsg.error || type == LaneMsg.bootFailed) &&
             !ready.isCompleted) {
+          scriptRefused = type == LaneMsg.bootFailed;
           final error = StateError(
             (obj['error'] as JSString?)?.toDart ?? 'web lane init failed',
           );
@@ -539,7 +542,10 @@ class WebExecutorBooter implements ExecutorBooter {
       // work, work requires ready) — no directory to reclaim.
       revokeBootstrap();
       worker.terminate();
-      Error.throwWithStackTrace(await _explained(error, manifest), stack);
+      Error.throwWithStackTrace(
+        await _explained(error, manifest, scriptRefused: scriptRefused),
+        stack,
+      );
     } finally {
       unawaited(sub?.cancel() ?? Future<void>.value());
       unawaited(errSub?.cancel() ?? Future<void>.value());
@@ -805,20 +811,39 @@ class WebExecutorBooter implements ExecutorBooter {
     }
   }
 
-  /// [error] with what may explain it: the app was updated on the server since
+  /// A worker script the browser would not load, on a cross-origin isolated
+  /// page and from another origin, may only lack this header: Firefox before
+  /// 120 asks it of every module a worker imports, CORS or not.
+  bool get _isolatedFromItsFiles =>
+      ((globalContext['crossOriginIsolated'] as JSBoolean?)?.toDart ?? false) &&
+      web.URL(_baseUrl).origin != web.window.location.origin;
+
+  static const _resourcePolicy =
+      'This page is cross-origin isolated and the web files are on another '
+      'origin: their host must send `Cross-Origin-Resource-Policy: '
+      'cross-origin` (Firefox before 120 needs it, even with CORS).';
+
+  /// [error] with what may explain it: a header the files' host does not send,
+  /// when the worker script was refused, or an app updated on the server since
   /// the page loaded [loaded].
-  Future<Object> _explained(Object error, _WasmManifest loaded) async {
-    String? note;
+  Future<Object> _explained(
+    Object error,
+    _WasmManifest loaded, {
+    required bool scriptRefused,
+  }) async {
+    final notes = [if (scriptRefused && _isolatedFromItsFiles) _resourcePolicy];
     try {
       if ((await _fetchManifest(_baseUrl)).text != loaded.text) {
-        note =
-            'The app was updated on the server since this page loaded: '
-            'reload the page.';
+        notes.add(
+          'The app was updated on the server since this page loaded: '
+          'reload the page.',
+        );
       }
     } on PdfUnsupported {
       // Nothing to compare with.
     }
-    if (note == null) return error;
+    if (notes.isEmpty) return error;
+    final note = notes.join(' ');
     return switch (error) {
       PdfIoFailed(:final message, :final cause) => PdfIoFailed(
         '$message $note',
@@ -856,15 +881,23 @@ class WebExecutorBooter implements ExecutorBooter {
     final compiling = _compilesInFlight.putIfAbsent(here, () async {
       final clock = Stopwatch()..start();
       final epoch = _modulesEpoch;
+      final hashedBefore = _pageHashing;
+      String hashed() {
+        final spent = _pageHashing - hashedBefore;
+        return spent == Duration.zero
+            ? ''
+            : ' (${spent.inMilliseconds} ms of it hashing on the page thread)';
+      }
+
       try {
         final compiled = await _compileParts(_baseUrl, entry);
         if (epoch == _modulesEpoch) _cachedModules[key] = compiled;
-        _note('compile $module: ${clock.elapsedMilliseconds} ms');
+        _note('compile $module: ${clock.elapsedMilliseconds} ms${hashed()}');
         return compiled;
       } on PdfIoFailed catch (error) {
         _note(
-          'compile $module failed after ${clock.elapsedMilliseconds} ms: '
-          '$error',
+          'compile $module failed after ${clock.elapsedMilliseconds} ms'
+          '${hashed()}: $error',
         );
         rethrow;
       } catch (error) {

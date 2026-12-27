@@ -31,6 +31,7 @@ class AuditedServer {
     List<String> truncate = const [],
     int eventDelayMs = 0,
     int? maxAge,
+    bool resourcePolicy = true,
     Map<String, String> swap = const {},
   }) async {
     final StreamChannel<Object?> channel = spawnHybridUri(
@@ -43,6 +44,7 @@ class AuditedServer {
         'truncate': truncate,
         'eventDelayMs': eventDelayMs,
         'maxAge': maxAge,
+        'noResourcePolicy': !resourcePolicy,
         'swap': swap,
       },
       stayAlive: true,
