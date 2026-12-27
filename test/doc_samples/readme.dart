@@ -14,10 +14,13 @@ abstract interface class AssetBytes {
 Future<void> oneShots(Pdf pdf) async {
   // dart format off
   // #region one_shots
-  print(await pdf.readOnce(PdfFile(File('report.pdf'))).text());
+  print(await pdf.readOnce(PdfFile(File('bank-statement.pdf'))).text());
 
-  final output = await FileSink.open(File('draft.pdf'));
-  await pdf.editOnce(PdfFile(File('report.pdf')), output).addWatermark('DRAFT');
+  final output = await FileSink.open(File('statement-copy.pdf'));
+  // mark the statement as a copy before it goes out
+  await pdf
+      .editOnce(PdfFile(File('bank-statement.pdf')), output)
+      .addWatermark('COPY');
   await output.close();
   // #endregion
   // dart format on
@@ -25,17 +28,19 @@ Future<void> oneShots(Pdf pdf) async {
 
 Future<void> awaitTask(
   Pdf pdf,
-  PdfInput firstPdf,
-  PdfInput secondPdf,
+  PdfInput idScan,
+  PdfInput addressProof,
   MemorySink output,
 ) async {
   // dart format off
   // #region await_task
   // run it and await it — your normal code
-  final task = pdf.merge([firstPdf, secondPdf], output); // starts running
+  // starts running
+  final task = pdf.merge([idScan, addressProof], output);
   try {
     await task;
-    print(output.takeBytes().length); // success
+    // success
+    print(output.takeBytes().length);
   } on PdfCancelled {
     // cancelled — the Pdf and everything else keep working
   }
@@ -47,7 +52,8 @@ void cancelTask(PdfTask<void> task) {
   // dart format off
   // #region cancel_task
   // stop it — from a Cancel button, or your widget's dispose()
-  task.cancel(); // the await above now throws PdfCancelled
+  // the await above now throws PdfCancelled
+  task.cancel();
   // #endregion
   // dart format on
 }
@@ -55,7 +61,8 @@ void cancelTask(PdfTask<void> task) {
 Pdf withConcurrency() {
   // dart format off
   // #region concurrency
-  final pdf = Pdf(config: PdfConfig(concurrency: 8)); // default: max(2, cores ÷ 2)
+  // default: max(2, cores ÷ 2)
+  final pdf = Pdf(config: PdfConfig(concurrency: 8));
   // #endregion
   // dart format on
   return pdf;
@@ -99,10 +106,12 @@ Future<PdfSearchResults> readDocument(Pdf pdf, PdfInput input) async {
     }
 
     // every page as a PNG, each to the sink you return for it
-    await doc.render((page) => FileSink.open(File('page-${page.page}.png')),
-        size: PdfRenderSize.fit(maxWidth: 200, maxHeight: 200));
+    await doc.render(
+      (page) => FileSink.open(File('page-${page.page}.png')),
+      size: PdfRenderSize.fit(maxWidth: 200, maxHeight: 200),
+    );
 
-    return doc.search('revenue');
+    return doc.search('rent');
   });
   // #endregion
   // dart format on
@@ -118,13 +127,20 @@ Future<void> editDocument(
   // dart format off
   // #region edit_document
   await pdf.rewrite(input, output, (editor) async {
-    await editor.setMetadata(const PdfMetadata(title: 'Q4 Report'));
+    await editor.setMetadata(const PdfMetadata(title: 'Rental application'));
     await editor.appendPages(PdfInput(appendix));
     await editor.removePages(PdfPages.single(4));
-    await editor.addWatermark('FINAL',
-        pages: PdfPages.single(0), style: PdfWatermarkStyle(opacity: 0.15));
-    final report = await editor.reduceImages(PdfImagePolicy.ebook); // 150 ppi, JPEG q75
-    print('${report.changed} images, ${report.bytesBefore} → ${report.bytesAfter} bytes');
+    await editor.addWatermark(
+      'FINAL',
+      pages: PdfPages.single(0),
+      style: PdfWatermarkStyle(opacity: 0.15),
+    );
+    // 150 ppi, JPEG q75
+    final report = await editor.reduceImages(PdfImagePolicy.ebook);
+    print(
+      '${report.changed} images, '
+      '${report.bytesBefore} → ${report.bytesAfter} bytes',
+    );
   });
   // #endregion
   // dart format on
@@ -136,8 +152,12 @@ Future<void> formValues(PdfEditor editor) async {
   await editor.field('name').setValue(const PdfFormFieldValue.text('Ada'));
   await editor.field('agree').setValue(const PdfFormFieldValue.checked(true));
   await editor.field('country').setValue(const PdfFormFieldValue.choice('DE'));
-  await editor.field('tags').setValue(const PdfFormFieldValue.choices(['a', 'c'])); // a multi-select list
-  await editor.field('name').setValue(const PdfFormFieldValue.none()); // clear it
+  // a multi-select list
+  await editor
+      .field('tags')
+      .setValue(const PdfFormFieldValue.choices(['a', 'c']));
+  // clear it
+  await editor.field('name').setValue(const PdfFormFieldValue.none());
   // #endregion
   // dart format on
 }
@@ -145,12 +165,19 @@ Future<void> formValues(PdfEditor editor) async {
 Future<void> redaction(PdfEditor editor) async {
   // dart format off
   // #region redaction
-  await editor.redact(0, [PdfRect(x: 72, y: 700, width: 200, height: 20)]); // gone for good
+  // the account number: removed, not only hidden
+  await editor.redact(0, [PdfRect(x: 72, y: 700, width: 200, height: 20)]);
 
-  await editor.markRedaction(0, [PdfRect(x: 72, y: 650, width: 200, height: 20)]);
-  print(await editor.redactionCount(0)); // pending marks on this page
+  await editor.markRedaction(0, [
+    PdfRect(x: 72, y: 650, width: 200, height: 20),
+  ]);
+  // pending marks on this page
+  print(await editor.redactionCount(0));
   final report = await editor.applyRedactions();
-  print('${report.removedGlyphCount} glyphs and ${report.removedImageCount} images removed');
+  print(
+    '${report.removedGlyphCount} glyphs and '
+    '${report.removedImageCount} images removed',
+  );
   // #endregion
   // dart format on
 }
@@ -159,20 +186,31 @@ Future<void> build(Pdf pdf, DataSink output) async {
   // dart format off
   // #region build
   await pdf.buildTo(output, (builder) async {
-    await builder.setMetadata(const PdfMetadata(title: 'Invoice #1042'));
+    await builder.setMetadata(
+      const PdfMetadata(title: 'Receipts for the deposit'),
+    );
 
-    final page = await builder.addPage(); // A4
-    await page.heading(1, 'Invoice');
-    await page.paragraph('Thank you for your purchase.');
+    // A4
+    final page = await builder.addPage();
+    await page.heading(1, 'Receipts');
+    await page.paragraph('Paid in March.');
     await page.table(
       const [
         PdfTableColumn('Item', width: 300),
-        PdfTableColumn('Qty', width: 100, align: PdfAlignment.right),
+        PdfTableColumn('Amount', width: 100, align: PdfAlignment.right),
       ],
-      const [[PdfTableCell('A-1'), PdfTableCell('12')]],
+      const [
+        [PdfTableCell('Deposit'), PdfTableCell('1200')],
+      ],
     );
-    await page.textField('notes', PdfRect(x: 50, y: 400, width: 300, height: 100));
-    await page.text('example.com', link: const PdfLink.url('https://example.com'));
+    await page.textField(
+      'notes',
+      PdfRect(x: 50, y: 400, width: 300, height: 100),
+    );
+    await page.text(
+      'example.com',
+      link: const PdfLink.url('https://example.com'),
+    );
   });
   // #endregion
   // dart format on
@@ -190,30 +228,46 @@ Future<(List<PdfSplitPart>, PdfDocumentInfo)> wholeFiles(
   // #region whole_files
   // smaller: streams deflated, unused objects dropped, no image pixel changed
   await pdf.compress(input, output);
-  await pdf.compress(input, output, images: PdfImagePolicy.ebook); // images to 150 ppi
+  // images to 150 ppi
+  await pdf.compress(input, output, images: PdfImagePolicy.ebook);
 
   // encrypt, or decrypt, with no other change
-  await pdf.resave(input, output,
-      save: PdfSave.full(
-        encryption: PdfEncryption.password(
-          ownerPassword: 'secret',
-          algorithm: PdfEncryptionAlgorithm.aesKey256,
-        ),
-      ));
-  await pdf.resave(PdfInput(source, password: 'secret'), output,
-      save: PdfSave.full(encryption: PdfEncryption.remove()));
+  await pdf.resave(
+    input,
+    output,
+    save: PdfSave.full(
+      encryption: PdfEncryption.password(
+        ownerPassword: 'secret',
+        algorithm: PdfEncryptionAlgorithm.aesKey256,
+      ),
+    ),
+  );
+  await pdf.resave(
+    PdfInput(source, password: 'secret'),
+    output,
+    save: PdfSave.full(encryption: PdfEncryption.remove()),
+  );
 
   // one file per 5 pages; or .maxBytes(5000000), or .bookmarks()
-  final parts = await pdf.split(input, (part) => FileSink.open(File('part-${part.index}.pdf')),
-      by: PdfSplitRule.every(5));
+  final parts = await pdf.split(
+    input,
+    (part) => FileSink.open(File('part-${part.index}.pdf')),
+    by: PdfSplitRule.every(5),
+  );
 
-  await pdf.sign(input, output,
-      credentials: PdfSigningCredentials.pkcs12(certificate, 'p12-password'));
+  // the application form still needs a signature
+  await pdf.sign(
+    input,
+    output,
+    credentials: PdfSigningCredentials.pkcs12(certificate, 'p12-password'),
+  );
 
-  await pdf.convertToOffice(input, output, format: .docx); // or .pptx, .xlsx
+  // or .pptx, .xlsx
+  await pdf.convertToOffice(input, output, format: .docx);
   await pdf.convertFromOffice(docx, output, format: .docx);
 
-  final info = await pdf.info(input); // page count, version, metadata, encryption
+  // page count, version, metadata, encryption
+  final info = await pdf.info(input);
   // #endregion
   // dart format on
   return (parts, info);
@@ -222,7 +276,9 @@ Future<(List<PdfSplitPart>, PdfDocumentInfo)> wholeFiles(
 Future<Pdf> fallbackFonts(AssetBytes rootBundle) async {
   // dart format off
   // #region fallback_fonts
-  final fontBytes = await rootBundle.load('assets/fonts/NotoSansSC-Regular.ttf');
+  final fontBytes = await rootBundle.load(
+    'assets/fonts/NotoSansSC-Regular.ttf',
+  );
   final pdf = Pdf(
     config: PdfConfig(
       fonts: PdfFonts(
@@ -259,8 +315,10 @@ Future<void> errors(Pdf pdf, PdfInput input) async {
 Future<(Pdf, PdfIoMode)> webMode() async {
   // dart format off
   // #region web_mode
-  final pdf = Pdf(config: PdfConfig(webIoMode: PdfIoMode.atomics)); // pin a mode
-  final mode = await pdf.ensureInitialized(); // or just check
+  // pin a mode
+  final pdf = Pdf(config: PdfConfig(webIoMode: PdfIoMode.atomics));
+  // or just check
+  final mode = await pdf.ensureInitialized();
   // #endregion
   // dart format on
   return (pdf, mode);

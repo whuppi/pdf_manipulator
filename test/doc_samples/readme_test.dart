@@ -149,21 +149,23 @@ void main() {
 
   test('merge two files', () async {
     final dir = _temp();
-    File('${dir.path}/first.pdf').writeAsBytesSync(_pages(1));
-    File('${dir.path}/second.pdf').writeAsBytesSync(_pages(2));
+    File('${dir.path}/passport.pdf').writeAsBytesSync(_pages(1));
+    File('${dir.path}/utility-bill.pdf').writeAsBytesSync(_pages(2));
     await _inFolder(dir, mergeFiles);
     expect(
-      await pageCount(File('${dir.path}/merged.pdf').readAsBytesSync()),
+      await pageCount(
+        File('${dir.path}/application-pack.pdf').readAsBytesSync(),
+      ),
       3,
     );
   }, timeout: t(10));
 
   test('one read and one edit', () async {
     final dir = _temp();
-    File('${dir.path}/report.pdf').writeAsBytesSync(_pages(1));
+    File('${dir.path}/bank-statement.pdf').writeAsBytesSync(_pages(1));
     final printed = await _printed(() => _inFolder(dir, () => oneShots(pdf)));
     expect(printed.single, contains('Page 1'));
-    final draft = File('${dir.path}/draft.pdf').readAsBytesSync();
+    final draft = File('${dir.path}/statement-copy.pdf').readAsBytesSync();
     final annotations = await pdf.readOnce(_input(draft)).annotations(0);
     expect(annotations, hasLength(1));
   }, timeout: t(10));
@@ -273,8 +275,8 @@ void main() {
   test('read a document', () async {
     final dir = _temp();
     final input = textPdf([
-      [(700, 'revenue rose')],
-      [(700, 'no change in revenue')],
+      [(700, 'rent paid in March')],
+      [(700, 'no rent due in April')],
     ]);
     late PdfSearchResults hits;
     final lines = await _printed(
@@ -283,7 +285,7 @@ void main() {
       }),
     );
     expect(lines, contains('2 pages · encrypted: false'));
-    expect(lines, contains(contains('no change in revenue')));
+    expect(lines, contains(contains('no rent due in April')));
     expect(hits.hits.map((h) => h.page), [0, 1]);
     for (final page in [0, 1]) {
       final png = File('${dir.path}/page-$page.png').readAsBytesSync();
@@ -307,7 +309,7 @@ void main() {
     );
     final info = await pdf.info(_input(output.takeBytes()));
     expect(info.pageCount, 6);
-    expect(info.metadata.title, 'Q4 Report');
+    expect(info.metadata.title, 'Rental application');
     expect(lines, contains(matches(r'^\d+ images, \d+ → \d+ bytes$')));
   }, timeout: t(10));
 
@@ -345,9 +347,16 @@ void main() {
     await build(pdf, output);
     final doc = await pdf.open(_input(output.takeBytes()));
     addTearDown(doc.dispose);
-    expect(doc.metadata.title, 'Invoice #1042');
+    expect(doc.metadata.title, 'Receipts for the deposit');
     final text = await extractTextToString(doc);
-    for (final word in ['Invoice', 'Thank you', 'Item', 'Qty', 'A-1', '12']) {
+    for (final word in [
+      'Receipts',
+      'Paid in March',
+      'Item',
+      'Amount',
+      'Deposit',
+      '1200',
+    ]) {
       expect(text, contains(word));
     }
     expect((await doc.formFields()).map((f) => f.name), ['notes']);

@@ -11,20 +11,24 @@ import 'package:pdf_manipulator/pdf_manipulator.dart';
 // dart format off
 // #region url_source
 class UrlSource implements DataSource {
-  UrlSource(this.uri, this.length); // length from a HEAD request
+  // length from a HEAD request
+  UrlSource(this.uri, this.length);
   final Uri uri;
   @override
   final int length;
 
   @override
   Future<Uint8List> readAt(int offset, int count) async {
-    final res = await http.get(uri,
-        headers: {'range': 'bytes=$offset-${offset + count - 1}'});
+    final res = await http.get(
+      uri,
+      headers: {'range': 'bytes=$offset-${offset + count - 1}'},
+    );
     return res.bodyBytes;
   }
 
   @override
-  void close() {} // nothing to let go of
+  // nothing to let go of
+  void close() {}
 }
 
 // #endregion

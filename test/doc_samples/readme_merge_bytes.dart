@@ -8,28 +8,28 @@ import 'package:pdf_manipulator/pdf_manipulator.dart';
 // dart format on
 
 Future<Uint8List> mergeBytes(
-  Uint8List firstPdfBytes,
-  Uint8List secondPdfBytes,
+  Uint8List idScanBytes,
+  Uint8List addressProofBytes,
 ) async {
   // dart format off
   // #region merge_bytes
   // one Pdf instance, reused everywhere
   final pdf = Pdf();
 
-  // your two PDFs, as inputs
-  final firstPdf = PdfInput(MemorySource(firstPdfBytes));
-  final secondPdf = PdfInput(MemorySource(secondPdfBytes));
+  // the ID scan and the proof of address, as inputs
+  final idScan = PdfInput(MemorySource(idScanBytes));
+  final addressProof = PdfInput(MemorySource(addressProofBytes));
 
   // where the merged PDF lands
   final output = MemorySink();
 
   // combine the two into the output
-  await pdf.merge([firstPdf, secondPdf], output);
+  await pdf.merge([idScan, addressProof], output);
 
-  // take the merged bytes, then dispose it
-  final merged = output.takeBytes();
+  // take the pack's bytes, then dispose it
+  final pack = output.takeBytes();
   await pdf.dispose();
   // #endregion
   // dart format on
-  return merged;
+  return pack;
 }
