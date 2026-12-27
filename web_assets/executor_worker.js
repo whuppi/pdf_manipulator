@@ -291,13 +291,22 @@ function readFromOpfs(handle, offset, count, bufPtr) {
   return n;
 }
 
+// Parks until the page has stored an answer in [status]. A wake alone is no
+// answer: the page stores, then notifies, and the notify of one answer can
+// land after the next request on the same buffer has parked.
+function waitForAnswer(status) {
+  while (Atomics.load(status, 0) === P.sabPending) {
+    Atomics.wait(status, 0, P.sabPending);
+  }
+}
+
 function readViaAtomics(sourceIndex, offset, count, bufPtr) {
   if (!activeSab) return P.hostIoError;
   const status = new Int32Array(activeSab);
 
   Atomics.store(status, 0, P.sabPending);
   self.postMessage({ type: 'readAt', lease, sourceIndex, offset, count });
-  Atomics.wait(status, 0, P.sabPending);
+  waitForAnswer(status);
 
   const s = Atomics.load(status, 0);
   if (s === P.sabCancelled) return P.hostIoCancelled;
@@ -451,7 +460,7 @@ function writeViaAtomics(sinkIndex, chunk) {
   const status = new Int32Array(activeWriteSab);
   Atomics.store(status, 0, P.sabPending);
   self.postMessage({ type: 'chunk', lease, sinkIndex, data: chunk.buffer }, [chunk.buffer]);
-  Atomics.wait(status, 0, P.sabPending);
+  waitForAnswer(status);
 
   const s = Atomics.load(status, 0);
   if (s === P.sabCancelled) return P.hostIoCancelled;

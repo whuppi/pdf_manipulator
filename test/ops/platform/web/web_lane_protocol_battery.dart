@@ -497,6 +497,8 @@ class _RawWorker {
     int sinkCount = 0,
     int? holdGroupId,
     String? cancelUrl,
+    _Shared? readInto,
+    _Shared? writeInto,
   }) {
     final buffer = Uint8List.fromList(request).buffer.toJS;
     post(
@@ -512,9 +514,18 @@ class _RawWorker {
         if (opfsFiles != null)
           'opfsFiles': [for (final f in opfsFiles) f.toJS].toJS,
         if (cancelUrl != null) 'cancelUrl': cancelUrl.toJS,
+        if (readInto != null) 'sab': readInto.buffer,
+        if (writeInto != null) 'writeSab': writeInto.buffer,
       },
       [buffer],
     );
+  }
+
+  /// Answers every Atomics read of the worker from [bytes] through [sab].
+  void serveParkedReads(_Shared sab, Uint8List bytes) {
+    _arrivals.stream.where(_is('readAt')).listen((read) {
+      sab.answerRead(read, bytes);
+    });
   }
 
   /// Pre-copies [bytes] into the worker's directory as [filename], whole.
@@ -585,6 +596,74 @@ class _RawWorker {
     _worker.terminate();
   }
 }
+
+/// The shared buffer of a job in Atomics mode, answered as the page answers
+/// it: the status is stored, then the parked worker is notified.
+class _Shared {
+  _Shared(int bytes)
+    : buffer = _global(
+        'SharedArrayBuffer',
+      ).callAsConstructor<JSObject>(bytes.toJS);
+
+  final JSObject buffer;
+
+  late final JSObject _status = _global(
+    'Int32Array',
+  ).callAsConstructor<JSObject>(buffer, 0.toJS, 1.toJS);
+
+  static JSFunction _global(String name) =>
+      globalContext.getProperty<JSFunction>(name.toJS);
+
+  static JSObject get _atomics =>
+      globalContext.getProperty<JSObject>('Atomics'.toJS);
+
+  int _notify() =>
+      _atomics.callMethod<JSNumber>('notify'.toJS, _status, 0.toJS).toDartInt;
+
+  void answer(int status) {
+    _atomics.callMethod<JSAny?>('store'.toJS, _status, 0.toJS, status.toJS);
+    _notify();
+  }
+
+  void answerRead(JSObject read, Uint8List bytes) {
+    final offset = _num(read, 'offset')!;
+    final end = math.min(offset + _num(read, 'count')!, bytes.length);
+    final slice = offset >= bytes.length
+        ? Uint8List(0)
+        : Uint8List.fromList(bytes.sublist(offset, end));
+    _global('Uint8Array')
+        .callAsConstructor<JSObject>(buffer, SabLayout.headerBytes.toJS)
+        .callMethod<JSAny?>('set'.toJS, slice.toJS);
+    _global('Int32Array')
+        .callAsConstructor<JSObject>(
+          buffer,
+          SabLayout.lengthOffset.toJS,
+          1.toJS,
+        )
+        .callMethod<JSAny?>('fill'.toJS, slice.length.toJS);
+    answer(SabStatus.ready);
+  }
+
+  /// Wakes the parked worker with no answer stored, as the late notify of an
+  /// earlier answer does. `notify` returns how many it woke, so the wake
+  /// happens however late the worker parks; the wait after it lets a worker
+  /// that takes it for an answer say so.
+  Future<void> wakeWithNoAnswer() async {
+    final waited = Stopwatch()..start();
+    while (_notify() == 0) {
+      if (waited.elapsed > const Duration(seconds: 10)) {
+        throw StateError('the worker never parked');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }
+}
+
+/// How the worker's answers to job [jobId] failed, one for each posted so far.
+Iterable<String> _failuresSoFar(_RawWorker raw, int jobId) => raw.history
+    .where(_is('result', jobId: jobId))
+    .map((m) => _failure(_bytesOf(m, 'data')));
 
 /// A sink that takes [stall] to accept each chunk, and counts them.
 class _StallSink extends TestSink {
@@ -1294,6 +1373,102 @@ void registerWebLaneProtocolTests({
       expect(raw.saw(_is('result', jobId: 5)), isFalse);
       expect(raw.saw(_is('error', jobId: 5)), isFalse);
     }, timeout: t(10));
+
+    if (mode == PdfIoMode.atomics) {
+      // The page stores an answer and then notifies. A worker that saw the
+      // status before it slept has its next request parked by the time that
+      // notify lands, so a notify alone never ends a wait.
+      test('a notify with no answer does not end a parked read', () async {
+        final raw = await _RawWorker.take(host);
+        addTearDown(raw.close);
+        final sab = _Shared(SabLayout.readSabBytesFor(64 * 1024));
+        final parked = raw.waitFor(_is('readAt'));
+        raw.exec(
+          1,
+          1,
+          _open(minimalPdf.length),
+          sourceLengths: [minimalPdf.length],
+          readInto: sab,
+        );
+        final read = await parked;
+        await sab.wakeWithNoAnswer();
+        expect(_failuresSoFar(raw, 1), isEmpty, reason: 'the read still waits');
+        raw.serveParkedReads(sab, minimalPdf);
+        sab.answerRead(read, minimalPdf);
+        final result = await raw.waitFor(_is('result', jobId: 1));
+        expect(_failure(_bytesOf(result, 'data')), isEmpty);
+      }, timeout: t(10));
+
+      test('a notify with no answer does not end a parked write', () async {
+        final raw = await _RawWorker.take(host);
+        addTearDown(raw.close);
+        final sab = _Shared(SabLayout.readSabBytesFor(64 * 1024));
+        final writeSab = _Shared(SabLayout.writeSabBytes);
+        raw.serveParkedReads(sab, minimalPdf);
+        raw.exec(
+          1,
+          1,
+          bin.encodeRequest('editorOpen', {
+            'sourceLength': minimalPdf.length,
+            'password': null,
+          }),
+          sourceLengths: [minimalPdf.length],
+          keepSources: [0],
+          holdGroupId: 1,
+          readInto: sab,
+        );
+        final opened = await raw.waitFor(_is('result', jobId: 1));
+        final handle = peekResponseHandleId(_bytesOf(opened, 'data'))!;
+        final parked = raw.waitFor(_is('chunk'));
+        raw.exec(
+          1,
+          2,
+          bin.encodeRequest('editorSave', {
+            ...codec.encodeSaveArgs(const PdfSave.full()),
+            'handleId': handle,
+          }),
+          sinkCount: 1,
+          holdGroupId: 1,
+          readInto: sab,
+          writeInto: writeSab,
+        );
+        await parked;
+        await writeSab.wakeWithNoAnswer();
+        expect(
+          _failuresSoFar(raw, 2),
+          isEmpty,
+          reason: 'the write still waits',
+        );
+        raw._arrivals.stream.where(_is('chunk')).listen((_) {
+          writeSab.answer(SabStatus.ready);
+        });
+        writeSab.answer(SabStatus.ready);
+        final saved = await raw.waitFor(_is('result', jobId: 2));
+        expect(_failure(_bytesOf(saved, 'data')), isEmpty);
+      }, timeout: t(10));
+
+      test('a cancel ends a parked read', () async {
+        final raw = await _RawWorker.take(host);
+        addTearDown(raw.close);
+        final sab = _Shared(SabLayout.readSabBytesFor(64 * 1024));
+        final parked = raw.waitFor(_is('readAt'));
+        raw.exec(
+          1,
+          1,
+          _open(minimalPdf.length),
+          sourceLengths: [minimalPdf.length],
+          readInto: sab,
+        );
+        await parked;
+        await sab.wakeWithNoAnswer();
+        sab.answer(SabStatus.cancelled);
+        final result = await raw.waitFor(_is('result', jobId: 1));
+        expect(
+          () => bin.decodeResponse(_bytesOf(result, 'data')),
+          throwsA(isA<PdfCancelled>()),
+        );
+      }, timeout: t(10));
+    }
 
     test('the worker never starts a second exec while one runs', () async {
       final raw = await _RawWorker.take(host);
