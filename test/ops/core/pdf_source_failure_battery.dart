@@ -27,12 +27,16 @@ Future<Uint8List> _bulky(Pdf pdf) =>
 class _FlakySource extends TestSource {
   _FlakySource(super.data, {this.failing = const {}});
 
-  final Set<int> failing;
+  Set<int> failing;
   int reads = 0;
+
+  /// Whether a read threw.
+  bool failed = false;
 
   @override
   Uint8List readAt(int offset, int count) {
     if (failing.contains(++reads)) {
+      failed = true;
       throw StateError('the source failed at read $reads');
     }
     return super.readAt(offset, count);
@@ -246,32 +250,31 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
       () async {
         final pdf = createPdf();
         final bytes = await _bulky(pdf);
-        final source = _FlakySource(bytes);
-        final doc = await pdf.open(PdfInput(source));
-        addTearDown(doc.dispose);
-        final afterOpen = source.reads;
-        await doc.text(pages: const PdfPages.single(_midPage));
-        final lastRead = source.reads;
-        expect(
-          lastRead,
-          greaterThan(afterOpen),
-          reason: 'the op must read the source for the failure to land in it',
-        );
-        // An open document holds the blocks of its source out of the readers'
-        // budget, so each reader below would keep fewer and read more at open.
-        await doc.dispose();
-
-        for (var read = afterOpen + 1; read <= lastRead; read++) {
-          final flaky = _FlakySource(bytes, failing: {read});
-          final failing = await pdf.open(PdfInput(flaky));
-          addTearDown(failing.dispose);
-          await expectLater(
-            failing.text(pages: const PdfPages.single(_midPage)),
-            throwsA(isA<PdfIoFailed>()),
-            reason: 'the source threw on read $read',
+        // The failing read is counted from the end of the open, on the
+        // operation's own document: how often an open reads depends on what
+        // the executor holds, so a count from another run can fall inside it.
+        var met = 0;
+        for (var read = 1; ; read++) {
+          final source = _FlakySource(bytes);
+          final doc = await pdf.open(PdfInput(source));
+          addTearDown(doc.dispose);
+          source.failing = {source.reads + read};
+          final outcome = await doc
+              .text(pages: const PdfPages.single(_midPage))
+              .then<Object?>((_) => null, onError: (Object e) => e);
+          await doc.dispose();
+          if (!source.failed) {
+            expect(outcome, isNull, reason: 'no read threw');
+            break;
+          }
+          expect(
+            outcome,
+            isA<PdfIoFailed>(),
+            reason: 'the source threw on read $read of the op',
           );
-          await failing.dispose();
+          met++;
         }
+        expect(met, greaterThan(0), reason: 'the op must read the source');
       },
       timeout: t(20),
     );
@@ -280,22 +283,23 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
       'an append whose source fails on any read leaves the editor as it was',
       () async {
         final pdf = createPdf();
-        final probe = _FlakySource(spreadPagesPdf);
-        final whole = await pdf.edit(PdfInput(TestSource(minimalPdf)));
-        addTearDown(whole.dispose);
-        await whole.appendPages(PdfInput(probe), pages: const PdfPages.all());
-        await whole.dispose();
-        expect(probe.reads, greaterThan(1));
-        for (var read = 1; read <= probe.reads; read++) {
+        var met = 0;
+        for (var read = 1; ; read++) {
           final editor = await pdf.edit(PdfInput(TestSource(minimalPdf)));
           addTearDown(editor.dispose);
-          await expectLater(
-            editor.appendPages(
-              PdfInput(_FlakySource(spreadPagesPdf, failing: {read})),
-              pages: const PdfPages.all(),
-            ),
-            throwsA(isA<PdfIoFailed>()),
-            reason: 'the source threw on read $read of ${probe.reads}',
+          final source = _FlakySource(spreadPagesPdf, failing: {read});
+          final outcome = await editor
+              .appendPages(PdfInput(source), pages: const PdfPages.all())
+              .then<Object?>((_) => null, onError: (Object e) => e);
+          if (!source.failed) {
+            expect(outcome, isNull, reason: 'no read threw');
+            await editor.dispose();
+            break;
+          }
+          expect(
+            outcome,
+            isA<PdfIoFailed>(),
+            reason: 'the source threw on read $read of the append',
           );
           final sink = TestSink();
           await editor.save(sink);
@@ -304,7 +308,9 @@ void registerSourceFailureTests(Pdf Function() createPdf, {String? skipMidOp}) {
           addTearDown(saved.dispose);
           expect(saved.pageCount, 1, reason: 'nothing of read $read stayed');
           await saved.dispose();
+          met++;
         }
+        expect(met, greaterThan(0), reason: 'the append must read the source');
       },
       timeout: t(60),
     );
