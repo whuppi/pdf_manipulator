@@ -516,6 +516,7 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
       addTearDown(pdf.dispose);
       try {
         final doc = await pdf.open(PdfInput(src(minimalPdf)));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 1);
         await doc.dispose();
       } on PdfError catch (e) {
