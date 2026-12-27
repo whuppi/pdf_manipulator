@@ -67,7 +67,7 @@ define_platforms:
     name: Safari on an iPhone simulator
     extends: chrome
     settings:
-      executable: phone_browser.sh
+      executable: phone_open.sh
       arguments: --phone=iphone-safari
   iphone-safari-coi:
     name: Safari on an iPhone simulator with Cross-Origin Isolation

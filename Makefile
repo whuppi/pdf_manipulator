@@ -635,7 +635,7 @@ TEST_NO_HOOK = $(DART) --packages=.dart_tool/package_config.json package:test/sr
 # launches left behind on any OS (tool/clean_browser_leftovers.dart: never
 # while a Chrome runs). The command is an argument, so it holds no comma.
 define run_browser_tests
-	@$(1); rc=$$?; \
+	@$(FOLLOW_PHONE_LOG) $(1); rc=$$?; $(END_PHONE_LOG) \
 	$(DART) tool/clean_browser_leftovers.dart; exit $$rc
 endef
 
@@ -660,8 +660,17 @@ WEB_MODES ?= $(if $(filter floor,$(VERSION)),$(WEB_MODES_floor_$(BROWSER)),$(or 
 # PATH, with whuppi/ci's phone_browser.sh), and FIREFOX_EXECUTABLE would override
 # that program: it names the Firefox the wrapper starts instead.
 BROWSER_TOOLS = $(CURDIR)/tool$(if $(filter iphone-safari,$(BROWSER)),:$$(bash tool/ci_tool.sh --root)/tool)
-BROWSER_ENV = env PATH="$(BROWSER_TOOLS):$$PATH"
-COI_ENV = env -u FIREFOX_EXECUTABLE PATH="$(BROWSER_TOOLS):$$PATH" \
+# What the phone's browser program says of each try to open the page, and of the
+# page's connection, shows as it happens: tool/phone_open.sh writes it to
+# PHONE_LOG, which is followed while the tests run.
+PHONE_LOG = $(CURDIR)/$(TEST_RESULTS_DIR)/phone-open.log
+ifeq ($(BROWSER),iphone-safari)
+PHONE_ENV = PHONE_LOG="$(PHONE_LOG)"
+FOLLOW_PHONE_LOG = : >"$(PHONE_LOG)"; tail -n 0 -f "$(PHONE_LOG)" & follow=$$!;
+END_PHONE_LOG = kill $$follow;
+endif
+BROWSER_ENV = env PATH="$(BROWSER_TOOLS):$$PATH" $(PHONE_ENV)
+COI_ENV = env -u FIREFOX_EXECUTABLE PATH="$(BROWSER_TOOLS):$$PATH" $(PHONE_ENV) \
 	$(if $(filter firefox,$(BROWSER)),COI_BROWSER="$$FIREFOX_EXECUTABLE")
 
 # Each browser run ends within WEB_LIMIT seconds, or fails: the tests' own

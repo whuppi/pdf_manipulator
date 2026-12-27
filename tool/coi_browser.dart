@@ -137,7 +137,27 @@ Future<void> _relay(
     (message) => page.add(message is String ? moved(message) : message),
     onDone: page.close,
   );
-  page.listen(runner.add, onDone: runner.close);
+  page.listen(
+    runner.add,
+    onDone: () {
+      // 1001 is a reload or another page; 1006 a page, network or browser
+      // process that is gone. The runner gets the code and prints none.
+      _say('the page closed its websocket with code ${page.closeCode}');
+      unawaited(runner.close());
+    },
+  );
+}
+
+/// Says [what] on stderr, which `dart test` shows only for a browser that
+/// failed, and in the file PHONE_LOG names, which make follows.
+void _say(String what) {
+  final now = DateTime.now().toUtc().toIso8601String().substring(11, 19);
+  final line = '$now coi_browser: $what';
+  stderr.writeln(line);
+  final log = Platform.environment['PHONE_LOG'];
+  if (log != null && log.isNotEmpty) {
+    File(log).writeAsStringSync('$line\n', mode: FileMode.append);
+  }
 }
 
 Future<void> _forward(
