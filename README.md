@@ -56,20 +56,20 @@ Every operation runs off the main thread, and large files are read in chunks, ex
   - [Merge two PDFs](#merge-two-pdfs)
   - [One read, one edit](#one-read-one-edit)
   - [Stop a job](#stop-a-job)
-- [Sources & sinks](#sources--sinks)
-- [Usage](#usage)
+- [Where the bytes come from, and where they go](#where-the-bytes-come-from-and-where-they-go)
+- [Read, edit, make](#read-edit-make)
   - [Read a document](#read-a-document)
   - [Edit a document](#edit-a-document)
   - [Build from scratch](#build-from-scratch)
-  - [Whole-file jobs](#whole-file-jobs)
+  - [One call for a whole file](#one-call-for-a-whole-file)
   - [I want to... (every call)](#i-want-to-every-call)
-  - [PDF/A](#pdfa)
+  - [Make a file PDF/A, or check one](#make-a-file-pdfa-or-check-one)
   - [CJK & emoji in form fields](#cjk--emoji-in-form-fields)
 - [When something goes wrong](#when-something-goes-wrong)
-- [The engine binary](#the-engine-binary)
+- [The engine, and how to ship less of it](#the-engine-and-how-to-ship-less-of-it)
 - [Where it runs](#where-it-runs)
   - [Browser support](#browser-support)
-  - [Web I/O modes](#web-io-modes)
+  - [How the web reads your file: the I/O modes](#how-the-web-reads-your-file-the-io-modes)
 - [Not in the box](#not-in-the-box)
 - [Docs](#docs)
 
@@ -78,6 +78,8 @@ Every operation runs off the main thread, and large files are read in chunks, ex
 ---
 
 ## Install
+
+One line in your pubspec. A phone or a desktop needs nothing more; the web needs one command.
 
 ### Add the dependency
 
@@ -134,7 +136,7 @@ flutter pub run pdf_manipulator:setup <target>
 An unknown flag is refused and nothing is written.
 
 The command never carries config flags. `keep` and `build` live in your
-pubspec (see The engine binary) — web reads the same block native does.
+pubspec (see The engine, and how to ship less of it) — web reads the same block native does.
 
 Setup writes into `web/pdf_manipulator/`:
 
@@ -163,15 +165,17 @@ build hooks. Tracking: [dart-lang/native#988](https://github.com/dart-lang/nativ
 
 </details>
 
-That's it — every platform now runs the full engine. **Before you ship: it can be up to 70% smaller.** One pubspec entry keeps only the features your app uses — [The engine binary](#the-engine-binary).
+That's it — every platform now runs the full engine. **Before you ship: it can be up to 70% smaller.** One pubspec entry keeps only the features your app uses — [The engine](#the-engine-and-how-to-ship-less-of-it).
 
 ---
 
 ## Quick start
 
+Start with the job that everybody has: two PDFs that should be one.
+
 ### Merge two PDFs
 
-Tonight's menu and the specials, as one file. From bytes in memory (works on web too):
+The ID scan and the proof of address, as one file for the portal. From bytes in memory (works on web too):
 
 ```dart
 import 'package:pdf_manipulator/pdf_manipulator.dart';
@@ -179,18 +183,18 @@ import 'package:pdf_manipulator/pdf_manipulator.dart';
 // one Pdf instance, reused everywhere
 final pdf = Pdf();
 
-// your two PDFs, as inputs
-final firstPdf = PdfInput(MemorySource(firstPdfBytes));
-final secondPdf = PdfInput(MemorySource(secondPdfBytes));
+// the ID scan and the proof of address, as inputs
+final idScan = PdfInput(MemorySource(idScanBytes));
+final addressProof = PdfInput(MemorySource(addressProofBytes));
 
 // where the merged PDF lands
 final output = MemorySink();
 
 // combine the two into the output
-await pdf.merge([firstPdf, secondPdf], output);
+await pdf.merge([idScan, addressProof], output);
 
-// take the merged bytes, then dispose it
-final merged = output.takeBytes();
+// take the pack's bytes, then dispose it
+final pack = output.takeBytes();
 await pdf.dispose();
 ```
 
@@ -212,14 +216,14 @@ import 'package:pdf_manipulator/io.dart';
 final pdf = Pdf();
 
 // read the two PDFs straight from disk; PdfFile opens and closes each file
-final firstPdf = PdfFile(File('menu.pdf'));
-final secondPdf = PdfFile(File('specials.pdf'));
+final idScan = PdfFile(File('passport.pdf'));
+final addressProof = PdfFile(File('utility-bill.pdf'));
 
 // write the result straight to a file
-final output = await FileSink.open(File('tonight.pdf'));
+final output = await FileSink.open(File('application-pack.pdf'));
 
-// the merge call is identical
-await pdf.merge([firstPdf, secondPdf], output);
+// the merge call is the same
+await pdf.merge([idScan, addressProof], output);
 
 // flush the file, then dispose it
 await output.close();
@@ -233,16 +237,19 @@ That's the shape of every **edit**: input in, sink out. Reading is the other sha
 Most jobs are one thing on one file. `readOnce` asks one question; `editOnce` makes one change and saves it:
 
 ```dart
-print(await pdf.readOnce(PdfFile(File('menu.pdf'))).text());
+print(await pdf.readOnce(PdfFile(File('bank-statement.pdf'))).text());
 
-final output = await FileSink.open(File('menu-draft.pdf'));
-await pdf.editOnce(PdfFile(File('menu.pdf')), output).addWatermark('DRAFT');
+final output = await FileSink.open(File('statement-copy.pdf'));
+// mark the statement as a copy before it goes out
+await pdf
+    .editOnce(PdfFile(File('bank-statement.pdf')), output)
+    .addWatermark('COPY');
 await output.close();
 ```
 
 Each one opens the file, runs the call, saves when it is an edit, and closes the file.
 
-Every read and every edit in this README works this way, apart from the facts read when a document opens (`pageCount`, `metadata` and the like) and the calls only an open editor has (marked ¹ under [Edit a document](#edit-a-document)). For several calls on one document, see [Usage](#usage).
+Every read and every edit in this README works this way, apart from the facts read when a document opens (`pageCount`, `metadata` and the like) and the calls only an open editor has (marked ¹ under [Edit a document](#edit-a-document)). For several calls on one document, see [Read, edit, make](#read-edit-make).
 
 ### Stop a job
 
@@ -253,7 +260,7 @@ Keep the task in a variable: `await` it as usual, and `cancel()` it to stop earl
 ```dart
 // run it and await it — your normal code
 // starts running
-final task = pdf.merge([firstPdf, secondPdf], output);
+final task = pdf.merge([idScan, addressProof], output);
 try {
   await task;
   // success
@@ -301,9 +308,9 @@ final pdf = Pdf(config: PdfConfig(concurrency: 8));
 
 ---
 
-## Sources & sinks
+## Where the bytes come from, and where they go
 
-Every operation reads from a **source** and writes to a **sink**. The built-ins cover the usual places:
+A PDF has to come from somewhere, and the result has to land somewhere. Every operation reads from a **source** and writes to a **sink**. The built-ins cover the usual places:
 
 | Where | Read a PDF from it | Write the result to it |
 |:---|:---|:---|
@@ -312,9 +319,12 @@ Every operation reads from a **source** and writes to a **sink**. The built-ins 
 | A picked browser file (`web.dart`) | `PdfInput(BlobSource(file))` | `MemorySink()` |
 | A server, a database | your own `DataSource` | your own `DataSink` |
 
-A `DataSource` (`MemorySource`, `FileSource`, `BlobSource`, or your own) is where the bytes are. A `PdfInput` is a PDF to open: a source plus its password. Calls that open a PDF take a `PdfInput`.
+A `DataSource` (`MemorySource`, `FileSource`, `BlobSource`, or your own) is where the bytes are. What a call takes depends on what the bytes are:
 
-Calls that take other bytes (an image, a font, a Word file, a signing certificate) take a plain `DataSource`.
+| The bytes are | The call takes |
+|:---|:---|
+| a PDF to open | a `PdfInput`: a source plus its password |
+| anything else: an image, a font, a Word file, a signing certificate | a plain `DataSource` |
 
 **Passwords** go with the input: `PdfInput(source, password: 'secret')` or `PdfFile(file, password: 'secret')`. A PDF can have a user password and an owner password; either one opens it, so the input takes one.
 
@@ -421,7 +431,7 @@ What a source, a sink or a sink factory throws reaches you as a `PdfIoFailed` wi
 
 ---
 
-## Usage
+## Read, edit, make
 
 There are three ways to call the library. They differ in one thing: who closes the document.
 
@@ -454,7 +464,7 @@ Pick the smallest one that fits.
 - A function opens the file once for many calls, and the library still closes it, also after an error or a cancel.
 - A handle stays open as long as you need it, for example in a viewer.
 
-Jobs on whole files are one call each, with inputs and sinks like everything else: `merge`, `split`, `compress`, `resave`, `info`, `sign`, `convertToOffice`, `convertFromOffice`, `convertXfaToAcroForm` ([Whole-file jobs](#whole-file-jobs)).
+Jobs on whole files are one call each, with inputs and sinks like everything else: `merge`, `split`, `compress`, `resave`, `info`, `sign`, `convertToOffice`, `convertFromOffice`, `convertXfaToAcroForm` ([One call for a whole file](#one-call-for-a-whole-file)).
 
 Highlights below; every method and full signature lives in the [API reference](https://pub.dev/documentation/pdf_manipulator/latest/).
 
@@ -477,7 +487,7 @@ final hits = await pdf.read(input, (doc) async {
     size: PdfRenderSize.fit(maxWidth: 200, maxHeight: 200),
   );
 
-  return doc.search('soup');
+  return doc.search('rent');
 });
 ```
 
@@ -517,7 +527,7 @@ Pages are a `PdfPages`: `.all()`, `.single(3)`, `.range(0, 10)` (pages 0 to 9, l
 
 ```dart
 await pdf.rewrite(input, output, (editor) async {
-  await editor.setMetadata(const PdfMetadata(title: 'Autumn menu'));
+  await editor.setMetadata(const PdfMetadata(title: 'Rental application'));
   await editor.appendPages(PdfInput(appendix));
   await editor.removePages(PdfPages.single(4));
   await editor.addWatermark(
@@ -608,7 +618,7 @@ Passed as `save:` to `rewrite`, `editOnce`, `resave`, `merge` or `editor.save`:
 Redaction removes the content, it doesn't just hide it. `redact` does it in one step; `markRedaction` queues marks and `applyRedactions` removes them all at once:
 
 ```dart
-// removed, not only hidden
+// the account number: removed, not only hidden
 await editor.redact(0, [PdfRect(x: 72, y: 700, width: 200, height: 20)]);
 
 await editor.markRedaction(0, [
@@ -647,23 +657,25 @@ Not read:
 
 ### Build from scratch
 
-`pdf.buildTo` hands your function an empty PDF; add pages, then content. The library saves it when your function returns. Here it writes the bill for table 7:
+`pdf.buildTo` hands your function an empty PDF; add pages, then content. The library saves it when your function returns. Here it writes a cover sheet for the receipts:
 
 ```dart
 await pdf.buildTo(output, (builder) async {
-  await builder.setMetadata(const PdfMetadata(title: 'Table 7'));
+  await builder.setMetadata(
+    const PdfMetadata(title: 'Receipts for the deposit'),
+  );
 
   // A4
   final page = await builder.addPage();
-  await page.heading(1, 'Bill');
-  await page.paragraph('Thank you for dining with us.');
+  await page.heading(1, 'Receipts');
+  await page.paragraph('Paid in March.');
   await page.table(
     const [
-      PdfTableColumn('Dish', width: 300),
-      PdfTableColumn('Qty', width: 100, align: PdfAlignment.right),
+      PdfTableColumn('Item', width: 300),
+      PdfTableColumn('Amount', width: 100, align: PdfAlignment.right),
     ],
     const [
-      [PdfTableCell('Dumplings'), PdfTableCell('12')],
+      [PdfTableCell('Deposit'), PdfTableCell('1200')],
     ],
   );
   await page.textField(
@@ -680,7 +692,7 @@ await pdf.buildTo(output, (builder) async {
 Need the builder open longer? `pdf.build()` gives it to you; `save(output)` and `dispose()` it yourself.
 
 - **Pages:** `addPage()` (A4), `addPage(PdfPageSize.letter())`, `addPage(PdfPageSize.points(400, 300))`, and `addImagePage` for a page that is one picture, at the picture's size unless you name one.
-  - Photos to a PDF in one call: `pdf.imagesToPdf([a, b], output)`.
+  - Photos to a PDF in one call, such as phone photos of receipts: `pdf.imagesToPdf([a, b], output)`.
 - **Text:** `text` / `appendText` (with a `PdfTextStyle`, a `PdfLink` or a `PdfMarkup`), `heading`, `paragraph`, `textIn`, `columns`, `footnote`.
   - Also `space`, `newline`, `setFont`, `moveTo` (a `PdfPoint`).
 - **Drawing:** `image`, `rect` (filled, stroked or both), `line`, `table`, `horizontalRule`, `stickyNote`, `freeText`, `stamp`, `watermark`.
@@ -690,9 +702,9 @@ Need the builder open longer? `pdf.build()` gives it to you; `save(output)` and 
 
 A page ends when the next one is added or the document is saved.
 
-### Whole-file jobs
+### One call for a whole file
 
-A whole file in, a whole file out, one call each:
+A whole file in, a result out, one call each. The first is for the portal that refuses anything over 2 MB:
 
 ```dart
 // smaller: streams deflated, unused objects dropped, no image pixel changed
@@ -724,6 +736,7 @@ final parts = await pdf.split(
   by: PdfSplitRule.every(5),
 );
 
+// the application form still needs a signature
 await pdf.sign(
   input,
   output,
@@ -784,7 +797,7 @@ Every call, one line each, grouped like the sections above. In the table:
 | I want to | Do this |
 |:---|:---|
 | **Open, use, close** | |
-| run one read | `await pdf.readOnce(input).search('soup')` |
+| run one read | `await pdf.readOnce(input).search('rent')` |
 | read a document and let the library close it | `await pdf.read(input, (doc) => doc.text())` |
 | keep a document open for many reads | `final doc = await pdf.open(input)`, then `await doc.dispose()` |
 | get the page count, version, metadata and encryption | `await pdf.info(input)` |
@@ -806,7 +819,7 @@ Every call, one line each, grouped like the sections above. In the table:
 | **Text and pictures** | |
 | get the text as a string | `await doc.text()` |
 | write the text to a sink | `await doc.extractText(sink)` |
-| search the text | `await doc.search('soup')` |
+| search the text | `await doc.search('rent')` |
 | render one page to bytes | `await doc.bitmap(0)` |
 | render pages to files | `await doc.render((page) => sinkFor(page))` |
 | extract the images | `await doc.extractImages((image) => sinkFor(image))` |
@@ -855,13 +868,15 @@ Every call, one line each, grouped like the sections above. In the table:
 | shrink the images | `await e.reduceImages(PdfImagePolicy.ebook)` |
 | move or resize an image on a page | `await e.setImageBounds(0, (await e.pageImages(0)).first, PdfRect(x: 0, y: 0, width: 200, height: 100))` |
 | remove embedded copies of the standard fonts | `await e.unembedStandardFonts()` |
-| set the title and other metadata | `await e.setMetadata(const PdfMetadata(title: 'Autumn menu'))` |
+| set the title and other metadata | `await e.setMetadata(const PdfMetadata(title: 'Rental application'))` |
 | **Build** | |
 | add a page and write on it | `final page = await b.addPage()`, then `await page.paragraph('Thank you.')` |
 
 </details>
 
-### PDF/A
+### Make a file PDF/A, or check one
+
+PDF/A is for the copy that must be kept for years. Two jobs here: `convertToPdfA` makes a file PDF/A, and `validatePdfA` checks one.
 
 `convertToPdfA` embeds a substitute for Helvetica, Times and Courier (and for Arial, Times New Roman and Courier New) when the PDF names them without embedding them. The substitute is the face you give in `PdfConfig.fonts`, else the bundled one, which `render` brings.
 
@@ -963,6 +978,8 @@ Without a fallback that covers the text, `setValue` still succeeds: the value is
 
 ## When something goes wrong
 
+Files from the outside world arrive locked, broken or too large. Each failure has a type of its own.
+
 Every failure is a typed subclass of `PdfError` (except a search expression that does not parse, a `FormatException`), and it reaches you through the `await`: no string matching, no `PlatformException`.
 
 Catch the cases you handle specially; let the rest fall to a catch-all. Each error carries a human-readable `message`.
@@ -1001,13 +1018,13 @@ A mistake in your own code is not a `PdfError`: an empty page list, an empty `me
 ---
 
 
-## The engine binary
+## The engine, and how to ship less of it
 
-pdf_manipulator's engine is its own Rust core ([source](https://github.com/whuppi/pdf_oxide)). It builds on PDFOxide and other open-source projects, compiled for each platform and run off the main thread.
+One compiled engine does the work under every call. pdf_manipulator's engine is its own Rust core ([source](https://github.com/whuppi/pdf_oxide)). It builds on PDFOxide and other open-source projects, compiled for each platform and run off the main thread.
 
 The default binary carries every capability. If your app only uses some of them, tell the build which capabilities to `keep` and it deletes the rest at compile time.
 
-With `keep: auto`, the build never drops a capability that a call in your app names or may need for some file, when your app imports this package itself: the worst case is a bigger binary. What it cannot know is the text you draw, which is data and not a call ([below](#the-engine-binary)).
+With `keep: auto`, the build never drops a capability that a call in your app names or may need for some file, when your app imports this package itself: the worst case is a bigger binary. What it cannot know is the text you draw, which is data and not a call ([below](#the-engine-and-how-to-ship-less-of-it)).
 
 Two settings decide the size — **`keep`** (which capabilities go in) and **`build`** (`speed`, the default, or `size` for denser code, no features lost). Each row is one engine you can build; the columns are the two platforms:
 
@@ -1200,7 +1217,7 @@ CI analyzes the package's shipped code on that release with every dependency at 
 
 ### Browser support
 
-The engine compiles to WASM and runs in Web Workers, so PDF work never runs on your UI thread. The versions below are computed from the browser calls and WebAssembly features the package uses, per browser and per [web I/O mode](#web-io-modes). A mode that needs headers is the Atomics row.
+The engine compiles to WASM and runs in Web Workers, so PDF work never runs on your UI thread. The versions below are computed from the browser calls and WebAssembly features the package uses, per browser and per [web I/O mode](#how-the-web-reads-your-file-the-io-modes). A mode that needs headers is the Atomics row.
 
 <!-- support:begin readme -->
 | Target | Architectures | Supported versions |
@@ -1268,7 +1285,7 @@ With `webWorkerUrl` on another origin, the page's policy also needs:
 
 A page with `require-trusted-types-for 'script'` is not supported: the browser refuses to start the worker from a plain URL, and the first operation throws `PdfEngineFailed` naming `TrustedScriptURL`.
 
-### Web I/O modes
+### How the web reads your file: the I/O modes
 
 On web you don't configure anything; the package auto-detects the best mode the browser supports and uses it. Everything works regardless of mode; the only thing that varies is how fast it reads large files.
 

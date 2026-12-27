@@ -16,14 +16,14 @@ Future<void> mergeFiles() async {
   final pdf = Pdf();
 
   // read the two PDFs straight from disk; PdfFile opens and closes each file
-  final firstPdf = PdfFile(File('menu.pdf'));
-  final secondPdf = PdfFile(File('specials.pdf'));
+  final idScan = PdfFile(File('passport.pdf'));
+  final addressProof = PdfFile(File('utility-bill.pdf'));
 
   // write the result straight to a file
-  final output = await FileSink.open(File('tonight.pdf'));
+  final output = await FileSink.open(File('application-pack.pdf'));
 
-  // the merge call is identical
-  await pdf.merge([firstPdf, secondPdf], output);
+  // the merge call is the same
+  await pdf.merge([idScan, addressProof], output);
 
   // flush the file, then dispose it
   await output.close();

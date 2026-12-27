@@ -14,10 +14,13 @@ abstract interface class AssetBytes {
 Future<void> oneShots(Pdf pdf) async {
   // dart format off
   // #region one_shots
-  print(await pdf.readOnce(PdfFile(File('menu.pdf'))).text());
+  print(await pdf.readOnce(PdfFile(File('bank-statement.pdf'))).text());
 
-  final output = await FileSink.open(File('menu-draft.pdf'));
-  await pdf.editOnce(PdfFile(File('menu.pdf')), output).addWatermark('DRAFT');
+  final output = await FileSink.open(File('statement-copy.pdf'));
+  // mark the statement as a copy before it goes out
+  await pdf
+      .editOnce(PdfFile(File('bank-statement.pdf')), output)
+      .addWatermark('COPY');
   await output.close();
   // #endregion
   // dart format on
@@ -25,15 +28,15 @@ Future<void> oneShots(Pdf pdf) async {
 
 Future<void> awaitTask(
   Pdf pdf,
-  PdfInput firstPdf,
-  PdfInput secondPdf,
+  PdfInput idScan,
+  PdfInput addressProof,
   MemorySink output,
 ) async {
   // dart format off
   // #region await_task
   // run it and await it — your normal code
   // starts running
-  final task = pdf.merge([firstPdf, secondPdf], output);
+  final task = pdf.merge([idScan, addressProof], output);
   try {
     await task;
     // success
@@ -108,7 +111,7 @@ Future<PdfSearchResults> readDocument(Pdf pdf, PdfInput input) async {
       size: PdfRenderSize.fit(maxWidth: 200, maxHeight: 200),
     );
 
-    return doc.search('soup');
+    return doc.search('rent');
   });
   // #endregion
   // dart format on
@@ -124,7 +127,7 @@ Future<void> editDocument(
   // dart format off
   // #region edit_document
   await pdf.rewrite(input, output, (editor) async {
-    await editor.setMetadata(const PdfMetadata(title: 'Autumn menu'));
+    await editor.setMetadata(const PdfMetadata(title: 'Rental application'));
     await editor.appendPages(PdfInput(appendix));
     await editor.removePages(PdfPages.single(4));
     await editor.addWatermark(
@@ -162,7 +165,7 @@ Future<void> formValues(PdfEditor editor) async {
 Future<void> redaction(PdfEditor editor) async {
   // dart format off
   // #region redaction
-  // removed, not only hidden
+  // the account number: removed, not only hidden
   await editor.redact(0, [PdfRect(x: 72, y: 700, width: 200, height: 20)]);
 
   await editor.markRedaction(0, [
@@ -183,19 +186,21 @@ Future<void> build(Pdf pdf, DataSink output) async {
   // dart format off
   // #region build
   await pdf.buildTo(output, (builder) async {
-    await builder.setMetadata(const PdfMetadata(title: 'Table 7'));
+    await builder.setMetadata(
+      const PdfMetadata(title: 'Receipts for the deposit'),
+    );
 
     // A4
     final page = await builder.addPage();
-    await page.heading(1, 'Bill');
-    await page.paragraph('Thank you for dining with us.');
+    await page.heading(1, 'Receipts');
+    await page.paragraph('Paid in March.');
     await page.table(
       const [
-        PdfTableColumn('Dish', width: 300),
-        PdfTableColumn('Qty', width: 100, align: PdfAlignment.right),
+        PdfTableColumn('Item', width: 300),
+        PdfTableColumn('Amount', width: 100, align: PdfAlignment.right),
       ],
       const [
-        [PdfTableCell('Dumplings'), PdfTableCell('12')],
+        [PdfTableCell('Deposit'), PdfTableCell('1200')],
       ],
     );
     await page.textField(
@@ -250,6 +255,7 @@ Future<(List<PdfSplitPart>, PdfDocumentInfo)> wholeFiles(
     by: PdfSplitRule.every(5),
   );
 
+  // the application form still needs a signature
   await pdf.sign(
     input,
     output,
