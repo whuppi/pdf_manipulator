@@ -14,10 +14,10 @@ abstract interface class AssetBytes {
 Future<void> oneShots(Pdf pdf) async {
   // dart format off
   // #region one_shots
-  print(await pdf.readOnce(PdfFile(File('report.pdf'))).text());
+  print(await pdf.readOnce(PdfFile(File('menu.pdf'))).text());
 
-  final output = await FileSink.open(File('draft.pdf'));
-  await pdf.editOnce(PdfFile(File('report.pdf')), output).addWatermark('DRAFT');
+  final output = await FileSink.open(File('menu-draft.pdf'));
+  await pdf.editOnce(PdfFile(File('menu.pdf')), output).addWatermark('DRAFT');
   await output.close();
   // #endregion
   // dart format on
@@ -108,7 +108,7 @@ Future<PdfSearchResults> readDocument(Pdf pdf, PdfInput input) async {
       size: PdfRenderSize.fit(maxWidth: 200, maxHeight: 200),
     );
 
-    return doc.search('revenue');
+    return doc.search('soup');
   });
   // #endregion
   // dart format on
@@ -124,7 +124,7 @@ Future<void> editDocument(
   // dart format off
   // #region edit_document
   await pdf.rewrite(input, output, (editor) async {
-    await editor.setMetadata(const PdfMetadata(title: 'Q4 Report'));
+    await editor.setMetadata(const PdfMetadata(title: 'Autumn menu'));
     await editor.appendPages(PdfInput(appendix));
     await editor.removePages(PdfPages.single(4));
     await editor.addWatermark(
@@ -162,7 +162,7 @@ Future<void> formValues(PdfEditor editor) async {
 Future<void> redaction(PdfEditor editor) async {
   // dart format off
   // #region redaction
-  // gone for good
+  // removed, not only hidden
   await editor.redact(0, [PdfRect(x: 72, y: 700, width: 200, height: 20)]);
 
   await editor.markRedaction(0, [
@@ -183,19 +183,19 @@ Future<void> build(Pdf pdf, DataSink output) async {
   // dart format off
   // #region build
   await pdf.buildTo(output, (builder) async {
-    await builder.setMetadata(const PdfMetadata(title: 'Invoice #1042'));
+    await builder.setMetadata(const PdfMetadata(title: 'Table 7'));
 
     // A4
     final page = await builder.addPage();
-    await page.heading(1, 'Invoice');
-    await page.paragraph('Thank you for your purchase.');
+    await page.heading(1, 'Bill');
+    await page.paragraph('Thank you for dining with us.');
     await page.table(
       const [
-        PdfTableColumn('Item', width: 300),
+        PdfTableColumn('Dish', width: 300),
         PdfTableColumn('Qty', width: 100, align: PdfAlignment.right),
       ],
       const [
-        [PdfTableCell('A-1'), PdfTableCell('12')],
+        [PdfTableCell('Dumplings'), PdfTableCell('12')],
       ],
     );
     await page.textField(

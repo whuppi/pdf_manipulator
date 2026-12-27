@@ -22,9 +22,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="license: MIT"></a>
 </p>
 
-Cross-platform PDF manipulation for Dart & Flutter. Merge, split, render, extract, search, sign, encrypt, validate, convert, or build from scratch.
+PDFs are stubborn. This package makes them do as they are told, in Dart and Flutter: merge, split, render, extract, search, sign, encrypt, validate, convert, or build one from scratch.
 
-Every operation runs off the main thread, and large files are read in chunks, except by Office-to-PDF conversion and the web's OPFS mode, which read the whole file. Any of it can be cancelled mid-flight.
+Every operation runs off the main thread, and large files are read in chunks, except by Office-to-PDF conversion and the web's OPFS mode, which read the whole file. Any of it can be cancelled while it runs.
 
 > like it? a [⭐ star](https://github.com/whuppi/pdf_manipulator) or [👍 like](https://pub.dev/packages/pdf_manipulator) is the entire marketing budget. [Bugs & features →](https://github.com/whuppi/pdf_manipulator/issues)
 
@@ -36,7 +36,7 @@ Every operation runs off the main thread, and large files are read in chunks, ex
 |:---|:---|
 | **Read** | text (plain, Markdown, HTML), search, pages as PNG, the images inside, form fields, signatures |
 | | attachments, annotations, the page ranges of top-level bookmarks |
-| **Edit** | merge, split, remove, keep, reorder, move, rotate and crop pages; watermarks, stamps, attachments; fill and flatten forms; redact for good; metadata |
+| **Edit** | merge, split, remove, keep, reorder, move, rotate and crop pages; watermarks, stamps, attachments; fill and flatten forms; redact, not hide; metadata |
 | **Secure** | encrypt, decrypt, sign, verify signatures, strip metadata and scripts |
 | **Standards** | check a subset of the PDF/A and PDF/UA rules, convert to PDF/A |
 | **Shrink** | compress, reduce images, drop embedded copies of the standard fonts |
@@ -55,7 +55,7 @@ Every operation runs off the main thread, and large files are read in chunks, ex
 - [Quick start](#quick-start)
   - [Merge two PDFs](#merge-two-pdfs)
   - [One read, one edit](#one-read-one-edit)
-  - [Cancellation](#cancellation)
+  - [Stop a job](#stop-a-job)
 - [Sources & sinks](#sources--sinks)
 - [Usage](#usage)
   - [Read a document](#read-a-document)
@@ -65,9 +65,9 @@ Every operation runs off the main thread, and large files are read in chunks, ex
   - [I want to... (every call)](#i-want-to-every-call)
   - [PDF/A](#pdfa)
   - [CJK & emoji in form fields](#cjk--emoji-in-form-fields)
-- [Error handling](#error-handling)
+- [When something goes wrong](#when-something-goes-wrong)
 - [The engine binary](#the-engine-binary)
-- [Platform support](#platform-support)
+- [Where it runs](#where-it-runs)
   - [Browser support](#browser-support)
   - [Web I/O modes](#web-io-modes)
 - [Not in the box](#not-in-the-box)
@@ -110,7 +110,7 @@ An app with no `web/` folder is refused (`flutter create --platforms web .` make
 
 If that first fetch fails (a proxy or a filter in the way), run `flutter pub run pdf_manipulator:setup` instead: it runs no build hook and fetches the web files alone.
 
-Pin the version, too, so a `pub upgrade` can't bump it behind your back and leave that fetched asset stale:
+Pin the version, too, so a `pub upgrade` can't raise it without you noticing and leave that fetched asset stale:
 
 ```yaml
 # exact version
@@ -171,7 +171,7 @@ That's it — every platform now runs the full engine. **Before you ship: it can
 
 ### Merge two PDFs
 
-Merge two PDFs, using bytes in memory (works on web too):
+Tonight's menu and the specials, as one file. From bytes in memory (works on web too):
 
 ```dart
 import 'package:pdf_manipulator/pdf_manipulator.dart';
@@ -212,11 +212,11 @@ import 'package:pdf_manipulator/io.dart';
 final pdf = Pdf();
 
 // read the two PDFs straight from disk; PdfFile opens and closes each file
-final firstPdf = PdfFile(File('first.pdf'));
-final secondPdf = PdfFile(File('second.pdf'));
+final firstPdf = PdfFile(File('menu.pdf'));
+final secondPdf = PdfFile(File('specials.pdf'));
 
 // write the result straight to a file
-final output = await FileSink.open(File('merged.pdf'));
+final output = await FileSink.open(File('tonight.pdf'));
 
 // the merge call is identical
 await pdf.merge([firstPdf, secondPdf], output);
@@ -233,10 +233,10 @@ That's the shape of every **edit**: input in, sink out. Reading is the other sha
 Most jobs are one thing on one file. `readOnce` asks one question; `editOnce` makes one change and saves it:
 
 ```dart
-print(await pdf.readOnce(PdfFile(File('report.pdf'))).text());
+print(await pdf.readOnce(PdfFile(File('menu.pdf'))).text());
 
-final output = await FileSink.open(File('draft.pdf'));
-await pdf.editOnce(PdfFile(File('report.pdf')), output).addWatermark('DRAFT');
+final output = await FileSink.open(File('menu-draft.pdf'));
+await pdf.editOnce(PdfFile(File('menu.pdf')), output).addWatermark('DRAFT');
 await output.close();
 ```
 
@@ -244,9 +244,9 @@ Each one opens the file, runs the call, saves when it is an edit, and closes the
 
 Every read and every edit in this README works this way, apart from the facts read when a document opens (`pageCount`, `metadata` and the like) and the calls only an open editor has (marked ¹ under [Edit a document](#edit-a-document)). For several calls on one document, see [Usage](#usage).
 
-### Cancellation
+### Stop a job
 
-Long job the user no longer needs? You can stop it. Every operation is a **`PdfTask`**: an ordinary `Future` you `await`, plus a `cancel()` button.
+A long job that the user no longer needs? Stop it. Every operation is a **`PdfTask`**: an ordinary `Future` you `await`, plus a `cancel()` button.
 
 Keep the task in a variable: `await` it as usual, and `cancel()` it to stop early, from a Cancel button or your widget's `dispose()`.
 
@@ -280,7 +280,7 @@ A cancelled edit leaves its document as it was, and a sink it wrote to gets `abo
 To stop *everything*, **`pdf.dispose()`** cancels every operation and returns at once; it never waits for work in progress to end.
 
 <details>
-<summary><b>🧩 Advanced: when do i want more than one <code>Pdf</code>?</b></summary>
+<summary><b>🧩 one <code>Pdf</code>, or one for each screen?</b></summary>
 
 <br>
 
@@ -327,7 +327,7 @@ The permission flags of a PDF (print, copy, change) are requests to viewer apps:
 
 <br>
 
-A **source** is how `pdf_manipulator` reads your PDF, mostly in small bites (on the web, a source of up to 16 MiB is copied into the worker once, and OPFS mode copies the whole file):
+A **source** is how `pdf_manipulator` reads your PDF, mostly in small pieces (on the web, a source of up to 16 MiB is copied into the worker once, and OPFS mode copies the whole file):
 
 ```dart
 abstract interface class DataSource {
@@ -340,7 +340,7 @@ abstract interface class DataSource {
 }
 ```
 
-It only asks for pieces of at most 1 MiB — *"give me 64KB starting here"* for a small file, up to a megabyte for a large one — then the next bit, then the next. So you hand it a **reader**, not your whole file in one giant `Uint8List`.
+It only asks for pieces of at most 1 MiB — *"give me 64KB starting here"* for a small file, up to a megabyte for a large one — then the next bit, then the next. So you hand it a **reader**, not your whole file in one huge `Uint8List`.
 
 (It jumps to any spot in the file, so a one-way stream like a live socket can't be a source; keep those in memory or a file first.)
 
@@ -413,7 +413,7 @@ Some things cost more:
 
 A page's text extraction holds up to 8 MiB of fonts of 128 KiB or more, and a document keeps the two fonts it used last, whatever their size.
 
-A file past the engine's limits is refused with `PdfUnsupported` ([Error handling](#error-handling)), and `extractImages` leaves out an image it cannot decode.
+A file past the engine's limits is refused with `PdfUnsupported` ([When something goes wrong](#when-something-goes-wrong)), and `extractImages` leaves out an image it cannot decode.
 
 A browser file (`BlobSource`) that changes on disk while a job reads it fails that job with an I/O error. A native file is not watched: a file that got shorter fails the job, but bytes rewritten in place are read as they are, so don't change a file while a job reads it.
 
@@ -477,7 +477,7 @@ final hits = await pdf.read(input, (doc) async {
     size: PdfRenderSize.fit(maxWidth: 200, maxHeight: 200),
   );
 
-  return doc.search('revenue');
+  return doc.search('soup');
 });
 ```
 
@@ -517,7 +517,7 @@ Pages are a `PdfPages`: `.all()`, `.single(3)`, `.range(0, 10)` (pages 0 to 9, l
 
 ```dart
 await pdf.rewrite(input, output, (editor) async {
-  await editor.setMetadata(const PdfMetadata(title: 'Q4 Report'));
+  await editor.setMetadata(const PdfMetadata(title: 'Autumn menu'));
   await editor.appendPages(PdfInput(appendix));
   await editor.removePages(PdfPages.single(4));
   await editor.addWatermark(
@@ -608,7 +608,7 @@ Passed as `save:` to `rewrite`, `editOnce`, `resave`, `merge` or `editor.save`:
 Redaction removes the content, it doesn't just hide it. `redact` does it in one step; `markRedaction` queues marks and `applyRedactions` removes them all at once:
 
 ```dart
-// gone for good
+// removed, not only hidden
 await editor.redact(0, [PdfRect(x: 72, y: 700, width: 200, height: 20)]);
 
 await editor.markRedaction(0, [
@@ -647,23 +647,23 @@ Not read:
 
 ### Build from scratch
 
-`pdf.buildTo` hands your function an empty PDF; add pages, then content. The library saves it when your function returns:
+`pdf.buildTo` hands your function an empty PDF; add pages, then content. The library saves it when your function returns. Here it writes the bill for table 7:
 
 ```dart
 await pdf.buildTo(output, (builder) async {
-  await builder.setMetadata(const PdfMetadata(title: 'Invoice #1042'));
+  await builder.setMetadata(const PdfMetadata(title: 'Table 7'));
 
   // A4
   final page = await builder.addPage();
-  await page.heading(1, 'Invoice');
-  await page.paragraph('Thank you for your purchase.');
+  await page.heading(1, 'Bill');
+  await page.paragraph('Thank you for dining with us.');
   await page.table(
     const [
-      PdfTableColumn('Item', width: 300),
+      PdfTableColumn('Dish', width: 300),
       PdfTableColumn('Qty', width: 100, align: PdfAlignment.right),
     ],
     const [
-      [PdfTableCell('A-1'), PdfTableCell('12')],
+      [PdfTableCell('Dumplings'), PdfTableCell('12')],
     ],
   );
   await page.textField(
@@ -691,6 +691,8 @@ Need the builder open longer? `pdf.build()` gives it to you; `save(output)` and 
 A page ends when the next one is added or the document is saved.
 
 ### Whole-file jobs
+
+A whole file in, a whole file out, one call each:
 
 ```dart
 // smaller: streams deflated, unused objects dropped, no image pixel changed
@@ -777,12 +779,12 @@ Every call, one line each, grouped like the sections above. In the table:
 - `b` is the builder of `pdf.buildTo`
 
 <details>
-<summary><b>🧰 show the table</b></summary>
+<summary><b>🧰 every call, one line each</b></summary>
 
 | I want to | Do this |
 |:---|:---|
 | **Open, use, close** | |
-| run one read | `await pdf.readOnce(input).search('invoice')` |
+| run one read | `await pdf.readOnce(input).search('soup')` |
 | read a document and let the library close it | `await pdf.read(input, (doc) => doc.text())` |
 | keep a document open for many reads | `final doc = await pdf.open(input)`, then `await doc.dispose()` |
 | get the page count, version, metadata and encryption | `await pdf.info(input)` |
@@ -804,7 +806,7 @@ Every call, one line each, grouped like the sections above. In the table:
 | **Text and pictures** | |
 | get the text as a string | `await doc.text()` |
 | write the text to a sink | `await doc.extractText(sink)` |
-| search the text | `await doc.search('invoice')` |
+| search the text | `await doc.search('soup')` |
 | render one page to bytes | `await doc.bitmap(0)` |
 | render pages to files | `await doc.render((page) => sinkFor(page))` |
 | extract the images | `await doc.extractImages((image) => sinkFor(image))` |
@@ -840,7 +842,7 @@ Every call, one line each, grouped like the sections above. In the table:
 | write an attached file to a sink | `await doc.extractAttachment('notes.txt', sink)` |
 | attach a file | `await e.addAttachment('notes.txt', notes)` |
 | **Removal** | |
-| redact a region for good | `await e.redact(0, [region])` |
+| redact a region permanently | `await e.redact(0, [region])` |
 | erase a region and draw no box | `await e.redact(0, [region], overlay: .none())` |
 | remove metadata, scripts, attached files, web links | `await e.sanitize({.metadata, .scripts, .attachments, .webLinks})` |
 | **Signatures and standards** | |
@@ -853,7 +855,7 @@ Every call, one line each, grouped like the sections above. In the table:
 | shrink the images | `await e.reduceImages(PdfImagePolicy.ebook)` |
 | move or resize an image on a page | `await e.setImageBounds(0, (await e.pageImages(0)).first, PdfRect(x: 0, y: 0, width: 200, height: 100))` |
 | remove embedded copies of the standard fonts | `await e.unembedStandardFonts()` |
-| set the title and other metadata | `await e.setMetadata(const PdfMetadata(title: 'Q4 Report'))` |
+| set the title and other metadata | `await e.setMetadata(const PdfMetadata(title: 'Autumn menu'))` |
 | **Build** | |
 | add a page and write on it | `final page = await b.addPage()`, then `await page.paragraph('Thank you.')` |
 
@@ -959,7 +961,7 @@ Without a fallback that covers the text, `setValue` still succeeds: the value is
 
 ---
 
-## Error handling
+## When something goes wrong
 
 Every failure is a typed subclass of `PdfError` (except a search expression that does not parse, a `FormatException`), and it reaches you through the `await`: no string matching, no `PlatformException`.
 
@@ -992,7 +994,7 @@ A file that asks for more than the engine takes throws `PdfUnsupported` with a m
 
 You can also `catch (e)` once and `switch` over the `PdfError`. A later release may add a subtype. A `switch` expression stops compiling until it has a default; a `switch` statement keeps compiling and skips a subtype it does not name, so give it a `default` that rethrows or reports.
 
-`PdfCancelled` is part of the same hierarchy (the one [Cancellation](#cancellation) throws).
+`PdfCancelled` is part of the same hierarchy (the one [Stop a job](#stop-a-job) throws).
 
 A mistake in your own code is not a `PdfError`: an empty page list, an empty `merge` list or a second call on a one-shot throws an `ArgumentError` or a `StateError` right at the call, before any work starts. Fix the code; don't catch it.
 
@@ -1007,7 +1009,7 @@ The default binary carries every capability. If your app only uses some of them,
 
 With `keep: auto`, the build never drops a capability that a call in your app names or may need for some file, when your app imports this package itself: the worst case is a bigger binary. What it cannot know is the text you draw, which is data and not a call ([below](#the-engine-binary)).
 
-Two knobs decide the size — **`keep`** (which capabilities go in) and **`build`** (`speed`, the default, or `size` for denser code, no features lost). Each row is one engine you can build; the columns are the two platforms:
+Two settings decide the size — **`keep`** (which capabilities go in) and **`build`** (`speed`, the default, or `size` for denser code, no features lost). Each row is one engine you can build; the columns are the two platforms:
 
 | Engine | Native | Web — raw (gzipped) |
 |---|---|---|
@@ -1016,7 +1018,7 @@ Two knobs decide the size — **`keep`** (which capabilities go in) and **`build
 | Core only · `speed` | 8.7 MB | 8.1 MB (2.8 MB) |
 | Core only · `size` | 6.1 MB | 5.4 MB (2.1 MB) |
 
-The top row is the default; the bottom row is the smallest — core + `size`, about three quarters off. `keep` does the heavy lifting (full → core is about 67% of the native library gone); `build: size` shaves about 30% more on top.
+The top row is the default; the bottom row is the smallest — core + `size`, about three quarters off. `keep` does most of the work (full → core is about 67% of the native library gone); `build: size` takes off about 30% more.
 
 `size` trades a little runtime speed for the bytes: the cost lands on rendering and image work, and is negligible for parse, edit, and metadata.
 
@@ -1076,7 +1078,7 @@ Prefer to say it yourself? The manual form keeps exactly these capabilities (plu
 ```
 
 <details>
-<summary><b>🧩 shrinking or debugging the engine — the <code>build:</code> knob</b></summary>
+<summary><b>🧩 a smaller engine, or one you can debug: the <code>build:</code> setting</b></summary>
 
 <br>
 
@@ -1132,7 +1134,7 @@ dart run pdf_manipulator:setup
 ```
 
 <details>
-<summary><b>🧩 how keep works</b></summary>
+<summary><b>🧩 how does <code>keep</code> behave?</b></summary>
 
 - `auto` reads your app's code and never drops a capability that a call in it names or may need for some file, when the app imports this package itself; the worst case is a bigger binary.
   - It cannot know what your text holds (above).
@@ -1149,7 +1151,7 @@ dart run pdf_manipulator:setup
 
 <br>
 
-You never call this; it runs at build time. For the curious (or when a build fails), here's the order it tries to get the binary, native and web alike:
+You never call this; it runs at build time. If you are curious (or when a build fails), here's the order it tries to get the binary, native and web alike:
 
 | Priority | Method | When | Requires |
 |:---:|---|---|---|
@@ -1167,7 +1169,7 @@ The vendored Rust source ships in both the pub.dev tarball and git tags. If the 
 
 ---
 
-## Platform support
+## Where it runs
 
 Every platform Flutter runs on, one API. Native platforms run a Rust core; web runs that same core compiled to WASM.
 
@@ -1274,7 +1276,7 @@ Internally the modes differ in *how* the WASM engine gets your bytes: JSPI, Atom
 
 | Mode | What it means for you | Streams large files | Picked when |
 |---|---|:---:|---|
-| **JSPI** | Best: streams, zero setup | ✅ | Chrome 137+ · Firefox 153+ · Safari 27+, without COOP/COEP headers |
+| **JSPI** | Best: streams, no setup | ✅ | Chrome 137+ · Firefox 153+ · Safari 27+, without COOP/COEP headers |
 | **Atomics** | Streams, but needs two server headers | ✅ | COOP/COEP headers are set |
 | **OPFS** | Copies the file to disk first, then reads | ❌ | the browser opens its private file system, with sync access handles in workers |
 | **Asyncify** | Streams without headers on older browsers, with a second, larger WASM | ✅ | OPFS is refused and you turned on `asyncify: true` ([below](#asyncify-the-second-wasm)) |
@@ -1302,7 +1304,7 @@ OPFS comes before Asyncify because it measured about 2.2 times faster, the copy 
 </details>
 
 <details>
-<summary><b>🧰 Advanced: force a mode, or enable streaming on older browsers</b></summary>
+<summary><b>🧰 force a mode, or stream on older browsers</b></summary>
 
 <br>
 
@@ -1375,21 +1377,21 @@ Turn it on when streaming matters more than those costs, and measure your own fi
 
 ## Not in the box
 
-A tiny wishlist — what the shipped package doesn't do *yet*, and what to grab in the meantime. For the full engine-vs-shipped picture, see the [capability roadmap](docs/CAPABILITY_ROADMAP.md).
+A short wish list: what the shipped package doesn't do *yet*, and what to use until it does. For the full engine-vs-shipped picture, see the [capability roadmap](docs/CAPABILITY_ROADMAP.md).
 
 - **A viewer to display PDFs.** This is a manipulation library, not a UI widget.
-  - To put a PDF on screen, use [`pdfx`](https://pub.dev/packages/pdfx) or [`flutter_pdfview`](https://pub.dev/packages/flutter_pdfview). It pairs well: pre-process here (merge, decrypt, watermark), display there.
+  - To put a PDF on screen, use [`pdfx`](https://pub.dev/packages/pdfx) or [`flutter_pdfview`](https://pub.dev/packages/flutter_pdfview). The two work well together: pre-process here (merge, decrypt, watermark), display there.
   - It does render pages to image bytes with `doc.bitmap(...)` or `doc.render(...)`, if you would rather draw your own surface.
 - **OCR and table extraction.** `extract` and `search` read the text already in a PDF, so a scanned page (just an image) comes back empty, and clean rows-and-columns is a separate problem.
   - The engine *has* both (a PaddleOCR pipeline and ML table detection); the default build leaves them out so it doesn't pull the ONNX runtime and ~12 MB of models into every install.
   - An opt-in build is on the [roadmap](docs/CAPABILITY_ROADMAP.md); until then, run them externally ([Tesseract](https://github.com/tesseract-ocr/tesseract), [Camelot](https://github.com/camelot-dev/camelot), or a cloud API) and feed the result back.
-  - Want them first-party? [Open an issue](https://github.com/whuppi/pdf_manipulator/issues); it's how we gauge demand.
+  - Want them first-party? [Open an issue](https://github.com/whuppi/pdf_manipulator/issues); that is how we learn what people want.
 
 ---
 
 ## Docs
 
-The README covers the everyday tasks. These pages go deeper:
+The README covers the everyday tasks. These pages have the detail:
 
 | Doc | What's inside |
 |---|---|
