@@ -121,6 +121,10 @@ Future<void> main(List<String> args) async {
       await _doWindows();
     case 'wasm':
       await _doWasm();
+    case 'web-whole':
+      // Prints `whole` when web_assets/ holds the normal module and every part
+      // its manifest lists, at the listed size and hash.
+      _printWhole();
     case 'wasm-asyncify':
       await _doWasmAsyncify();
     case 'native':
@@ -319,6 +323,15 @@ Future<void> _doWasmAsyncify() async {
   stderr.writeln('=== WASM: asyncify ===');
   await buildAsyncifyParts(packageRoot: _pkgRoot, dir: webAssets);
   _reportWasm(webAssets);
+}
+
+void _printWhole() {
+  final webAssets = Directory.fromUri(_pkgRoot.resolve('web_assets'));
+  final manifest = WasmManifest.loadOrEmpty(webAssets);
+  if (manifest.modules.containsKey(normalWasmModule) &&
+      verifyWasmParts(webAssets, manifest).isEmpty) {
+    stdout.writeln('whole');
+  }
 }
 
 /// Prints each module's parts, raw and gzip.

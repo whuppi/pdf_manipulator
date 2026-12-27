@@ -252,7 +252,7 @@ checks:
   # a Linux-built wasm.
   test-ops-web:
     { group: pkg, title: Web, kind: test, subject: product, world: browsers, timeout_minutes: 18, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env", artifact-cache-make: build-wasm } }
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", artifact-cache-make: build-wasm } }
 
   # ── Integration tests ──
   # The example app built the way a consumer builds it (the hook runs inside
@@ -291,7 +291,7 @@ checks:
       keys: { cache-backend: ghcr, xcode-cache: true, xcode-cache-target: macos, rust: true, rust-cache-key: native, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
 
   test-example-web:
-    { group: int, title: Web, kind: test, subject: product, world: web, timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true, keys: { cache-backend: ghcr, chrome: true, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env", artifact-cache-make: build-wasm } }
+    { group: int, title: Web, kind: test, subject: product, world: web, timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true, keys: { cache-backend: ghcr, chrome: true, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", artifact-cache-make: build-wasm } }
 
   test-example-windows:
     { group: int, title: Windows, kind: test, subject: product, world: windows, not_in_check: "it runs on Windows only; the Checks rows run it", timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,
@@ -324,7 +324,7 @@ checks:
 
   verify-web:
     { group: verify, title: Web, kind: build, subject: product, world: hosts, timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env", artifact-cache-make: build-wasm } }
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", artifact-cache-make: build-wasm } }
 
   verify-windows:
     { group: verify, title: Windows, kind: build, subject: product, world: windows, not_in_check: "it runs on Windows only; the Checks rows run it", timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,

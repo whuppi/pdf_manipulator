@@ -1,4 +1,4 @@
-.PHONY: support support-write support-lock keep-rows check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses check-advisories bench bench-gate \
+.PHONY: web-module-inputs support support-write support-lock keep-rows check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses check-advisories bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux check-linux-glibc check-linux-unwind compile-windows compile-wasm compile-natives accept \
        test test-pkg-native test-unit test-audit test-rust test-rust-run test-keep-set test-keep-set-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
@@ -349,15 +349,27 @@ build-wasm-asyncify:
 # The wasm the web tests load: the normal module's first part stands for its
 # parts and the manifest, which one cut writes together. A file target, so it
 # rebuilds exactly when an engine input is newer: every Rust source and
-# manifest under vendor/ (the build output dirs excluded), the wasm feature
-# list in build.json, and the Dart that drives the compile and the cut. `make build-wasm` forces a rebuild; the web
-# test targets depend on this file, never on the phony target.
+# manifest of the engine crate and under vendor/ (the build output dirs
+# excluded), the wasm feature list in build.json, and the Dart that drives the
+# compile and the cut. `make build-wasm` forces a rebuild; the web test targets
+# depend on this file, never on the phony target. CI keys its cache of the
+# modules on these inputs (test/guards/web_module_key_test.dart).
 WASM_OUT := web_assets/pdf_manipulator_engine_bg.0.wasm
-WASM_INPUTS := $(shell find vendor \( -name target -o -name .git \) -prune -o \
+WASM_INPUTS := $(shell find engine vendor \( -name target -o -name .git \) -prune -o \
 		-type f \( -name '*.rs' -o -name Cargo.toml -o -name Cargo.lock \) -print) \
 	build.json tool/compile.dart \
-	lib/src/hook/engine_compiler.dart lib/src/hook/build_constants.dart \
-	lib/src/hook/wasm_parts.dart
+	$(wildcard lib/src/hook/*.dart lib/src/keep/*.dart)
+ASYNCIFY_INPUTS := lib/src/hook/asyncify_list.dart vendor/pdf_oxide/bindgen_runner/src/main.rs
+
+# A CI row's cache may have restored the modules. A restored file keeps the
+# time it was saved at, so it looks older than the checkout: it is taken as
+# built on an exact key hit alone, and with every part there and whole.
+ifeq ($(CI) $(ARTIFACT_CACHE_CACHE_HIT),true true)
+ifneq ($(filter whole,$(shell $(DART) tool/compile.dart web-whole)),)
+WASM_INPUTS :=
+ASYNCIFY_INPUTS :=
+endif
+endif
 
 # The bundled faces a web engine fetches beside its worker, copies of the files
 # the native engine compiles in. An order-only prerequisite of the wasm: the
@@ -367,6 +379,9 @@ WEB_FACES := $(patsubst vendor/pdf_oxide/src/compliance/fonts/%,web_assets/fonts
 web_assets/fonts/%.face: vendor/pdf_oxide/src/compliance/fonts/%.face
 	@mkdir -p web_assets/fonts
 	@cp $< $@
+
+web-module-inputs:
+	@printf '%s\n' $(WASM_INPUTS) $(ASYNCIFY_INPUTS)
 
 $(WASM_OUT): $(WASM_INPUTS) | $(WEB_FACES)
 	$(DART) tool/compile.dart wasm
@@ -380,7 +395,7 @@ ASYNCIFY_OUT := web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm
 # CI's 30x already absorbs it.
 ASYNCIFY_TIMEOUT := $(if $(CI),--timeout=30x,--timeout=5x)
 
-$(ASYNCIFY_OUT): $(WASM_OUT) lib/src/hook/asyncify_list.dart vendor/pdf_oxide/bindgen_runner/src/main.rs
+$(ASYNCIFY_OUT): $(WASM_OUT) $(ASYNCIFY_INPUTS)
 	$(DART) tool/compile.dart wasm-asyncify
 
 # ═══════════════════════════════════════════════════════════════════
