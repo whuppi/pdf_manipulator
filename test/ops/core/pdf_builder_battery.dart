@@ -1053,8 +1053,11 @@ void registerBuilderTests(Pdf Function() createPdf) {
       return sink.takeBytes();
     }
 
-    Future<PdfDocumentHandle> openOf(Pdf pdf, Uint8List bytes) =>
-        pdf.open(PdfInput(src(bytes)));
+    Future<PdfDocumentHandle> openOf(Pdf pdf, Uint8List bytes) async {
+      final doc = await pdf.open(PdfInput(src(bytes)));
+      addTearDown(doc.dispose);
+      return doc;
+    }
 
     test('appendText writes text', () async {
       final pdf = createPdf();

@@ -39,8 +39,12 @@
 // file that imports `package:test`. It skips `FileSink` (a sink), a variable
 // named `_`, `test/guards` (the wall's own fixtures as strings), and
 // `setUpAll`/`tearDownAll`/`main` bodies, where `addTearDown` is not allowed.
-// It does not see a document held in a field (`doc = await ...`), returned from
-// a helper, or opened in a helper file that does not import `package:test`.
+// A helper declared to return a `Future` of a document, editor or builder that
+// opens one has to hold its `addTearDown` itself, since the wall cannot tell
+// an open from any other call at its callers. It does not see a document held
+// in a field (`doc = await ...`), returned by a helper in a record, or opened
+// in a helper file that does not import `package:test`. `fix` adds nothing to
+// a helper.
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -157,6 +161,35 @@ List<_Site> _unguardedSites(String text) {
   return sites;
 }
 
+final _helper = RegExp(
+  r'^[ \t]*Future<Pdf(?:Document|Editor|Builder)(?:Handle)?>\s+(\w+)\s*\(',
+  multiLine: true,
+);
+final _anyOpen = RegExp(r'\.(?:open|edit|build)\(');
+
+/// Each helper that opens a handle for its caller and does not guard it.
+List<({String name, int line})> _unguardedHelpers(String text) {
+  final helpers = <({String name, int line})>[];
+  for (final m in _helper.allMatches(text)) {
+    if (_exempt(text, m.start)) continue;
+    var i = m.end;
+    for (var depth = 1; i < text.length && depth > 0; i++) {
+      if (text[i] == '(') depth++;
+      if (text[i] == ')') depth--;
+    }
+    final head = RegExp(r'\s*(?:async\s*)?').matchAsPrefix(text, i)!.end;
+    final body = text.startsWith('{', head)
+        ? text.substring(head + 1, _blockEnd(text, head + 1))
+        : text.substring(head, _statementEnd(text, head));
+    if (!_anyOpen.hasMatch(body) || body.contains('addTearDown(')) continue;
+    helpers.add((
+      name: m.group(1)!,
+      line: '\n'.allMatches(text.substring(0, m.start)).length + 1,
+    ));
+  }
+  return helpers;
+}
+
 Iterable<File> _dartFiles(String root) {
   final files =
       Directory(root)
@@ -185,9 +218,17 @@ int _run(List<String> args) {
   var total = 0;
   var changed = 0;
   var shown = 0;
+  var helpers = 0;
   for (final file in _dartFiles(args[1])) {
     var text = file.readAsStringSync();
     if (!_testImport.hasMatch(text)) continue;
+    for (final h in _unguardedHelpers(text)) {
+      helpers++;
+      stdout.writeln(
+        '${file.path}:${h.line}  `${h.name}` opens a handle for its caller and '
+        'does not guard it: add addTearDown(x.dispose) inside it',
+      );
+    }
     final sites = _unguardedSites(text);
     if (sites.isEmpty) continue;
     total += sites.length;
@@ -211,8 +252,9 @@ int _run(List<String> args) {
   }
   if (fix) {
     stdout.writeln('test teardown: $total lines added in $changed files');
-    return 0;
+    return helpers > 0 ? 1 : 0;
   }
+  if (helpers > 0 && total == 0) return 1;
   if (total > 0) {
     stdout.writeln('...');
     stdout.writeln(

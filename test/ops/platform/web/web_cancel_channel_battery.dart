@@ -83,7 +83,9 @@ void registerWebCancelChannelTests(Pdf Function() createPdf) {
         ], merged);
         big = merged.takeBytes();
       }
-      return pdf.open(PdfInput(src(big!)));
+      final doc = await pdf.open(PdfInput(src(big!)));
+      addTearDown(doc.dispose);
+      return doc;
     }
 
     Future<void> doubleBig(Pdf pdf) async {
