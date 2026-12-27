@@ -1304,6 +1304,8 @@ Every cell, its verdict and its command: [docs/SUPPORT.md](https://github.com/wh
 
 A browser older than its OPFS row (Chrome 92 to 101, for one) runs the engine only when the page has the COOP and COEP headers or ships the Asyncify engine.
 
+On CI the newest iPhone row runs an iOS 26 simulator, which has no JSPI. iPhone Safari 27.2 was run on an iOS 27.2 simulator in all four modes.
+
 **Below Safari 27 and without the COOP and COEP headers, a worker that runs jobs without a break grows by about 9 MB an hour.**
 
 The cause is how a cancel travels. On a page without those headers, `cancel()` reaches the worker through a blob URL the page revokes, and the worker asks for it with a new `#fragment` each time, since Safari answers a repeated URL after the revoke.
