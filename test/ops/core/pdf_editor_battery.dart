@@ -143,6 +143,192 @@ void registerEditorTests(Pdf Function() createPdf) {
     );
   });
 
+  // The readable pages take the numbers 0 and 1, and the page that does not
+  // parse takes the number the file still counts, wherever it stands.
+  group('a page whose object does not parse', () {
+    const bad = 2;
+    // The file, the words of its readable pages, and whether its table was
+    // lost and rebuilt.
+    final files = <String, (Uint8List, List<String>, bool)>{
+      'a page between two': (unparsedPagePdf, ['alpha', 'gamma'], false),
+      'a last page cut off': (cutLastPagePdf, ['alpha', 'beta'], true),
+    };
+
+    Future<void> edited(
+      Pdf pdf,
+      Uint8List file,
+      TestSink sink,
+      Future<void> Function(PdfEditor editor) body, {
+      PdfSave save = const PdfSave.full(),
+    }) async {
+      final editor = await pdf.edit(PdfInput(src(file)));
+      addTearDown(editor.dispose);
+      await body(editor);
+      await editor.save(sink, save: save);
+      await editor.dispose();
+    }
+
+    Future<PdfDocumentHandle> opened(Pdf pdf, Uint8List file) async {
+      final doc = await pdf.open(PdfInput(src(file)));
+      addTearDown(doc.dispose);
+      return doc;
+    }
+
+    final writers = <String, Future<void> Function(Pdf, Uint8List, TestSink)>{
+      'a full save': (pdf, file, sink) =>
+          edited(pdf, file, sink, (editor) async {}),
+      'a watermark and a save': (pdf, file, sink) =>
+          edited(pdf, file, sink, (editor) => editor.addWatermark('DRAFT')),
+      'a rewrite': (pdf, file, sink) =>
+          pdf.rewrite(PdfInput(src(file)), sink, (editor) async {}),
+      'compress': (pdf, file, sink) => pdf.compress(PdfInput(src(file)), sink),
+      'a merge with a sound file after it': (pdf, file, sink) =>
+          pdf.merge([PdfInput(src(file)), PdfInput(src(minimalPdf))], sink),
+      'a merge into a sound file': (pdf, file, sink) =>
+          pdf.merge([PdfInput(src(minimalPdf)), PdfInput(src(file))], sink),
+      'appendPages and a save': (pdf, file, sink) => edited(
+        pdf,
+        minimalPdf,
+        sink,
+        (editor) => editor.appendPages(PdfInput(src(file))),
+      ),
+      'convertToPdfA and a save': (pdf, file, sink) =>
+          edited(pdf, file, sink, (editor) => editor.convertToPdfA()),
+    };
+
+    for (final MapEntry(key: kind, value: (file, words, rebuilt))
+        in files.entries) {
+      for (final MapEntry(key: name, value: write) in writers.entries) {
+        test('$kind: $name fails and finishes no file', () async {
+          final sink = TestSink();
+          await expectLater(
+            write(createPdf(), file, sink),
+            throwsA(isA<PdfCorrupted>()),
+          );
+          expect(sink.takeBytes(), isEmpty);
+        }, timeout: t(2));
+      }
+
+      test('$kind: the PDF/A and PDF/UA checks give the error', () async {
+        final doc = await opened(createPdf(), file);
+        await expectLater(doc.validatePdfA(), throwsA(isA<PdfCorrupted>()));
+        await expectLater(doc.validatePdfUa(), throwsA(isA<PdfCorrupted>()));
+        await doc.dispose();
+      }, timeout: t(2));
+
+      test('$kind: the readable pages read, and the bad page answers at '
+          'number 2', () async {
+        final doc = await opened(createPdf(), file);
+        expect(doc.pageCount, 3);
+        for (var page = 0; page < bad; page++) {
+          final one = PdfPages.single(page);
+          expect(await doc.text(pages: one), contains(words[page]));
+          expect((await doc.pageInfo(pages: one)).single.width, 200);
+          expect(await doc.annotations(page), isEmpty);
+        }
+        await expectLater(
+          doc.text(pages: const PdfPages.single(bad)),
+          throwsA(isA<PdfCorrupted>()),
+        );
+        await doc.dispose();
+      }, timeout: t(2));
+
+      test('$kind: a readable page turns in an incremental save'
+          '${rebuilt ? ', which a rebuilt table refuses' : ''}', () async {
+        final pdf = createPdf();
+        final sink = TestSink();
+        final turn = edited(
+          pdf,
+          file,
+          sink,
+          (editor) => editor.rotatePages(
+            pages: const PdfPages.single(0),
+            by: PdfRotation.r90,
+          ),
+          save: const PdfSave.incremental(),
+        );
+        if (rebuilt) {
+          await expectLater(turn, throwsA(isA<PdfIncrementalRefused>()));
+          return;
+        }
+        await turn;
+        final doc = await opened(pdf, sink.takeBytes());
+        final info = await doc.pageInfo(pages: const PdfPages.single(0));
+        expect(info.single.rotation, PdfRotation.r90);
+        await doc.dispose();
+      }, timeout: t(2));
+
+      test('$kind: a split writes the readable parts, then fails', () async {
+        final pdf = createPdf();
+        final sinks = <TestSink>[];
+        await expectLater(
+          pdf.split(PdfInput(src(file)), (part) {
+            final sink = TestSink();
+            sinks.add(sink);
+            return sink;
+          }, by: const PdfSplitRule.every(1)),
+          throwsA(isA<PdfCorrupted>()),
+        );
+        for (var page = 0; page < bad; page++) {
+          final doc = await opened(pdf, sinks[page].takeBytes());
+          expect(await doc.text(), contains(words[page]));
+          await doc.dispose();
+        }
+        for (final sink in sinks.skip(bad)) {
+          expect(sink.takeBytes(), isEmpty);
+        }
+      }, timeout: t(2));
+
+      test('$kind: with number 2 removed the file saves whole', () async {
+        final pdf = createPdf();
+        final sink = TestSink();
+        await edited(
+          pdf,
+          file,
+          sink,
+          (editor) => editor.removePages(const PdfPages.single(bad)),
+        );
+        final doc = await opened(pdf, sink.takeBytes());
+        expect(doc.pageCount, 2);
+        for (var page = 0; page < 2; page++) {
+          expect(
+            await doc.text(pages: PdfPages.single(page)),
+            contains(words[page]),
+          );
+        }
+        await doc.dispose();
+      }, timeout: t(2));
+
+      test('$kind: with number 1 removed the bad page is still there, so the '
+          'save fails', () async {
+        final sink = TestSink();
+        await expectLater(
+          edited(
+            createPdf(),
+            file,
+            sink,
+            (editor) => editor.removePages(const PdfPages.single(1)),
+          ),
+          throwsA(isA<PdfCorrupted>()),
+        );
+        expect(sink.takeBytes(), isEmpty);
+      }, timeout: t(2));
+    }
+
+    // A known gap, held here so that closing it turns this test over on
+    // purpose: what is left of the page parses, so it is taken for a page.
+    test('a last page cut off late enough to parse saves as a blank page, with '
+        'no error', () async {
+      final pdf = createPdf();
+      final sink = TestSink();
+      await edited(pdf, cutLastPageStillReadPdf, sink, (editor) async {});
+      final doc = await opened(pdf, sink.takeBytes());
+      expect(doc.pageCount, 3);
+      expect((await doc.text(pages: const PdfPages.single(2))).trim(), isEmpty);
+      await doc.dispose();
+    }, timeout: t(2));
+  });
+
   group('a selection from a page is one edit', () {
     /// The rotations of [editor]'s pages, in order.
     Future<List<PdfRotation>> rotations(PdfEditor editor) async => [

@@ -1661,6 +1661,52 @@ final Uint8List unreadablePagePdf = () {
   return bytes;
 }();
 
+/// [threeWordPagesPdf] with the end of its second page's object blanked: the
+/// object stands where the table says and does not parse. Deliberately left
+/// out of handwritten_fixtures_test.dart, as [brokenObjectPdf] is.
+final Uint8List unparsedPagePdf = () {
+  final bytes = Uint8List.fromList(threeWordPagesPdf);
+  final text = String.fromCharCodes(bytes);
+  final object = text.indexOf('4 0 obj');
+  final start = text.indexOf(']', text.indexOf('/MediaBox', object));
+  bytes.fillRange(start, text.indexOf('endobj', object), 0x20);
+  return bytes;
+}();
+
+/// Three pages that show `alpha`, `beta` and `gamma`, the object of the third
+/// last in the file and the file cut off inside it, after its `/Parent`
+/// reference has begun: the table and the trailer are gone with the cut, and
+/// what is left of the page does not parse. Deliberately left out of
+/// handwritten_fixtures_test.dart, as [brokenObjectPdf] is.
+final Uint8List cutLastPagePdf = _cutInLastPage('/Parent 2 ');
+
+/// [cutLastPagePdf] cut later, inside the page's `/MediaBox`: enough is left
+/// for the reader to take it for a page, one with nothing on it.
+final Uint8List cutLastPageStillReadPdf = _cutInLastPage('/MediaBox [0 0 200');
+
+/// The three-page file, cut right after the first [last] in its last object,
+/// the third page.
+Uint8List _cutInLastPage(String last) {
+  String page(int content) =>
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] '
+      '/Resources << /Font << /F1 8 0 R >> >> /Contents $content 0 R >>';
+  final whole = _offsetPdf([
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 4 0 R 9 0 R] /Count 3 >>',
+    page(5),
+    page(6),
+    for (final word in ['alpha', 'beta', 'gamma'])
+      _streamBody('', 'BT /F1 12 Tf 20 100 Td ($word) Tj ET'),
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    page(7),
+  ]);
+  final text = String.fromCharCodes(whole);
+  return whole.sublist(
+    0,
+    text.indexOf(last, text.indexOf('9 0 obj')) + last.length,
+  );
+}
+
 Uint8List _brokenObjectPdf() {
   final b = StringBuffer('%PDF-1.7\n');
   final objects = <String>[
