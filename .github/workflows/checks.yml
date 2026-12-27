@@ -8,11 +8,10 @@ name: Checks
 
 on:
   # labeled: a test label (test-base, test-pairwise, test-all) adds its row
-  # classes; edited: a title or body change takes no class, so no row
-  # runs.
+  # classes. An edit of the title or body starts pull-request.yml alone.
   pull_request:
     branches: [prod, dev]
-    types: [opened, synchronize, reopened, labeled, edited]
+    types: [opened, synchronize, reopened, labeled]
   # The one run that saves caches: a pull request can only read the archives of
   # its base and of the default branch, so they are written from dev.
   push:
@@ -27,11 +26,11 @@ on:
 
 permissions: {}
 
-# A label that is not a test label, and an edit, change no row class, so their
-# run takes its own group (the run id): it neither cancels the run in progress
-# nor is replaced by a push. A push to dev is never cancelled: it writes caches.
+# A label that is not a test label changes no row class, so its run takes its
+# own group (the run id): it neither cancels the run in progress nor is
+# replaced by a push. A push to dev is never cancelled: it writes caches.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.action == 'edited' || (github.event.action == 'labeled' && !startsWith(github.event.label.name, 'test-'))))) && format('-{0}', github.run_id) || '' }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && !startsWith(github.event.label.name, 'test-'))) && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -53,7 +52,7 @@ jobs:
         with:
           persist-credentials: false
       - id: decide
-        uses: whuppi/ci/actions/plan@v15.0.2
+        uses: whuppi/ci/actions/plan@v16.0.0
         with:
           event: ${{ github.event_name }}
           action: ${{ github.event.action }}
@@ -76,13 +75,12 @@ jobs:
           # support:end unread
 
   # The static jobs: they run on every event, boot nothing and need no plan.
-  # The reusable pr-checks of whuppi/ci skips the jobs that read a pull request
-  # on a push and on a schedule.
+  # The jobs that read the pull request itself are pull-request.yml's.
   pull-request-checks:
     name: "static: Pull request checks"
     permissions:
       contents: read  # the reusable jobs only check out and lint
-    uses: whuppi/ci/.github/workflows/pr-checks.yml@v15.0.2
+    uses: whuppi/ci/.github/workflows/pr-checks.yml@v16.0.0
 
   pins:
     name: "static: Pin availability"
@@ -125,7 +123,7 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - name: Run the row
-        uses: whuppi/ci/actions/row@v15.0.2
+        uses: whuppi/ci/actions/row@v16.0.0
         with:
           row: ${{ toJSON(matrix) }}
           # Only a push to dev writes caches: a pull request reads the archives of its
@@ -222,7 +220,7 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - name: Run the row
-        uses: whuppi/ci/actions/row@v15.0.2
+        uses: whuppi/ci/actions/row@v16.0.0
         with:
           row: ${{ toJSON(matrix) }}
           # Only a push to dev writes caches: a pull request reads the archives of its
@@ -278,7 +276,7 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - name: Run the row
-        uses: whuppi/ci/actions/row@v15.0.2
+        uses: whuppi/ci/actions/row@v16.0.0
         with:
           row: ${{ toJSON(matrix) }}
           # Only a push to dev writes caches: a pull request reads the archives of its
@@ -341,7 +339,7 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - name: Run the row
-        uses: whuppi/ci/actions/row@v15.0.2
+        uses: whuppi/ci/actions/row@v16.0.0
         with:
           row: ${{ toJSON(matrix) }}
           # Only a push to dev writes caches: a pull request reads the archives of its
@@ -371,7 +369,7 @@ jobs:
 # support:end rows
 
   gate:
-    name: "gate: Checks"
+    name: "gate: Checks${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
     # support:begin gate-needs
     needs: [pins, plan, pull-request-checks, rows-base, rows-base-packages-write-on-forks, rows-pairwise-packages-write-on-forks, rows-portability-packages-write-on-forks]
     # support:end gate-needs
@@ -385,7 +383,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Judge the needed jobs
-        uses: whuppi/ci/actions/gate@v15.0.2
+        uses: whuppi/ci/actions/gate@v16.0.0
         with:
           needs: ${{ toJSON(needs) }}
           jobs: ${{ needs.plan.outputs.jobs }}
