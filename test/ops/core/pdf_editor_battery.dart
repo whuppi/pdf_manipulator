@@ -31,10 +31,6 @@ import '../../harness/timeouts.dart';
 
 void registerEditorTests(Pdf Function() createPdf) {
   group('a page that cannot be read', () {
-    /// Whether [sink] holds no finished file.
-    Matcher noFinishedFile() => isNot(contains('%%EOF'));
-    String written(TestSink sink) => String.fromCharCodes(sink.takeBytes());
-
     Future<int> pagesOf(Pdf pdf, Uint8List file) async {
       final doc = await pdf.open(PdfInput(src(file)));
       addTearDown(doc.dispose);
@@ -70,7 +66,7 @@ void registerEditorTests(Pdf Function() createPdf) {
           write(createPdf(), unreadablePagePdf, sink),
           throwsA(isA<PdfCorrupted>()),
         );
-        expect(written(sink), noFinishedFile());
+        expect(sink.takeBytes(), isEmpty);
       }, timeout: t(2));
 
       test('$name keeps every page of a sound file', () async {
@@ -95,7 +91,7 @@ void registerEditorTests(Pdf Function() createPdf) {
         throwsA(isA<PdfCorrupted>()),
       );
       for (final sink in sinks) {
-        expect(written(sink), noFinishedFile());
+        expect(sink.takeBytes(), isEmpty);
       }
     }, timeout: t(2));
 
