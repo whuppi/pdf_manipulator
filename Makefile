@@ -636,7 +636,10 @@ WEB_MODES_newest := opfs jspi atomics asyncify
 WEB_MODES_floor_chrome := atomics asyncify
 WEB_MODES_floor_firefox := opfs atomics asyncify
 WEB_MODES_floor_iphone-safari := opfs atomics asyncify
-WEB_MODES ?= $(if $(filter floor,$(VERSION)),$(WEB_MODES_floor_$(BROWSER)),$(WEB_MODES_newest))
+# The runners' newest iPhone simulator is iOS 26, whose Safari has no JSPI; the
+# desktop Safari 27 row runs jspi.
+WEB_MODES_newest_iphone-safari := opfs atomics asyncify
+WEB_MODES ?= $(if $(filter floor,$(VERSION)),$(WEB_MODES_floor_$(BROWSER)),$(or $(WEB_MODES_newest_$(BROWSER)),$(WEB_MODES_newest)))
 # The `-coi` platforms of Firefox, Safari and the iPhone run tool/coi_*.sh (on
 # PATH, with whuppi/ci's phone_browser.sh), and FIREFOX_EXECUTABLE would override
 # that program: it names the Firefox the wrapper starts instead.

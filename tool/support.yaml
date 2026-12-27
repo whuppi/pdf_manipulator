@@ -424,7 +424,7 @@ worlds:
                 chrome: {}
                 firefox: {}
                 safari: {}
-                iphone-safari: { ios-simulator-runtime: "27.2", ios-simulator-model: iPhone 16 }
+                iphone-safari: { ios-simulator-runtime: newest, ios-simulator-model: iPhone 16 }
           floor:
             title: "{floor}"
             keys:
