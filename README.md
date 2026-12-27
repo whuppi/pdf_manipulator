@@ -94,25 +94,29 @@ Nothing to do. On iOS, Android, macOS, Windows, and Linux, the build hook downlo
 
 ### Web
 
-The web can't download native assets by itself, so you run setup once. It fetches the prebuilt WASM engine. After any `pub upgrade`, run it again: the asset is tied to the package version.
+One command, once:
 
 ```sh
 dart run pdf_manipulator:setup
 ```
 
-- Run it from any folder of your app: the files land in `web/pdf_manipulator/`, replaced together, so a run that fails leaves the working set as it was.
-- If a run is stopped while it swaps the files in, run it again.
-- With the default engine it needs no Rust: `dart run` first fetches the engine of your own machine, then setup fetches the web files.
-- With `keep`, `build` or a failed download it compiles, which needs Rust ([When a build needs Rust](#when-a-build-needs-rust)).
-- In CI, `--check` fails when the installed files are not what this version and your pubspec would install, without writing anything.
+It fetches the prebuilt WASM engine, because the web can't download native assets by itself. **After any `pub upgrade`, run it again:** the asset is tied to the package version.
 
-Setup also writes `pdf_manipulator_setup.json`. Keep it with the other files: when it names another version than your app runs, or is missing, the page refuses to run the engine, and the first operation throws `PdfUnsupported` naming the command.
+**Keep `pdf_manipulator_setup.json` with the other files.** Setup writes it too. When it names another version than your app runs, or is missing, the page refuses to run the engine, and the first operation throws `PdfUnsupported` naming the command.
 
 An app with no `web/` folder is refused (`flutter create --platforms web .` makes one).
 
+The rest is good to know:
+
+- Run it from any folder of your app. The files land in `web/pdf_manipulator/`, replaced together, so a run that fails leaves the working set as it was.
+- A run that was stopped while it swapped the files in? Run it again.
+- With the default engine, setup needs no Rust: `dart run` first fetches the engine of your own machine, then setup fetches the web files.
+- With `keep`, `build` or a failed download it compiles, and that needs Rust ([When a build needs Rust](#when-a-build-needs-rust)).
+- In CI, `--check` fails when the installed files are not what this version and your pubspec would install. It writes nothing.
+
 If that first fetch fails (a proxy or a filter in the way), run `flutter pub run pdf_manipulator:setup` instead: it runs no build hook and fetches the web files alone.
 
-Pin the version, too, so a `pub upgrade` can't raise it without you noticing and leave that fetched asset stale:
+Pin the version too. Then no `pub upgrade` can raise it without you noticing and leave that fetched asset stale:
 
 ```yaml
 # exact version
@@ -333,7 +337,7 @@ A `DataSource` (`MemorySource`, `FileSource`, `BlobSource`, or your own) is wher
 
 **Passwords** go with the input: `PdfInput(source, password: 'secret')` or `PdfFile(file, password: 'secret')`. A PDF can have a user password and an owner password; either one opens it, so the input takes one.
 
-The permission flags of a PDF (print, copy, change) are requests to viewer apps: this library reads and changes any PDF it can open.
+The permission flags of a PDF (print, copy, change) are requests to viewer apps, not locks: this library reads and changes any PDF it can open.
 
 **Closing:** whoever opened it closes it.
 
@@ -436,9 +440,11 @@ A page's text extraction holds up to 8 MiB of fonts of 128 KiB or more, and a do
 
 A file past the engine's limits is refused with `PdfUnsupported` ([When something goes wrong](#when-something-goes-wrong)), and `extractImages` leaves out an image it cannot decode.
 
-A browser file (`BlobSource`) that changes on disk while a job reads it fails that job with an I/O error. A native file is not watched: a file that got shorter fails the job, but bytes rewritten in place are read as they are, so don't change a file while a job reads it.
+**Don't change a file while a job reads it.** A browser file (`BlobSource`) that changes on disk while a job reads it fails that job with an I/O error. A native file is not watched: a file that got shorter fails the job, but bytes rewritten in place are read as they are.
 
-What a source, a sink or a sink factory throws reaches you as a `PdfIoFailed` with it as the `cause`. From inside them, don't call a document of the same `Pdf`: such a call can wait for the operation that is waiting for it, so the library throws a `StateError` where it sees one.
+**From inside a source, a sink or a sink factory, don't call a document of the same `Pdf`.** Such a call can wait for the operation that is waiting for it, so the library throws a `StateError` where it sees one.
+
+What a source, a sink or a sink factory throws itself reaches you as a `PdfIoFailed` with it as the `cause`.
 
 ---
 
@@ -481,7 +487,7 @@ Highlights below; every method and full signature lives in the [API reference](h
 
 ### Read a document
 
-`pdf.read` opens the document, hands it to your function, and closes it afterwards, also after an error or a cancel:
+`pdf.read` opens the document, hands it to your function, and closes it afterwards, also after an error or a cancel. Here it prints the text and the form fields, makes a small PNG of every page, then looks for the rent:
 
 ```dart
 final hits = await pdf.read(input, (doc) async {
@@ -528,9 +534,11 @@ What you can read:
 
 `render` writes PNG files by default, or raw RGBA rows with `format: const PdfRenderFormat.rgba()`. The function you pass gets a `PdfRenderTarget` (page and size), and `render` returns each page with its `substitutedFonts`.
 
-In Markdown and HTML, what a page prints comes out as text, not as markup. Markdown footnote definitions are the exception: they are not escaped, so treat the Markdown of a file you don't trust as untrusted. A file that marks an object free reads it as null, even if its bytes are still there.
+**Treat the Markdown of a file you don't trust as untrusted.** In Markdown and HTML, what a page prints comes out as text, not as markup, with one exception: Markdown footnote definitions are not escaped.
 
-Pages are a `PdfPages`: `.all()`, `.single(3)`, `.range(0, 10)` (pages 0 to 9, like `List.sublist`), `.from(5)`, `.list([1, 4, 7])`. A list that is empty, negative or names a page twice throws `ArgumentError` when you build it.
+A file that marks an object free reads it as null, even if its bytes are still there.
+
+Which pages? A `PdfPages` says so: `.all()`, `.single(3)`, `.range(0, 10)` (pages 0 to 9, like `List.sublist`), `.from(5)`, `.list([1, 4, 7])`. A list that is empty, negative or names a page twice throws `ArgumentError` when you build it.
 
 ### Edit a document
 
@@ -572,7 +580,10 @@ What you can edit:
 | Document | `setMetadata`, `convertToPdfA` |
 | Read back ¹ | `pageCount`, `version`, `isModified`, `metadata`, `pageInfo` |
 
-¹ On the editor of `rewrite` and `edit` only. Every other edit also works as one call: `pdf.editOnce(input, output).rotatePages(by: .r90)`.
+¹ On the editor of `rewrite` and `edit` only. Every other edit also works as one call. Two that the application pack needs:
+
+- the scan that came out sideways gets a quarter turn: `pdf.editOnce(input, output).rotatePages(by: .r90)`
+- the long bank statement is cut down to the one page the portal asked for: `pdf.editOnce(input, output).keepPages(PdfPages.single(3))`
 
 An edit that takes pages checks all of them before it changes one: a page the document does not have fails with `PdfPageOutOfRange`, and the document stays as it was. A page that the other document of `appendPages` does not have fails with `PdfEngineFailed`.
 
@@ -593,7 +604,7 @@ An edit that takes pages checks all of them before it changes one: a page the do
 
 #### Form fields
 
-A form field is edited through `editor.field(name)`:
+A form gets filled one field at a time. Each field is edited through `editor.field(name)`:
 
 ```dart
 await editor.field('name').setValue(const PdfFormFieldValue.text('Ada'));
@@ -613,7 +624,7 @@ A choice that is not an option of the field throws `PdfEngineFailed` and changes
 
 #### Save options
 
-Passed as `save:` to `rewrite`, `editOnce`, `resave`, `merge` or `editor.save`:
+How the result is written is a choice too: write the file again, or append to it. Passed as `save:` to `rewrite`, `editOnce`, `resave`, `merge` or `editor.save`:
 
 - `PdfSave.full()` — default; writes the file again, deflates the streams at the best level and drops unused objects. Its other settings:
   - `deflate` (`PdfDeflate.none`, `.fast`, `.balanced`, `.best`), `garbageCollect`, `useObjectStreams`
@@ -626,7 +637,7 @@ Passed as `save:` to `rewrite`, `editOnce`, `resave`, `merge` or `editor.save`:
 
 #### Redaction
 
-Redaction removes the content, it doesn't just hide it. `redact` does it in one step; `markRedaction` queues marks and `applyRedactions` removes them all at once:
+Redaction removes the content; it does not only hide it. `redact` does it in one step; `markRedaction` queues marks and `applyRedactions` removes them all at once:
 
 ```dart
 // the account number: removed, not only hidden
@@ -644,13 +655,9 @@ print(
 );
 ```
 
-A black box is drawn over each region by default: `overlay: PdfRedactionOverlay.fill(PdfColor.red)` for another colour, `PdfRedactionOverlay.none()` for no box.
-
-The pixels of an image under a region are filled with the overlay's colour, or black with `.none()`, and an image wholly under a region is removed.
-
 A redaction removes what the page holds under the region: text, images, drawings, annotations, viewports, and form fields with their values. A page the engine can't read well enough to tell what is there throws `PdfUnsupported`, and nothing is redacted.
 
-What stays:
+**A redaction works on the page, under the region. The rest of the file can still repeat what you removed.** What stays:
 
 - Bookmark titles, the document's metadata and its attached files are not on the page, so they stay even when they repeat a removed word.
 - `sanitize({.metadata, .attachments})` removes the metadata and attached files, and no call removes bookmarks.
@@ -665,6 +672,10 @@ Not read:
 - layer names, page labels, the titles of article threads
 - the metadata of document parts, the colour names of preseparated pages
 - the same word on another page
+
+And the box itself? A black one is drawn over each region by default: `overlay: PdfRedactionOverlay.fill(PdfColor.red)` for another colour, `PdfRedactionOverlay.none()` for no box.
+
+The pixels of an image under a region are filled with the overlay's colour, or black with `.none()`, and an image wholly under a region is removed.
 
 ### Build from scratch
 
@@ -701,6 +712,8 @@ await pdf.buildTo(output, (builder) async {
 ```
 
 Need the builder open longer? `pdf.build()` gives it to you; `save(output)` and `dispose()` it yourself.
+
+What the builder gives you:
 
 - **Pages:** `addPage()` (A4), `addPage(PdfPageSize.letter())`, `addPage(PdfPageSize.points(400, 300))`, and `addImagePage` for a page that is one picture, at the picture's size unless you name one.
   - Photos to a PDF in one call, such as phone photos of receipts: `pdf.imagesToPdf([a, b], output)`.
@@ -761,6 +774,8 @@ await pdf.convertFromOffice(docx, output, format: .docx);
 // page count, version, metadata, encryption
 final info = await pdf.info(input);
 ```
+
+The promises and the refusals:
 
 - `compress` never makes a file larger: if the result is not smaller, the output gets the input's bytes as they are.
   - The image presets are `PdfImagePolicy.screen`, `.ebook`, `.print` and `.lossless` (the default).
@@ -889,18 +904,22 @@ Every call, one line each, grouped like the sections above. In the table:
 
 PDF/A is for the copy that must be kept for years. Two jobs here: `convertToPdfA` makes a file PDF/A, and `validatePdfA` checks one.
 
-`convertToPdfA` embeds a substitute for Helvetica, Times and Courier (and for Arial, Times New Roman and Courier New) when the PDF names them without embedding them. The substitute is the face you give in `PdfConfig.fonts`, else the bundled one, which `render` brings.
+**`convertToPdfA` either claims its file or changes nothing.** When it changes nothing, it throws `PdfAConversionRefused`, which lists what it could not fix. It fixes only what keeps the content as it is.
+
+What it does to the file:
+
+- It adds the metadata, the output intent and the file identifier, and removes what PDF/A forbids.
+- It returns a `PdfAConversionReport`: the level the file now claims and each fix, with the clauses of ISO 19005 it cleared.
+
+Save with `PdfSave.full()`, the default.
+
+Fonts take the most words. `convertToPdfA` embeds a substitute for Helvetica, Times and Courier (and for Arial, Times New Roman and Courier New) when the PDF names them without embedding them. The substitute is the face you give in `PdfConfig.fonts`, else the bundled one, which `render` brings.
 
 Some weights and widths of those families are not among the bundled faces (Helvetica-Narrow, Arial-Black).
 
 For one whose widths the file states, and whose descriptor does not mark it symbolic or script, it embeds the nearest face with each glyph scaled sideways to those widths, so no line moves. It names that face in the report's `fontSubstitutions`.
 
-- A font of any other family, ZapfDingbats aside, throws `PdfFontMissing`.
-- It adds the metadata, the output intent and the file identifier, and removes what PDF/A forbids.
-- It returns a `PdfAConversionReport`: the level the file now claims and each fix, with the clauses of ISO 19005 it cleared.
-- It either claims its file or changes nothing and throws `PdfAConversionRefused`, which lists what it could not fix.
-- It fixes only what keeps the content as it is.
-- Save with `PdfSave.full()`, the default.
+A font of any other family, ZapfDingbats aside, throws `PdfFontMissing`.
 
 These make it throw:
 
@@ -963,27 +982,33 @@ final pdf = Pdf(
 );
 ```
 
-List an emoji font next to it the same way. The fallbacks are tried in the order listed: the first whose character map covers the text draws it, so one file for each language and one for emoji work as well as a combined file.
+List an emoji font next to it the same way. The rest is what to expect from it.
 
-The fonts belong to the instance and reach every platform alike. The machine's own fonts are never read.
+**No fallback that covers the text?** `setValue` still succeeds: the value is stored correctly and readers with their own fonts display it. A flatten has to draw it, so `flattenForms` and `flattenAnnotations` throw `PdfFontMissing`.
 
-The fonts stay in memory from the first call until `dispose()`, which keeps one background worker for the instance — that is what makes every later fill fast. A worker that needed a lot of memory for one call is ended after it, and the next call sends the fonts to another.
+**Order.** The fallbacks are tried in the order listed: the first whose character map covers the text draws it, so one file for each language and one for emoji work as well as a combined file.
+
+**Reach.** The fonts belong to the instance and reach every platform alike. The machine's own fonts are never read.
+
+**Memory.** The fonts stay in memory from the first call until `dispose()`, which keeps one background worker for the instance — that is what makes every later fill fast. A worker that needed a lot of memory for one call is ended after it, and the next call sends the fonts to another.
 
 Each background worker holds its own copy, so when one language is enough, prefer the single-language file over the combined one.
 
-The same fallbacks draw the text a builder or an office import writes: paragraphs, tables, headers and footers, watermarks, free text and the text of form fields. A paragraph wraps by the width of each character in the face that draws it.
+**File size.** A form field a user can edit embeds the whole fallback once, so a character typed later has a glyph. With a CJK fallback that adds about 4.5 MB to the file, however many fields use it.
+
+**Not only forms.** The same fallbacks draw the text a builder or an office import writes: paragraphs, tables, headers and footers, watermarks, free text and the text of form fields. A paragraph wraps by the width of each character in the face that draws it.
 
 With the default engine and standard fonts, Greek, Cyrillic and Latin Extended need no fallback, since the bundled sans covers them; a build without `render`, or `PdfStandardFonts.none()`, has no bundled sans.
 
-A character no face covers makes the call or the save throw `PdfFontMissing`, naming the font and the characters; a script that needs shaping (Arabic, Hebrew, the Indic scripts, Thai) throws `PdfUnsupported`, as the builder does not shape, and so does an emoji joined with U+200D, such as a family.
+**What throws.** A character no face covers makes the call or the save throw `PdfFontMissing`, naming the font and the characters.
 
-`PdfFonts.families` gives a face to a font by the name a document calls it, for a font the document names without embedding it: `PdfFonts(families: {'Arial': PdfFontFamily(regular: PdfFont(source))})`.
+A script that needs shaping (Arabic, Hebrew, the Indic scripts, Thai) throws `PdfUnsupported`, as the builder does not shape, and so does an emoji joined with U+200D, such as a family.
 
-`PdfFonts.standard` is where Helvetica, Times and Courier come from: `PdfStandardFonts.bundled()` (the default), `.none()` or `.custom(sans: ..., serif: ..., mono: ...)`. A font that forbids embedding makes `flattenForms`, `flattenAnnotations` and `convertToPdfA` throw `PdfFontNotEmbeddable`.
+A font that forbids embedding makes `flattenForms`, `flattenAnnotations` and `convertToPdfA` throw `PdfFontNotEmbeddable`.
 
-A form field a user can edit embeds the whole fallback once, so a character typed later has a glyph. With a CJK fallback that adds about 4.5 MB to the file, however many fields use it.
+**Two more settings.** `PdfFonts.families` gives a face to a font by the name a document calls it, for a font the document names without embedding it: `PdfFonts(families: {'Arial': PdfFontFamily(regular: PdfFont(source))})`.
 
-Without a fallback that covers the text, `setValue` still succeeds: the value is stored correctly and readers with their own fonts display it. A flatten has to draw it, so `flattenForms` and `flattenAnnotations` throw `PdfFontMissing`.
+`PdfFonts.standard` is where Helvetica, Times and Courier come from: `PdfStandardFonts.bundled()` (the default), `.none()` or `.custom(sans: ..., serif: ..., mono: ...)`.
 
 ---
 
@@ -1057,7 +1082,7 @@ The top row is the default; the bottom row is the smallest — core + `size`, ab
 
 ### When a build needs Rust
 
-Every build from source needs Rust 1.93 or newer, and a git dependency on a ref with no pinned hash builds from source. A default build of a release downloads its engine, checked against its pinned hash, and needs no Rust:
+A default build of a release needs no Rust: it downloads its engine, checked against its pinned hash. Every build from source needs Rust 1.93 or newer, and a git dependency on a ref with no pinned hash builds from source. Find your build:
 
 | Your build | Needs Rust |
 |---|---|
@@ -1083,24 +1108,28 @@ hooks:
       keep: auto
 ```
 
-The scan matches a method's name as a word, so a common name such as `text` keeps `extract` when any file of an app that imports this package uses that word. Matching by word costs size only: it never drops a feature.
+How the scan works: once any `.dart` file of your app's `lib/` or `bin/` (or of a `scan-dirs` folder) imports this package, it reads every `.dart` file in them, and keeps what a call may need for some files.
 
-Once any `.dart` file of your app's `lib/` or `bin/` (or of a `scan-dirs` folder) imports this package, it reads every `.dart` file in them, and keeps what a call may need for some files.
+It matches a method's name as a word, so a common name such as `text` keeps `extract` when any file of an app that imports this package uses that word. Matching by word costs size only: it never drops a feature.
 
-Keeping source somewhere else? Point it there — paths are relative to your app, and they add to `lib/` and `bin/` rather than replacing them:
+Keeping source somewhere else? Point the scan there — paths are relative to your app, and they add to `lib/` and `bin/` rather than replacing them:
 
 ```yaml
       keep: auto
       scan-dirs: [tools, packages/shared/lib]
 ```
 
-In a [pub workspace](https://dart.dev/tools/pub/workspaces) the scan cannot tell which member is being built, so `keep: auto` keeps the full engine unless `scan-dirs` names your code. Name every member that calls this package, as paths relative to the workspace `pubspec.yaml`: what only a member you leave out calls is trimmed away.
+Where the scan cannot see:
 
-No scan can see a call made *inside* a package you depend on. If that's your case, name those capabilities yourself with the manual form below — `keep:` takes one value, so it is `auto` or an explicit set, not both.
+**A pub workspace.** In a [pub workspace](https://dart.dev/tools/pub/workspaces) the scan cannot tell which member is being built, so `keep: auto` keeps the full engine unless `scan-dirs` names your code.
 
-The same goes for an app that imports this package only through another package that re-exports it: the scan sees no import and keeps nothing.
+Name every member that calls this package, as paths relative to the workspace `pubspec.yaml`: what only a member you leave out calls is trimmed away.
 
-The text you draw is data, not a call, so no scan can know it. Without `render` the engine has no bundled faces, so Greek, Cyrillic and the other characters the bundled sans covers throw `PdfFontMissing` in a page you build, a watermark or a flattened form value.
+**A call inside a dependency.** No scan can see a call made *inside* a package you depend on. If that's your case, name those capabilities yourself with the manual form below — `keep:` takes one value, so it is `auto` or an explicit set, not both.
+
+**A re-export.** The same goes for an app that imports this package only through another package that re-exports it: the scan sees no import and keeps nothing.
+
+**The text you draw.** It is data, not a call, so no scan can know it. Without `render` the engine has no bundled faces, so Greek, Cyrillic and the other characters the bundled sans covers throw `PdfFontMissing` in a page you build, a watermark or a flattened form value.
 
 Keep `render`, or give a face that has them in `PdfConfig.fonts`, as one of its `fallbacks`.
 
@@ -1147,9 +1176,13 @@ How do you know what to keep? Each capability covers a small set of methods. Cor
 
 Dependencies are handled for you: `keep: [office]` switches on `extract` as well. Costs are measured one capability at a time, and capabilities share some code — so a combination can total a little less than the sum of its rows.
 
-The bundled faces (twelve Liberation faces and one for ZapfDingbats, whose marks fill check boxes) come with `render`: it draws a font the PDF names without embedding with them, unless `PdfConfig.fonts` names a face for it, and `convertToPdfA` embeds them when `pdfa` is kept too.
+One more thing comes with `render`: the bundled faces (twelve Liberation faces and one for ZapfDingbats, whose marks fill check boxes).
 
-With `pdfa` alone it embeds the faces you give in `PdfConfig.fonts`.
+| You keep | What happens to a font the PDF names without embedding |
+|---|---|
+| `render` | it is drawn with the bundled faces, unless `PdfConfig.fonts` names a face for it |
+| `render` and `pdfa` | `convertToPdfA` embeds the bundled faces too |
+| `pdfa` alone | `convertToPdfA` embeds the faces you give in `PdfConfig.fonts` |
 
 On the web they are files in `fonts/` beside the worker, fetched when a render first needs one. A face that has not arrived within 30 seconds fails that operation with `PdfIoFailed` while the download goes on, so a retry finds it; a service worker that precaches `fonts/` avoids the wait.
 
@@ -1271,11 +1304,13 @@ Every cell, its verdict and its command: [docs/SUPPORT.md](https://github.com/wh
 
 A browser older than its OPFS row (Chrome 92 to 101, for one) runs the engine only when the page has the COOP and COEP headers or ships the Asyncify engine.
 
-`cancel()` on a page without the COOP and COEP headers reaches the worker through a blob URL the page revokes, and the worker asks for it with a new `#fragment` each time, since Safari answers a repeated URL after the revoke.
+**Below Safari 27 and without the COOP and COEP headers, a worker that runs jobs without a break grows by about 9 MB an hour.**
+
+The cause is how a cancel travels. On a page without those headers, `cancel()` reaches the worker through a blob URL the page revokes, and the worker asks for it with a new `#fragment` each time, since Safari answers a repeated URL after the revoke.
 
 Measured on Safari 27.3; the 15.4 floor has not been run, and relies on the File API rule that a blob URL is looked up without its fragment.
 
-Safari keeps about 240 bytes for each such URL, so below Safari 27 and without the headers, a worker that runs jobs without a break grows by about 9 MB an hour.
+Safari keeps about 240 bytes for each such URL, and that is where the 9 MB an hour comes from.
 
 #### Content security policy
 
