@@ -94,7 +94,7 @@ Nothing to do. On iOS, Android, macOS, Windows, and Linux, the build hook downlo
 
 ### Web
 
-Web can't auto-download native assets, so run setup once. It fetches the prebuilt WASM engine. Run it again after any `pub upgrade`, because the asset is tied to the package version:
+The web can't download native assets by itself, so you run setup once. It fetches the prebuilt WASM engine. After any `pub upgrade`, run it again: the asset is tied to the package version.
 
 ```sh
 dart run pdf_manipulator:setup
@@ -200,7 +200,12 @@ await pdf.dispose();
 
 A `MemorySource` is the bytes; `PdfInput` says "open these bytes as a PDF" (and carries the password, when there is one).
 
-On the web, `Pdf()` downloads nothing: the engine arrives at the first operation. To have it ready before that, call `await pdf.ensureInitialized()` at start-up. On mobile and desktop the engine is in your app, and `Pdf()` starts its thread at once.
+When is the engine ready?
+
+| Your app runs | The engine |
+|:---|:---|
+| on the web | arrives at the first operation: `Pdf()` downloads nothing. To have it ready before that, call `await pdf.ensureInitialized()` at start-up |
+| on mobile and desktop | is in your app, and `Pdf()` starts its thread at once |
 
 `merge` opens every input and holds all of them until the merged file is written: with files, that is one open file for each, and up to 1 MiB of read buffer for each. macOS and iOS allow 256 open files by default, so merge hundreds of files in batches.
 
@@ -330,7 +335,13 @@ A `DataSource` (`MemorySource`, `FileSource`, `BlobSource`, or your own) is wher
 
 The permission flags of a PDF (print, copy, change) are requests to viewer apps: this library reads and changes any PDF it can open.
 
-**Closing:** you close what you opened, like a `FileSink` or a `FileSource`. The library closes what it opened: the file of a `PdfFile`, and each sink your function returns to `split`, `render` or `extractImages`, also after an error or a cancel. Memory sources and sinks need no close.
+**Closing:** whoever opened it closes it.
+
+| Opened by | Closed by |
+|:---|:---|
+| you, like a `FileSink` or a `FileSource` | you |
+| the library: the file of a `PdfFile`, and each sink your function returns to `split`, `render` or `extractImages` | the library, also after an error or a cancel |
+| memory sources and sinks | nobody: they need no close |
 
 <details>
 <summary><b>🧩 what are sources & sinks, really? (+ rolling your own)</b></summary>
@@ -513,9 +524,9 @@ What you can read:
 - With `regex: true`, the query is in the syntax of Rust's `regex` crate (no look-around, no back-reference), and an expression that does not parse throws a `FormatException`.
 - Each hit's `bounds` and `rects` (one rectangle for each line of the match) are in the page's own space, before `/Rotate` turns it, so you can pass `rects` to `redact`.
 
-`render` writes PNG files by default, or raw RGBA rows with `format: const PdfRenderFormat.rgba()`. The function you pass gets a `PdfRenderTarget` (page and size), and `render` returns each page with its `substitutedFonts`.
+**A render can succeed with text left out.** Text in a font that has no face (`isMissing`) is not painted, and the render still succeeds, so check it.
 
-Text in a font that has no face (`isMissing`) is not painted, and the render still succeeds, so check it.
+`render` writes PNG files by default, or raw RGBA rows with `format: const PdfRenderFormat.rgba()`. The function you pass gets a `PdfRenderTarget` (page and size), and `render` returns each page with its `substitutedFonts`.
 
 In Markdown and HTML, what a page prints comes out as text, not as markup. Markdown footnote definitions are the exception: they are not escaped, so treat the Markdown of a file you don't trust as untrusted. A file that marks an object free reads it as null, even if its bytes are still there.
 
@@ -1009,7 +1020,12 @@ A file that asks for more than the engine takes throws `PdfUnsupported` with a m
 - an xref table section of more than 1,000,000 entries in a file the engine cannot rebuild
 - more than 100,000 images on a page for `pageImages`, `setImageBounds`, `reduceImages` and `extractImages`
 
-You can also `catch (e)` once and `switch` over the `PdfError`. A later release may add a subtype. A `switch` expression stops compiling until it has a default; a `switch` statement keeps compiling and skips a subtype it does not name, so give it a `default` that rethrows or reports.
+You can also `catch (e)` once and `switch` over the `PdfError`. A later release may add a subtype, and then:
+
+| Your `switch` is | What happens |
+|:---|:---|
+| an expression | it stops compiling until it has a default |
+| a statement | it keeps compiling and skips a subtype it does not name, so give it a `default` that rethrows or reports |
 
 `PdfCancelled` is part of the same hierarchy (the one [Stop a job](#stop-a-job) throws).
 
@@ -1037,7 +1053,7 @@ Two settings decide the size — **`keep`** (which capabilities go in) and **`bu
 
 The top row is the default; the bottom row is the smallest — core + `size`, about three quarters off. `keep` does most of the work (full → core is about 67% of the native library gone); `build: size` takes off about 30% more.
 
-`size` trades a little runtime speed for the bytes: the cost lands on rendering and image work, and is negligible for parse, edit, and metadata.
+`size` pays for its bytes with a little runtime speed: rendering and image work carry the cost, and for parse, edit, and metadata it is negligible.
 
 ### When a build needs Rust
 
@@ -1211,7 +1227,7 @@ The makers support these systems:
 
 We did not run a Flutter app on arm64 below glibc 2.34.
 
-Minimum Flutter and Dart: **Flutter 3.38, Dart 3.10**. The package's build hooks need Dart 3.10, so no older release can build it. Use Flutter 3.38.1 or newer: 3.38.0 ships a beta of Dart 3.10, which the package does not accept.
+**Use Flutter 3.38.1 or newer.** Minimum Flutter and Dart: **Flutter 3.38, Dart 3.10**. The package's build hooks need Dart 3.10, so no older release can build it, and Flutter 3.38.0 ships a beta of Dart 3.10, which the package does not accept.
 
 CI analyzes the package's shipped code on that release with every dependency at the lowest version `pubspec.yaml` allows, and runs the build-hook tests there with the runtime dependencies at theirs.
 
