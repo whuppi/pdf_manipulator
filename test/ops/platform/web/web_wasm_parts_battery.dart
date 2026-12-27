@@ -23,6 +23,12 @@ import '../../../harness/timeouts.dart';
 
 const _manifestPath = 'web_assets/pdf_manipulator_engine_manifest.json';
 
+const _resourcePolicy = 'Cross-Origin-Resource-Policy: cross-origin';
+
+/// How long a raw worker's boot may stay without an answer before the test
+/// says which stage it reached.
+const _workerBootLimit = Duration(seconds: 60);
+
 /// The module [mode] runs, and the file names of its parts that
 /// `web_assets/` holds.
 String _moduleOf(PdfIoMode mode) => mode == PdfIoMode.asyncify
@@ -338,6 +344,10 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
             corrupt: fault == 'corrupt' ? [part] : const [],
             truncate: fault == 'truncate' ? [part] : const [],
           );
+          addTearDown(() async {
+            await server.settle();
+            printOnFailure('server requests: ${server.requests}');
+          });
           final outcome = await _bootWorker(server.workerUrl, module, mode);
           expect(outcome.type, 'error');
           expect(outcome.message, contains('$module.0.wasm'));
@@ -465,6 +475,54 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
       );
     }
 
+    // A page with COOP and COEP loads a worker of another origin only as that
+    // host allows, so the error says which header it takes. The page's own
+    // word is set here: the runners' pages are not all isolated.
+    for (final isolated in [true, false]) {
+      test(
+        'a worker of another origin that does not load on '
+        '${isolated ? 'an isolated page names' : 'a page that is not isolated '
+                  'does not name'} the header its host must send',
+        () async {
+          _sayIsolated(isolated);
+          await server.begin(['web_assets/executor_worker.js']);
+          await expectLater(
+            pdfOn().open(PdfInput(src(minimalPdf))),
+            throwsA(
+              isA<PdfError>().having(
+                (e) => e.message,
+                'message',
+                isolated
+                    ? contains(_resourcePolicy)
+                    : isNot(contains(_resourcePolicy)),
+              ),
+            ),
+          );
+        },
+        timeout: t(12),
+      );
+    }
+
+    // A browser that asks for the header (Firefox before 120, on an isolated
+    // page) refuses the worker of a host that sends CORS alone; any other
+    // opens.
+    test('a host that sends CORS alone serves the page or is told the header '
+        'to send', () async {
+      final bare = await AuditedServer.start(const [], resourcePolicy: false);
+      addTearDown(bare.close);
+      final pdf = Pdf(
+        config: PdfConfig(webWorkerUrl: bare.workerUrl, webIoMode: mode),
+      );
+      addTearDown(pdf.dispose);
+      try {
+        final doc = await pdf.open(PdfInput(src(minimalPdf)));
+        expect(doc.pageCount, 1);
+        await doc.dispose();
+      } on PdfError catch (e) {
+        expect(e.message, contains(_resourcePolicy));
+      }
+    }, timeout: t(12));
+
     test('a host with no manifest is a typed error naming the file and '
         'the web setup', () async {
       await server.begin([_manifestPath]);
@@ -584,11 +642,18 @@ Future<_BootOutcome> _bootWorker(
   PdfIoMode mode,
 ) async {
   final base = workerUrl.substring(0, workerUrl.lastIndexOf('/') + 1);
+  // What a boot that never answers got to, printed when its test fails.
+  final clock = Stopwatch()..start();
+  final stages = <String>[];
+  void reached(String stage) =>
+      stages.add('$stage at ${clock.elapsedMilliseconds} ms');
+  addTearDown(() => printOnFailure('worker boot: ${stages.join(', ')}'));
   final response = await web.window
       .fetch('${base}pdf_manipulator_engine_manifest.json'.toJS)
       .toDart;
   final manifest =
       jsonDecode((await response.text().toDart).toDart) as Map<String, dynamic>;
+  reached('manifest read');
   final blob = web.Blob(
     [
       "import('$workerUrl').catch((e) => postMessage({type: 'bootfailed', error: String(e)}));"
@@ -600,10 +665,19 @@ Future<_BootOutcome> _bootWorker(
     web.URL.createObjectURL(blob).toJS,
     web.WorkerOptions(type: 'module'),
   );
+  reached('worker made');
   final outcome = Completer<_BootOutcome>();
+  worker.onerror = ((web.Event event) {
+    final message = ((event as JSObject)['message'] as JSString?)?.toDart;
+    reached('worker error event: $message');
+  }).toJS;
+  worker.onmessageerror = ((web.Event _) {
+    reached('a message the page could not read');
+  }).toJS;
   worker.onmessage = ((web.MessageEvent event) {
     final data = event.data as JSObject?;
     final type = (data?['type'] as JSString?)?.toDart;
+    reached('$type received');
     if (type == 'booted') {
       final init = JSObject()
         ..['type'] = 'init'.toJS
@@ -616,6 +690,7 @@ Future<_BootOutcome> _bootWorker(
           return p;
         }();
       worker.postMessage(init);
+      reached('init posted');
     } else if (type == 'ready') {
       outcome.complete((type: 'ready', message: ''));
     } else if (type == 'error' || type == 'bootfailed') {
@@ -626,8 +701,42 @@ Future<_BootOutcome> _bootWorker(
     }
   }).toJS;
   try {
-    return await outcome.future;
+    return await outcome.future.timeout(
+      _workerBootLimit,
+      onTimeout: () => fail(
+        'the worker did not answer in $_workerBootLimit: ${stages.join(', ')}',
+      ),
+    );
   } finally {
     worker.terminate();
   }
+}
+
+/// Has the page say it is cross-origin isolated, or not, for the running test.
+void _sayIsolated(bool isolated) {
+  final window = globalContext;
+  final said = (window['crossOriginIsolated'] as JSBoolean?)?.toDart ?? false;
+  if (said == isolated) return;
+  final object = window.getProperty<JSObject>('Object'.toJS);
+  void define(JSAny? descriptor) => object.callMethod(
+    'defineProperty'.toJS,
+    window,
+    'crossOriginIsolated'.toJS,
+    descriptor,
+  );
+  // A browser may keep the property on the window itself, where deleting the
+  // one set here would take the page's own answer with it.
+  final own = object.callMethod<JSAny?>(
+    'getOwnPropertyDescriptor'.toJS,
+    window,
+    'crossOriginIsolated'.toJS,
+  );
+  define({'value': isolated, 'configurable': true}.jsify());
+  addTearDown(() {
+    if (own == null) {
+      window.delete('crossOriginIsolated'.toJS);
+    } else {
+      define(own);
+    }
+  });
 }

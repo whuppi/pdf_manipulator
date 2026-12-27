@@ -191,6 +191,10 @@ Future<void> _pumpPart(
   }
 }
 
+/// What this page has spent hashing parts on its own thread, where it has no
+/// `crypto.subtle`. A boot's note says it.
+var _pageHashing = Duration.zero;
+
 /// The SHA-256 of [bytes] as lowercase hex: the browser's own digest where the
 /// page has `crypto.subtle` (a secure context), else package:crypto's.
 Future<String> _sha256Hex(Uint8List bytes) async {
@@ -203,7 +207,9 @@ Future<String> _sha256Hex(Uint8List bytes) async {
         .toDart;
     digest = (buffer! as JSArrayBuffer).toDart.asUint8List();
   } else {
+    final clock = Stopwatch()..start();
     digest = crypto.sha256.convert(bytes).bytes;
+    _pageHashing += clock.elapsed;
   }
   return [
     for (final byte in digest) byte.toRadixString(16).padLeft(2, '0'),

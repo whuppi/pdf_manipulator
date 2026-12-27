@@ -23,6 +23,8 @@
 //   slow             paths answered only after three seconds;
 //   maxAge           seconds a browser may keep a file it was served, as a
 //                    host with a long cache says;
+//   noResourcePolicy true: no response carries Cross-Origin-Resource-Policy,
+//                    as a host that sends CORS alone;
 //   eventDelayMs     every message to the test side waits this long, in
 //                    order: a slow channel, which the harness's own proof
 //                    uses.
@@ -61,7 +63,6 @@ import 'package:shelf/shelf_io.dart' as io;
 import 'package:shelf_static/shelf_static.dart';
 import 'package:stream_channel/stream_channel.dart';
 
-const _headers = {'Access-Control-Allow-Origin': '*'};
 const _manifest = 'web_assets/pdf_manipulator_engine_manifest.json';
 const _record = 'web_assets/pdf_manipulator_setup.json';
 final _scope = RegExp(r'^t\d+$');
@@ -121,6 +122,13 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
         .then((_) => channel.sink.add(message));
   }
 
+  // A host of these files sends both: an isolated page's browser may ask for
+  // the second (Firefox before 120 does, of every module a worker imports).
+  final headers = {
+    'Access-Control-Allow-Origin': '*',
+    if (options['noResourcePolicy'] != true)
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+  };
   final maxAge = options['maxAge'];
   final cache = <String, String>{
     if (maxAge != null) 'cache-control': 'public, max-age=$maxAge',
@@ -129,7 +137,7 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
   final files = createStaticHandler('.');
   Response page() => Response.ok(
     '<!doctype html><title>app</title>',
-    headers: {..._headers, 'content-type': 'text/html'},
+    headers: {...headers, 'content-type': 'text/html'},
   );
   io.serveRequests(server, (Request incoming) async {
     var request = incoming;
@@ -138,7 +146,7 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
       request = request.change(path: first);
     }
     if (request.method == 'OPTIONS') {
-      return Response.ok(null, headers: _headers);
+      return Response.ok(null, headers: headers);
     }
     final path = request.url.path;
     send('${request.method} $path');
@@ -153,11 +161,11 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
     if (path == _record && now.record != null) {
       return Response.ok(
         now.record,
-        headers: {..._headers, 'content-type': 'application/json'},
+        headers: {...headers, 'content-type': 'application/json'},
       );
     }
     if (now.hidden.contains(path)) {
-      return now.spa ? page() : Response.notFound('hidden', headers: _headers);
+      return now.spa ? page() : Response.notFound('hidden', headers: headers);
     }
     // A manifest the server rewrites is answered from its own bytes, so the
     // date of the file on disk cannot answer "not modified" for it.
@@ -171,7 +179,7 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
       }
       return Response.ok(
         jsonEncode(json),
-        headers: {..._headers, 'content-type': 'application/json'},
+        headers: {...headers, 'content-type': 'application/json'},
       );
     }
     final served = now.swap[path];
@@ -182,7 +190,7 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
               request.method,
               request.requestedUri.replace(path: '/$served'),
             ),
-    )).change(headers: {..._headers, ...cache});
+    )).change(headers: {...headers, ...cache});
     if (response.statusCode == 404 && now.spa) return page();
     if (response.statusCode != 200 || request.method != 'GET') return response;
     if (now.corrupt.contains(path) || now.truncate.contains(path)) {
@@ -197,7 +205,7 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
       }
       return Response.ok(
         bytes,
-        headers: {..._headers, 'content-type': 'application/wasm'},
+        headers: {...headers, 'content-type': 'application/wasm'},
       );
     }
     return response;

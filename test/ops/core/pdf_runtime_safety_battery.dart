@@ -285,7 +285,7 @@ void registerRuntimeSafetyTests({PdfConfig? Function()? config}) {
         }),
         sinks: [sink],
       );
-      expect(_ok(saved.bytes), isTrue);
+      expect(_ok(saved.bytes), isTrue, reason: _failure(saved.bytes));
       expect(sink.takeBytes(), isNotEmpty);
       const limitRow = 16 * 1024 * 1024;
       const readWindowBudget = 4 * 1024 * 1024;
