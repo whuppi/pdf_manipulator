@@ -30,6 +30,7 @@ import '../../../fixtures/handwritten.dart';
 import '../../../harness/test_source_sink.dart';
 import '../../../harness/timeouts.dart';
 import '../../../harness/worker_prelude.dart';
+import '../../../harness/provoked_slow_boots.dart';
 
 /// A worker whose answer to a job becomes an uncaught error.
 const _throwsInsteadOfAnswering = '''
@@ -539,9 +540,11 @@ void registerWebPlatformTests({
         printOnFailure('boot: $boot');
       }
       expect(
-        ExecutorPool.totalSlowTransitions,
+        provokedSlowBoots.unprovoked,
         0,
-        reason: 'an executor stayed booting or draining past coverFor',
+        reason:
+            'an executor stayed booting or draining past coverFor '
+            '(${provokedSlowBoots.count} provoked slow boots set aside)',
       );
     }, timeout: t(1));
 

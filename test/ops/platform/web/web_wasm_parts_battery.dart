@@ -18,6 +18,7 @@ import 'package:web/web.dart' as web;
 
 import '../../../fixtures/handwritten.dart';
 import '../../../harness/audited_server.dart';
+import '../../../harness/provoked_slow_boots.dart';
 import '../../../harness/test_source_sink.dart';
 import '../../../harness/timeouts.dart';
 
@@ -313,23 +314,28 @@ void registerWebWasmPartsTests({required PdfIoMode mode}) {
               );
           addTearDown(() => crypto.delete('subtle'.toJS));
           expect(crypto['subtle'], isNull);
-          final part = _partPath(module, 0);
-          await server.begin(
-            const [],
-            corrupt: fault == 'corrupt' ? [part] : const [],
-            truncate: fault == 'truncate' ? [part] : const [],
-          );
-          final pdf = pdfOn();
-          await expectLater(
-            pdf.open(PdfInput(src(minimalPdf))),
-            throwsA(
-              predicate(
-                (e) => e.toString().contains('$module.0.wasm'),
-                'an error naming $module.0.wasm',
+          // Without crypto.subtle the part is hashed on the page's thread,
+          // which on a slow phone outlasts the pool's cover: a slow boot this
+          // test provokes.
+          await provokedSlowBoots.during(() async {
+            final part = _partPath(module, 0);
+            await server.begin(
+              const [],
+              corrupt: fault == 'corrupt' ? [part] : const [],
+              truncate: fault == 'truncate' ? [part] : const [],
+            );
+            final pdf = pdfOn();
+            await expectLater(
+              pdf.open(PdfInput(src(minimalPdf))),
+              throwsA(
+                predicate(
+                  (e) => e.toString().contains('$module.0.wasm'),
+                  'an error naming $module.0.wasm',
+                ),
               ),
-            ),
-          );
-          await pdf.dispose();
+            );
+            await pdf.dispose();
+          });
           crypto.delete('subtle'.toJS);
         },
         timeout: t(12),
