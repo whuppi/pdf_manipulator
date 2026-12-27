@@ -86,6 +86,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Changed `convertToPdfA` to read a document's fonts once, so a document with many fonts converts faster
 - Fixed a small crafted file stopping `open`, `extractText`, `render`, `search`, `save` or `merge` for good on native, and failing them on the web
 - Fixed a web job in Atomics mode failing now and then with `PdfIoFailed` although its source and sink were sound, which a file read or written in many pieces made likelier
+- Fixed saving, watermarking, splitting or merging into a file with a damaged page reporting success and writing a file without its pages — each now fails with the damaged page's error, and so does PDF/UA validation, which gave a verdict
 - Fixed `verifySignatures` accepting a forged copy of a signed file, where content put beside a signature could change the pages; such a signature is now invalid
 - Fixed a signature reading `valid` beside a reason, name or time written after signing; the signature now covers its own details, or it is invalid
 - Fixed `verifySignatures` reporting a file that was added to after signing as valid; it now answers `valid` only for later signatures and validation data, and `changedAfterSigning` otherwise

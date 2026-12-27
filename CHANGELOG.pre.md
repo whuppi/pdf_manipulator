@@ -63,6 +63,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Changed the engine to hold the structure of a tagged page with no spare room, to build its table of bare marked-content ids only for a page that needs it, and to keep the ids it has emitted as bits: extracting the text of a 600,000-run tagged page peaks at 327 MB, from 409 MB
 - Fixed `convertToPdfA` under `keep: [pdfa]` refusing a font you gave in `PdfConfig.fonts`; it embeds it now
 - Fixed a web job in Atomics mode failing now and then with `PdfIoFailed` although its source and sink were sound, which a file read or written in many pieces made likelier
+- Fixed saving, watermarking, splitting or merging into a file with a damaged page reporting success and writing a file without its pages — each now fails with the damaged page's error, and so does PDF/UA validation, which gave a verdict
 - Fixed `render` without `extract` drawing the wrong characters for a Chinese, Japanese or Korean font the file does not embed; `render` now carries the CJK character tables it draws them through
 - Changed `convertToPdfA` to draw a form field that has no appearance with your `PdfConfig.fonts`, and to throw `PdfFontMissing` when they hold no face for its font, where it took the bundled face
 - Fixed `flattenForms` throwing `PdfFontMissing` for a Greek or Cyrillic value, which the bundled sans draws
