@@ -1012,7 +1012,8 @@ code is not enough, since our patches may already cover it.
 `make test-fuel` compares each op's total fuel with
 `tool/fuelprobe/totals.tsv`: exactly on x86_64-unknown-linux-gnu (CI),
 within 0.5% elsewhere, and never 10% past the release anchor. A failure
-names the op and the change.
+names the op and the change. Run `make test-fuel` after every engine merge,
+since `make check` does not hold it.
 
 1. **Decide whether the change is meant.** A patch that makes an op do
    more work for a reason (a new check, a fix that reads more) moves its
