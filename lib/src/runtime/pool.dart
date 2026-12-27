@@ -214,6 +214,14 @@ class ExecutorPool {
     if (!_host.warmsAtCreation) prewarm();
   }
 
+  /// The pools of this page or process, and the executors of all of them that
+  /// are alive and idle. A test prints them in a failure's report.
+  static ({int pools, int live, int idle}) get census => (
+    pools: _shared.length,
+    live: _shared.values.fold(0, (sum, pool) => sum + pool.liveCount),
+    idle: _shared.values.fold(0, (sum, pool) => sum + pool.idleCount),
+  );
+
   /// Executors booted by every pool since the process started. Tests count
   /// churn with it; nothing decides on it.
   static int get totalBoots => _totalBoots;

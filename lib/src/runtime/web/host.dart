@@ -536,12 +536,16 @@ class WebExecutorBooter implements ExecutorBooter {
       await ready.future;
       mark('ready');
       _recordBoot(mode, marks);
-      return WebExecutor._(worker, opfsDir, lockName, mode, _baseUrl)..attach();
+      final executor = WebExecutor._(worker, opfsDir, lockName, mode, _baseUrl)
+        ..attach();
+      WebCensus._workers.add(executor);
+      return executor;
     } catch (error, stack) {
       // A worker that never readied wrote no files (writing requires
       // work, work requires ready) — no directory to reclaim.
       revokeBootstrap();
       worker.terminate();
+      WebCensus.failedStarts++;
       Error.throwWithStackTrace(
         await _explained(error, manifest, scriptRefused: scriptRefused),
         stack,
@@ -1093,6 +1097,7 @@ class WebExecutor implements Executor {
   void terminate() {
     if (_terminated) return;
     _terminated = true;
+    WebCensus._workers.remove(this);
     // Browser terminate: frees the worker, its WASM heap, and every open
     // SyncAccessHandle in one stroke. Nothing can call back after.
     unawaited(_sub?.cancel());

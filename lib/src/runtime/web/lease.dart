@@ -133,6 +133,35 @@ void _sabSignal(JSObject sab, int status) {
   _atomicsNotify(view, 0);
 }
 
+// ── Counts for a failure's report ───────────────────────────────────
+
+/// What a test prints when the engine fails in a way the browser says nothing
+/// about, as a bare `unreachable` trap or a worker that does not start.
+/// Nothing decides on any of them.
+abstract final class WebCensus {
+  /// Workers whose engine trapped, or that failed outside a job.
+  static int traps = 0;
+
+  /// Workers that did not start.
+  static int failedStarts = 0;
+
+  /// The bytes of the shared buffers made for jobs so far.
+  static int sharedBytesMade = 0;
+
+  /// Of those, the bytes of the jobs that have not ended.
+  static int sharedBytesHeld = 0;
+
+  static final Set<WebExecutor> _workers = {};
+
+  /// The workers that are running.
+  static int get workers => _workers.length;
+
+  /// The linear memory of the running workers' modules, as of each one's last
+  /// answer.
+  static int get moduleBytes =>
+      _workers.fold(0, (sum, worker) => sum + worker.memBytes);
+}
+
 // ── One in-flight or queued job's full state ───────────────────────
 
 class _WebJob {
@@ -172,6 +201,23 @@ class _WebJob {
 
   /// The per-job cancel word, where the page has SharedArrayBuffer.
   JSObject? cancelSab;
+
+  /// The bytes of the shared buffers above, while the job has not ended.
+  int sharedBytes = 0;
+
+  /// A shared buffer of [bytes] for this job, counted.
+  _Sab shared(int bytes) {
+    sharedBytes += bytes;
+    WebCensus.sharedBytesMade += bytes;
+    WebCensus.sharedBytesHeld += bytes;
+    return _Sab(bytes);
+  }
+
+  /// The job has ended: its buffers are no longer counted as held.
+  void releaseShared() {
+    WebCensus.sharedBytesHeld -= sharedBytes;
+    sharedBytes = 0;
+  }
 
   /// Where the page has none: the per-job blob URL the worker polls.
   /// Revoking it is the cancel; null once revoked.
@@ -436,6 +482,7 @@ class WebLease implements Lease, LanePhase {
     _running = null;
     if (running != null) {
       _revokeCancelUrl(running);
+      running.releaseShared();
       running.wake();
       if (!running.completer.isCompleted) running.completer.complete(cancelled);
     }
@@ -535,7 +582,7 @@ class WebLease implements Lease, LanePhase {
         msg['opfsFiles'] = [for (final f in entry.opfsFiles) f?.toJS].toJS;
       }
       if (globalContext.hasProperty('SharedArrayBuffer'.toJS).toDart) {
-        entry.cancelSab = _Sab(SabLayout.cancelSabBytes);
+        entry.cancelSab = entry.shared(SabLayout.cancelSabBytes);
         msg['cancelSab'] = entry.cancelSab;
       } else {
         entry.cancelUrl = web.URL.createObjectURL(web.Blob(<JSAny>[].toJS));
@@ -552,8 +599,8 @@ class WebLease implements Lease, LanePhase {
             SabLayout.windowFor(job.sources[i].length, job.sources.length),
           );
         }
-        entry.sab = _Sab(SabLayout.readSabBytesFor(window));
-        entry.writeSab = _Sab(SabLayout.writeSabBytes);
+        entry.sab = entry.shared(SabLayout.readSabBytesFor(window));
+        entry.writeSab = entry.shared(SabLayout.writeSabBytes);
         msg['sab'] = entry.sab;
         msg['writeSab'] = entry.writeSab;
       }
@@ -577,6 +624,7 @@ class WebLease implements Lease, LanePhase {
 
   void _finish(_WebJob entry, JobResult result) {
     _revokeCancelUrl(entry);
+    entry.releaseShared();
     // Every completion path lands here — success, engine error,
     // transport error, cancel. One verb closes the job's disk story:
     // the WORKER deletes any pre-copy files the job still owns (same
@@ -625,6 +673,7 @@ class WebLease implements Lease, LanePhase {
   /// The worker trapped: the pool terminates it, never reuses it, and
   /// everything the lane held is gone with it.
   void _bury() {
+    WebCensus.traps++;
     _dead = true;
     _exec._dead = true;
     _heldSources.clear();

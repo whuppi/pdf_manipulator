@@ -55,8 +55,11 @@ import '../platform/web/web_lane_protocol_battery.dart';
 import '../platform/web/web_old_files_battery.dart';
 import '../platform/web/web_runtime_battery.dart';
 import '../../harness/timeouts.dart';
+import '../../harness/web_census.dart';
 
 void main() {
+  reportWebCensus();
+
   late Pdf pdf;
   var booted = false;
   late int serverPort;
