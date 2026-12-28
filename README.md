@@ -1304,7 +1304,7 @@ Every cell, its verdict and its command: [docs/SUPPORT.md](https://github.com/wh
 
 A browser older than its OPFS row (Chrome 92 to 101, for one) runs the engine only when the page has the COOP and COEP headers or ships the Asyncify engine.
 
-On CI the newest iPhone row runs an iOS 26 simulator, which has no JSPI. iPhone Safari 27.2 was run on an iOS 27.2 simulator in all four modes.
+iPhone Safari is tested on 15.4, 26.2 and 27.2.
 
 **Below Safari 27 and without the COOP and COEP headers, a worker that runs jobs without a break grows by about 9 MB an hour.**
 
