@@ -127,6 +127,7 @@ exceptions:
 runners:
   ubuntu-24.04:        { title: ubuntu-x64,  at: { host: linux } }
   macos-15:            { title: macos-arm64, at: { host: macos } }
+  xcode-27:            { title: macos-arm64, at: { host: macos } }
   windows-2025-vs2026: { title: windows-x64, at: { host: windows } }
   macos-15-intel:      { title: macos-x64,   at: { host: macos-intel } }
 
@@ -425,7 +426,7 @@ worlds:
                 chrome: {}
                 firefox: {}
                 safari: {}
-                iphone-safari: { ios-simulator-runtime: newest, ios-simulator-model: iPhone 16 }
+                iphone-safari: { ios-simulator-runtime: "27.2", ios-simulator-model: iPhone 17e }
           floor:
             title: "{floor}"
             keys:
@@ -486,7 +487,7 @@ rows:
   - { cell: browsers/test-ops-web/chrome/windows/newest,        runner: windows-2025-vs2026, timeout_minutes: 57 }
   - { cell: browsers/test-ops-web/firefox/linux/newest,         runner: ubuntu-24.04, timeout_minutes: 45 }
   - { cell: browsers/test-ops-web/safari/macos/newest,          runner: macos-15, timeout_minutes: 45 }
-  - { cell: browsers/test-ops-web/iphone-safari/macos/newest,   runner: macos-15, timeout_minutes: 60 }
+  - { cell: browsers/test-ops-web/iphone-safari/macos/newest,   runner: xcode-27, timeout_minutes: 60 }
   - { cell: browsers/test-ops-web/chrome/linux/floor,           runner: ubuntu-24.04, timeout_minutes: 40 }
   - { cell: browsers/test-ops-web/firefox/linux/floor,          runner: ubuntu-24.04, timeout_minutes: 45 }
   - { cell: browsers/test-ops-web/iphone-safari/macos/floor,    runner: macos-15, timeout_minutes: 60 }

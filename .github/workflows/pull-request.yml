@@ -19,7 +19,7 @@ jobs:
     name: "static: Pull request"
     permissions:
       contents: read  # the reusable jobs only check out and read the rules
-    uses: whuppi/ci/.github/workflows/pull-request.yml@v16.0.1
+    uses: whuppi/ci/.github/workflows/pull-request.yml@v16.1.0
 
   gate:
     name: "gate: Pull request${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
@@ -29,6 +29,6 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - uses: whuppi/ci/actions/gate@v16.0.1
+      - uses: whuppi/ci/actions/gate@v16.1.0
         with:
           needs: ${{ toJSON(needs) }}
