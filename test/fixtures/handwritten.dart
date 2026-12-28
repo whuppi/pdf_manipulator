@@ -13175,3 +13175,62 @@ Uint8List judgedRedactionPdf(String shape) {
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>',
   ]);
 }
+
+/// Two encrypted files this package wrote and could not read, each two pages
+/// with its catalog in an object stream: the enciphered bytes of the stream
+/// begin like Flate data. The password of both is `test-password`.
+/// Deliberately left out of handwritten_fixtures_test.dart: they are locked.
+final List<Uint8List> encryptedObjectStreamPdfs = [
+  base64Decode(
+    'JVBERi0xLjcKJYCBgoMKMjAgMCBvYmoKPDwvQ0YgPDwvU3RkQ0YgPDwvQXV0aEV2ZW50IC9E'
+    'b2NPcGVuL0NGTSAvQUVTVjIvTGVuZ3RoIDE2Pj4+Pi9GaWx0ZXIgL1N0YW5kYXJkL0xlbmd0'
+    'aCAxMjgvTyA8RkM1REY0RjYyQUI2QzMzOTUyQTg2NDBFQzFFRkFERjRFQ0Y3MTM4NTgyRDE0'
+    'MTIzMkY0MDdDQkNCQzhGRDMwMz4vUCAtNC9SIDQvU3RtRiAvU3RkQ0YvU3RyRiAvU3RkQ0Yv'
+    'VSA8NzUzQUYyNjk2QTJENDcxNDBDRjQxNzQ2RTIwNzRERDYwMDAwMDAwMDAwMDAwMDAwMDAw'
+    'MDAwMDAwMDAwMDAwMD4vViA0Pj4KZW5kb2JqCjE2IDAgb2JqCjw8L0xlbmd0aCA5Nj4+CnN0'
+    'cmVhbQpe9Fg4y9euFh18GvKGlzIc2hjtbKVxZcNDc0BGufZmNI4I7PhXY6a9Xe8YyaxxdxoO'
+    '13vZRsqT1mY7qGZjoPh91GuuXyx9LTcgBn0h24OHnSkd4AITk5z0yt48c1nLXAAKZW5kc3Ry'
+    'ZWFtCmVuZG9iagoxOCAwIG9iago8PC9MZW5ndGggOTY+PgpzdHJlYW0K8bnktSs1kR+VYnXg'
+    'Koydbph+JFAIVMZAnVLTlbbciOGjsZGcu01qigThwDUP+PLs6hSAP37giRid7QgIus35ilrJ'
+    'CPQpjj4eCHZ6o6dzfIhaFmQ81kpcPwTp/Wy0MgHjCmVuZHN0cmVhbQplbmRvYmoKMjEgMCBv'
+    'YmoKPDwvRmlsdGVyIC9GbGF0ZURlY29kZS9GaXJzdCAzNy9MZW5ndGggMjcyL04gNi9UeXBl'
+    'IC9PYmpTdG0+PgpzdHJlYW0K0zYYhX70MTe5b9AibY7XVn+CoHC1vIxLzh4466fj5HVMnVbW'
+    'oXjosjZHiM2LiQ2ZpynhB3eMo1emD2xj9L8aKSmMdD0fvbTb1lgvZ2V14uhJHO5LGBNZMsmZ'
+    'MomHfQQDeONKkhPa73q4wld9Y1Gkow4YBDE7IOowzlZb19+w+S3h+U+1BOxklCNSgjcPkctj'
+    'DNFikJhjJe7PSZyqc4vVUXCJwa6QpSq9JsE8q67GyDYjbbkHufV7nY9BwK8hjN5vLaKTC5oF'
+    'y0N35+kSU4Vd1ySH47XFC6fZcf51Lad3yk1hlIsCxx9gIxVnGWSSoNGZoVIbijmSY8bLzrXH'
+    'LPtSgfM5jUBukmmV863Fd9vj9YoKZW5kc3RyZWFtCmVuZG9iagoyMiAwIG9iago8PC9FbmNy'
+    'eXB0IDIwIDAgUi9GaWx0ZXIgL0ZsYXRlRGVjb2RlL0lEIFs8ODFBQjcxNzU1NEEzRUNFNTQ3'
+    'OTc4Q0FDNDc4NDdERkM+IDw4MUFCNzE3NTU0QTNFQ0U1NDc5NzhDQUM0Nzg0N0RGQz5dL0lu'
+    'Zm8gMTkgMCBSL0xlbmd0aCA1Ni9Sb290IDEzIDAgUi9TaXplIDIzL1R5cGUgL1hSZWYvVyBb'
+    'MSAyIDJdPj4Kc3RyZWFtCnjalcuxDQAgDAPBdwI1FUswCxvDbkFRJqA5vQsDEcbEyfonvyRK'
+    'TFo1m3Squhgg2yC/8ACjlhqKCmVuZHN0cmVhbQplbmRvYmoKc3RhcnR4cmVmCjk1NgolJUVP'
+    'Rgo=',
+  ),
+  base64Decode(
+    'JVBERi0xLjcKJYCBgoMKMjAgMCBvYmoKPDwvQ0YgPDwvU3RkQ0YgPDwvQXV0aEV2ZW50IC9E'
+    'b2NPcGVuL0NGTSAvQUVTVjIvTGVuZ3RoIDE2Pj4+Pi9GaWx0ZXIgL1N0YW5kYXJkL0xlbmd0'
+    'aCAxMjgvTyA8RkM1REY0RjYyQUI2QzMzOTUyQTg2NDBFQzFFRkFERjRFQ0Y3MTM4NTgyRDE0'
+    'MTIzMkY0MDdDQkNCQzhGRDMwMz4vUCAtNC9SIDQvU3RtRiAvU3RkQ0YvU3RyRiAvU3RkQ0Yv'
+    'VSA8NjU4NzNBN0IzREQ2ODRDRjhFRDU3RDY3M0IzOUJERDQwMDAwMDAwMDAwMDAwMDAwMDAw'
+    'MDAwMDAwMDAwMDAwMD4vViA0Pj4KZW5kb2JqCjE2IDAgb2JqCjw8L0xlbmd0aCA5Nj4+CnN0'
+    'cmVhbQqEhjzOb/AAxXhlTy77WB7DDzUMdWXsBsomZmPirGWPOhL2EevHmB/nYcjW8hj9KRzo'
+    'DWGQS1ELnlYLDkChbs8cyU9OrEunEt49qNzSf3afhyKlnMjoT1/yVEO0VTOite0KZW5kc3Ry'
+    'ZWFtCmVuZG9iagoxOCAwIG9iago8PC9MZW5ndGggOTY+PgpzdHJlYW0KhSC1HZByngP1PgbJ'
+    'hb+fpdCSjQmJITwtHSCTY7nca17nywRnHISbDxFKere46sz12HFCAkGhA7yUuuDBmOyuKcG3'
+    'Or+UL8v6mk7yo0yUDV+1ysJfitZEgPKzXIy9gkF8CmVuZHN0cmVhbQplbmRvYmoKMjEgMCBv'
+    'YmoKPDwvRmlsdGVyIC9GbGF0ZURlY29kZS9GaXJzdCAzNy9MZW5ndGggMjcyL04gNi9UeXBl'
+    'IC9PYmpTdG0+PgpzdHJlYW0KUjClEPoIcEmajvw5ZcrKmP1YUvyZHBgoSTSCJHYxUdKrp1EJ'
+    'sE+O4RpAsnHwKvAQKmU+Lcs1Hr5DL6p3ByyLr6yCo0uoNyznqBZ6ztVXghnSOUouSihuzA73'
+    'JGVavSZGjod1A02YN4Q8WHlcrZCZiKVGrvYD3pfvlf/pPkpqXB4Alvtl9Z+OXj2umcD5UoQ7'
+    'daVtxlwvJSY2JDbAFd+VvKQKITbAk/qr5gfVt+6aE3SpTtBRrAJgjlYZNFFbZSLPqZSo417+'
+    'BtIh0W6lBQ3W/lmoaRRKGD92dbwYDHQWrkamKJqAqAgbmWtX2PIrXC9+BCNZg3lkO7WdJ5If'
+    'BfZCe2v+C5zsUF7+FQ9PaQ7HWHkKZW5kc3RyZWFtCmVuZG9iagoyMiAwIG9iago8PC9FbmNy'
+    'eXB0IDIwIDAgUi9GaWx0ZXIgL0ZsYXRlRGVjb2RlL0lEIFs8OUVDOTZCRjFDNDM0OTkxRTU4'
+    'MDg3RjgxQ0RFNjk4REY+IDw5RUM5NkJGMUM0MzQ5OTFFNTgwODdGODFDREU2OThERj5dL0lu'
+    'Zm8gMTkgMCBSL0xlbmd0aCA1Ni9Sb290IDEzIDAgUi9TaXplIDIzL1R5cGUgL1hSZWYvVyBb'
+    'MSAyIDJdPj4Kc3RyZWFtCnjalcuxDQAgDAPBdwI1FUswCxvDbkFRJqA5vQsDEcbEyfonvyRK'
+    'TFo1m3Squhgg2yC/8ACjlhqKCmVuZHN0cmVhbQplbmRvYmoKc3RhcnR4cmVmCjk1NgolJUVP'
+    'Rgo=',
+  ),
+];

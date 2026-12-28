@@ -81,6 +81,40 @@ void registerDocTests(Pdf Function() createPdf) {
       await doc.dispose();
     }, timeout: t(1));
 
+    // ── An object stream whose enciphered bytes look like Flate data ──────
+
+    for (var n = 0; n < encryptedObjectStreamPdfs.length; n++) {
+      final file = encryptedObjectStreamPdfs[n];
+      const password = 'test-password';
+      const words = ['REMOVE ME', 'HELLO-FROM-PAGE-ONE'];
+
+      Future<List<String>> read(Pdf pdf, Uint8List bytes) async {
+        final doc = await pdf.open(PdfInput(src(bytes), password: password));
+        addTearDown(doc.dispose);
+        expect(doc.pageCount, 2);
+        return [
+          for (var page = 0; page < 2; page++)
+            (await doc.text(pages: PdfPages.single(page))).trim(),
+        ];
+      }
+
+      test('encrypted file ${n + 1} with an object stream that looks '
+          'damaged reads with its password', () async {
+        expect(await read(createPdf(), file), words);
+      }, timeout: t(2));
+
+      test('encrypted file ${n + 1} with an object stream that looks '
+          'damaged is saved whole', () async {
+        final pdf = createPdf();
+        final editor = await pdf.edit(PdfInput(src(file), password: password));
+        addTearDown(editor.dispose);
+        final sink = TestSink();
+        await editor.save(sink);
+        await editor.dispose();
+        expect(await read(pdf, sink.takeBytes()), words);
+      }, timeout: t(2));
+    }
+
     // ── Open with password ────────────────────────────────────────
 
     test('open encrypted PDF with correct password succeeds', () async {
