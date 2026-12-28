@@ -90,6 +90,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Fixed text going missing after a page was drawn or on a page with large fonts, and a document taking letters, widths or weight from the fonts of another one open in the same `Pdf` — a page now reads and draws the same whatever was drawn or opened before it
 - Fixed a file whose page count is too low losing its last pages in a save, `merge`, `appendPages` or `convertToPdfA` — they are written after the pages it counts, unless pages were taken out, and `redact` and `applyRedactions` throw `PdfUnsupported` where a page of the file has no number
 - Fixed a rare encrypted file that threw `PdfPasswordRequired`, or lost objects, although the password was right
+- Fixed a save, `merge` or `compress` writing a file that no reader opens, when the source names a missing object
 - Fixed `verifySignatures` accepting a forged copy of a signed file, where content put beside a signature could change the pages; such a signature is now invalid
 - Fixed a signature reading `valid` beside a reason, name or time written after signing; the signature now covers its own details, or it is invalid
 - Fixed `verifySignatures` reporting a file that was added to after signing as valid; it now answers `valid` only for later signatures and validation data, and `changedAfterSigning` otherwise
