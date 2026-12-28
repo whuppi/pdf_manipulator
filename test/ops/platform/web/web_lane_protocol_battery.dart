@@ -320,7 +320,7 @@ XMLHttpRequest.prototype.send = function (...args) {
 /// running: the first call only, or every call. `hung` names the file of each
 /// such call. `release` settles them all with the real create. `holdReset`
 /// makes the worker drop every `reset` it is sent from then on.
-String _hangsCreate({required bool every}) =>
+String _hangsCreate({required bool every, int answerAfterMs = 0}) =>
     '''
 const every = $every;
 let seen = 0;
@@ -331,7 +331,9 @@ const create = proto.createSyncAccessHandle;
 proto.createSyncAccessHandle = function (...args) {
   if (!every && seen++ > 0) return create.apply(this, args);
   postMessage({ type: 'hung', name: this.name });
-  return gate.then(() => create.apply(this, args));
+  return gate
+    .then(() => new Promise((resolve) => setTimeout(resolve, $answerAfterMs)))
+    .then(() => create.apply(this, args));
 };
 let holdReset = false;
 self.addEventListener('message', (e) => {
@@ -1900,7 +1902,12 @@ void registerWebLaneProtocolTests({
       test('a create that does not answer is retried once on a fresh file, '
           'and the job succeeds', () async {
         final executor =
-            await withWorkerPrelude(_hangsCreate(every: false), host.boot)
+            await withWorkerPrelude(
+                  // The late answer comes after its file is gone, as on a slow
+                  // phone.
+                  _hangsCreate(every: false, answerAfterMs: 300),
+                  host.boot,
+                )
                 as WebExecutor;
         addTearDown(executor.terminate);
         executor.provoked = true;
@@ -1932,13 +1939,18 @@ void registerWebLaneProtocolTests({
         );
 
         executor.js.postMessage(_msg('release', {}));
-        await _until(
-          () async => await _opfsFileCount(executor.opfsDir!) == 0,
-          'the abandoned file stayed after its create answered',
-        );
         await lane.drain();
-        await lane.reset();
-        expect(executor.setAsideFiles, isEmpty);
+        // Its file leaves by name while the create is still unanswered, so the
+        // worker's own report is what says that the call has ended.
+        await _until(() async {
+          await lane.reset();
+          return executor.setAsideFiles.isEmpty;
+        }, 'the abandoned create was still reported after it answered');
+        expect(
+          await _opfsFileCount(executor.opfsDir!),
+          0,
+          reason: 'the abandoned file stayed',
+        );
       }, timeout: t(20));
 
       test('a create that never answers fails the job with an I/O error '
