@@ -1661,6 +1661,67 @@ final Uint8List unreadablePagePdf = () {
   return bytes;
 }();
 
+/// A file whose root lists [kids] and counts [count], and holds [pages] pages.
+/// Page `n` is object `10 + 2n` and shows `page-n-`; [group] is a node of the
+/// tree, its object number, holding [grouped]. [padding] spreads the pages
+/// over the file. Deliberately left out of handwritten_fixtures_test.dart: the
+/// count is wrong, which is the damage it carries.
+Uint8List _countedPagesPdf(
+  String kids, {
+  required int count,
+  required int pages,
+  required int group,
+  required String grouped,
+  required int held,
+  int padding = 0,
+}) {
+  final last = 11 + 2 * (pages - 1);
+  final objects = List<String>.filled(group > last ? group : last, 'null');
+  objects[0] = '<< /Type /Catalog /Pages 2 0 R >>';
+  objects[1] = '<< /Type /Pages /Kids [$kids] /Count $count >>';
+  objects[2] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+  objects[group - 1] =
+      '<< /Type /Pages /Parent 2 0 R /Kids [$grouped] /Count $held >>';
+  for (var n = 0; n < pages; n++) {
+    final id = 10 + 2 * n;
+    objects[id - 1] =
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] '
+        '/Resources << /Font << /F1 3 0 R >> >> /Contents ${id + 1} 0 R >>';
+    objects[id] = _streamBody(
+      '',
+      'BT /F1 9 Tf 20 100 Td (page-$n-) Tj ET\n%${'x' * padding}',
+    );
+  }
+  return _offsetPdf(objects);
+}
+
+String _pageRefs(int from, int to) =>
+    [for (var n = from; n < to; n++) '${10 + 2 * n} 0 R'].join(' ');
+
+/// Three pages, two of them in a group, under a root that counts its two
+/// entries.
+final Uint8List groupedPagesPdf = _countedPagesPdf(
+  '5 0 R ${_pageRefs(2, 3)}',
+  count: 2,
+  pages: 3,
+  group: 5,
+  grouped: _pageRefs(0, 2),
+  held: 2,
+);
+
+/// 83 pages under a root that counts 81, where the count cannot see it: the
+/// group of three stands in the middle of the list and is the last object of
+/// the file, far from the root.
+final Uint8List uncountedPagesPdf = _countedPagesPdf(
+  '${_pageRefs(0, 40)} 300 0 R ${_pageRefs(43, 83)}',
+  count: 81,
+  pages: 83,
+  group: 300,
+  grouped: _pageRefs(40, 43),
+  held: 3,
+  padding: 20000,
+);
+
 /// [threeWordPagesPdf] with the end of its second page's object blanked: the
 /// object stands where the table says and does not parse. Deliberately left
 /// out of handwritten_fixtures_test.dart, as [brokenObjectPdf] is.

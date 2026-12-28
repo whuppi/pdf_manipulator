@@ -143,6 +143,116 @@ void registerEditorTests(Pdf Function() createPdf) {
     );
   });
 
+  group('a page the count leaves out', () {
+    Future<PdfDocumentHandle> opened(Pdf pdf, Uint8List file) async {
+      final doc = await pdf.open(PdfInput(src(file)));
+      addTearDown(doc.dispose);
+      return doc;
+    }
+
+    Future<String> wordsOf(Pdf pdf, Uint8List file) async =>
+        (await opened(pdf, file)).text();
+
+    Future<Uint8List> edited(
+      Pdf pdf,
+      Uint8List file,
+      Future<void> Function(PdfEditor editor) body,
+    ) async {
+      final editor = await pdf.edit(PdfInput(src(file)));
+      addTearDown(editor.dispose);
+      await body(editor);
+      final sink = TestSink();
+      await editor.save(sink);
+      await editor.dispose();
+      return sink.takeBytes();
+    }
+
+    Future<Uint8List> merged(Pdf pdf, List<Uint8List> files) async {
+      final sink = TestSink();
+      await pdf.merge([for (final file in files) PdfInput(src(file))], sink);
+      return sink.takeBytes();
+    }
+
+    test('a group under a root that counts its entries: every page has its '
+        'number and is saved', () async {
+      final pdf = createPdf();
+      final doc = await opened(pdf, groupedPagesPdf);
+      expect(doc.pageCount, 3);
+      expect(
+        await doc.text(pages: const PdfPages.single(2)),
+        contains('page-2-'),
+      );
+      final saved = await edited(pdf, groupedPagesPdf, (editor) async {});
+      final words = await wordsOf(pdf, saved);
+      for (var n = 0; n < 3; n++) {
+        expect(words, contains('page-$n-'));
+      }
+    }, timeout: t(2));
+
+    // The count stays what the file says: 81 of its 83 pages.
+    final writers = <String, Future<Uint8List> Function(Pdf)>{
+      'a full save': (pdf) => edited(pdf, uncountedPagesPdf, (editor) async {}),
+      'a merge with another file after it': (pdf) =>
+          merged(pdf, [uncountedPagesPdf, minimalPdf]),
+      'a merge into another file': (pdf) =>
+          merged(pdf, [minimalPdf, uncountedPagesPdf]),
+      'appendPages and a save': (pdf) => edited(
+        pdf,
+        minimalPdf,
+        (editor) => editor.appendPages(PdfInput(src(uncountedPagesPdf))),
+      ),
+      'convertToPdfA and a save': (pdf) =>
+          edited(pdf, uncountedPagesPdf, (editor) => editor.convertToPdfA()),
+    };
+    for (final MapEntry(key: name, value: write) in writers.entries) {
+      test('$name keeps the pages past the count', () async {
+        final pdf = createPdf();
+        final words = await wordsOf(pdf, await write(pdf));
+        expect(words, contains('page-82-'));
+        expect(words, contains('page-81-'));
+      }, timeout: t(3));
+    }
+
+    test('the count is what the file says', () async {
+      expect((await opened(createPdf(), uncountedPagesPdf)).pageCount, 81);
+    }, timeout: t(2));
+
+    final chosen = <String, Future<void> Function(PdfEditor)>{
+      'keepPages of one page': (editor) =>
+          editor.keepPages(const PdfPages.single(0)),
+      'removePages of one page': (editor) =>
+          editor.removePages(const PdfPages.single(0)),
+    };
+    for (final MapEntry(key: name, value: choose) in chosen.entries) {
+      test('$name leaves the pages no number shows behind', () async {
+        final pdf = createPdf();
+        final words = await wordsOf(
+          pdf,
+          await edited(pdf, uncountedPagesPdf, choose),
+        );
+        expect(words, isNot(contains('page-82-')));
+        expect(words, isNot(contains('page-81-')));
+      }, timeout: t(3));
+    }
+
+    const area = [PdfRect(x: 10, y: 90, width: 100, height: 30)];
+    final redactions = <String, Future<void> Function(PdfEditor)>{
+      'redact': (editor) => editor.redact(0, area),
+      'applyRedactions': (editor) async {
+        await editor.markRedaction(0, area);
+        await editor.applyRedactions();
+      },
+    };
+    for (final MapEntry(key: name, value: redact) in redactions.entries) {
+      test('$name is refused where a page has no number', () async {
+        final editor = await createPdf().edit(PdfInput(src(uncountedPagesPdf)));
+        addTearDown(editor.dispose);
+        await expectLater(redact(editor), throwsA(isA<PdfUnsupported>()));
+        await editor.dispose();
+      }, timeout: t(3));
+    }
+  });
+
   // The readable pages take the numbers 0 and 1, and the page that does not
   // parse takes the number the file still counts, wherever it stands.
   group('a page whose object does not parse', () {
