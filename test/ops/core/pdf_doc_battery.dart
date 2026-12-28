@@ -113,6 +113,19 @@ void registerDocTests(Pdf Function() createPdf) {
         await editor.dispose();
         expect(await read(pdf, sink.takeBytes()), words);
       }, timeout: t(2));
+
+      test('encrypted file ${n + 1} with an object stream that looks '
+          'damaged is refused without its password', () async {
+        final pdf = createPdf();
+        await expectLater(
+          pdf.open(PdfInput(src(file), password: 'not-it')),
+          throwsA(isA<PdfWrongPassword>()),
+        );
+        await expectLater(
+          pdf.open(PdfInput(src(file))),
+          throwsA(isA<PdfPasswordRequired>()),
+        );
+      }, timeout: t(2));
     }
 
     // ── Open with password ────────────────────────────────────────
