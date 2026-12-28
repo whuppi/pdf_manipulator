@@ -173,6 +173,11 @@ function track(promise) {
 let activeReaderMap = null;  // sourceIndex → readerId, per exec
 let activeSab = null;        // per-exec read SAB (atomics)
 let activeWriteSab = null;   // per-exec write-ack SAB (atomics)
+self.probeSaid = [];
+self.probeSay = (s) => self.probeSaid.push('PANIC ' + s);
+self.probeAlloc = (size, pages, grown) => self.probeSaid.push('ALLOC refused: ' + size + ' bytes, memory ' + pages + ' pages, memory.grow ' + (grown < 0 ? 'said no' : 'said yes'));
+self.probeRead = 'no read yet';
+self.probeReads = 0;
 let activeCancelSab = null;  // per-exec cancel word, any mode with SharedArrayBuffer
 let activeCancelUrl = null;  // per-exec blob URL, revoked by the main thread to cancel
 let cancelPolls = 0;         // makes every poll's fragment new (hostCancelled)
@@ -306,9 +311,11 @@ function readViaAtomics(sourceIndex, offset, count, bufPtr) {
 
   Atomics.store(status, 0, P.sabPending);
   self.postMessage({ type: 'readAt', lease, sourceIndex, offset, count });
+  self.probeRead = `read ${++self.probeReads} of source ${sourceIndex} at ${offset}+${count} waiting`;
   waitForAnswer(status);
 
   const s = Atomics.load(status, 0);
+  self.probeRead = `read ${self.probeReads} of source ${sourceIndex} at ${offset}+${count} answered status ${s}, cancel word ${activeCancelSab ? Atomics.load(new Int32Array(activeCancelSab), 0) : 'none'}`;
   if (s === P.sabCancelled) return P.hostIoCancelled;
   if (s !== P.sabReady) return P.hostIoError;
 
@@ -745,6 +752,11 @@ function wrapJspiImports(imports) {
 // export set changes, which turns into memory corruption here.
 // (__wbindgen_add_to_stack_pointer is a fixed name and safe.)
 async function callLane(requestBytes, sourceLengthsPacked, heldCount, sinkCount, run) {
+  const probeSp = wasm.__wbindgen_add_to_stack_pointer(0);
+  self.probeBaseSp ??= probeSp;
+  if (probeSp !== self.probeBaseSp) {
+    throw new Error('PROBE stack pointer moved: ' + probeSp + ' from ' + self.probeBaseSp);
+  }
   const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
   const ptr0 = wasm.executor_alloc(requestBytes.length) >>> 0;
   if (requestBytes.length && !ptr0) throw new Error('executor_alloc failed');
@@ -1432,7 +1444,8 @@ self.onmessage = async (e) => {
         // apart from every other failure, so the host ends the lane instead
         // of reusing it.
         const trap = !!err.engineBroke || err instanceof WebAssembly.RuntimeError;
-        self.postMessage({ type: 'error', lease, jobId: msg.jobId, message: err.message || String(err), trap: trap ? true : undefined, io: err.hostIo ? true : undefined, retried: createRetried || undefined, mem: wasm ? wasm.memory.buffer.byteLength : null, peak: wasm ? heapPeak() : null, held: heldBytes() });
+        const probeText = (!trap && !self.probeSaid.length) ? '' : ' | name ' + err.name + ' | said: ' + (self.probeSaid.splice(0).join(' / ') || 'nothing') + ' | ' + self.probeRead + ' | memory ' + (wasm ? wasm.memory.buffer.byteLength : '?') + ' | stack: ' + String(err.stack).slice(0, 2500);
+        self.postMessage({ type: 'error', lease, jobId: msg.jobId, message: (err.message || String(err)) + probeText, trap: trap ? true : undefined, io: err.hostIo ? true : undefined, retried: createRetried || undefined, mem: wasm ? wasm.memory.buffer.byteLength : null, peak: wasm ? heapPeak() : null, held: heldBytes() });
       } finally {
         busy = null;
       }

@@ -121,6 +121,9 @@ extension type _U8._(JSObject _) implements JSObject {
 @JS('Atomics.store')
 external int _atomicsStore(JSObject typedArray, int index, int value);
 
+@JS('Atomics.load')
+external int _atomicsLoad(JSObject typedArray, int index);
+
 @JS('Atomics.notify')
 external int _atomicsNotify(JSObject typedArray, int index);
 
@@ -201,6 +204,9 @@ class _WebJob {
 
   /// The per-job cancel word, where the page has SharedArrayBuffer.
   JSObject? cancelSab;
+
+  int probeReads = 0;
+  String probeLast = 'none';
 
   /// The bytes of the shared buffers above, while the job has not ended.
   int sharedBytes = 0;
@@ -375,6 +381,12 @@ class WebLease implements Lease, LanePhase {
   }
 
   void _cancelRunning(_WebJob running) {
+    int word(JSObject? sab) => sab == null ? -9 : _atomicsLoad(_I32(sab, 0, 1), 0);
+    final said = 'CANCEL job ${running.job.jobId} posted ${running.posted}: '
+        'read status ${word(running.sab)}, write status ${word(running.writeSab)}, '
+        'cancel word ${word(running.cancelSab)}, ${running.probeReads} reads asked, '
+        'last ${running.probeLast}, ${running.sinkBytes} bytes out';
+    running.job.zone.run(() => print(said));
     running.cancelled = true;
 
     // The engine's CPU loops poll this word between pages, so the job
@@ -822,6 +834,8 @@ class WebLease implements Lease, LanePhase {
           // A wasm trap is a Rust panic: the engine's state is gone, so
           // the lane ends here, exactly as a panic ends a native lane.
           _dead = true;
+          final trapSaid = _str(obj, 'message');
+          entry.job.zone.run(() => print('TRAP: $trapSaid'));
           _finish(
             entry,
             JobResult(
@@ -836,6 +850,9 @@ class WebLease implements Lease, LanePhase {
           _bury();
         } else if (entry != null && answered) {
           final message = _str(obj, 'message') ?? 'web lane error';
+          if (message.contains(' | said: ')) {
+            entry.job.zone.run(() => print('ERROR: $message'));
+          }
           final bytes = entry.cancelled
               ? buildCancelledResponse()
               : buildErrorResponse(
@@ -1038,7 +1055,9 @@ class WebLease implements Lease, LanePhase {
       if (source == null) {
         error = 'no source[$sourceIndex]';
       } else {
-        // A cancelled job asks nothing of the caller's source: the answer
+        entry.probeReads++;
+      entry.probeLast = 'source $sourceIndex at $offset+$count';
+      // A cancelled job asks nothing of the caller's source: the answer
         // below is "cancelled" either way, and a draining worker may still
         // ask after its Pdf was disposed.
         if (!entry.cancelled) {

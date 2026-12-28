@@ -1051,3 +1051,16 @@ verify-web:
 clean:
 	rm -rf .dart_tool/hooks_runner/ .dart_tool/lib/ .dart_tool/native_assets/ build_output/ test-results/
 	rm -rf vendor/pdf_oxide/target/ vendor/office_oxide/target/ vendor/tiny_skia/target/ vendor/ttf_parser/target/
+
+# A one-off on a throwaway branch: the large save again and again on a 15.4
+# phone, with an engine that says what failed.
+probe-build:
+	python3 -I probe/engine.py
+	$(MAKE) fixtures build-wasm
+	node probe/provoke.mjs
+	cat web_assets/pdf_manipulator_engine_bg.*.wasm | shasum -a 256
+
+probe-rounds:
+	$(DART) pub get --no-example >/dev/null
+	@: > probe-run.log
+	MAKE="$(MAKE)" bash probe/rounds.sh $(TIER)

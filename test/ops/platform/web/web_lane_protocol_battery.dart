@@ -15,7 +15,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart'
-    show Pdf, PdfConfig, PdfInput;
+    show Pdf, PdfConfig, PdfInput, PdfPages;
 import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart' as bin;
 import 'package:pdf_manipulator/src/bridge/protocol/codec.dart' as codec;
 import 'package:pdf_manipulator/src/runtime/lane.dart';
@@ -835,6 +835,110 @@ void registerWebLaneProtocolTests({
           ),
         );
       }
+
+      test('probe: warm, then the large save again and again', () async {
+        final facts = globalContext.callMethod<JSFunction>(
+          'eval'.toJS,
+          r"""(async (b64, worker) => {
+  const hex = async (b) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))]
+      .map((x) => x.toString(16).padStart(2, '0')).join('');
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const { instance } = await WebAssembly.instantiate(bytes, { e: { a() {}, b() {} } });
+  let trap = 'none';
+  try { instance.exports.top(); } catch (e) {
+    trap = e.message + ' | ' + e.stack.split('\n').slice(0, 6).join(' ; ');
+  }
+  const times = [];
+  for (let round = 0; round < 5; round++) {
+    const from = performance.now();
+    instance.exports.spin(30000000);
+    times.push(Math.round(performance.now() - from));
+  }
+  const base = new URL(worker, location.href);
+  const get = (name) => fetch(new URL(name, base));
+  const manifest = await (await get('pdf_manipulator_engine_manifest.json')).json();
+  const parts = [];
+  for (const part of manifest.pdf_manipulator_engine_bg.parts) {
+    parts.push(new Uint8Array(await (await get(part.file)).arrayBuffer()));
+  }
+  const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  parts.reduce((at, p) => (all.set(p, at), at + p.length), 0);
+  return 'frames ' + await hex(bytes) + ' | spin ms ' + times.join(',') + ' | ' + trap + ' || engine ' + all.length + ' ' + await hex(all);
+})""".toJS,
+        );
+        final said = await (facts.callAsFunction(
+          null,
+          'AGFzbQEAAAABDQNgAABgAAF/YAF/AX8CDQIBZQFhAAABZQFiAAADBQQBAQECBQMBAAEHDgIDdG9wAAQEc3BpbgAFCjkECgBBgMLXLygCAAsHABACQQFqCwcAEANBAWoLHAEBfwNAIAFBH2wgAHMhASAAQQFrIgANAAsgAQs='.toJS,
+          workerUrl().toJS,
+        )! as JSPromise<JSString>).toDart;
+        print('PROBE PAGE: ${said.toDart} (frames file 9c21f5cbfb5933802f1edfeef6feee4fe1550afbe7fd3806714e40a0d1796084)');
+
+        // What the suite does before: reads, renders, saves.
+        final pdf = Pdf(
+          config: PdfConfig(webWorkerUrl: workerUrl(), webIoMode: mode),
+        );
+        for (var i = 0; i < 3; i++) {
+          final doc = await pdf.open(PdfInput(src(fThousandPage)));
+          await doc.text(pages: const PdfPages.single(500));
+          await doc.text();
+          await doc.dispose();
+          final editor = await pdf.edit(PdfInput(src(fThousandPage)));
+          final sink = TestSink();
+          await editor.save(sink);
+          await editor.dispose();
+        }
+        await pdf.dispose();
+        print('PROBE WARM');
+
+        final clock = Stopwatch()..start();
+        var saves = 0;
+        var failed = 0;
+        var stuck = 'none';
+        final failedAt = <int>[];
+        void mark(String step) =>
+            print('PROBE save $saves $step at ${clock.elapsedMilliseconds} ms');
+        // A step that answers nothing in 90 s is named, and ends the round.
+        Future<T> step<T>(String name, Future<T> Function() run) {
+          mark('$name start');
+          return run().timeout(
+            const Duration(seconds: 90),
+            onTimeout: () {
+              stuck = 'save $saves, $name';
+              throw TimeoutException('stuck at $stuck');
+            },
+          );
+        }
+
+        while (saves < 200 && clock.elapsed < const Duration(minutes: 4)) {
+          saves++;
+          try {
+            final (executor, lane, handle) = await step(
+              'boot and open',
+              openLargeEditor,
+            );
+            final sink = _StallSink(stall: const Duration(milliseconds: 20))
+              ..onStart = () => mark('sink write');
+            final saved = await step('save', () => save(lane, handle, sink));
+            mark('save done');
+            if (!_ok(saved.bytes)) {
+              failed++;
+              failedAt.add(saves);
+              final why = _failure(saved.bytes);
+              print('PROBE TRAP at save $saves: ${why.replaceAll('\n', ' ; ')}');
+              if (failed == 8) break;
+            }
+            mark('terminate start');
+            executor.terminate();
+          } on TimeoutException {
+            print('PROBE STUCK: $stuck');
+            break;
+          }
+        }
+        print(
+          'PROBE ROUND: $saves saves, $failed failed, at $failedAt, '
+          'stuck $stuck, ${clock.elapsed.inSeconds} s',
+        );
+      }, timeout: const Timeout(Duration(minutes: 7)));
 
       test('the main thread holds at most one chunk at a time', () async {
         final (executor, lane, handle) = await openLargeEditor();
