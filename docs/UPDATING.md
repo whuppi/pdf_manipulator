@@ -820,7 +820,7 @@ git push origin dev:prod --force-with-lease
 The rulesets are the ones `tool/ci/print_ruleset.sh` prints from this tree
 (`bash tool/ci_tool.sh tool/ci/print_ruleset.sh . dev prod`), one for each
 branch; the reviews they ask for are in `.github/reviews.yml`. See [whuppi/ci
-docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v16.1.0/docs/ARCHITECTURE.md),
+docs/ARCHITECTURE.md](https://github.com/whuppi/ci/blob/v16.1.1/docs/ARCHITECTURE.md),
 "Merge rules".
 
 ### Failure recovery
