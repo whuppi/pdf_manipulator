@@ -1393,7 +1393,7 @@ Forcing a mode the browser cannot run, or Asyncify when your app did not ship it
 
 A missing or unreadable `pdf_manipulator_engine_manifest.json` is the same error, naming the file and the setup command.
 
-**Self-hosting the assets.** Serve `.wasm` files as `application/wasm` with compression on: a static host picks the compression from the extension, and the parts total 7.2 MB gzipped (9.8 MB with Asyncify).
+**Self-hosting the assets.** Serve `.wasm` files as `application/wasm` with compression on: a static host picks the compression from the extension, and the parts total 7.2 MB gzipped (9.9 MB with Asyncify).
 
 - Keep every file beside `executor_worker.js`.
 - A service worker that precaches assets reads `pdf_manipulator_engine_manifest.json` and caches the parts it lists.
@@ -1435,7 +1435,7 @@ Setup then also provides the Asyncify wasm's parts, `pdf_manipulator_engine_asyn
 
 A browser fetches only the parts of the module its mode runs, so JSPI, Atomics and OPFS visitors never download the larger one; auto-detection picks Asyncify only where OPFS cannot run.
 
-The trade-off, plainly: the Asyncify module is about two fifths larger than the normal one (the full engine: 30.1 MB against 20.9 MB, 9.8 MB against 7.2 MB gzipped), because most of the engine can be in the middle of a read when it stops.
+The trade-off, plainly: the Asyncify module is about two fifths larger than the normal one (the full engine: 30.2 MB against 20.9 MB, 9.9 MB against 7.2 MB gzipped), because most of the engine can be in the middle of a read when it stops.
 
 Every module ships as parts of 16 MiB, so neither reaches the 25 MiB per-file limit of Cloudflare Pages and Workers static assets.
 
