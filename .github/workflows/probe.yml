@@ -4,36 +4,16 @@ name: probe
 
 on:
   push:
-    branches: [probe/trap-155]
+    branches: [probe/trap-154]
 
 permissions:
   contents: read
   packages: read
   statuses: write
+  actions: read
 
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          submodules: recursive
-          persist-credentials: false
-      - uses: whuppi/ci/actions/row@v16.0.1
-        with:
-          row: '{"name": "probe build", "runner": "ubuntu-24.04", "make": "probe-build", "rust": true, "cache-backend": "ghcr", "rust-cache-key": "wasm", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "timeout_minutes": 55, "class": "base"}'
-          row-overrides: '{"cache-save":false,"rust-cache-save":false,"artifact-cache-save":false}'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: probe-web
-          path: |
-            web_assets/pdf_manipulator_engine*
-            web_assets/fonts
-            test/fixtures/generated
-          if-no-files-found: error
   phone:
-    needs: build
     runs-on: macos-15
     timeout-minutes: 64
     strategy:
@@ -41,8 +21,6 @@ jobs:
       matrix:
         include:
           - { tag: a154, ios: '15.4' }
-          - { tag: b155, ios: '15.5' }
-          - { tag: c155, ios: '15.5' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -52,6 +30,8 @@ jobs:
         with:
           name: probe-web
           path: .
+          run-id: 52359108246
+          github-token: ${{ github.token }}
       - name: The voice
         shell: bash
         env:
