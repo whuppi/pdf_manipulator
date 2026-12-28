@@ -61,19 +61,22 @@ Future<int> _byArgument(String real, List<String> args) async {
 }
 
 Future<int> _safari(String real, List<String> args, int port) async {
+  // The port opens first: `dart test` tries a refused one for little more than
+  // a second and then ends the run, and a driver can take longer to start.
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
   final driverPort = await _freePort();
   final driver = await Process.start(real, [
     ...args.sublist(0, args.indexOf('--port')),
     '--port',
     '$driverPort',
   ]);
-  // `dart test` retries a port that refuses, so this one opens only once the
-  // driver answers: a request it cannot forward yet would end the run.
-  await _answers(driverPort);
-  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+  // A request is held until the driver answers: one it could not forward yet
+  // would end the run.
+  final driverAnswers = _answers(driverPort);
   final client = HttpClient();
   server.listen((request) async {
     var body = await utf8.decodeStream(request);
+    await driverAnswers;
     if (request.uri.path.endsWith('/url') && request.method == 'POST') {
       final json = jsonDecode(body) as Map<String, Object?>;
       json['url'] = (await _proxy(
