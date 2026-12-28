@@ -24,7 +24,9 @@ jobs:
   bench:
     name: "bench: Compression"
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    # Four minutes over the row: the row ends its own target and reports it,
+    # and a job cut at the same minute dies without a word.
+    timeout-minutes: 124
     permissions:
       contents: read   # checkout + build, read-only
       packages: write  # registry-cache: the Flutter SDK lives on ghcr.io (read on PRs, write from dev)

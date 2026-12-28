@@ -12,6 +12,10 @@
 //   - every tool/ci/*_test.sh is named by the recipe of a reached target;
 //   - every integration_test/*.dart outside vendor/ is named by a recipe.
 //
+// And a job that runs a row through actions/row has a longer limit than the
+// row: the action ends its target at the row's limit and reports it, and a job
+// cut at the same minute dies without a word.
+//
 // A target that has a reason to stay local goes in [_localOnly] with it.
 //
 // io-exempt: reads the Makefile and the workflows from disk and runs
@@ -177,6 +181,40 @@ Iterable<String> _namedTargets(
   }
 }
 
+/// The jobs of [jobs] whose own limit does not outlast the limit of the row
+/// they hand to actions/row, each as `name: job N, row M`. A row is the JSON
+/// text of `row:`, or the matrix rows where the job passes its matrix.
+List<String> _jobsCutBeforeTheirRow(YamlMap jobs) {
+  final out = <String>[];
+  for (final MapEntry(key: name, value: job) in jobs.entries) {
+    if (job is! YamlMap) continue;
+    for (final step in job['steps'] as YamlList? ?? const <Object>[]) {
+      if (step is! YamlMap) continue;
+      if (!'${step['uses']}'.startsWith('whuppi/ci/actions/row@')) continue;
+      final row = '${(step['with'] as YamlMap?)?['row']}';
+      final limit = job['timeout-minutes'];
+      if (row.contains('toJSON(matrix)')) {
+        final matrix = (job['strategy'] as YamlMap)['matrix'] as YamlMap;
+        for (final cells
+            in matrix['include'] as YamlList? ?? const <Object>[]) {
+          final inner = (cells as YamlMap)['timeout_minutes'] as int?;
+          final outer = cells['job_timeout_minutes'] as int?;
+          if (inner != null && (outer == null || outer <= inner)) {
+            out.add('${cells['name']}: job $outer, row $inner');
+          }
+        }
+        continue;
+      }
+      final inner = RegExp(r'"timeout_minutes": *(\d+)').firstMatch(row);
+      if (inner == null) continue;
+      if (limit is! int || limit <= int.parse(inner[1]!)) {
+        out.add('$name: job $limit, row ${inner[1]}');
+      }
+    }
+  }
+  return out;
+}
+
 List<String> _tracked(String pattern) {
   final result = Process.runSync('git', ['ls-files', '--', pattern]);
   // Not an `expect`: the workflows are read once, outside any test.
@@ -192,12 +230,16 @@ void main() {
   final make = _Makefile(makefileText);
 
   final jobs = <YamlMap>[];
+  final cut = <String>[];
   final roots = <String>{};
   for (final path in _tracked(':(glob).github/**/*.yml')) {
     final doc = loadYaml(File(path).readAsStringSync());
     if (doc is! YamlMap) continue;
     final docJobs = doc['jobs'];
     if (docJobs is YamlMap) {
+      cut.addAll([
+        for (final job in _jobsCutBeforeTheirRow(docJobs)) '$path $job',
+      ]);
       for (final job in docJobs.values) {
         if (job is! YamlMap) continue;
         jobs.add(job);
@@ -268,6 +310,48 @@ void main() {
       isEmpty,
       reason: '`make check` runs these gates and no workflow does',
     );
+  });
+
+  test('a job with actions/row runs longer than its row', () {
+    expect(
+      cut,
+      isEmpty,
+      reason: 'give the job four minutes more than the row it runs',
+    );
+  });
+
+  test('a job cut at or before the minute of its row is named', () {
+    final jobs =
+        loadYaml(r'''
+same:
+  timeout-minutes: 45
+  steps:
+    - uses: whuppi/ci/actions/row@v1
+      with:
+        row: '{"make":"test-a","timeout_minutes":45}'
+longer:
+  timeout-minutes: 49
+  steps:
+    - uses: whuppi/ci/actions/row@v1
+      with:
+        row: '{"make":"test-a","timeout_minutes":45}'
+rows:
+  strategy:
+    matrix:
+      include:
+        - { name: short, timeout_minutes: 15, job_timeout_minutes: 10 }
+        - { name: fine, timeout_minutes: 15, job_timeout_minutes: 19 }
+  timeout-minutes: ${{ matrix.job_timeout_minutes }}
+  steps:
+    - uses: whuppi/ci/actions/row@v1
+      with:
+        row: ${{ toJSON(matrix) }}
+''')
+            as YamlMap;
+    expect(_jobsCutBeforeTheirRow(jobs), [
+      'same: job 45, row 45',
+      'short: job 10, row 15',
+    ]);
   });
 
   test('every shell test of tool/ci is run by a reached target', () {

@@ -61,7 +61,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: macos-15
-    timeout-minutes: 150
+    # Four minutes over the row: the row ends its own target and reports it,
+    # and a job cut at the same minute dies without a word.
+    timeout-minutes: 154
     strategy:
       fail-fast: false
       matrix:
@@ -101,7 +103,9 @@ jobs:
     name: "verify: Engine sizes"
     needs: measure
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Four minutes over the row: the row ends its own target and reports it,
+    # and a job cut at the same minute dies without a word.
+    timeout-minutes: 24
     permissions:
       contents: read   # checkout, read-only
       packages: write  # registry-cache: the Flutter SDK lives on ghcr.io (read on PRs, write from dev)
