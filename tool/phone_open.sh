@@ -52,30 +52,43 @@ end_look() {
   if [ -n "$looker" ]; then kill "$looker" 2>/dev/null || true; fi
 }
 
-lines="$(mktemp -u)"
-mkfifo "$lines"
+# What phone_browser.sh says goes to a file that is followed while it runs, never
+# through a pipe: a child it leaves behind holds a pipe open, and a reader of
+# the pipe would wait for that child instead of for the script.
+lines="$(mktemp)"
 phone_browser.sh "$@" >"$lines" 2>&1 &
 phone=$!
 # The signal `dart test` ends a browser with: phone_browser.sh closes the page
 # on it.
 trap 'kill "$phone" 2>/dev/null || true' TERM INT HUP
 
-# Read in a shell of its own, which a signal to this one does not stop: the
-# lines end when phone_browser.sh does.
-while IFS= read -r line; do
-  say "$line"
-  case "$line" in
-    *" has the page "*)
-      if [ -n "$port" ] && [ -z "$looker" ]; then
-        look &
-        looker=$!
-      fi
-      ;;
-  esac
-done <"$lines"
+seen=0
+pump() {
+  local line total
+  total="$(wc -l <"$lines")"
+  while [ "$seen" -lt "$total" ]; do
+    seen=$((seen + 1))
+    line="$(sed -n "${seen}p" "$lines")"
+    say "$line"
+    case "$line" in
+      *" has the page "*)
+        if [ -n "$port" ] && [ -z "$looker" ]; then
+          look &
+          looker=$!
+        fi
+        ;;
+    esac
+  done
+}
+
+while kill -0 "$phone" 2>/dev/null; do
+  pump
+  sleep 0.2
+done
 
 status=0
 wait "$phone" || status=$?
+pump
 end_look
 rm -f "$lines"
 exit "$status" # passes: the status is phone_browser.sh's own
