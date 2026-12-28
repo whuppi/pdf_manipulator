@@ -1754,6 +1754,139 @@ Uint8List _build(String content) {
   return Uint8List.fromList(content.codeUnits);
 }
 
+/// A face whose glyph of a printable ASCII code is that code less [shift]: the
+/// tables a reader needs to accept it, taken from the DejaVu Sans subset, and a
+/// map of its own. [padding] adds a table of that many bytes nothing reads.
+Uint8List _shiftedFace(int shift, {int padding = 0}) {
+  final face = latinSubsetFont;
+  final head = ByteData.sublistView(face);
+  Uint8List table(String tag) {
+    final count = head.getUint16(4);
+    for (var i = 0; i < count; i++) {
+      final row = 12 + 16 * i;
+      if (String.fromCharCodes(face, row, row + 4) == tag) {
+        final at = head.getUint32(row + 8);
+        return face.sublist(at, at + head.getUint32(row + 12));
+      }
+    }
+    throw StateError('no $tag table');
+  }
+
+  List<int> words(List<int> values) => [
+    for (final v in values) ...[(v >> 8) & 0xFF, v & 0xFF],
+  ];
+  // One subtable (3, 1) of format 4: the codes 0x20 to 0x7E, and the end.
+  final cmap =
+      words([0, 1, 3, 1, 0, 12]) +
+      words([4, 32, 0, 4, 4, 1, 0, 0x7E, 0xFFFF, 0, 0x20, 0xFFFF]) +
+      words([(0x10000 - shift) & 0xFFFF, 1, 0, 0]);
+  final tables = <(String, List<int>)>[
+    ('cmap', cmap),
+    ('head', table('head')),
+    ('hhea', table('hhea')),
+    ('hmtx', table('hmtx')),
+    ('maxp', table('maxp')),
+    if (padding > 0) ('zpad', Uint8List(padding)),
+  ];
+  List<int> longs(List<int> values) => [
+    for (final v in values) ...words([v >> 16, v & 0xFFFF]),
+  ];
+  final out = <int>[
+    0,
+    1,
+    0,
+    0,
+    ...words([tables.length, 64, 2, 16]),
+  ];
+  final data = <int>[];
+  for (final (tag, bytes) in tables) {
+    final at = 12 + 16 * tables.length + data.length;
+    out
+      ..addAll(tag.codeUnits)
+      ..addAll(longs([0, at, bytes.length]));
+    data.addAll(bytes);
+    while (data.length % 4 != 0) {
+      data.add(0);
+    }
+  }
+  return Uint8List.fromList(out..addAll(data));
+}
+
+String _faceStream(Uint8List face) =>
+    _streamBody('/Length1 ${face.length}', String.fromCharCodes(face));
+
+const _faceDescriptor =
+    '<< /Type /FontDescriptor /FontName /LentFace /Flags 32 '
+    '/FontBBox [-1021 -463 1793 1232] /ItalicAngle 0 /Ascent 928 '
+    '/Descent -236 /CapHeight 729 /StemV 80 ';
+
+/// A page that shows `201` in a simple font with a program, then [shown] by
+/// glyph numbers in a composite font of its family without one, which reads
+/// through the simple font's map. [width] tells the fonts of one file from
+/// those of another. [padding] makes the program that large, so that the
+/// composite font is read only when its text is shown.
+Uint8List borrowedMapPdf(String shown, {required int width, int padding = 0}) {
+  const shift = 23;
+  final codes = [
+    for (final c in shown.codeUnits)
+      (c - shift).toRadixString(16).padLeft(4, '0').toUpperCase(),
+  ].join();
+  return _offsetPdf([
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1800 200] /Contents 4 0 R '
+        '/Resources << /Font << /F1 5 0 R /F2 7 0 R >> >> >>'),
+    _streamBody('', 'BT /F1 24 Tf 40 100 Td (201) Tj /F2 24 Tf <$codes> Tj ET'),
+    ('<< /Type /Font /Subtype /TrueType /BaseFont /LentFace '
+        '/Encoding /WinAnsiEncoding /FirstChar 48 /LastChar 50 '
+        '/Widths [636 636 636] /FontDescriptor 6 0 R >>'),
+    '$_faceDescriptor/FontFile2 10 0 R >>',
+    ('<< /Type /Font /Subtype /Type0 /BaseFont /LentFace '
+        '/Encoding /Identity-H /DescendantFonts [8 0 R] >>'),
+    ('<< /Type /Font /Subtype /CIDFontType2 /BaseFont /LentFace '
+        '/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) '
+        '/Supplement 0 >> /DW $width /FontDescriptor 9 0 R >>'),
+    '$_faceDescriptor>>',
+    _faceStream(_shiftedFace(shift, padding: padding)),
+  ]);
+}
+
+/// Two composite fonts alike but for the program behind a referenced list: the
+/// same codes read as `gg` with [shift] 23 and as `hh` with 24.
+Uint8List listedProgramPdf(int shift, {required int width}) => _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 200] /Contents 4 0 R '
+      '/Resources << /Font << /F1 5 0 R >> >> >>'),
+  _streamBody('', 'BT /F1 24 Tf 40 100 Td <00500050> Tj ET'),
+  ('<< /Type /Font /Subtype /Type0 /BaseFont /Face /Encoding /Identity-H '
+      '/DescendantFonts 9 0 R >>'),
+  ('<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Face /CIDSystemInfo '
+      '<< /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> '
+      '/DW $width /FontDescriptor 7 0 R >>'),
+  ('<< /Type /FontDescriptor /FontName /Face /FontBBox [0 0 1000 1000] '
+      '/ItalicAngle 0 /Flags 4 /Ascent 900 /Descent -200 /StemV 80 '
+      '/FontFile2 8 0 R >>'),
+  _faceStream(_shiftedFace(shift)),
+  '[6 0 R]',
+]);
+
+/// `AA` in a composite font whose width of `A` is [advance] thousandths, given
+/// by reference.
+Uint8List referencedWidthsPdf(int advance) => _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 200] /Contents 4 0 R '
+      '/Resources << /Font << /F1 5 0 R >> >> >>'),
+  _streamBody('', 'BT /F1 24 Tf 40 100 Td <00410041> Tj ET'),
+  ('<< /Type /Font /Subtype /Type0 /BaseFont /Face /Encoding /Identity-H '
+      '/DescendantFonts [6 0 R] >>'),
+  ('<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Face /CIDSystemInfo '
+      '<< /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> '
+      '/W 7 0 R >>'),
+  '[65 [$advance]]',
+]);
+
 /// Body of a stream object (`<<dict /Length N>>\nstream\n<data>\nendstream`);
 /// `_offsetPdf` wraps it in `N 0 obj … endobj`. ASCII-only, so char length ==
 /// byte length == the `/Length` the reader needs.

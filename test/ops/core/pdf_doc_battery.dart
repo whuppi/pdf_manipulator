@@ -2482,6 +2482,96 @@ void registerDocTests(Pdf Function() createPdf) {
     }, timeout: t(1));
   });
 
+  // Documents opened one after another, each awaited, sit on one executor and
+  // share its font caches, on native and on web.
+  group('a font never takes from another one', () {
+    Future<PdfDocumentHandle> opened(Pdf pdf, Uint8List file) async {
+      final doc = await pdf.open(PdfInput(src(file)));
+      addTearDown(doc.dispose);
+      return doc;
+    }
+
+    Future<(String, String, int)> read(PdfDocumentHandle doc) async => (
+      await doc.text(),
+      await doc.text(format: PdfExtractionFormat.markdown),
+      (await doc.search('7')).hits.length,
+    );
+
+    Future<void> drawnThenRead(int width, {int padding = 0}) async {
+      final pdf = createPdf();
+      final plain = await opened(
+        pdf,
+        borrowedMapPdf('7', width: width, padding: padding),
+      );
+      final alone = await read(plain);
+      expect(alone.$1, contains('7'));
+      expect(alone.$2, contains('7'));
+      expect(alone.$3, 1);
+      final drawn = await opened(
+        pdf,
+        borrowedMapPdf('7', width: width + 1, padding: padding),
+      );
+      await drawn.render((_) => TestSink());
+      expect(await read(drawn), alone);
+    }
+
+    test('a page reads the same after it was drawn', () async {
+      await drawnThenRead(610);
+    }, timeout: t(2));
+
+    test('a page with a large font read alone reads whole', () async {
+      final doc = await opened(
+        createPdf(),
+        borrowedMapPdf('7', width: 620, padding: 600000),
+      );
+      expect(await doc.text(), contains('7'));
+    }, timeout: t(2));
+
+    for (final (order, shifts, width) in [
+      ('g first', [23, 24], 630),
+      ('h first', [24, 23], 640),
+    ]) {
+      test(
+        'two documents open in one Pdf keep their letters, $order',
+        () async {
+          final pdf = createPdf();
+          final docs = [
+            for (final shift in shifts)
+              await opened(pdf, listedProgramPdf(shift, width: width)),
+          ];
+          for (var i = 0; i < 2; i++) {
+            expect(
+              (await docs[i].text()).trim(),
+              shifts[i] == 23 ? 'gg' : 'hh',
+            );
+          }
+        },
+        timeout: t(2),
+      );
+    }
+
+    for (final (order, advances) in [
+      ('narrow first', [200, 900]),
+      ('wide first', [910, 210]),
+    ]) {
+      test('two documents open in one Pdf keep their widths, $order', () async {
+        final pdf = createPdf();
+        final docs = [
+          for (final advance in advances)
+            await opened(pdf, referencedWidthsPdf(advance)),
+        ];
+        for (var i = 0; i < 2; i++) {
+          final hits = (await docs[i].search('A')).hits;
+          expect(hits, hasLength(2));
+          expect(
+            hits[1].bounds.left - hits[0].bounds.left,
+            closeTo(24 * advances[i] / 1000, 0.01),
+          );
+        }
+      }, timeout: t(2));
+    }
+  });
+
   group('verifySignatures', () {
     Future<Uint8List> signWith(
       Pdf pdf,
