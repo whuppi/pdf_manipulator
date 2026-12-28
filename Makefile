@@ -652,7 +652,10 @@ WEB_MODES_newest := opfs jspi atomics asyncify
 WEB_MODES_floor_chrome := atomics asyncify
 WEB_MODES_floor_firefox := opfs atomics asyncify
 WEB_MODES_floor_iphone-safari := opfs atomics asyncify
-WEB_MODES ?= $(if $(filter floor,$(VERSION)),$(WEB_MODES_floor_$(BROWSER)),$(or $(WEB_MODES_newest_$(BROWSER)),$(WEB_MODES_newest)))
+# iOS 26: what a page gets there by default. Asyncify swapped the small runner
+# to a standstill on its page, and the newest and the floor iPhone rows run it.
+WEB_MODES_previous_iphone-safari := opfs atomics
+WEB_MODES ?= $(if $(filter newest,$(VERSION)),$(or $(WEB_MODES_newest_$(BROWSER)),$(WEB_MODES_newest)),$(WEB_MODES_$(VERSION)_$(BROWSER)))
 # The `-coi` platforms of Firefox, Safari and the iPhone run tool/coi_*.sh (on
 # PATH, with whuppi/ci's phone_browser.sh), and FIREFOX_EXECUTABLE would override
 # that program: it names the Firefox the wrapper starts instead.

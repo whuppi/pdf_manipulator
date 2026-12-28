@@ -164,7 +164,7 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `test-audit` | outside | product |  |  | `test-audit` | pkg: Outside checks (ubuntu-x64) |  |
 | `test-fuel` | budget | product | `tool/fuelprobe/totals.tsv` | `fuel-totals` | `test-fuel` | pkg: Cancel fuel wall (ubuntu-x64) |  |
 | `test-pkg-native` | test | product |  |  | `test-pkg-native` | pkg: Native (ubuntu-x64); pkg: Native (macos-arm64) [portability]; pkg: Native (windows-x64) [portability] |  |
-| `test-ops-web` | test | product |  |  | `test-ops-web` | pkg: Web (ubuntu-x64); pkg: Web (macos-arm64) [portability]; pkg: Web (windows-x64) [portability]; pkg: Web Firefox (ubuntu-x64); pkg: Web Safari (macos-arm64); pkg: Web iPhone Safari (macos-arm64); pkg: Web 92 (ubuntu-x64); pkg: Web Firefox, 114 (ubuntu-x64); pkg: Web iPhone Safari, 15.4 (macos-arm64) |  |
+| `test-ops-web` | test | product |  |  | `test-ops-web` | pkg: Web (ubuntu-x64); pkg: Web (macos-arm64) [portability]; pkg: Web (windows-x64) [portability]; pkg: Web Firefox (ubuntu-x64); pkg: Web Safari (macos-arm64); pkg: Web iPhone Safari (macos-arm64); pkg: Web 92 (ubuntu-x64); pkg: Web Firefox, 114 (ubuntu-x64); pkg: Web iPhone Safari, 26.2 (macos-arm64); pkg: Web iPhone Safari, 15.4 (macos-arm64) |  |
 | `test-example-android` | test | product |  |  | `test-example-android` | int: Android (ubuntu-x64); int: Android (macos-x64) [portability]; int: Android (windows-x64) [portability] |  |
 | `test-example-ios` | test | product |  |  | `test-example-ios` | int: iOS (macos-arm64) |  |
 | `test-example-linux` | test | product |  |  | `test-example-linux` | int: Linux (ubuntu-x64) |  |
@@ -604,20 +604,20 @@ The model states the name, kind and subject of each proof. What `make check` che
 
 ## World: browsers
 
-24 combinations, 16 exist: tested 9, covered 1, argued 6.
+36 combinations, 17 exist: tested 10, covered 1, argued 6.
 
 ### `make test-ops-web`: each place, normal and with one thing changed
 
-| browser / host | normal | floor |
-|---|---|---|
-| chrome / linux | 🟩 tested | 🟩 tested |
-| chrome / macos | 🟩 tested | 🟦 covered |
-| chrome / windows | 🟩 tested | 🟨 argued |
-| firefox / linux | 🟩 tested | 🟩 tested |
-| firefox / macos | 🟨 argued | 🟨 argued |
-| firefox / windows | 🟨 argued | 🟨 argued |
-| safari / macos | 🟩 tested | 🟨 argued |
-| iphone-safari / macos | 🟩 tested | 🟩 tested |
+| browser / host | normal | 26.2 | floor |
+|---|---|---|---|
+| chrome / linux | 🟩 tested |  | 🟩 tested |
+| chrome / macos | 🟩 tested |  | 🟦 covered |
+| chrome / windows | 🟩 tested |  | 🟨 argued |
+| firefox / linux | 🟩 tested |  | 🟩 tested |
+| firefox / macos | 🟨 argued |  | 🟨 argued |
+| firefox / windows | 🟨 argued |  | 🟨 argued |
+| safari / macos | 🟩 tested |  | 🟨 argued |
+| iphone-safari / macos | 🟩 tested | 🟩 tested | 🟩 tested |
 
 ### Rows that run
 
@@ -631,6 +631,7 @@ The model states the name, kind and subject of each proof. What `make check` che
 | pkg: Web iPhone Safari (macos-arm64) | `make test-ops-web BROWSER=iphone-safari` with cache-backend: ghcr, rust-cache-key: wasm, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, artifact-cache-name: wasm, artifact-cache-paths: web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json, artifact-cache-ready-files: web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json, artifact-cache-key-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, artifact-cache-key-files: build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**, artifact-cache-make: build-wasm, ios-simulator-runtime: 27.2, ios-simulator-model: iPhone 17e |
 | pkg: Web 92 (ubuntu-x64) | `make test-ops-web VERSION=floor` with cache-backend: ghcr, rust-cache-key: wasm, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, artifact-cache-name: wasm, artifact-cache-paths: web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json, artifact-cache-ready-files: web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json, artifact-cache-key-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, artifact-cache-key-files: build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**, artifact-cache-make: build-wasm, chrome: 92 |
 | pkg: Web Firefox, 114 (ubuntu-x64) | `make test-ops-web BROWSER=firefox VERSION=floor` with cache-backend: ghcr, rust-cache-key: wasm, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, artifact-cache-name: wasm, artifact-cache-paths: web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json, artifact-cache-ready-files: web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json, artifact-cache-key-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, artifact-cache-key-files: build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**, artifact-cache-make: build-wasm, firefox: 114 |
+| pkg: Web iPhone Safari, 26.2 (macos-arm64) | `make test-ops-web BROWSER=iphone-safari VERSION=previous` with cache-backend: ghcr, rust-cache-key: wasm, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, artifact-cache-name: wasm, artifact-cache-paths: web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json, artifact-cache-ready-files: web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json, artifact-cache-key-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, artifact-cache-key-files: build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**, artifact-cache-make: build-wasm, ios-simulator-runtime: 26.2, ios-simulator-model: iPhone 16 |
 | pkg: Web iPhone Safari, 15.4 (macos-arm64) | `make test-ops-web BROWSER=iphone-safari VERSION=floor` with cache-backend: ghcr, rust-cache-key: wasm, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, artifact-cache-name: wasm, artifact-cache-paths: web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json, artifact-cache-ready-files: web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json, artifact-cache-key-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, artifact-cache-key-files: build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**, artifact-cache-make: build-wasm, ios-simulator-runtime: 15.4, ios-simulator-model: iPhone 13 |
 
 ### Rules for what does not run
@@ -652,9 +653,10 @@ Rule 3 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | Where | Why |
 |---|---|
 | `browser=safari\|iphone-safari, host=linux\|windows` | Safari and the iOS simulator exist on macOS only |
+| `browser=chrome\|firefox\|safari, version=previous` | only iPhone Safari has a row between its newest release and its floor |
 
 <details>
-<summary>All 16 cells of browsers</summary>
+<summary>All 17 cells of browsers</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
@@ -673,6 +675,7 @@ Rule 3 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | `browsers/test-ops-web/safari/macos/newest` | 🟩 tested | pkg: Web Safari (macos-arm64) |
 | `browsers/test-ops-web/safari/macos/floor` | 🟨 argued | rule 1 |
 | `browsers/test-ops-web/iphone-safari/macos/newest` | 🟩 tested | pkg: Web iPhone Safari (macos-arm64) |
+| `browsers/test-ops-web/iphone-safari/macos/previous` | 🟩 tested | pkg: Web iPhone Safari, 26.2 (macos-arm64) |
 | `browsers/test-ops-web/iphone-safari/macos/floor` | 🟩 tested | pkg: Web iPhone Safari, 15.4 (macos-arm64) |
 
 </details>

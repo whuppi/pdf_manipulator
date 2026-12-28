@@ -427,6 +427,20 @@ worlds:
                 firefox: {}
                 safari: {}
                 iphone-safari: { ios-simulator-runtime: "27.2", ios-simulator-model: iPhone 17e }
+          # iOS 26, the release most iPhones run, between the newest and the
+          # floor: the iPhone alone, in the two modes a page gets there by
+          # default. Asyncify is not run on it: its page swapped the 7 GB
+          # macos-15 runner to a standstill, 415 of 1,377 tests in 30 minutes.
+          # The 27.2 and 15.4 rows run it.
+          previous:
+            title: "26.2"
+            keys:
+              by: browser
+              of:
+                chrome: {}
+                firefox: {}
+                safari: {}
+                iphone-safari: { ios-simulator-runtime: "26.2", ios-simulator-model: iPhone 16 }
           floor:
             title: "{floor}"
             keys:
@@ -438,6 +452,7 @@ worlds:
                 iphone-safari: { ios-simulator-runtime: "{floor}", ios-simulator-model: iPhone 13 }
     never:
       - { at: { browser: [safari, iphone-safari], host: [linux, windows] }, why: "Safari and the iOS simulator exist on macOS only" }
+      - { at: { browser: [chrome, firefox, safari], version: previous }, why: "only iPhone Safari has a row between its newest release and its floor" }
     verdicts:
       - at: { browser: safari, version: floor }
         verdict: argued
@@ -490,6 +505,7 @@ rows:
   - { cell: browsers/test-ops-web/iphone-safari/macos/newest,   runner: xcode-27, timeout_minutes: 60 }
   - { cell: browsers/test-ops-web/chrome/linux/floor,           runner: ubuntu-24.04, timeout_minutes: 40 }
   - { cell: browsers/test-ops-web/firefox/linux/floor,          runner: ubuntu-24.04, timeout_minutes: 45 }
+  - { cell: browsers/test-ops-web/iphone-safari/macos/previous, runner: macos-15, timeout_minutes: 60 }
   - { cell: browsers/test-ops-web/iphone-safari/macos/floor,    runner: macos-15, timeout_minutes: 60 }
   - { cell: emulator/test-example-android/linux,       runner: ubuntu-24.04 }
   - { cell: emulator/test-example-android/macos-intel, runner: macos-15-intel, timeout_minutes: 60 }
