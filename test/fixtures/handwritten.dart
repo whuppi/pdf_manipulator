@@ -1722,6 +1722,35 @@ final Uint8List uncountedPagesPdf = _countedPagesPdf(
   padding: 20000,
 );
 
+/// One page whose font, object 5, has a space in its name, so it is in the file
+/// and does not parse. Left out of handwritten_fixtures_test.dart, as
+/// [brokenObjectPdf] is.
+final Uint8List unparsedFontPdf = _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '''<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R
+/Resources << /Font << /F1 5 0 R >> >> >>''',
+  '<< /Length 36 >>\nstream\nBT /F1 12 Tf 10 100 Td (alpha) Tj ET\nendstream',
+  '<< /Type /Font /Subtype /Type1 /BaseFont /AAAAAA+Two Words >>',
+]);
+
+/// One page with a grey image of 2 by 2, a comment standing between the image's
+/// dictionary and its keyword `stream`, where white space may stand (ISO
+/// 32000-1 7.2.3).
+final Uint8List commentBeforeStreamPdf = _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '''<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R
+/Resources << /XObject << /Im1 5 0 R >> >> >>''',
+  '<< /Length 32 >>\nstream\nq 100 0 0 100 50 50 cm /Im1 Do Q\nendstream',
+  '''<< /Type /XObject /Subtype /Image /Width 2 /Height 2
+/ColorSpace /DeviceGray /BitsPerComponent 8 /Length 4 >>
+% the pixels follow
+stream
+Abyz
+endstream''',
+]);
+
 /// [threeWordPagesPdf] with the end of its second page's object blanked: the
 /// object stands where the table says and does not parse. Deliberately left
 /// out of handwritten_fixtures_test.dart, as [brokenObjectPdf] is.

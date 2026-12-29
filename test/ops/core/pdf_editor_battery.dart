@@ -502,6 +502,86 @@ void registerEditorTests(Pdf Function() createPdf) {
     }, timeout: t(2));
   });
 
+  group('a needed object that does not parse', () {
+    final refused = throwsA(
+      isA<PdfCorrupted>().having(
+        (e) => e.message,
+        'message',
+        contains('object 5 0 R is in the file and does not parse'),
+      ),
+    );
+
+    Future<void> saved(
+      Pdf pdf,
+      TestSink sink, {
+      Future<void> Function(PdfEditor editor)? body,
+      PdfSave save = const PdfSave.full(),
+    }) async {
+      final editor = await pdf.edit(PdfInput(src(unparsedFontPdf)));
+      addTearDown(editor.dispose);
+      await body?.call(editor);
+      await editor.save(sink, save: save);
+      await editor.dispose();
+    }
+
+    final writers = <String, Future<void> Function(Pdf, TestSink)>{
+      'a full save': saved,
+      'compress': (pdf, sink) =>
+          pdf.compress(PdfInput(src(unparsedFontPdf)), sink),
+      'merge': (pdf, sink) => pdf.merge([
+        PdfInput(src(unparsedFontPdf)),
+        PdfInput(src(minimalPdf)),
+      ], sink),
+      'split': (pdf, sink) => pdf.split(
+        PdfInput(src(unparsedFontPdf)),
+        (part) => sink,
+        by: const PdfSplitRule.every(1),
+      ),
+      'convertToPdfA and a save': (pdf, sink) =>
+          saved(pdf, sink, body: (editor) => editor.convertToPdfA()),
+    };
+
+    for (final MapEntry(key: name, value: write) in writers.entries) {
+      test('$name throws PdfCorrupted, which names it', () async {
+        final sink = TestSink();
+        await expectLater(write(createPdf(), sink), refused);
+        expect(sink.takeBytes(), isEmpty);
+      }, timeout: t(2));
+    }
+
+    test('an incremental save keeps the damaged bytes', () async {
+      final sink = TestSink();
+      await saved(createPdf(), sink, save: const PdfSave.incremental());
+      final bytes = sink.takeBytes();
+      expect(bytes.sublist(0, unparsedFontPdf.length), unparsedFontPdf);
+    }, timeout: t(2));
+  });
+
+  group('an image behind a comment before its stream keyword', () {
+    Future<void> expectImage(Pdf pdf, Uint8List file) async {
+      final doc = await pdf.open(PdfInput(src(file)));
+      addTearDown(doc.dispose);
+      final images = await extractToMemory(doc, pages: const PdfPages.all());
+      expect(images, hasLength(1));
+      expect(images.single.image.width, 2);
+      expect(images.single.image.height, 2);
+      expect(images.single.data, isNotEmpty);
+      await doc.dispose();
+    }
+
+    test('is shown, and is kept through a save', () async {
+      final pdf = createPdf();
+      await expectImage(pdf, commentBeforeStreamPdf);
+
+      final editor = await pdf.edit(PdfInput(src(commentBeforeStreamPdf)));
+      addTearDown(editor.dispose);
+      final sink = TestSink();
+      await editor.save(sink);
+      await editor.dispose();
+      await expectImage(pdf, sink.takeBytes());
+    }, timeout: t(2));
+  });
+
   group('a selection from a page is one edit', () {
     /// The rotations of [editor]'s pages, in order.
     Future<List<PdfRotation>> rotations(PdfEditor editor) async => [
