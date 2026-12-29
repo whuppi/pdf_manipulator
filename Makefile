@@ -1062,7 +1062,3 @@ verify-web:
 clean:
 	rm -rf .dart_tool/hooks_runner/ .dart_tool/lib/ .dart_tool/native_assets/ build_output/ test-results/
 	rm -rf vendor/pdf_oxide/target/ vendor/office_oxide/target/ vendor/tiny_skia/target/ vendor/ttf_parser/target/
-
-# A one-off on a throwaway branch: one watched test on the emulator.
-probe-ui:
-	@FLUTTER="$(FLUTTER)" bash probe3/probe.sh "$$PROBE_MODE"

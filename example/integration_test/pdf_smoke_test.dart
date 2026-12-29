@@ -2,9 +2,6 @@
 // Runs on real devices (Android/iOS) and desktop (macOS/Windows/Linux).
 // No file picker needed — uses the same MemorySource/MemorySink from the app.
 
-import 'package:flutter/scheduler.dart';
-import 'package:pdf_manipulator_example/main.dart' as app;
-import 'probe_beat.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -1145,24 +1142,16 @@ void main() {
   // device gives; the matrix is what proves every SIZE.
 
   testWidgets('UI: app boots and detects an I/O mode', (t) async {
-    await probed('ui', () async {
-      app.main();
-      probeSay('ui app.main returned');
-      for (var i = 0; i < 60; i++) {
-        if (!SchedulerBinding.instance.hasScheduledFrame) break;
-        probeSay('ui pump $i');
-        await t.pump(const Duration(milliseconds: 16));
-      }
-      probeSay('ui wait for the chip');
-      final modes = ['NATIVE', 'JSPI', 'ATOMICS', 'OPFS', 'ASYNCIFY'];
-      var n = 0;
-      while (!modes.any((m) => t.any(find.text(m)))) {
-        if (n > 1200) fail('no mode chip');
-        await t.pump(const Duration(milliseconds: 50));
-        n++;
-      }
-    });
-  }, timeout: const Timeout(Duration(minutes: 8)));
+    final robot = AppRobot(t);
+    await robot.launch();
+    // The chip resolves from "…" to a real mode name.
+    await pumpUntil(
+      t,
+      () => ['NATIVE', 'JSPI', 'ATOMICS', 'OPFS', 'ASYNCIFY']
+          .any((m) => t.any(find.text(m))),
+      describe: 'I/O mode chip resolved',
+    );
+  });
 
   testWidgets('UI: cancel-before-start demo reports PdfCancelled', (t) async {
     await AppRobot(t).launch();

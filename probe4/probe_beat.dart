@@ -41,3 +41,5 @@ Future<void> probed(String tag, Future<void> Function() body) async {
     timer.cancel();
   }
 }
+
+int get probeFrames => _frames;
