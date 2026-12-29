@@ -26,6 +26,16 @@ final Map<String, Uint8List> _fixtures = {
 };
 
 final _cases = [
+  // A new object takes a number that nothing in the file names, or the page
+  // list gains a page.
+  Case(
+    'save-full-formNamesNextFreeObjectPdf',
+    (ctx) => _keepsItsPages(ctx, formNamesNextFreeObjectPdf),
+  ),
+  Case(
+    'save-full-pageListNamesMissingObjectPdf',
+    (ctx) => _keepsItsPages(ctx, pageListNamesMissingObjectPdf),
+  ),
   for (final fixture in _fixtures.keys) ...[
     Case('save-full-$fixture', (ctx) => _save(ctx, fixture, 'full')),
     Case('save-packed-$fixture', (ctx) => _save(ctx, fixture, 'packed')),
@@ -44,6 +54,23 @@ Future<List<String>> _qpdfWarnings(String path) async {
     for (final line in (r.out + r.err).split('\n'))
       if (line.startsWith('WARNING')) line.trim(),
   ];
+}
+
+/// A full save of a two-page [source] has two pages in qpdf's count.
+Future<void> _keepsItsPages(Ctx ctx, Uint8List source) async {
+  final out = await rewrite(
+    ctx,
+    source,
+    (e) async {},
+    save: const PdfSave.full(),
+  );
+  final file = ctx.output('out.pdf', out);
+  final r = await qpdf(['--show-npages', file]);
+  ctx.expect(
+    'qpdf-npages',
+    r.out.trim() == '2',
+    'qpdf --show-npages: exit ${r.exitCode}, ${r.out.trim()}',
+  );
 }
 
 Future<void> _save(Ctx ctx, String fixture, String kind) async {

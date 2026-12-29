@@ -253,6 +253,69 @@ void registerEditorTests(Pdf Function() createPdf) {
     }
   });
 
+  group('a table row that does not read, and a name without an object', () {
+    Future<List<String>> pagesOf(Pdf pdf, Uint8List file) async {
+      final doc = await pdf.open(PdfInput(src(file)));
+      addTearDown(doc.dispose);
+      return [
+        for (var page = 0; page < doc.pageCount; page++)
+          (await doc.text(pages: PdfPages.single(page))).trim(),
+      ];
+    }
+
+    Future<Uint8List> saved(Pdf pdf, Uint8List file) async {
+      final editor = await pdf.edit(PdfInput(src(file)));
+      addTearDown(editor.dispose);
+      final sink = TestSink();
+      await editor.save(sink);
+      await editor.dispose();
+      return sink.takeBytes();
+    }
+
+    final tables = <String, Uint8List>{
+      'a comment between two rows': commentedTablePdf,
+      'an unreadable row for a page': unreadPageRowPdf,
+      'an unreadable row for the page tree': unreadPageTreeRowPdf,
+    };
+    for (final MapEntry(key: name, value: file) in tables.entries) {
+      test('$name loses no page, read and saved', () async {
+        final pdf = createPdf();
+        const words = ['alpha', 'beta', 'gamma'];
+        expect(await pagesOf(pdf, file), words);
+        expect(await pagesOf(pdf, await saved(pdf, file)), words);
+      }, timeout: t(2));
+    }
+
+    final names = <String, Uint8List>{
+      'a form that names the next free object': formNamesNextFreeObjectPdf,
+      'a page list that names a missing object': pageListNamesMissingObjectPdf,
+    };
+    for (final MapEntry(key: name, value: file) in names.entries) {
+      const words = ['one', 'two'];
+
+      test('$name is saved in full to a file that opens', () async {
+        final pdf = createPdf();
+        expect(await pagesOf(pdf, await saved(pdf, file)), words);
+      }, timeout: t(2));
+
+      test('$name is merged to a file that opens', () async {
+        final pdf = createPdf();
+        final sink = TestSink();
+        await pdf.merge([PdfInput(src(file)), PdfInput(src(minimalPdf))], sink);
+        final pages = await pagesOf(pdf, sink.takeBytes());
+        expect(pages, hasLength(3));
+        expect(pages.take(2), words);
+      }, timeout: t(2));
+
+      test('$name is compressed to a file that opens', () async {
+        final pdf = createPdf();
+        final sink = TestSink();
+        await pdf.compress(PdfInput(src(file)), sink);
+        expect(await pagesOf(pdf, sink.takeBytes()), words);
+      }, timeout: t(2));
+    }
+  });
+
   // The readable pages take the numbers 0 and 1, and the page that does not
   // parse takes the number the file still counts, wherever it stands.
   group('a page whose object does not parse', () {

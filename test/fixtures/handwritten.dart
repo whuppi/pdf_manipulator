@@ -13234,3 +13234,79 @@ final List<Uint8List> encryptedObjectStreamPdfs = [
     'Rgo=',
   ),
 ];
+
+/// Two pages, and a form that names the first object number no object has.
+/// Deliberately left out of handwritten_fixtures_test.dart: the name
+/// without an object is the damage it carries.
+final Uint8List formNamesNextFreeObjectPdf = base64Decode(
+  'JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgL0Fjcm9G'
+  'b3JtIDggMCBSID4+CmVuZG9iagoyIDAgb2JqCjw8IC9UeXBlIC9QYWdlcyAvS2lkcyBbMyAw'
+  'IFIgNCAwIFJdIC9Db3VudCAyID4+CmVuZG9iagozIDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9Q'
+  'YXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgMTAwIDEwMF0gL1Jlc291cmNlcyA8PCAvRm9u'
+  'dCA8PCAvRjEgNyAwIFIgPj4gPj4gL0NvbnRlbnRzIDUgMCBSID4+CmVuZG9iago0IDAgb2Jq'
+  'Cjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgMTAwIDEwMF0g'
+  'L1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNyAwIFIgPj4gPj4gL0NvbnRlbnRzIDYgMCBS'
+  'ID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggMzMgPj4Kc3RyZWFtCkJUIC9GMSAxMiBU'
+  'ZiAxMCA1MCBUZCAob25lKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjYgMCBvYmoKPDwgL0xl'
+  'bmd0aCAzMyA+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDEwIDUwIFRkICh0d28pIFRqIEVUCmVu'
+  'ZHN0cmVhbQplbmRvYmoKNyAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEg'
+  'L0Jhc2VGb250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1'
+  'MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDc0IDAwMDAwIG4gCjAwMDAwMDAx'
+  'MzcgMDAwMDAgbiAKMDAwMDAwMDI2MyAwMDAwMCBuIAowMDAwMDAwMzg5IDAwMDAwIG4gCjAw'
+  'MDAwMDA0NzIgMDAwMDAgbiAKMDAwMDAwMDU1NSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXpl'
+  'IDggL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjYyNQolJUVPRgo=',
+);
+
+/// Two pages, and a page list that names an object, 99999, the file lacks.
+/// Deliberately left out of handwritten_fixtures_test.dart: the name
+/// without an object is the damage it carries.
+final Uint8List pageListNamesMissingObjectPdf = base64Decode(
+  'JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5k'
+  'b2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUiA0IDAgUiA5OTk5OSAw'
+  'IFJdIC9Db3VudCAyID4+CmVuZG9iagozIDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQg'
+  'MiAwIFIgL01lZGlhQm94IFswIDAgMTAwIDEwMF0gL1Jlc291cmNlcyA8PCAvRm9udCA8PCAv'
+  'RjEgNyAwIFIgPj4gPj4gL0NvbnRlbnRzIDUgMCBSID4+CmVuZG9iago0IDAgb2JqCjw8IC9U'
+  'eXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgMTAwIDEwMF0gL1Jlc291'
+  'cmNlcyA8PCAvRm9udCA8PCAvRjEgNyAwIFIgPj4gPj4gL0NvbnRlbnRzIDYgMCBSID4+CmVu'
+  'ZG9iago1IDAgb2JqCjw8IC9MZW5ndGggMzMgPj4Kc3RyZWFtCkJUIC9GMSAxMiBUZiAxMCA1'
+  'MCBUZCAob25lKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjYgMCBvYmoKPDwgL0xlbmd0aCAz'
+  'MyA+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDEwIDUwIFRkICh0d28pIFRqIEVUCmVuZHN0cmVh'
+  'bQplbmRvYmoKNyAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VG'
+  'b250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1MzUgZiAK'
+  'MDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMzEgMDAw'
+  'MDAgbiAKMDAwMDAwMDI1NyAwMDAwMCBuIAowMDAwMDAwMzgzIDAwMDAwIG4gCjAwMDAwMDA0'
+  'NjYgMDAwMDAgbiAKMDAwMDAwMDU0OSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDggL1Jv'
+  'b3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjYxOQolJUVPRgo=',
+);
+
+/// [threeWordPagesPdf] whose table [edit] changes, one string a row, the free
+/// row first. The objects keep their places.
+Uint8List _withRows(void Function(List<String> rows) edit) {
+  final text = latin1.decode(threeWordPagesPdf);
+  final from = text.indexOf('\n', text.indexOf('\nxref\n') + 6) + 1;
+  final to = text.indexOf('trailer', from);
+  final rows = [
+    for (var at = from; at < to; at += 20) text.substring(at, at + 20),
+  ];
+  edit(rows);
+  return latin1.encode(
+    text.substring(0, from) + rows.join() + text.substring(to),
+  );
+}
+
+/// Three pages whose table holds a comment between two rows. Deliberately left
+/// out of handwritten_fixtures_test.dart with the two below: their tables are
+/// the damage they carry.
+final Uint8List commentedTablePdf = _withRows(
+  (rows) => rows.insert(4, '% not a row of the table\n'),
+);
+
+/// Three pages, the second with a row that does not read.
+final Uint8List unreadPageRowPdf = _withRows(
+  (rows) => rows[4] = rows[4].replaceFirst(' n', ' z'),
+);
+
+/// Three pages under a page tree whose row does not read.
+final Uint8List unreadPageTreeRowPdf = _withRows(
+  (rows) => rows[2] = rows[2].replaceFirst(' n', ' z'),
+);
