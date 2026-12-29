@@ -563,8 +563,8 @@ void registerEditorTests(Pdf Function() createPdf) {
       addTearDown(doc.dispose);
       final images = await extractToMemory(doc, pages: const PdfPages.all());
       expect(images, hasLength(1));
-      expect(images.single.image.width, 2);
-      expect(images.single.image.height, 2);
+      expect(images.single.image.width, 16);
+      expect(images.single.image.height, 16);
       expect(images.single.data, isNotEmpty);
       await doc.dispose();
     }

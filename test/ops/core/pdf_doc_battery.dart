@@ -581,6 +581,15 @@ void registerDocTests(Pdf Function() createPdf) {
       }
     });
 
+    test('a word set in two pieces in a standard font without widths reads '
+        'and searches as one word', () async {
+      final doc = await createPdf().open(PdfInput(src(wordInTwoPiecesPdf)));
+      addTearDown(doc.dispose);
+      expect(await doc.text(), contains('Kto IBAN: 7'));
+      expect((await doc.search('IBAN')).hits, hasLength(1));
+      await doc.dispose();
+    }, timeout: t(2));
+
     group('search modes', () {
       late Pdf pdf;
       late PdfDocumentHandle doc;

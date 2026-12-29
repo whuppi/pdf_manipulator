@@ -1734,21 +1734,36 @@ final Uint8List unparsedFontPdf = _offsetPdf([
   '<< /Type /Font /Subtype /Type1 /BaseFont /AAAAAA+Two Words >>',
 ]);
 
-/// One page with a grey image of 2 by 2, a comment standing between the image's
-/// dictionary and its keyword `stream`, where white space may stand (ISO
-/// 32000-1 7.2.3).
+/// One page with a grey image of 16 by 16, a comment standing between the
+/// image's dictionary and its keyword `stream`, where white space may stand
+/// (ISO 32000-1 7.2.3). An image with a side under 8 pixels is not extracted.
 final Uint8List commentBeforeStreamPdf = _offsetPdf([
   '<< /Type /Catalog /Pages 2 0 R >>',
   '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
   '''<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R
 /Resources << /XObject << /Im1 5 0 R >> >> >>''',
   '<< /Length 32 >>\nstream\nq 100 0 0 100 50 50 cm /Im1 Do Q\nendstream',
-  '''<< /Type /XObject /Subtype /Image /Width 2 /Height 2
-/ColorSpace /DeviceGray /BitsPerComponent 8 /Length 4 >>
+  '''<< /Type /XObject /Subtype /Image /Width 16 /Height 16
+/ColorSpace /DeviceGray /BitsPerComponent 8 /Length 256 >>
 % the pixels follow
 stream
-Abyz
+${'Abyz' * 64}
 endstream''',
+]);
+
+/// "Kto IBAN: 7" in Helvetica without `/Widths`, its second word set in two
+/// pieces, the second beginning a thousandth and a half of a point before the
+/// end of the first.
+final Uint8List wordInTwoPiecesPdf = _offsetPdf([
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '''<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Contents 4 0 R
+/Resources << /Font << /F1 5 0 R >> >> >>''',
+  '''<< /Length 59 >>
+stream
+BT /F1 10 Tf 20 50 Td (Kto I) Tj 20.555 0 Td (BAN: 7) Tj ET
+endstream''',
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
 ]);
 
 /// [threeWordPagesPdf] with the end of its second page's object blanked: the
