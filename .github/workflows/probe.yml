@@ -3,42 +3,22 @@ name: probe
 
 on:
   push:
-    branches: [probe/asyncify-155]
+    branches: [probe/asyncify-262]
 
 permissions:
   contents: read
   packages: read
   statuses: write
+  actions: read
 
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          submodules: recursive
-          persist-credentials: false
-      - uses: whuppi/ci/actions/row@v16.1.1
-        with:
-          row: '{"name": "probe build", "runner": "ubuntu-24.04", "make": "probe-build", "rust": true, "cache-backend": "ghcr", "rust-cache-key": "wasm", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "timeout_minutes": 55, "class": "base"}'
-          row-overrides: '{"cache-save":false,"rust-cache-save":false,"artifact-cache-save":false}'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: probe-web
-          path: |
-            web_assets/pdf_manipulator_engine*
-            web_assets/fonts
-            test/fixtures/generated
-          if-no-files-found: error
   phone:
-    needs: build
     runs-on: macos-15
     timeout-minutes: 64
     strategy:
       fail-fast: false
       matrix:
-        tag: [alone, noomg, fresh]
+        tag: [alone]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -48,6 +28,8 @@ jobs:
         with:
           name: probe-web
           path: .
+          run-id: 52509014762
+          github-token: ${{ github.token }}
       - name: The voice
         shell: bash
         env:
@@ -56,7 +38,7 @@ jobs:
         run: nohup bash probe/voice.sh >voice.log 2>&1 &
       - uses: whuppi/ci/actions/row@v16.1.1
         with:
-          row: '{"name": "probe phone", "runner": "macos-15", "make": "probe-phone", "args": "BROWSER=iphone-safari VERSION=floor JOB=${{ matrix.tag }}", "ios-simulator": true, "ios-simulator-runtime": "15.5", "ios-simulator-model": "iPhone 13", "timeout_minutes": 60, "class": "base"}'
+          row: '{"name": "probe phone", "runner": "macos-15", "make": "probe-phone", "args": "BROWSER=iphone-safari VERSION=previous JOB=${{ matrix.tag }}", "ios-simulator": true, "ios-simulator-runtime": "26.2", "ios-simulator-model": "iPhone 16", "timeout_minutes": 60, "class": "base"}'
           row-overrides: '{"cache-save":false,"rust-cache-save":false,"artifact-cache-save":false}'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
