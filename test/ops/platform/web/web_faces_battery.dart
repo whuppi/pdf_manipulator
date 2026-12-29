@@ -11,10 +11,12 @@
 // they are served is the fonts battery's.
 
 import 'dart:async';
+import 'dart:js_interop';
 import 'dart:typed_data';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 import 'package:test/test.dart';
+import 'package:web/web.dart' as web;
 
 import '../../../fixtures/handwritten.dart';
 import '../../../harness/audited_server.dart';
@@ -48,6 +50,24 @@ XMLHttpRequest.prototype.send = function (body) {
   }
 };
 ''';
+
+/// A worker that says so on a channel of the page when it stores a face. A face
+/// that outran its wait is stored by the fetch that went on without the job, so
+/// the message is that fetch's arrival.
+const _saysWhenItHolds =
+    '''
+const store = Map.prototype.set;
+Map.prototype.set = function (key, value) {
+  store.call(this, key, value);
+  if (typeof key === 'string' && key.endsWith('.face') &&
+      value instanceof Uint8Array) {
+    new BroadcastChannel('$_heldChannel').postMessage(key);
+  }
+  return this;
+};
+''';
+
+const _heldChannel = 'pdf_manipulator_test_face_held';
 
 void registerWebFacesTests({
   required String Function() workerUrl,
@@ -183,13 +203,25 @@ void registerWebFacesTests({
           'render has it$label', () async {
         final server = await AuditedServer.start(const []);
         await server.begin(const [], slow: [_facePath(_sans)]);
-        await withWorkerPrelude(prelude, () async {
+        final held = Completer<void>();
+        final channel = web.BroadcastChannel(_heldChannel);
+        addTearDown(() => channel.close());
+        channel.onmessage = ((web.MessageEvent _) {
+          if (!held.isCompleted) held.complete();
+        }).toJS;
+        await withWorkerPrelude('$prelude$_saysWhenItHolds', () async {
           final pdf = pdfOn(server);
           await expectLater(
             render(pdf, standardEncodingQuotesPdf),
             throwsA(isA<PdfIoFailed>()),
           );
-          await Future<void>.delayed(const Duration(seconds: 4));
+          await held.future.timeout(
+            const Duration(seconds: 12),
+            onTimeout: () => fail(
+              'no fetch delivered the face after the wait gave up: a face '
+              'that outruns the wait must be fetched on, outside it',
+            ),
+          );
           await render(pdf, standardEncodingQuotesPdf);
           await pdf.dispose();
         });
