@@ -50,7 +50,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Added a receipt, `pdf_manipulator_receipt.json`, to the build hook's output and, for web, to `.dart_tool/pdf_manipulator/`: it says which file a build asked for and how it got it
 - Added a reload message to a web start that fails because you deployed an update while the page was open
 - Changed `setup` to refuse an unknown flag, naming it, and to refuse an app with no `web/` folder, where it skipped the one and created the other
-- Changed the operations that skip what they cannot read (`render`, `bitmap`, `extractImages`, text and search, open, `compress`, save and `merge`) to fail the whole job when what they would skip is past a limit
+- Changed `render`, `bitmap`, `extractImages`, text, search and open, which skip what they cannot read, to fail the whole job when what they would skip is past a limit; `compress`, save and `merge` skip nothing that the new file needs
 - Changed a file that points at itself to end in a typed error, where it could close the app
 - Changed `convertToOffice` to throw `PdfUnsupported`, naming the limit, for an image over a size or scan limit, where it wrote the file without the image
 - Changed a page that draws more than 100,000 images to be refused by `pageImages`, `setImageBounds`, `reduceImages` and `extractImages`, where a small file could take all memory
@@ -86,6 +86,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Fixed a small crafted file stopping `open`, `extractText`, `render`, `search`, `save` or `merge` for good on native, and failing them on the web
 - Fixed a web job in Atomics mode failing now and then with `PdfIoFailed` although its source and sink were sound, which a file read or written in many pieces made likelier
 - Fixed a page that is damaged or cut short being left out without an error when a file is saved, watermarked, merged, split or converted to PDF/A: the call now throws `PdfCorrupted`, and so do the PDF/A and PDF/UA checks. The file's other pages still read, and `split` writes the parts before a page that is cut short
+- Fixed a full save, `compress`, `merge`, `split` or `convertToPdfA` dropping a damaged object that the new file needs, such as the font of a page, without an error: the call now throws `PdfCorrupted`, which names the object. An incremental save keeps the damaged bytes as they are
 - Fixed text going missing after a page was drawn or on a page with large fonts, and a document taking letters, widths or weight from the fonts of another one open in the same `Pdf` — a page now reads and draws the same whatever was drawn or opened before it
 - Fixed a file whose page count is too low losing its last pages in a save, `merge`, `appendPages` or `convertToPdfA` — they are written after the pages it counts, unless pages were taken out, and `redact` and `applyRedactions` throw `PdfUnsupported` where a page of the file has no number
 - Fixed a rare encrypted file that threw `PdfPasswordRequired`, or lost objects, although the password was right
