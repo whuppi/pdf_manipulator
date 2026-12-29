@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 
 int _frames = 0;
 bool _counting = false;
+final _clock = Stopwatch();
 
 /// One line in logcat, past the test's own zone, with what the scheduler holds.
 void probeSay(String what) {
@@ -18,7 +19,11 @@ void probeSay(String what) {
 Future<void> probed(String tag, Future<void> Function() body) async {
   if (!_counting) {
     _counting = true;
-    SchedulerBinding.instance.addPersistentFrameCallback((_) => _frames++);
+    SchedulerBinding.instance.addPersistentFrameCallback((_) {
+      if (++_frames == 1) {
+        probeSay('FIRST FRAME ${_clock.elapsedMilliseconds} ms after BEGIN');
+      }
+    });
   }
   var beats = 0;
   final timer = Zone.root.run(
@@ -27,6 +32,7 @@ Future<void> probed(String tag, Future<void> Function() body) async {
       (_) => probeSay('$tag beat ${++beats}'),
     ),
   );
+  _clock.start();
   probeSay('$tag BEGIN');
   try {
     await body();

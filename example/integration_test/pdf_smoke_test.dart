@@ -2,8 +2,6 @@
 // Runs on real devices (Android/iOS) and desktop (macOS/Windows/Linux).
 // No file picker needed — uses the same MemorySource/MemorySink from the app.
 
-import 'package:flutter/material.dart'
-    show CircularProgressIndicator, Center, MaterialApp, runApp;
 import 'package:flutter/scheduler.dart';
 import 'package:pdf_manipulator_example/main.dart' as app;
 import 'probe_beat.dart';
@@ -1145,17 +1143,6 @@ void main() {
   // (test/journeys/), so the scroll-to-tab / scroll-to-demo quirks are
   // solved in ONE place. On a real device the screen is whatever the
   // device gives; the matrix is what proves every SIZE.
-
-  testWidgets('PROBE control: a spinner and no package', (t) async {
-    await probed('control', () async {
-      runApp(const MaterialApp(
-          home: Center(child: CircularProgressIndicator())));
-      for (var i = 0; i < 20; i++) {
-        probeSay('control pump $i');
-        await t.pump(const Duration(milliseconds: 16));
-      }
-    });
-  }, timeout: const Timeout(Duration(minutes: 8)));
 
   testWidgets('UI: app boots and detects an I/O mode', (t) async {
     await probed('ui', () async {
