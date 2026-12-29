@@ -1000,6 +1000,8 @@ Each background worker holds its own copy, so when one language is enough, prefe
 
 With the default engine and standard fonts, Greek, Cyrillic and Latin Extended need no fallback, since the bundled sans covers them; a build without `render`, or `PdfStandardFonts.none()`, has no bundled sans.
 
+The bundled faces draw every common mark of ZapfDingbats, and of Symbol the Greek letters, the bullet and signs such as ≤ ≥ ≠ ± ∞. Other Symbol marks (∀ ∃ ∈ ∪ ⊂ ∇ ∴ ⇒) stay blank when the file does not embed the font. Add a font that has them to `PdfFonts.fallbacks`; it needs a Unicode character map, which the Symbol font of Windows may not have.
+
 **What throws.** A character no face covers makes the call or the save throw `PdfFontMissing`, naming the font and the characters.
 
 A script that needs shaping (Arabic, Hebrew, the Indic scripts, Thai) throws `PdfUnsupported`, as the builder does not shape, and so does an emoji joined with U+200D, such as a family.
