@@ -67,7 +67,7 @@ The standard for this file: https://github.com/whuppi/ci/blob/v15.0.1/docs/CHANG
 - Changed `PdfImagePlacement.name` to hold the PDF's resource name byte for byte, so a name with a non-ASCII byte may read differently than before; `setImageBounds` still finds the image
 - Changed the message for a capability you left out to name it as `keep:` writes it, where it named a build flag of the engine
 - Changed `keep: auto` in a pub workspace to keep the full engine unless `scan-dirs` names your code, so a trimmed app grows until you name every member that calls the package
-- Changed the oldest web browsers to Chrome 92, Firefox 114 and Safari 15.5, since Safari 15.4 can fail inside WebAssembly; Chrome 92 to 101 needs the COOP and COEP headers or the Asyncify engine
+- Changed the oldest web browsers to Chrome 92, Firefox 114 and Safari 15.5, since Safari 15.4 can fail inside WebAssembly, with Asyncify tested on Safari 27.2 alone and failing on iPhone Safari 15.5, where 6.0.9 claimed it from 15.2; Chrome 92 to 101 needs the COOP and COEP headers or the Asyncify engine
 - Changed the web engine to download at `ensureInitialized()` or the first operation, where constructing a `Pdf` downloaded it
 - Changed the web engine to read a Blob or a file in windows of up to 1 MiB, where it read 64 KiB, so large merges run faster
 - Changed the first operation of a `Pdf` on a page whose Content-Security-Policy blocks `blob:` to throw `PdfUnsupported`, where every job ended as cancelled: add `connect-src blob:`

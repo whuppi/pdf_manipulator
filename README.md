@@ -1304,6 +1304,8 @@ Every cell, its verdict and its command: [docs/SUPPORT.md](https://github.com/wh
 
 iOS 15.4 has a fault in its WebAssembly compiler that can stop the engine; every device that has it can update.
 
+Asyncify is tested on Safari 27.2, on iPhone and on Mac. Older versions are not covered by our tests, and on iPhone Safari 15.5 it fails: an app there needs OPFS or Atomics mode.
+
 A browser older than its OPFS row (Chrome 92 to 101, for one) runs the engine only when the page has the COOP and COEP headers or ships the Asyncify engine.
 
 iPhone Safari is tested on 15.5, 26.2 and 27.2.
@@ -1423,7 +1425,7 @@ flutter run -d chrome --cross-origin-isolation
 
 #### Asyncify, the second WASM
 
-If you cannot send those headers and still want streaming on browsers without JSPI, switch on the Asyncify engine in your pubspec and run setup again (web only; native ignores the key):
+If you cannot send those headers and still want streaming on browsers without JSPI, switch on the Asyncify engine in your pubspec and run setup again (web only; native ignores the key). It does not work on iPhone Safari 15.5:
 
 ```yaml
 hooks:

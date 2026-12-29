@@ -14,7 +14,7 @@ None.
 | Chrome on Android | WebAssembly | 92 and newer | 92 |  | the package's own calls; Blink 92 at its floor, the engine of Chrome, whose rows run from Blink 92 |
 | Firefox | WebAssembly | 114 and newer | 114 |  | the package's own calls |
 | Safari | WebAssembly | 15.5 and newer | 15.5 |  | the package's own calls; raised to 15.5: Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302) |
-| Safari on iPhone and iPad | WebAssembly | 15.5 and newer | 15.5 |  | the package's own calls; raised to 15.5: Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302); WebKit 613.2.7 at its floor, the engine of Safari, whose rows run from WebKit 613.2.7 |
+| Safari on iPhone and iPad | WebAssembly | 15.5 and newer | 15.5 |  | the package's own calls; raised to 15.5: Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302). Asyncify is tested on Safari 27.2 alone; older versions are not covered by our tests, and on iPhone Safari 15.5 it fails, so an app there needs OPFS or Atomics mode; WebKit 613.2.7 at its floor, the engine of Safari, whose rows run from WebKit 613.2.7 |
 | Edge | WebAssembly | 92 and newer | 92 |  | the package's own calls; Blink 92 at its floor, the engine of Chrome, whose rows run from Blink 92 |
 | Samsung Internet | WebAssembly | 16.0 and newer | 16.0 |  | the package's own calls; Blink 92 at its floor, the engine of Chrome, whose rows run from Blink 92 |
 | Chrome, OPFS mode | WebAssembly | 102 and newer | 102 |  | the package's own calls |
@@ -26,9 +26,9 @@ None.
 | Safari, OPFS mode | WebAssembly | 15.5 and newer | 15.5 |  | the package's own calls; raised to 15.5: Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302) |
 | Safari, JSPI mode | WebAssembly | 27 and newer | 27 |  | the package's own calls |
 | Safari, Atomics mode | WebAssembly | 15.5 and newer | 15.5 |  | the package's own calls; raised to 15.5: Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302) |
-| Safari on iPhone and iPad, OPFS mode | WebAssembly | 15.5 and newer | 15.5 |  | the package's own calls; raised to 15.5: Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302) |
+| Safari on iPhone and iPad, OPFS mode | WebAssembly | 15.5 and newer | 15.5 |  | the package's own calls; raised to 15.5: Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302). Asyncify is tested on Safari 27.2 alone; older versions are not covered by our tests, and on iPhone Safari 15.5 it fails, so an app there needs OPFS or Atomics mode |
 | Safari on iPhone and iPad, JSPI mode | WebAssembly | 27 and newer | 27 |  | the package's own calls |
-| Safari on iPhone and iPad, Atomics mode | WebAssembly | 15.5 and newer | 15.5 |  | the package's own calls; raised to 15.5: Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302) |
+| Safari on iPhone and iPad, Atomics mode | WebAssembly | 15.5 and newer | 15.5 |  | the package's own calls; raised to 15.5: Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302). Asyncify is tested on Safari 27.2 alone; older versions are not covered by our tests, and on iPhone Safari 15.5 it fails, so an app there needs OPFS or Atomics mode |
 | Chrome on Android, OPFS mode | WebAssembly | 109 and newer | 109 |  | the package's own calls |
 | Chrome on Android, JSPI mode | WebAssembly | 137 and newer | 137 |  | the package's own calls |
 | Chrome on Android, Atomics mode | WebAssembly | 92 and newer | 92 |  | the package's own calls |

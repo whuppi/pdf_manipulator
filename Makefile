@@ -651,7 +651,9 @@ VERSION ?= newest
 WEB_MODES_newest := opfs jspi atomics asyncify
 WEB_MODES_floor_chrome := atomics asyncify
 WEB_MODES_floor_firefox := opfs atomics asyncify
-WEB_MODES_floor_iphone-safari := opfs atomics asyncify
+# Asyncify is not run on iPhone Safari 15.5: it fails there, its engine calls
+# ending in a stack overflow a few seconds into the suite.
+WEB_MODES_floor_iphone-safari := opfs atomics
 # iOS 26: what a page gets there by default. Asyncify swapped the small runner
 # to a standstill on its page, and the newest and the floor iPhone rows run it.
 WEB_MODES_previous_iphone-safari := opfs atomics
