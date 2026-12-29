@@ -1062,3 +1062,8 @@ verify-web:
 clean:
 	rm -rf .dart_tool/hooks_runner/ .dart_tool/lib/ .dart_tool/native_assets/ build_output/ test-results/
 	rm -rf vendor/pdf_oxide/target/ vendor/office_oxide/target/ vendor/tiny_skia/target/ vendor/ttf_parser/target/
+
+# A one-off on a throwaway branch: the Android example run of the row, with the
+# first UI test telling each step.
+probe-ui:
+	@MAKE="$(MAKE)" FLUTTER="$(FLUTTER)" bash probe/run.sh

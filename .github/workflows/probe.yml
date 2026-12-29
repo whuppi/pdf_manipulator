@@ -1,0 +1,44 @@
+# A one-off on a throwaway branch: why the first UI test of the Android example
+# goes quiet on the macOS Intel emulator.
+name: probe
+
+on:
+  push:
+    branches: [probe/int-android]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  ui:
+    strategy:
+      matrix:
+        include:
+          - { name: "int: Android (macos-x64) [portability]", runner: "macos-15-intel", make: probe-ui, cache-backend: "ghcr", java: true, hw-accel: true, gradle-cache: true, android-emulator: true, rust: true, rust-cache-key: "android", rust-engine-key: "int-android", rust-ghcr-target: true, rust-vendor-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-engine-glob: "pdf_*", rust-target-dir-file: ".pdf_manipulator/cargo-target-dir", timeout_minutes: 100, job_timeout_minutes: 125, class: portability }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    env:
+      # The watchdog first looks after this many seconds: never, in this job.
+      ANDROID_EMULATOR_WATCHDOG_PAUSE: "36000"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Run the row
+        uses: whuppi/ci/actions/row@v16.1.1
+        with:
+          row: ${{ toJSON(matrix) }}
+          row-overrides: '{"cache-save":false,"rust-cache-save":false,"artifact-cache-save":false}'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: probe-ui
+          path: |
+            probe-run.log
+            probe-device.log
+            logcat-full.txt
+            shots/
+            test-results/
+          if-no-files-found: ignore
