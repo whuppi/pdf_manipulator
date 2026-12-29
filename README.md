@@ -1274,8 +1274,8 @@ The engine compiles to WASM and runs in Web Workers, so PDF work never runs on y
 | Chrome | WebAssembly | 92 and newer |
 | Chrome on Android | WebAssembly | 92 and newer |
 | Firefox | WebAssembly | 114 and newer |
-| Safari | WebAssembly | 15.4 and newer |
-| Safari on iPhone and iPad | WebAssembly | 15.4 and newer |
+| Safari | WebAssembly | 15.5 and newer |
+| Safari on iPhone and iPad | WebAssembly | 15.5 and newer |
 | Edge | WebAssembly | 92 and newer |
 | Samsung Internet | WebAssembly | 16.0 and newer |
 | Chrome, OPFS mode | WebAssembly | 102 and newer |
@@ -1284,12 +1284,12 @@ The engine compiles to WASM and runs in Web Workers, so PDF work never runs on y
 | Firefox, OPFS mode | WebAssembly | 114 and newer |
 | Firefox, JSPI mode | WebAssembly | 153 and newer |
 | Firefox, Atomics mode | WebAssembly | 114 and newer |
-| Safari, OPFS mode | WebAssembly | 15.4 and newer |
+| Safari, OPFS mode | WebAssembly | 15.5 and newer |
 | Safari, JSPI mode | WebAssembly | 27 and newer |
-| Safari, Atomics mode | WebAssembly | 15.4 and newer |
-| Safari on iPhone and iPad, OPFS mode | WebAssembly | 15.4 and newer |
+| Safari, Atomics mode | WebAssembly | 15.5 and newer |
+| Safari on iPhone and iPad, OPFS mode | WebAssembly | 15.5 and newer |
 | Safari on iPhone and iPad, JSPI mode | WebAssembly | 27 and newer |
-| Safari on iPhone and iPad, Atomics mode | WebAssembly | 15.4 and newer |
+| Safari on iPhone and iPad, Atomics mode | WebAssembly | 15.5 and newer |
 | Chrome on Android, OPFS mode | WebAssembly | 109 and newer |
 | Chrome on Android, JSPI mode | WebAssembly | 137 and newer |
 | Chrome on Android, Atomics mode | WebAssembly | 92 and newer |
@@ -1302,15 +1302,17 @@ The engine compiles to WASM and runs in Web Workers, so PDF work never runs on y
 Every cell, its verdict and its command: [docs/SUPPORT.md](https://github.com/whuppi/pdf_manipulator/blob/v0.0.0/docs/SUPPORT.md)
 <!-- support:end readme -->
 
+iOS 15.4 has a fault in its WebAssembly compiler that can stop the engine; every device that has it can update.
+
 A browser older than its OPFS row (Chrome 92 to 101, for one) runs the engine only when the page has the COOP and COEP headers or ships the Asyncify engine.
 
-iPhone Safari is tested on 15.4, 26.2 and 27.2.
+iPhone Safari is tested on 15.5, 26.2 and 27.2.
 
 **Below Safari 27 and without the COOP and COEP headers, a worker that runs jobs without a break grows by about 9 MB an hour.**
 
 The cause is how a cancel travels. On a page without those headers, `cancel()` reaches the worker through a blob URL the page revokes, and the worker asks for it with a new `#fragment` each time, since Safari answers a repeated URL after the revoke.
 
-Measured on Safari 27.3; the 15.4 floor has not been run, and relies on the File API rule that a blob URL is looked up without its fragment.
+Measured on Safari 27.3; the 15.5 floor has not been run, and relies on the File API rule that a blob URL is looked up without its fragment.
 
 Safari keeps about 240 bytes for each such URL, and that is where the 9 MB an hour comes from.
 

@@ -29,8 +29,8 @@ ranges:
   chrome:           { tracks: bcd/chrome, arch: WebAssembly, needs_features: &worker [webassembly.sign-extension-operations, webassembly.non-trapping-float-to-int-conversions, webassembly.bulk-memory-operations, api.Worker.Worker.ecmascript_modules, api.FileReaderSync, api.TransformStream, webassembly.api.compileStreaming_static, api.Crypto.getRandomValues, api.TextDecoder] }
   chrome-android:   { tracks: bcd/chrome_android, arch: WebAssembly, engine_of: chrome, needs_features: *worker }
   firefox:          { tracks: bcd/firefox, arch: WebAssembly, needs_features: *worker }
-  safari:           { tracks: bcd/safari, arch: WebAssembly, needs_features: *worker }
-  safari-ios:       { tracks: bcd/safari_ios, arch: WebAssembly, engine_of: safari, needs_features: *worker }
+  safari:           { tracks: bcd/safari, arch: WebAssembly, needs_features: *worker, floor: 15.5, why: "Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302)" }
+  safari-ios:       { tracks: bcd/safari_ios, arch: WebAssembly, engine_of: safari, needs_features: *worker, floor: 15.5, why: "Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302)" }
   edge:             { tracks: bcd/edge, arch: WebAssembly, engine_of: chrome, needs_features: *worker }
   samsung-internet: { tracks: bcd/samsunginternet_android, arch: WebAssembly, engine_of: chrome, needs_features: *worker }
   # The I/O modes. Asyncify needs nothing that the base range does not, so its
@@ -41,12 +41,12 @@ ranges:
   firefox-opfs:             { tracks: bcd/firefox, arch: WebAssembly, needs_features: *opfs }
   firefox-jspi:             { tracks: bcd/firefox, arch: WebAssembly, needs_features: *jspi }
   firefox-atomics:          { tracks: bcd/firefox, arch: WebAssembly, needs_features: *atomics }
-  safari-opfs:              { tracks: bcd/safari, arch: WebAssembly, needs_features: *opfs }
+  safari-opfs:              { tracks: bcd/safari, arch: WebAssembly, needs_features: *opfs, floor: 15.5, why: "Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302)" }
   safari-jspi:              { tracks: bcd/safari, arch: WebAssembly, needs_features: *jspi }
-  safari-atomics:           { tracks: bcd/safari, arch: WebAssembly, needs_features: *atomics }
-  safari-ios-opfs:          { tracks: bcd/safari_ios, arch: WebAssembly, needs_features: *opfs }
+  safari-atomics:           { tracks: bcd/safari, arch: WebAssembly, needs_features: *atomics, floor: 15.5, why: "Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302)" }
+  safari-ios-opfs:          { tracks: bcd/safari_ios, arch: WebAssembly, needs_features: *opfs, floor: 15.5, why: "Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302)" }
   safari-ios-jspi:          { tracks: bcd/safari_ios, arch: WebAssembly, needs_features: *jspi }
-  safari-ios-atomics:       { tracks: bcd/safari_ios, arch: WebAssembly, needs_features: *atomics }
+  safari-ios-atomics:       { tracks: bcd/safari_ios, arch: WebAssembly, needs_features: *atomics, floor: 15.5, why: "Safari 15.4 has a fault in its WebAssembly compiler that can stop the engine, fixed in 15.5 (bugs.webkit.org 238302)" }
   chrome-android-opfs:      { tracks: bcd/chrome_android, arch: WebAssembly, needs_features: *opfs }
   chrome-android-jspi:      { tracks: bcd/chrome_android, arch: WebAssembly, needs_features: *jspi }
   chrome-android-atomics:   { tracks: bcd/chrome_android, arch: WebAssembly, needs_features: *atomics }
@@ -431,7 +431,7 @@ worlds:
           # floor: the iPhone alone, in the two modes a page gets there by
           # default. Asyncify is not run on it: its page swapped the 7 GB
           # macos-15 runner to a standstill, 415 of 1,377 tests in 30 minutes.
-          # The 27.2 and 15.4 rows run it.
+          # The 27.2 and 15.5 rows run it.
           previous:
             title: "26.2"
             keys:
