@@ -1,5 +1,5 @@
-# A one-off on a throwaway branch: which emulator on the macOS Intel runner
-# draws a plain Flutter app.
+# A one-off on a throwaway branch: the whole Android row of the macOS Intel
+# runner as Checks runs it, watchdog included.
 name: probe
 
 on:
@@ -11,62 +11,27 @@ permissions:
   packages: read
 
 jobs:
-  phone:
-    name: ${{ matrix.name }}
+  row:
+    name: whole-row
     strategy:
-      fail-fast: false
       matrix:
         include:
-          - { name: "google-apis", api: "30", image: "google_apis", gpu: "swiftshader_indirect", impeller: "on" }
-          - { name: "api33", api: "33", image: "", gpu: "swiftshader_indirect", impeller: "on" }
-          - { name: "gpu-host", api: "30", image: "", gpu: "host", impeller: "on" }
-          - { name: "impeller-off", api: "30", image: "", gpu: "swiftshader_indirect", impeller: "off" }
-    runs-on: macos-15-intel
-    timeout-minutes: 45
-    env:
-      PROBE_JOB: ${{ matrix.name }}
-      PROBE_IMPELLER: ${{ matrix.impeller }}
-      ANDROID_EMULATOR_WATCHDOG_PAUSE: "36000"
+          - { name: "int: Android (macos-x64) [portability]", runner: "macos-15-intel", make: test-example-android, cache-backend: "ghcr", java: true, hw-accel: true, gradle-cache: true, android-emulator: true, rust: true, rust-cache-key: "android", rust-engine-key: "int-android", rust-ghcr-target: true, rust-vendor-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-engine-glob: "pdf_*", rust-target-dir-file: ".pdf_manipulator/cargo-target-dir", timeout_minutes: 60, job_timeout_minutes: 64, class: portability }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          submodules: recursive
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Run the row
+        uses: whuppi/ci/actions/row@v16.1.1
         with:
-          repository: whuppi/ci
-          ref: v16.1.1
-          path: .ci-probe
-          persist-credentials: false
-      - name: The job's GPU mode, and no row limit wrapper
-        shell: bash
-        env:
-          GPU: ${{ matrix.gpu }}
-        run: |
-          set -euo pipefail
-          f=.ci-probe/actions/capabilities/android-emulator/emulator.sh
-          perl -pi -e 's/-gpu swiftshader_indirect/-gpu $ENV{GPU}/' "$f"
-          perl -pi -e 's|bash "\$here/\.\./\.\./row-run/row_limit\.sh" bash "\$WATCHDOG"|bash "\$WATCHDOG"|' "$f"
-          test "$(grep -c -- "-gpu $GPU" "$f")" -ge 1
-          test "$(grep -c 'row_limit.sh' "$f")" -eq 0
-          grep -n -- '-gpu ' "$f"
-      - uses: whuppi/ci/actions/capabilities/java@v16.1.1
-      - uses: whuppi/ci/actions/capabilities/hw-accel@v16.1.1
-      - uses: whuppi/ci/actions/capabilities/fvm@v16.1.1
-        with:
-          sdk-cache-backend: ghcr
-          cache-save: 'false'
-      - uses: ./.ci-probe/actions/capabilities/android-emulator
-        with:
-          script: bash probe4/probe.sh
-          api-level: ${{ matrix.api }}
-          image: ${{ matrix.image }}
-          reconcile: 'false'
-          avd-cache: 'false'
-          sdk-cache-backend: ghcr
-          avd-cache-save: 'false'
+          row: ${{ toJSON(matrix) }}
+          row-overrides: '{"cache-save":false,"rust-cache-save":false,"artifact-cache-save":false}'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: probe-${{ matrix.name }}
-          path: probe-out/
+          name: probe-whole-row
+          path: test-results/
           if-no-files-found: ignore
