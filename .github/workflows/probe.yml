@@ -15,7 +15,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - { name: "int: Android (macos-x64) [portability]", runner: "macos-15-intel", make: probe-ui, cache-backend: "ghcr", java: true, hw-accel: true, gradle-cache: true, android-emulator: true, rust: true, rust-cache-key: "android", rust-engine-key: "int-android", rust-ghcr-target: true, rust-vendor-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-engine-glob: "pdf_*", rust-target-dir-file: ".pdf_manipulator/cargo-target-dir", timeout_minutes: 100, job_timeout_minutes: 125, class: portability }
+          - { name: "int: Android (macos-x64) [portability]", runner: "macos-15-intel", make: probe-ui, cache-backend: "ghcr", java: true, hw-accel: true, gradle-cache: true, android-emulator: true, rust: true, rust-cache-key: "android", rust-engine-key: "int-android", rust-ghcr-target: true, rust-vendor-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-engine-glob: "pdf_*", rust-target-dir-file: ".pdf_manipulator/cargo-target-dir", timeout_minutes: 150, job_timeout_minutes: 170, class: portability }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
     env:
@@ -37,8 +37,6 @@ jobs:
           name: probe-ui
           path: |
             probe-run.log
-            probe-device.log
-            logcat-full.txt
-            shots/
+            probe-out/
             test-results/
           if-no-files-found: ignore

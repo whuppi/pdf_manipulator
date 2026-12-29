@@ -2,9 +2,11 @@
 // Runs on real devices (Android/iOS) and desktop (macOS/Windows/Linux).
 // No file picker needed — uses the same MemorySource/MemorySink from the app.
 
-import 'package:pdf_manipulator_example/main.dart' as app;
+import 'package:flutter/material.dart'
+    show CircularProgressIndicator, Center, MaterialApp, runApp;
 import 'package:flutter/scheduler.dart';
-import 'dart:ui' show FrameTiming;
+import 'package:pdf_manipulator_example/main.dart' as app;
+import 'probe_beat.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -1144,46 +1146,36 @@ void main() {
   // solved in ONE place. On a real device the screen is whatever the
   // device gives; the matrix is what proves every SIZE.
 
-  testWidgets('UI: app boots and detects an I/O mode', (t) async {
-    final clock = Stopwatch()..start();
-    void say(String what) =>
-        debugPrint('PROBE UI ${clock.elapsedMilliseconds} ms: $what');
-    var frames = 0;
-    void timed(List<FrameTiming> timings) {
-      for (final f in timings) {
-        frames++;
-        say('frame $frames drawn: build ${f.buildDuration.inMilliseconds} ms, '
-            'raster ${f.rasterDuration.inMilliseconds} ms');
+  testWidgets('PROBE control: a spinner and no package', (t) async {
+    await probed('control', () async {
+      runApp(const MaterialApp(
+          home: Center(child: CircularProgressIndicator())));
+      for (var i = 0; i < 20; i++) {
+        probeSay('control pump $i');
+        await t.pump(const Duration(milliseconds: 16));
       }
-    }
+    });
+  }, timeout: const Timeout(Duration(minutes: 8)));
 
-    SchedulerBinding.instance.addTimingsCallback(timed);
-    addTearDown(() => SchedulerBinding.instance.removeTimingsCallback(timed));
-    say('start, frame scheduled ${SchedulerBinding.instance.hasScheduledFrame}');
-    app.main();
-    say('app.main returned');
-    // settleWithoutHanging, one line a pump.
-    for (var i = 0; i < 60; i++) {
-      if (!SchedulerBinding.instance.hasScheduledFrame) {
-        say('settle: idle after $i pumps');
-        break;
+  testWidgets('UI: app boots and detects an I/O mode', (t) async {
+    await probed('ui', () async {
+      app.main();
+      probeSay('ui app.main returned');
+      for (var i = 0; i < 60; i++) {
+        if (!SchedulerBinding.instance.hasScheduledFrame) break;
+        probeSay('ui pump $i');
+        await t.pump(const Duration(milliseconds: 16));
       }
-      say('settle: pump $i start');
-      await t.pump(const Duration(milliseconds: 16));
-      say('settle: pump $i done');
-    }
-    say('wait for the mode chip');
-    final modes = ['NATIVE', 'JSPI', 'ATOMICS', 'OPFS', 'ASYNCIFY'];
-    var n = 0;
-    while (!modes.any((m) => t.any(find.text(m)))) {
-      if (clock.elapsed > const Duration(minutes: 20)) fail('no mode chip');
-      say('chip: pump $n start');
-      await t.pump(const Duration(milliseconds: 50));
-      say('chip: pump $n done');
-      n++;
-    }
-    say('the chip is there, test ends');
-  }, timeout: const Timeout(Duration(minutes: 25)));
+      probeSay('ui wait for the chip');
+      final modes = ['NATIVE', 'JSPI', 'ATOMICS', 'OPFS', 'ASYNCIFY'];
+      var n = 0;
+      while (!modes.any((m) => t.any(find.text(m)))) {
+        if (n > 1200) fail('no mode chip');
+        await t.pump(const Duration(milliseconds: 50));
+        n++;
+      }
+    });
+  }, timeout: const Timeout(Duration(minutes: 8)));
 
   testWidgets('UI: cancel-before-start demo reports PdfCancelled', (t) async {
     await AppRobot(t).launch();
