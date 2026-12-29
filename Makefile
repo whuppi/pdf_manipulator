@@ -1060,3 +1060,16 @@ verify-web:
 clean:
 	rm -rf .dart_tool/hooks_runner/ .dart_tool/lib/ .dart_tool/native_assets/ build_output/ test-results/
 	rm -rf vendor/pdf_oxide/target/ vendor/office_oxide/target/ vendor/tiny_skia/target/ vendor/ttf_parser/target/
+
+# A one-off on a throwaway branch: the Asyncify suites on a 15.5 phone, with an
+# engine that says what failed.
+probe-build:
+	python3 -I probe/engine.py
+	$(MAKE) fixtures build-wasm build-wasm-asyncify
+	node probe/provoke.mjs
+	shasum -a 256 web_assets/*_bg.*.wasm
+
+probe-phone:
+	$(DART) pub get --no-example >/dev/null
+	@: > probe-run.log
+	MAKE="$(MAKE)" bash probe/job.sh $(JOB)

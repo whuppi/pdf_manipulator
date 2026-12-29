@@ -3,6 +3,9 @@
 // memory may not start at all. The counts say whether workers, their modules'
 // memory or the jobs' shared buffers had piled up by then.
 
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+
 import 'package:pdf_manipulator/src/runtime/pool.dart' show ExecutorPool;
 import 'package:pdf_manipulator/src/runtime/web/lease.dart' show WebCensus;
 import 'package:test/test.dart';
@@ -25,6 +28,36 @@ String _counts() {
 /// shown such a run, it prints them after every test, so that a climb can be
 /// told from a jump.
 void reportWebCensus() {
+  setUpAll(() async {
+    final facts = globalContext.callMethod<JSFunction>(
+      'eval'.toJS,
+      r"""(async (b64) => {
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const { instance } = await WebAssembly.instantiate(bytes, { e: { a() {}, b() {} } });
+  let trap = 'none';
+  try { instance.exports.top(); } catch (e) {
+    trap = e.message + ' | ' + e.stack.split('\n').slice(0, 4).join(' ; ');
+  }
+  const times = [];
+  for (let round = 0; round < 5; round++) {
+    const from = performance.now();
+    instance.exports.spin(30000000);
+    times.push(Math.round(performance.now() - from));
+  }
+  return 'spin ms ' + times.join(',') + ' | ' + trap;
+})"""
+          .toJS,
+    );
+    final said =
+        await (facts.callAsFunction(
+                  null,
+                  'AGFzbQEAAAABDQNgAABgAAF/YAF/AX8CDQIBZQFhAAABZQFiAAADBQQBAQECBQMBAAEHDgIDdG9wAAQEc3BpbgAFCjkECgBBgMLXLygCAAsHABACQQFqCwcAEANBAWoLHAEBfwNAIAFBH2wgAHMhASAAQQFrIgANAAsgAQs='
+                      .toJS,
+                )!
+                as JSPromise<JSString>)
+            .toDart;
+    print('PROBE PAGE: ${said.toDart}');
+  });
   var told = 0;
   final everyTest = web.window.navigator.userAgent.contains('OS 15_');
   tearDown(() {
