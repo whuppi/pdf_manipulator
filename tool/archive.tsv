@@ -49,12 +49,10 @@ must	hook/link.dart	the build hook
 must	web_assets/executor_worker.js	the web worker, which setup copies into an app
 may	CHANGELOG.pre.md	the changelog of the prereleases
 may	CONTRIBUTING.md	how to contribute
-may	Makefile	the targets a source checkout is worked with
 may	SECURITY.md	how to report a fault
 may	analysis_options.yaml	the lints of the package
 may	assets	the banner the README shows
 may	dart_test.yaml	the settings of the tests
-may	deploy	the script and example file for the repository's secrets
 may	docs	the documents the README links
 may	example_trimmed	the example of a trimmed engine
 may	tool	programs the build hook and the setup command run, with the rest of the tools
