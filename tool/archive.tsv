@@ -51,9 +51,62 @@ may	CHANGELOG.pre.md	the changelog of the prereleases
 may	CONTRIBUTING.md	how to contribute
 may	SECURITY.md	how to report a fault
 may	analysis_options.yaml	the lints of the package
-may	assets	the banner the README shows
+may	assets/	the banner the README shows
 may	dart_test.yaml	the settings of the tests
-may	docs	the documents the README links
-may	example_trimmed	the example of a trimmed engine
-may	tool	programs the build hook and the setup command run, with the rest of the tools
+may	docs/	the documents the README links
+may	example_trimmed/	the example of a trimmed engine
+may	tool/	programs the build hook and the setup command run, with the rest of the tools
+may	vendor/office_oxide/AGENTS.md	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/BENCHMARKS.md	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/CHANGELOG.md	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/CLA.md	the licence or notice of what the archive carries
+may	vendor/office_oxide/CODE_OF_CONDUCT.md	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/CONTRIBUTING.md	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/Makefile	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/README.md	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/SECURITY.md	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/TRADEMARKS.md	the licence or notice of what the archive carries
+may	vendor/office_oxide/cbindgen.toml	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/clippy.toml	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/codecov.yml	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/crates/	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/deny.toml	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/examples/	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/llms.txt	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/rustfmt.toml	comes with the vendored tree; no build of a user reads it
+may	vendor/office_oxide/src/	the sources of the crate
+may	vendor/pdf_oxide/AGENTS.md	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/CHANGELOG.md	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/CLA.md	the licence or notice of what the archive carries
+may	vendor/pdf_oxide/CODE_OF_CONDUCT.md	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/CONTRIBUTING.md	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/FORKS.md	the licence or notice of what the archive carries
+may	vendor/pdf_oxide/Makefile	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/README.md	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/SECURITY.md	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/TRADEMARKS.md	the licence or notice of what the archive carries
+may	vendor/pdf_oxide/bench/	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/benches/	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/build.rs	a source build of the engine needs it
+may	vendor/pdf_oxide/cbindgen.toml	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/clippy.toml	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/codecov.yml	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/deny.toml	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/examples/	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/llms.txt	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/osv-scanner.toml	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/pdf_oxide_cli/	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/pdf_oxide_jni/	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/pdf_oxide_mcp/	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/rustfmt.toml	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/rylai.toml	comes with the vendored tree; no build of a user reads it
+may	vendor/pdf_oxide/src/	the sources of the crate
+may	vendor/tiny_skia/CHANGELOG.md	comes with the vendored tree; no build of a user reads it
+may	vendor/tiny_skia/README.md	comes with the vendored tree; no build of a user reads it
+may	vendor/tiny_skia/path/	the sources of the path crate
+may	vendor/tiny_skia/src/	the sources of the crate
+may	vendor/ttf_parser/CHANGELOG.md	comes with the vendored tree; no build of a user reads it
+may	vendor/ttf_parser/README.md	comes with the vendored tree; no build of a user reads it
+may	vendor/ttf_parser/src/	the sources of the crate
+may	web_assets/	the engine, the hooks or the web worker
 size	18492022	14224632 bytes measured, times 1.3
