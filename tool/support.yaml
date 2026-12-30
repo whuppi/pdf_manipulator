@@ -353,7 +353,7 @@ checks:
   # has its own linker path). The Makefile's COMPILE_OUTPUT_DIR default
   # reproduces the release's output layout.
   compile-macos:
-    { group: compile, title: macOS, kind: build, subject: artifact, world: macos, not_in_check: "it runs on a Mac only; the Checks rows run it", timeout_minutes: 30, permissions: *write, permissions_why: *why, on_forks: true,
+    { group: compile, title: macOS, kind: build, subject: artifact, world: macos-archs, not_in_check: "it runs on a Mac only; the Checks rows run it", timeout_minutes: 30, permissions: *write, permissions_why: *why, on_forks: true,
       keys: { cache-backend: ghcr, rust: true, rust-cache-key: native, rust-engine-key: compile-native, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, unread: keep } }
   compile-ios:
     { group: compile, title: iOS, kind: build, subject: artifact, world: macos, not_in_check: "it runs on a Mac only; the Checks rows run it", timeout_minutes: 45, permissions: *write, permissions_why: *why, on_forks: true,
@@ -388,6 +388,22 @@ worlds:
     factors:
       check: { from: check }
       host:  { from: runner, values: [macos] }
+  # The macOS libraries: both in one run, or one architecture as a row's ARCH.
+  macos-archs:
+    factors:
+      check: { from: check }
+      host:  { from: runner, values: [macos] }
+      arch:
+        arg: ARCH
+        values:
+          both:  {}
+          arm64: { title: arm64 }
+          x64:   { title: x64 }
+    verdicts:
+      - at: { arch: both }
+        verdict: argued
+        rests_on: { arch: arm64 }
+        why: "both is the arm64 compile and then the x64 compile, each with a row of its own; the release runs both in one job, with no row's time limit"
   windows:
     factors:
       check: { from: check }
@@ -541,7 +557,8 @@ rows:
   - { cell: hosts/verify-web/macos,             runner: macos-15 }
   - { cell: hosts/verify-web/windows,           runner: windows-2025-vs2026, timeout_minutes: 50 }
   - { cell: windows/verify-windows/windows,     runner: windows-2025-vs2026 }
-  - { cell: macos/compile-macos/macos,          runner: macos-15 }
+  - { cell: macos-archs/compile-macos/macos/arm64, runner: macos-15 }
+  - { cell: macos-archs/compile-macos/macos/x64,   runner: macos-15 }
   - { cell: macos/compile-ios/macos,            runner: macos-15 }
   - { cell: linux/compile-android/linux,        runner: ubuntu-24.04 }
   - { cell: linux/compile-linux/linux,          runner: ubuntu-24.04 }

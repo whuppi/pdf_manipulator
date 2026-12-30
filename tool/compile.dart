@@ -108,7 +108,13 @@ Future<void> main(List<String> args) async {
   final mode = args.isEmpty ? 'native' : args.first;
   switch (mode) {
     case 'macos':
-      await _compileAll(_macos);
+      // One architecture where the second argument names it, else both.
+      final only = args.length > 1 ? args[1] : '';
+      final targets = _macos.where(
+        (t) => only.isEmpty || t.key == 'macos-$only',
+      );
+      if (targets.isEmpty) throw ArgumentError('no macOS target macos-$only');
+      await _compileAll(targets.toList());
     case 'ios':
       await _compileAll(_ios);
     case 'linux':

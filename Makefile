@@ -445,8 +445,11 @@ accept:
 	  $(if $(RECEIPTS),--receipts=$(RECEIPTS)) \
 	  $(if $(RELEASE_DIR),--release-dir=$(RELEASE_DIR))
 
+# ARCH=arm64 or ARCH=x64 compiles one architecture, for the rows of a pull
+# request: a cold compile of both does not fit one row on a slow hosted Mac.
+# Without it both are compiled, as the release does.
 compile-macos:
-	$(DART) tool/compile.dart macos
+	$(DART) tool/compile.dart macos $(ARCH)
 
 compile-ios:
 	$(DART) tool/compile.dart ios

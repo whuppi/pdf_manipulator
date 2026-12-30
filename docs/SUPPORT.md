@@ -181,7 +181,7 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `verify-macos` | build | product |  |  | `verify-macos` | verify: macOS (macos-arm64) |  |
 | `verify-web` | build | product |  |  | `verify-web` | verify: Web (ubuntu-x64); verify: Web (macos-arm64) [portability]; verify: Web (windows-x64) [portability] |  |
 | `verify-windows` | build | product |  |  | `verify-windows` | verify: Windows (windows-x64) |  |
-| `compile-macos` | build | artifact |  |  | `compile-macos` | compile: macOS (macos-arm64) | `.github/workflows/release.yml` |
+| `compile-macos` | build | artifact |  |  | `compile-macos` | compile: macOS arm64 (macos-arm64); compile: macOS x64 (macos-arm64) | `.github/workflows/release.yml` |
 | `compile-ios` | build | artifact |  |  | `compile-ios` | compile: iOS (macos-arm64) | `.github/workflows/release.yml` |
 | `compile-android` | build | artifact |  |  | `compile-android` | compile: Android (ubuntu-x64) | `.github/workflows/release.yml` |
 | `compile-linux` | build | artifact |  |  | `compile-linux` | compile: Linux (ubuntu-x64) | `.github/workflows/release.yml` |
@@ -418,7 +418,7 @@ The model states the name, kind and subject of each proof. What `make check` che
 
 ## World: macos
 
-6 combinations, 6 exist: tested 6.
+5 combinations, 5 exist: tested 5.
 
 ### `make test-example-ios`: each place, normal and with one thing changed
 
@@ -444,12 +444,6 @@ The model states the name, kind and subject of each proof. What `make check` che
 |---|---|
 | macos | 🟩 tested |
 
-### `make compile-macos`: each place, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| macos | 🟩 tested |
-
 ### `make compile-ios`: each place, normal and with one thing changed
 
 | host | normal |
@@ -464,11 +458,10 @@ The model states the name, kind and subject of each proof. What `make check` che
 | int: macOS (macos-arm64) | `make test-example-macos` with cache-backend: ghcr, rust-cache-key: native, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
 | verify: iOS (macos-arm64) | `make verify-ios` with cache-backend: ghcr, rust-cache-key: ios, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
 | verify: macOS (macos-arm64) | `make verify-macos` with cache-backend: ghcr, rust-cache-key: native, rust-engine-key: verify-macos, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
-| compile: macOS (macos-arm64) | `make compile-macos` with cache-backend: ghcr, rust-cache-key: native, rust-engine-key: compile-native, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, unread: keep |
 | compile: iOS (macos-arm64) | `make compile-ios` with cache-backend: ghcr, rust-cache-key: ios, rust-engine-key: compile-ios, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, unread: keep |
 
 <details>
-<summary>All 6 cells of macos</summary>
+<summary>All 5 cells of macos</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
@@ -476,8 +469,43 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `macos/test-example-macos/macos` | 🟩 tested | int: macOS (macos-arm64) |
 | `macos/verify-ios/macos` | 🟩 tested | verify: iOS (macos-arm64) |
 | `macos/verify-macos/macos` | 🟩 tested | verify: macOS (macos-arm64) |
-| `macos/compile-macos/macos` | 🟩 tested | compile: macOS (macos-arm64) |
 | `macos/compile-ios/macos` | 🟩 tested | compile: iOS (macos-arm64) |
+
+</details>
+
+## World: macos-archs
+
+3 combinations, 3 exist: tested 2, argued 1.
+
+### `make compile-macos`: each place, normal and with one thing changed
+
+| host | normal | arm64 | x64 |
+|---|---|---|---|
+| macos | 🟨 argued | 🟩 tested | 🟩 tested |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| compile: macOS arm64 (macos-arm64) | `make compile-macos ARCH=arm64` with cache-backend: ghcr, rust-cache-key: native, rust-engine-key: compile-native, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, unread: keep |
+| compile: macOS x64 (macos-arm64) | `make compile-macos ARCH=x64` with cache-backend: ghcr, rust-cache-key: native, rust-engine-key: compile-native, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir, unread: keep |
+
+### Rules for what does not run
+
+| Rule | Where | Verdict | Why | Cells |
+|---|---|---|---|---|
+| 1 | `arch=both` | argued | both is the arm64 compile and then the x64 compile, each with a row of its own; the release runs both in one job, with no row's time limit | 1 |
+
+
+Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact: check=compile-macos with arch=both; host=macos with arch=both.
+<details>
+<summary>All 3 cells of macos-archs</summary>
+
+| Cell | Verdict | From |
+|---|---|---|
+| `macos-archs/compile-macos/macos/both` | 🟨 argued | rule 1 |
+| `macos-archs/compile-macos/macos/arm64` | 🟩 tested | compile: macOS arm64 (macos-arm64) |
+| `macos-archs/compile-macos/macos/x64` | 🟩 tested | compile: macOS x64 (macos-arm64) |
 
 </details>
 
