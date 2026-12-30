@@ -58,6 +58,9 @@
         "webassembly.api.compileStreaming_static": "60",
         "api.Crypto.getRandomValues": "11",
         "api.TextDecoder": "38"
+      },
+      "released": {
+        "92": "2021-07-20"
       }
     },
     "chrome-android": {
@@ -73,6 +76,9 @@
         "webassembly.api.compileStreaming_static": "60",
         "api.Crypto.getRandomValues": "18",
         "api.TextDecoder": "38"
+      },
+      "released": {
+        "92": "2021-07-20"
       }
     },
     "firefox": {
@@ -88,6 +94,9 @@
         "webassembly.api.compileStreaming_static": "58",
         "api.Crypto.getRandomValues": "21",
         "api.TextDecoder": "19"
+      },
+      "released": {
+        "114": "2023-06-06"
       }
     },
     "safari": {
@@ -103,6 +112,9 @@
         "webassembly.api.compileStreaming_static": "15",
         "api.Crypto.getRandomValues": "5",
         "api.TextDecoder": "10.1"
+      },
+      "released": {
+        "15.5": "2022-05-16"
       }
     },
     "safari-ios": {
@@ -118,6 +130,9 @@
         "webassembly.api.compileStreaming_static": "15",
         "api.Crypto.getRandomValues": "5",
         "api.TextDecoder": "10.3"
+      },
+      "released": {
+        "15.5": "2022-05-16"
       }
     },
     "edge": {
@@ -133,6 +148,9 @@
         "webassembly.api.compileStreaming_static": "16",
         "api.Crypto.getRandomValues": "12",
         "api.TextDecoder": "79"
+      },
+      "released": {
+        "92": "2021-07-22"
       }
     },
     "samsung-internet": {
@@ -148,6 +166,9 @@
         "webassembly.api.compileStreaming_static": "8.0",
         "api.Crypto.getRandomValues": "1.0",
         "api.TextDecoder": "3.0"
+      },
+      "released": {
+        "16.0": "2021-11-25"
       }
     },
     "chrome-opfs": {
@@ -166,6 +187,9 @@
         "api.FileSystemFileHandle.createSyncAccessHandle": "102",
         "api.StorageManager.getDirectory": "86",
         "api.FileSystemDirectoryHandle.removeEntry": "86"
+      },
+      "released": {
+        "102": "2022-05-24"
       }
     },
     "chrome-jspi": {
@@ -182,6 +206,9 @@
         "api.Crypto.getRandomValues": "11",
         "api.TextDecoder": "38",
         "webassembly.api.Suspending": "137"
+      },
+      "released": {
+        "137": "2025-05-27"
       }
     },
     "chrome-atomics": {
@@ -199,6 +226,9 @@
         "api.TextDecoder": "38",
         "javascript.builtins.SharedArrayBuffer": "68",
         "javascript.builtins.Atomics.wait": "68"
+      },
+      "released": {
+        "92": "2021-07-20"
       }
     },
     "firefox-opfs": {
@@ -217,6 +247,9 @@
         "api.FileSystemFileHandle.createSyncAccessHandle": "111",
         "api.StorageManager.getDirectory": "111",
         "api.FileSystemDirectoryHandle.removeEntry": "111"
+      },
+      "released": {
+        "114": "2023-06-06"
       }
     },
     "firefox-jspi": {
@@ -233,6 +266,9 @@
         "api.Crypto.getRandomValues": "21",
         "api.TextDecoder": "19",
         "webassembly.api.Suspending": "153"
+      },
+      "released": {
+        "153": "2026-07-21"
       }
     },
     "firefox-atomics": {
@@ -250,6 +286,9 @@
         "api.TextDecoder": "19",
         "javascript.builtins.SharedArrayBuffer": "79",
         "javascript.builtins.Atomics.wait": "78"
+      },
+      "released": {
+        "114": "2023-06-06"
       }
     },
     "safari-opfs": {
@@ -268,6 +307,9 @@
         "api.FileSystemFileHandle.createSyncAccessHandle": "15.2",
         "api.StorageManager.getDirectory": "15.2",
         "api.FileSystemDirectoryHandle.removeEntry": "15.2"
+      },
+      "released": {
+        "15.5": "2022-05-16"
       }
     },
     "safari-jspi": {
@@ -284,6 +326,9 @@
         "api.Crypto.getRandomValues": "5",
         "api.TextDecoder": "10.1",
         "webassembly.api.Suspending": "27"
+      },
+      "released": {
+        "27": "2026-09-14"
       }
     },
     "safari-atomics": {
@@ -301,6 +346,9 @@
         "api.TextDecoder": "10.1",
         "javascript.builtins.SharedArrayBuffer": "15.2",
         "javascript.builtins.Atomics.wait": "15.2"
+      },
+      "released": {
+        "15.5": "2022-05-16"
       }
     },
     "safari-ios-opfs": {
@@ -319,6 +367,9 @@
         "api.FileSystemFileHandle.createSyncAccessHandle": "15.2",
         "api.StorageManager.getDirectory": "15.2",
         "api.FileSystemDirectoryHandle.removeEntry": "15.2"
+      },
+      "released": {
+        "15.5": "2022-05-16"
       }
     },
     "safari-ios-jspi": {
@@ -335,6 +386,9 @@
         "api.Crypto.getRandomValues": "5",
         "api.TextDecoder": "10.3",
         "webassembly.api.Suspending": "27"
+      },
+      "released": {
+        "27": "2026-09-14"
       }
     },
     "safari-ios-atomics": {
@@ -352,6 +406,9 @@
         "api.TextDecoder": "10.3",
         "javascript.builtins.SharedArrayBuffer": "15.2",
         "javascript.builtins.Atomics.wait": "15.2"
+      },
+      "released": {
+        "15.5": "2022-05-16"
       }
     },
     "chrome-android-opfs": {
@@ -370,6 +427,9 @@
         "api.FileSystemFileHandle.createSyncAccessHandle": "109",
         "api.StorageManager.getDirectory": "109",
         "api.FileSystemDirectoryHandle.removeEntry": "109"
+      },
+      "released": {
+        "109": "2023-01-10"
       }
     },
     "chrome-android-jspi": {
@@ -386,6 +446,9 @@
         "api.Crypto.getRandomValues": "18",
         "api.TextDecoder": "38",
         "webassembly.api.Suspending": "137"
+      },
+      "released": {
+        "137": "2025-05-27"
       }
     },
     "chrome-android-atomics": {
@@ -403,6 +466,9 @@
         "api.TextDecoder": "38",
         "javascript.builtins.SharedArrayBuffer": "89",
         "javascript.builtins.Atomics.wait": "89"
+      },
+      "released": {
+        "92": "2021-07-20"
       }
     },
     "edge-opfs": {
@@ -421,6 +487,9 @@
         "api.FileSystemFileHandle.createSyncAccessHandle": "102",
         "api.StorageManager.getDirectory": "86",
         "api.FileSystemDirectoryHandle.removeEntry": "86"
+      },
+      "released": {
+        "102": "2022-05-31"
       }
     },
     "edge-jspi": {
@@ -437,6 +506,9 @@
         "api.Crypto.getRandomValues": "12",
         "api.TextDecoder": "79",
         "webassembly.api.Suspending": "137"
+      },
+      "released": {
+        "137": "2025-05-29"
       }
     },
     "edge-atomics": {
@@ -454,6 +526,9 @@
         "api.TextDecoder": "79",
         "javascript.builtins.SharedArrayBuffer": "79",
         "javascript.builtins.Atomics.wait": "79"
+      },
+      "released": {
+        "92": "2021-07-22"
       }
     },
     "samsung-internet-opfs": {
@@ -472,6 +547,9 @@
         "api.FileSystemFileHandle.createSyncAccessHandle": "21.0",
         "api.StorageManager.getDirectory": "21.0",
         "api.FileSystemDirectoryHandle.removeEntry": "21.0"
+      },
+      "released": {
+        "21.0": "2023-05-19"
       }
     },
     "samsung-internet-jspi": {
@@ -488,6 +566,9 @@
         "api.Crypto.getRandomValues": "1.0",
         "api.TextDecoder": "3.0",
         "webassembly.api.Suspending": "30.0"
+      },
+      "released": {
+        "30.0": "2026-05-11"
       }
     },
     "samsung-internet-atomics": {
@@ -505,6 +586,9 @@
         "api.TextDecoder": "3.0",
         "javascript.builtins.SharedArrayBuffer": "15.0",
         "javascript.builtins.Atomics.wait": "15.0"
+      },
+      "released": {
+        "16.0": "2021-11-25"
       }
     }
   },

@@ -1271,36 +1271,37 @@ CI analyzes the package's shipped code on that release with every dependency at 
 The engine compiles to WASM and runs in Web Workers, so PDF work never runs on your UI thread. The versions below are computed from the browser calls and WebAssembly features the package uses, per browser and per [web I/O mode](#how-the-web-reads-your-file-the-io-modes). A mode that needs headers is the Atomics row.
 
 <!-- support:begin readme -->
-| Target | Architectures | Supported versions |
-|---|---|---|
-| Chrome | WebAssembly | 92 and newer |
-| Chrome on Android | WebAssembly | 92 and newer |
-| Firefox | WebAssembly | 114 and newer |
-| Safari | WebAssembly | 15.5 and newer |
-| Safari on iPhone and iPad | WebAssembly | 15.5 and newer |
-| Edge | WebAssembly | 92 and newer |
-| Samsung Internet | WebAssembly | 16.0 and newer |
-| Chrome, OPFS mode | WebAssembly | 102 and newer |
-| Chrome, JSPI mode | WebAssembly | 137 and newer |
-| Chrome, Atomics mode | WebAssembly | 92 and newer |
-| Firefox, OPFS mode | WebAssembly | 114 and newer |
-| Firefox, JSPI mode | WebAssembly | 153 and newer |
-| Firefox, Atomics mode | WebAssembly | 114 and newer |
-| Safari, OPFS mode | WebAssembly | 15.5 and newer |
-| Safari, JSPI mode | WebAssembly | 27 and newer |
-| Safari, Atomics mode | WebAssembly | 15.5 and newer |
-| Safari on iPhone and iPad, OPFS mode | WebAssembly | 15.5 and newer |
-| Safari on iPhone and iPad, JSPI mode | WebAssembly | 27 and newer |
-| Safari on iPhone and iPad, Atomics mode | WebAssembly | 15.5 and newer |
-| Chrome on Android, OPFS mode | WebAssembly | 109 and newer |
-| Chrome on Android, JSPI mode | WebAssembly | 137 and newer |
-| Chrome on Android, Atomics mode | WebAssembly | 92 and newer |
-| Edge, OPFS mode | WebAssembly | 102 and newer |
-| Edge, JSPI mode | WebAssembly | 137 and newer |
-| Edge, Atomics mode | WebAssembly | 92 and newer |
-| Samsung Internet, OPFS mode | WebAssembly | 21.0 and newer |
-| Samsung Internet, JSPI mode | WebAssembly | 30.0 and newer |
-| Samsung Internet, Atomics mode | WebAssembly | 16.0 and newer |
+| Target | Architectures | Oldest | Newest |
+|---|---|---|---|
+| Chrome | WebAssembly | 92 (2021) | newest |
+| Chrome on Android | WebAssembly | 92 (2021) | newest |
+| Firefox | WebAssembly | 114 (2023) | newest |
+| Safari | WebAssembly | 15.5 (2022) | newest |
+| Safari on iPhone and iPad | WebAssembly | 15.5 (2022) | newest |
+| Edge | WebAssembly | 92 (2021) | newest |
+| Samsung Internet | WebAssembly | 16.0 (2021) | newest |
+| Chrome, OPFS mode | WebAssembly | 102 (2022) | newest |
+| Chrome, JSPI mode | WebAssembly | 137 (2025) | newest |
+| Chrome, Atomics mode | WebAssembly | 92 (2021) | newest |
+| Firefox, OPFS mode | WebAssembly | 114 (2023) | newest |
+| Firefox, JSPI mode | WebAssembly | 153 (2026) | newest |
+| Firefox, Atomics mode | WebAssembly | 114 (2023) | newest |
+| Safari, OPFS mode | WebAssembly | 15.5 (2022) | newest |
+| Safari, JSPI mode | WebAssembly | 27 (2026) | newest |
+| Safari, Atomics mode | WebAssembly | 15.5 (2022) | newest |
+| Safari on iPhone and iPad, OPFS mode | WebAssembly | 15.5 (2022) | newest |
+| Safari on iPhone and iPad, JSPI mode | WebAssembly | 27 (2026) | newest |
+| Safari on iPhone and iPad, Atomics mode | WebAssembly | 15.5 (2022) | newest |
+| Chrome on Android, OPFS mode | WebAssembly | 109 (2023) | newest |
+| Chrome on Android, JSPI mode | WebAssembly | 137 (2025) | newest |
+| Chrome on Android, Atomics mode | WebAssembly | 92 (2021) | newest |
+| Edge, OPFS mode | WebAssembly | 102 (2022) | newest |
+| Edge, JSPI mode | WebAssembly | 137 (2025) | newest |
+| Edge, Atomics mode | WebAssembly | 92 (2021) | newest |
+| Samsung Internet, OPFS mode | WebAssembly | 21.0 (2023) | newest |
+| Samsung Internet, JSPI mode | WebAssembly | 30.0 (2026) | newest |
+| Samsung Internet, Atomics mode | WebAssembly | 16.0 (2021) | newest |
+
 Every cell, its verdict and its command: [docs/SUPPORT.md](https://github.com/whuppi/pdf_manipulator/blob/v0.0.0/docs/SUPPORT.md)
 <!-- support:end readme -->
 
