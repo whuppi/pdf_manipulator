@@ -1073,9 +1073,9 @@ Two settings decide the size — **`keep`** (which capabilities go in) and **`bu
 
 | Engine | Native | Web — raw (gzipped) |
 |---|---|---|
-| Full · `speed` (default) | 23.9 MB | 20.9 MB (7.2 MB) |
-| Full · `size` | 15.6 MB | 12.4 MB (4.9 MB) |
-| Core only · `speed` | 9.5 MB | 8.9 MB (3.1 MB) |
+| Full · `speed` (default) | 24.0 MB | 20.9 MB (7.2 MB) |
+| Full · `size` | 15.7 MB | 12.4 MB (4.9 MB) |
+| Core only · `speed` | 9.6 MB | 8.9 MB (3.1 MB) |
 | Core only · `size` | 6.5 MB | 5.7 MB (2.3 MB) |
 
 The top row is the default; the bottom row is the smallest — core + `size`, about three quarters off. `keep` does most of the work (full → core is about 60% of the native library gone); `build: size` takes off about 30% more.
@@ -1169,7 +1169,7 @@ How do you know what to keep? Each capability covers a small set of methods. Cor
 
 | Capability | Keep it if you call | Also brings | Adds (native) |
 |---|---|---|---|
-| `core` | everything else — merge, split, forms, watermark, encrypt, build… | — | always included (~9.5 MB) |
+| `core` | everything else — merge, split, forms, watermark, encrypt, build… | — | always included (~9.6 MB) |
 | `render` | `doc.render()`, `doc.bitmap()`, `doc.extractImages()`, `editor.reduceImages()`, `pdf.compress()`, `editor.redact()`, `editor.markRedaction()`, `editor.applyRedactions()` | — | +5.2 MB |
 | `signatures` | `pdf.sign()`, `doc.signatures()`, `doc.verifySignatures()` | — | +1.4 MB |
 | `pdfa` | `doc.validatePdfA()`, `doc.validatePdfUa()`, `editor.convertToPdfA()` | — | +0.8 MB |
