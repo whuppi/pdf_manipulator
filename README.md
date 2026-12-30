@@ -1073,7 +1073,7 @@ Two settings decide the size — **`keep`** (which capabilities go in) and **`bu
 
 | Engine | Native | Web — raw (gzipped) |
 |---|---|---|
-| Full · `speed` (default) | 24.0 MB | 20.9 MB (7.2 MB) |
+| Full · `speed` (default) | 24.0 MB | 21.0 MB (7.2 MB) |
 | Full · `size` | 15.7 MB | 12.4 MB (4.9 MB) |
 | Core only · `speed` | 9.6 MB | 8.9 MB (3.1 MB) |
 | Core only · `size` | 6.5 MB | 5.7 MB (2.3 MB) |
@@ -1442,7 +1442,7 @@ Setup then also provides the Asyncify wasm's parts, `pdf_manipulator_engine_asyn
 
 A browser fetches only the parts of the module its mode runs, so JSPI, Atomics and OPFS visitors never download the larger one; auto-detection picks Asyncify only where OPFS cannot run.
 
-The trade-off, plainly: the Asyncify module is about two fifths larger than the normal one (the full engine: 30.2 MB against 20.9 MB, 9.9 MB against 7.2 MB gzipped), because most of the engine can be in the middle of a read when it stops.
+The trade-off, plainly: the Asyncify module is about two fifths larger than the normal one (the full engine: 30.2 MB against 21.0 MB, 9.9 MB against 7.2 MB gzipped), because most of the engine can be in the middle of a read when it stops.
 
 Every module ships as parts of 16 MiB, so neither reaches the 25 MiB per-file limit of Cloudflare Pages and Workers static assets.
 
