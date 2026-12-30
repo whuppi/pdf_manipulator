@@ -1,0 +1,61 @@
+# What the pub archive of this package holds beyond whuppi/ci's table.
+# kind<TAB>path<TAB>why; see tool/check_archive.sh of whuppi/ci.
+must	engine/Cargo.toml	a source build of the engine needs it
+must	engine/Cargo.lock	a source build of the engine needs it
+must	engine/build.rs	a source build of the engine needs it
+must	engine/src/lib.rs	a source build of the engine needs it
+must	vendor/pdf_oxide/Cargo.toml	a source build of the engine needs it
+must	vendor/pdf_oxide/Cargo.lock	a source build of the engine needs it
+must	vendor/office_oxide/Cargo.toml	a source build of the engine needs it
+must	vendor/office_oxide/Cargo.lock	a source build of the engine needs it
+must	vendor/tiny_skia/Cargo.toml	a source build of the engine needs it
+must	vendor/tiny_skia/path/Cargo.toml	a source build of the engine needs it
+must	vendor/ttf_parser/Cargo.toml	a source build of the engine needs it
+must	vendor/pdf_oxide/src/lib.rs	a source build of the engine needs it
+must	vendor/office_oxide/src/lib.rs	a source build of the engine needs it
+must	vendor/tiny_skia/src/lib.rs	a source build of the engine needs it
+must	vendor/tiny_skia/path/src/lib.rs	a source build of the engine needs it
+must	vendor/ttf_parser/src/lib.rs	a source build of the engine needs it
+must	vendor/pdf_oxide/bindgen_runner/Cargo.toml	the web compile runs it
+must	vendor/pdf_oxide/bindgen_runner/src/main.rs	the web compile runs it
+must	NOTICES	the licence or notice of what the archive carries
+must	vendor/pdf_oxide/LICENSE-MIT	the licence or notice of what the archive carries
+must	vendor/pdf_oxide/LICENSE-APACHE	the licence or notice of what the archive carries
+must	vendor/pdf_oxide/NOTICE	the licence or notice of what the archive carries
+must	vendor/pdf_oxide/src/compliance/fonts/LICENSE-Dingbats	the licence or notice of what the archive carries
+must	vendor/pdf_oxide/src/compliance/fonts/LICENSE-Liberation	the licence or notice of what the archive carries
+must	vendor/pdf_oxide/src/compliance/fonts/LiberationMono-Bold.face	a bundled face, compiled into the engine or served beside the web worker
+must	vendor/pdf_oxide/src/compliance/fonts/LiberationMono-BoldItalic.face	a bundled face, compiled into the engine or served beside the web worker
+must	vendor/pdf_oxide/src/compliance/fonts/LiberationMono-Italic.face	a bundled face, compiled into the engine or served beside the web worker
+must	vendor/pdf_oxide/src/compliance/fonts/LiberationMono-Regular.face	a bundled face, compiled into the engine or served beside the web worker
+must	vendor/pdf_oxide/src/compliance/fonts/LiberationSans-Bold.face	a bundled face, compiled into the engine or served beside the web worker
+must	vendor/pdf_oxide/src/compliance/fonts/LiberationSans-BoldItalic.face	a bundled face, compiled into the engine or served beside the web worker
+must	vendor/pdf_oxide/src/compliance/fonts/LiberationSans-Italic.face	a bundled face, compiled into the engine or served beside the web worker
+must	vendor/pdf_oxide/src/compliance/fonts/LiberationSans-Regular.face	a bundled face, compiled into the engine or served beside the web worker
+must	vendor/pdf_oxide/src/compliance/fonts/LiberationSerif-Bold.face	a bundled face, compiled into the engine or served beside the web worker
+must	vendor/pdf_oxide/src/compliance/fonts/LiberationSerif-BoldItalic.face	a bundled face, compiled into the engine or served beside the web worker
+must	vendor/pdf_oxide/src/compliance/fonts/LiberationSerif-Italic.face	a bundled face, compiled into the engine or served beside the web worker
+must	vendor/pdf_oxide/src/compliance/fonts/LiberationSerif-Regular.face	a bundled face, compiled into the engine or served beside the web worker
+must	vendor/pdf_oxide/src/compliance/fonts/PdfManipulatorDingbats-Regular.face	a bundled face, compiled into the engine or served beside the web worker
+must	vendor/office_oxide/LICENSE-MIT	the licence or notice of what the archive carries
+must	vendor/office_oxide/LICENSE-APACHE	the licence or notice of what the archive carries
+must	vendor/office_oxide/NOTICE	the licence or notice of what the archive carries
+must	vendor/tiny_skia/LICENSE	the licence or notice of what the archive carries
+must	vendor/ttf_parser/LICENSE-MIT	the licence or notice of what the archive carries
+must	vendor/ttf_parser/LICENSE-APACHE	the licence or notice of what the archive carries
+must	build.json	the build hook reads it
+must	hook/build.dart	the build hook
+must	hook/link.dart	the build hook
+must	web_assets/executor_worker.js	the web worker, which setup copies into an app
+may	CHANGELOG.pre.md	the changelog of the prereleases
+may	CONTRIBUTING.md	how to contribute
+may	Makefile	the targets a source checkout is worked with
+may	SECURITY.md	how to report a fault
+may	analysis_options.yaml	the lints of the package
+may	assets	the banner the README shows
+may	dart_test.yaml	the settings of the tests
+may	deploy	the script and example file for the repository's secrets
+may	docs	the documents the README links
+may	example_trimmed	the example of a trimmed engine
+may	tool	programs the build hook and the setup command run, with the rest of the tools
+size	18492022	14224632 bytes measured, times 1.3

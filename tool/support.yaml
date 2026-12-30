@@ -145,8 +145,8 @@ unread:
 # tree for all of them.
 #
 # Rows save caches only on a push to dev; a pull request, a scheduled run and a
-# manual run save none, but for the web modules that a pull request's verify-web
-# rows save (.github/row-steps.yml). Writing ghcr needs `packages: write`,
+# manual run save none, but for the web modules that a pull request's rows save
+# (.github/row-steps.yml). Writing ghcr needs `packages: write`,
 # which GitHub lowers to read for a fork's pull request: `on_forks` keeps the
 # rows there, and they save nothing.
 checks:
@@ -218,7 +218,18 @@ checks:
   # The pub archive carries everything a consumer's source build needs.
   verify-tarball:
     { group: pkg, title: Pub archive, kind: test, subject: artifact, world: linux, timeout_minutes: 30, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, rust: true, rust-cache-key: native, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: native, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, unread: keep } }
+
+  # The archive pub would upload, held to tool/archive.tsv and whuppi/ci's table.
+  archive:
+    group: pkg
+    title: Archive
+    world: linux
+    keys: { unread: keep }
+    timeout_minutes: 10
+    proves:
+      - { name: archive-list, kind: lint, subject: artifact, data: [.pubignore, tool/archive.tsv] }
+      - { name: archive-size, kind: budget, subject: artifact, data: [tool/archive.tsv], write: archive-write }
 
   check-bindings:
     { group: pkg, title: Engine bindings, kind: build, subject: source, world: linux, timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,
@@ -254,7 +265,7 @@ checks:
   # a Linux-built wasm.
   test-ops-web:
     { group: pkg, title: Web, kind: test, subject: product, world: browsers, timeout_minutes: 18, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", artifact-cache-make: build-wasm } }
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", artifact-cache-make: "build-wasm build-wasm-asyncify" } }
 
   # ── Integration tests ──
   # The example app built the way a consumer builds it (the hook runs inside
@@ -267,7 +278,7 @@ checks:
 
   test-example-ios:
     { group: int, title: iOS, kind: test, subject: product, world: macos, not_in_check: "it runs on a Mac only; the Checks rows run it", timeout_minutes: 60, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, ios-simulator: true, xcode-cache: true, xcode-cache-target: ios, rust: true, rust-cache-key: ios, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
+      keys: { cache-backend: ghcr, ios-simulator: true, rust: true, rust-cache-key: ios, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
 
   test-example-linux:
     { group: int, title: Linux, kind: test, subject: product, world: linux, timeout_minutes: 30, permissions: *write, permissions_why: *why, on_forks: true,
@@ -290,10 +301,10 @@ checks:
 
   test-example-macos:
     { group: int, title: macOS, kind: test, subject: product, world: macos, not_in_check: "it runs on a Mac only; the Checks rows run it", timeout_minutes: 30, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, xcode-cache: true, xcode-cache-target: macos, rust: true, rust-cache-key: native, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: native, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
 
   test-example-web:
-    { group: int, title: Web, kind: test, subject: product, world: web, timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true, keys: { cache-backend: ghcr, chrome: true, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", artifact-cache-make: build-wasm } }
+    { group: int, title: Web, kind: test, subject: product, world: web, timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true, keys: { cache-backend: ghcr, chrome: true, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", artifact-cache-make: "build-wasm build-wasm-asyncify" } }
 
   test-example-windows:
     { group: int, title: Windows, kind: test, subject: product, world: windows, not_in_check: "it runs on Windows only; the Checks rows run it", timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,
@@ -314,7 +325,7 @@ checks:
 
   verify-ios:
     { group: verify, title: iOS, kind: build, subject: product, world: macos, not_in_check: "it runs on a Mac only; the Checks rows run it", timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, xcode-cache: true, xcode-cache-target: ios, rust: true, rust-cache-key: ios, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: ios, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
 
   verify-linux:
     { group: verify, title: Linux, kind: build, subject: product, world: linux, timeout_minutes: 30, permissions: *write, permissions_why: *why, on_forks: true,
@@ -322,11 +333,11 @@ checks:
 
   verify-macos:
     { group: verify, title: macOS, kind: build, subject: product, world: macos, not_in_check: "it runs on a Mac only; the Checks rows run it", timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, xcode-cache: true, xcode-cache-target: macos, rust: true, rust-cache-key: native, rust-engine-key: verify-macos, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: native, rust-engine-key: verify-macos, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
 
   verify-web:
     { group: verify, title: Web, kind: build, subject: product, world: hosts, timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, artifact-cache: true, artifact-cache-name: wasm, artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: *forks, artifact-cache-key-files: "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", artifact-cache-make: build-wasm } }
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
 
   verify-windows:
     { group: verify, title: Windows, kind: build, subject: product, world: windows, not_in_check: "it runs on Windows only; the Checks rows run it", timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,
@@ -343,22 +354,22 @@ checks:
   # reproduces the release's output layout.
   compile-macos:
     { group: compile, title: macOS, kind: build, subject: artifact, world: macos, not_in_check: "it runs on a Mac only; the Checks rows run it", timeout_minutes: 30, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, rust: true, rust-cache-key: native, rust-engine-key: compile-native, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: native, rust-engine-key: compile-native, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, unread: keep } }
   compile-ios:
     { group: compile, title: iOS, kind: build, subject: artifact, world: macos, not_in_check: "it runs on a Mac only; the Checks rows run it", timeout_minutes: 45, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, rust: true, rust-cache-key: ios, rust-engine-key: compile-ios, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: ios, rust-engine-key: compile-ios, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, unread: keep } }
   compile-android:
     { group: compile, title: Android, kind: build, subject: artifact, world: linux, timeout_minutes: 50, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, rust: true, rust-cache-key: android, rust-engine-key: compile-android, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: android, rust-engine-key: compile-android, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, unread: keep } }
   compile-linux:
     { group: compile, title: Linux, kind: build, subject: artifact, world: linux, timeout_minutes: 30, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, rust: true, rust-cache-key: native, rust-engine-key: compile-native, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: native, rust-engine-key: compile-native, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, unread: keep } }
   compile-wasm:
     { group: compile, title: WASM, kind: build, subject: artifact, world: linux, timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-engine-key: compile-wasm, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: wasm, rust-engine-key: compile-wasm, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, unread: keep } }
   compile-windows:
     { group: compile, title: Windows, kind: build, subject: artifact, world: windows, not_in_check: "it runs on Windows only; the Checks rows run it", timeout_minutes: 40, permissions: *write, permissions_why: *why, on_forks: true,
-      keys: { cache-backend: ghcr, rust: true, rust-cache-key: native, rust-engine-key: compile-native, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
+      keys: { cache-backend: ghcr, rust: true, rust-cache-key: native, rust-engine-key: compile-native, rust-ghcr-target: true, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir, unread: keep } }
 
 # One world per set of hosts a check runs on.
 worlds:
@@ -487,6 +498,7 @@ rows:
   - { cell: keeps/test-keep-set/linux/*,        runner: ubuntu-24.04 }
   - { cell: linux/test-guards/linux,            runner: ubuntu-24.04 }
   - { cell: linux/verify-tarball/linux,         runner: ubuntu-24.04 }
+  - { cell: linux/archive/linux,                runner: ubuntu-24.04 }
   - { cell: linux/check-bindings/linux,         runner: ubuntu-24.04 }
   - { cell: linux/test-memory/linux,            runner: ubuntu-24.04 }
   - { cell: linux/test-audit/linux,             runner: ubuntu-24.04 }

@@ -1,7 +1,7 @@
 .PHONY: web-module-inputs support support-write support-lock keep-rows check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses check-advisories bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
        compile-macos compile-ios compile-android compile-linux check-linux-glibc check-linux-unwind compile-windows compile-wasm compile-natives accept \
-       test test-pkg-native test-unit test-audit test-rust test-rust-run test-keep-set test-keep-set-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
+       test test-pkg-native test-unit test-audit test-rust test-rust-run test-keep-set test-keep-set-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball archive archive-write \
        example-web-setup test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
        test-example test-example-matrix test-example-macos test-example-trimmed test-example-linux test-example-windows \
        test-example-android test-example-ios test-example-device \
@@ -758,6 +758,15 @@ sizes-verify:
 # pub's filtering honors vendored .gitignore files even for tracked paths.
 verify-tarball:
 	@$(DART) run tool/verify_tarball.dart
+
+# make archive        The archive pub would upload, held to tool/archive.tsv; with
+#                     ARCHIVE_OUT=<file> the release keeps and uploads that file.
+# make archive-write  Writes the size row of that table from a fresh archive.
+archive:
+	@DART="$(DART)" bash tool/ci_tool.sh tool/check_archive.sh
+
+archive-write:
+	@DART="$(DART)" bash tool/ci_tool.sh tool/check_archive.sh --write-size
 
 # Compression benchmark against pdf_document; downloads its corpus on first
 # run. Not part of `make check`. Narrow it with BENCH_ARGS="--only id,id".
