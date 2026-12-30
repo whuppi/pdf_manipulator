@@ -947,13 +947,19 @@ test-example-windows:
 # The app's own output (Dart errors, native crashes) is on the device, not in
 # `flutter test`'s report, so logcat for the run goes to logcat-android.txt
 # beside it: a failure the report names without text has its text there.
+# Impeller is off on an Intel Mac alone. Its emulator has no graphics card, and
+# with Impeller a plain Flutter app draws one frame or none there and the whole
+# phone stalls; with it off the app draws. A stopgap: Flutter has deprecated
+# the opt-out. It goes when that emulator draws with Impeller, and has to be
+# looked at before the Flutter that removes the flag. No test is left out.
 test-example-android:
 	@echo "=== Example: Android ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
 	@adb=$$(command -v adb || echo "$${ANDROID_HOME:-$$ANDROID_SDK_ROOT}/platform-tools/adb"); \
 	"$$adb" logcat -c >/dev/null 2>&1 || true; \
 	"$$adb" logcat -v time flutter:V AndroidRuntime:E DEBUG:V '*:S' > $(TEST_RESULTS_DIR)/logcat-android.txt 2>&1 & logcat=$$!; \
-	cd example && $(FLUTTER) test $(VERBOSE) $(TIMEOUT) integration_test/pdf_smoke_test.dart --file-reporter json:../$(TEST_RESULTS_DIR)/int-android.json; \
+	renderer=; [ "$$(uname -sm)" != "Darwin x86_64" ] || renderer=--no-enable-impeller; \
+	cd example && $(FLUTTER) test $(VERBOSE) $(TIMEOUT) $$renderer integration_test/pdf_smoke_test.dart --file-reporter json:../$(TEST_RESULTS_DIR)/int-android.json; \
 	rc=$$?; kill $$logcat 2>/dev/null; exit $$rc
 
 # Runs on the booted simulator. CI boots the simulator via setup-ios.
