@@ -26,6 +26,7 @@ import 'package:pdf_manipulator/src/types/pdf_image_placement.dart';
 import 'package:pdf_manipulator/src/types/pdf_page_info.dart';
 import 'package:pdf_manipulator/src/types/pdf_pages.dart';
 import 'package:pdf_manipulator/src/types/pdf_params.dart';
+import 'package:pdf_manipulator/src/types/pdf_pdfa_conversion_report.dart';
 import 'package:pdf_manipulator/src/types/pdf_rect.dart';
 import 'package:pdf_manipulator/src/types/pdf_redaction_overlay.dart';
 import 'package:pdf_manipulator/src/types/pdf_redaction_report.dart';
@@ -34,6 +35,9 @@ import 'package:pdf_manipulator/src/types/pdf_signature.dart';
 import 'package:pdf_manipulator/src/types/pdf_wire.dart';
 import 'package:pdf_manipulator/src/types/pdf_xfa_info.dart';
 import 'package:pdf_manipulator/src/types/pdf_search_hit.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_category.dart';
+import 'package:pdf_manipulator/src/types/pdf_sanitize_report.dart';
+import 'package:pdf_manipulator/src/types/pdf_unredacted_part.dart';
 
 // ════════════════════════════════════════════════════════════════════
 // RESPONSE DECODING — Map<String, Object?> from the wire → Dart types
@@ -114,23 +118,29 @@ PdfEncryptionAlgorithm? decodeEncryptionAlgorithmFromMap(
 String decodeExtractResult(Map<String, Object?> r) =>
     r['text'] as String? ?? '';
 
-/// Decodes search hits from a response map.
-List<PdfSearchHit> decodeSearchHits(Map<String, Object?> r) {
+/// Decodes search results from a response map.
+PdfSearchResults decodeSearchResults(Map<String, Object?> r) =>
+    PdfSearchResults(hits: _searchHits(r), isTruncated: r['truncated'] as bool);
+
+List<PdfSearchHit> _searchHits(Map<String, Object?> r) {
   final hits = r['hits'] as List? ?? [];
   return hits.map((h) {
     final m = _asMap(h);
     return PdfSearchHit(
       page: m['page'] as int,
       text: m['text'] as String? ?? '',
-      bounds: PdfRect(
-        x: (m['x'] as num).toDouble(),
-        y: (m['y'] as num).toDouble(),
-        width: (m['width'] as num).toDouble(),
-        height: (m['height'] as num).toDouble(),
-      ),
+      bounds: _rect(m),
+      rects: [for (final r in m['rects'] as List) _rect(_asMap(r))],
     );
   }).toList();
 }
+
+PdfRect _rect(Map<String, Object?> m) => PdfRect(
+  x: (m['x'] as num).toDouble(),
+  y: (m['y'] as num).toDouble(),
+  width: (m['width'] as num).toDouble(),
+  height: (m['height'] as num).toDouble(),
+);
 
 /// Decodes the image placements of a page from a response map.
 List<PdfImagePlacement> decodePageImages(Map<String, Object?> r) {
@@ -140,6 +150,7 @@ List<PdfImagePlacement> decodePageImages(Map<String, Object?> r) {
     double n(String k) => (m[k] as num).toDouble();
     return PdfImagePlacement(
       name: m['name'] as String? ?? '',
+      formPath: [...?(m['formPath'] as List?)?.cast<String>()],
       bounds: PdfRect(
         x: n('x'),
         y: n('y'),
@@ -346,23 +357,67 @@ List<PdfSignatureInfo> decodeSignatures(Map<String, Object?> r) {
   final sigsRaw = r['signatures'] as List? ?? [];
   return sigsRaw.map((s) {
     final m = _asMap(s);
-    final secs = m['signingTime'] as int?;
+    DateTime? time(String key) {
+      final secs = m[key] as int?;
+      return secs == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(secs * 1000, isUtc: true);
+    }
+
+    final digest = m['digest'] as String?;
+    final fingerprint = m['certSha256'] as String?;
     return PdfSignatureInfo(
+      status: _enumByWireName(
+        PdfSignatureStatus.values,
+        m['status'],
+        'signature status',
+      ),
+      updatesAfterSigning: _enumByWireName(
+        PdfUpdatesAfterSigning.values,
+        m['updatesAfterSigning']! as String,
+        'updates after signing',
+      ),
+      permittedUpdates: m['permittedUpdates'] == null
+          ? null
+          : _enumByWireName(
+              PdfUpdatesAfterSigning.values,
+              m['permittedUpdates']! as String,
+              'permitted updates',
+            ),
+      signedSizeBytes: m['signedSizeBytes'] as int?,
+      digest: digest == null
+          ? null
+          : _enumByWireName(PdfSignatureDigest.values, digest, 'digest'),
       signerName: m['signerName'] as String?,
+      statedName: m['statedName'] as String?,
       reason: m['reason'] as String?,
       location: m['location'] as String?,
-      signingTime: secs != null
-          ? DateTime.fromMillisecondsSinceEpoch(secs * 1000, isUtc: true)
-          : null,
-      isValid: m['isValid'] as bool? ?? false,
-      coversWholeDocument: m['coversWholeDocument'] as bool? ?? false,
+      signingTime: time('signingTime'),
+      certificate: fingerprint == null
+          ? null
+          : PdfCertificateInfo(
+              sha256Fingerprint: fingerprint,
+              subject: m['certSubject'] as String?,
+              issuer: m['certIssuer'] as String?,
+              serialNumber: m['certSerial'] as String?,
+              notBefore: time('certNotBefore'),
+              notAfter: time('certNotAfter'),
+            ),
     );
   }).toList();
 }
 
-/// Decodes the verify-signatures boolean result.
-bool decodeVerifySignatures(Map<String, Object?> r) =>
-    r['valid'] as bool? ?? false;
+/// Decodes what the document's signatures say; null when it has none.
+PdfDocumentSignatureStatus? decodeVerifySignatures(Map<String, Object?> r) {
+  final status = r['status'] as String?;
+  return status == null
+      ? null
+      : _enumByWireName(
+          PdfDocumentSignatureStatus.values,
+          status,
+          'signature status',
+        );
+}
 
 /// Decodes a PDF/A validation result.
 PdfValidationReport decodeValidationResult(Map<String, Object?> r) =>
@@ -427,7 +482,11 @@ final class ChunkData<H> extends ChunkFrame<H> {
 /// The last frame of an item.
 final class ChunkEnd<H> extends ChunkFrame<H> {
   /// Creates an end frame.
-  const ChunkEnd();
+  const ChunkEnd(this.fields);
+
+  /// What the end frame carries: what the item knew only after its last
+  /// byte (the fonts a page was drawn with), empty for an item with nothing.
+  final Map<String, Object?> fields;
 }
 
 /// Decodes a chunked frame from a response map by its `kind`; [item] builds
@@ -441,28 +500,50 @@ ChunkFrame<H> decodeChunkFrame<H>(
   return switch (kind) {
     'header' => ChunkHeader<H>(item(data)),
     'data' => ChunkData<H>(_extractBytes(data['data'])),
-    'end' => ChunkEnd<H>(),
+    'end' => ChunkEnd<H>(data),
     _ => throw PdfEngineFailed('unknown $what frame "$kind" on the wire'),
   };
 }
 
-/// Decodes a chunked-render frame: its pages carry [PdfRenderedPage]
-/// descriptors.
-ChunkFrame<PdfRenderedPage> decodeRenderFrame(Map<String, Object?> data) =>
+/// Decodes a chunked-render frame: its pages carry [PdfRenderTarget]
+/// descriptors, which [finishRenderedPage] completes at the end frame.
+ChunkFrame<PdfRenderTarget> decodeRenderFrame(Map<String, Object?> data) =>
     decodeChunkFrame(data, (header) {
       // The format is the caller's own choice; the engine echoes it, and an
       // unknown one is a wire fault.
-      _enumByWireName(
-        PdfRenderFormat.values,
-        header['format'],
-        'render format',
-      );
-      return PdfRenderedPage(
+      _enumByWireName(PdfRenderFormat.all, header['format'], 'render format');
+      return PdfRenderTarget(
         page: header['page'] as int? ?? 0,
         width: header['width'] as int? ?? 0,
         height: header['height'] as int? ?? 0,
       );
     }, 'render');
+
+/// The page [target] drew, with the fonts its end frame names: each font the
+/// page asked for that no embedded program drew, with the family of the face
+/// that drew it, or none when its text was not painted.
+PdfRenderedPage finishRenderedPage(
+  PdfRenderTarget target,
+  Map<String, Object?> end,
+) {
+  final names = (end['fontNames'] as List?)?.cast<String>() ?? const [];
+  final drawn = (end['fontDrawnWith'] as List?)?.cast<String>() ?? const [];
+  if (names.length != drawn.length) {
+    throw const PdfEngineFailed('a render end frame names fonts unevenly');
+  }
+  return PdfRenderedPage(
+    page: target.page,
+    width: target.width,
+    height: target.height,
+    substitutedFonts: [
+      for (var i = 0; i < names.length; i++)
+        PdfSubstitutedFont(
+          requested: names[i],
+          drawnWith: drawn[i].isEmpty ? null : drawn[i],
+        ),
+    ],
+  );
+}
 
 /// Decodes a chunked-extraction frame: its items carry [PdfImageInfo]
 /// descriptors.
@@ -532,23 +613,59 @@ Map<String, Object?> encodePages(PdfPages pages) => switch (pages) {
   PdfPagesRange(:final start, :final end) => {
     'pages': [for (var i = start; i < end; i++) i],
   },
-  // The page count is the document's as it is when the edit runs, which
-  // only the editor handle can ask for: it resolves a `from` selection into
-  // a range before it encodes.
-  PdfPagesFrom() => throw const PdfEngineFailed(
-    'a page selection from a page is resolved before it is encoded',
-  ),
+  PdfPagesFrom(:final start) => {'pagesFrom': start},
 };
 
 /// Decodes a redaction report from an `applyRedactions` response map.
 PdfRedactionReport decodeRedactionReport(Map<String, Object?> r) =>
     PdfRedactionReport(
       regionCount: r['regions'] as int? ?? 0,
-      glyphsRemoved: r['glyphsRemoved'] as int? ?? 0,
-      imagesModified: r['imagesModified'] as int? ?? 0,
-      imagesRemoved: r['imagesRemoved'] as int? ?? 0,
-      pathsPruned: r['pathsPruned'] as int? ?? 0,
-      xobjectsSpecialized: r['xobjectsSpecialized'] as int? ?? 0,
+      removedGlyphCount: r['removedGlyphCount'] as int? ?? 0,
+      changedImageCount: r['changedImageCount'] as int? ?? 0,
+      removedImageCount: r['removedImageCount'] as int? ?? 0,
+      changedPathCount: r['changedPathCount'] as int? ?? 0,
+      copiedSharedObjectCount: r['copiedSharedObjectCount'] as int? ?? 0,
+      unredactedParts: {
+        for (final part in r['unredactedParts'] as List<Object?>? ?? const [])
+          _enumByWireName(PdfUnredactedPart.values, part, 'unredacted part'),
+      },
+    );
+
+/// Decodes the report of a `sanitize` response: the count of each of the
+/// [categories] asked for.
+PdfSanitizeReport decodeSanitizeReport(
+  Set<PdfSanitizeCategory> categories,
+  Map<String, Object?> r,
+) => PdfSanitizeReport(
+  removedCounts: {
+    for (final category in categories) category: r[category.wire] as int? ?? 0,
+  },
+);
+
+/// Decodes the report of a `convertToPdfA` response: the level it claims and
+/// the fixes it made.
+PdfAConversionReport decodePdfaConversionReport(Map<String, Object?> r) =>
+    PdfAConversionReport(
+      level: _enumByWireName(PdfALevel.values, r['level'], 'PDF/A level'),
+      fixes: [
+        for (final fix
+            in (r['fixes'] as List?)?.cast<Map<String, Object?>>() ?? const [])
+          PdfAFix(
+            kind: _enumByWireName(PdfAFixKind.values, fix['kind'], 'PDF/A fix'),
+            description: fix['description'] as String? ?? '',
+            clauses: (fix['clauses'] as List?)?.cast<String>() ?? const [],
+          ),
+      ],
+      fontSubstitutions: [
+        for (final substitution
+            in (r['fontSubstitutions'] as List?)
+                    ?.cast<Map<String, Object?>>() ??
+                const [])
+          PdfAFontSubstitution(
+            font: substitution['font'] as String? ?? '',
+            face: substitution['face'] as String? ?? '',
+          ),
+      ],
     );
 
 /// Decodes the handle ID from an editor-open response.

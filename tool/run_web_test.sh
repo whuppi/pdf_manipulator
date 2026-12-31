@@ -49,14 +49,19 @@ cd example || exit 1
 # The headers Flutter's own --cross-origin-isolation sends, which `flutter
 # drive` does not read: --web-header puts them on every response. Every other
 # mode gets none, the page an app without them has.
+ISOLATED=false
 ISOLATION=()
-[ "$MODE" = atomics ] && ISOLATION=(
-    --web-header=Cross-Origin-Opener-Policy=same-origin
-    --web-header=Cross-Origin-Embedder-Policy=credentialless)
+if [ "$MODE" = atomics ]; then
+    ISOLATED=true
+    ISOLATION=(
+        --web-header=Cross-Origin-Opener-Policy=same-origin
+        --web-header=Cross-Origin-Embedder-Policy=credentialless)
+fi
 "${FLUTTER[@]}" drive \
     --driver=test_driver/integration_test.dart \
     --target=integration_test/pdf_smoke_test.dart \
     --dart-define=PDF_IO_MODE="$MODE" \
+    --dart-define=PDF_PAGE_ISOLATED="$ISOLATED" \
     -d web-server \
     --browser-name=chrome \
     --driver-port=4444 \
@@ -104,7 +109,7 @@ rm -f flutter_*.log
 
 if grep -q 'All tests passed' "$LOG"; then
     echo "=== Example web $MODE: All tests passed ==="
-    exit 0
+    exit 0  # passes: the log says every test passed
 else
     echo "=== Example web $MODE: FAILED ==="
     cat "$LOG"

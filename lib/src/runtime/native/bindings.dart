@@ -54,10 +54,17 @@ external int executorLeaseBegin(int executorKey);
 )
 external void executorReset(int executorKey, int lease, int resultPort);
 
-/// Terminates an executor and everything on it. Instant; after it returns no
-/// notify callback will ever fire for this executor.
+/// Terminates an executor and everything on it. Instant; after it returns its
+/// thread posts no further request.
 @ffi.Native<ffi.Void Function(ffi.Uint64)>(symbol: 'executor_terminate')
 external void executorTerminate(int executorKey);
+
+/// [executorTerminate] as a finalizer's callback; [token] is the executor's
+/// key.
+@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Void>)>(
+  symbol: 'executor_terminate_token',
+)
+external void executorTerminateToken(ffi.Pointer<ffi.Void> token);
 
 /// Cancels one job on an executor. Instant, idempotent. Returns 1 when the
 /// job had not started: the executor skips it, so it can complete at once.
@@ -98,8 +105,8 @@ external int executorLiveCount();
 /// That post is the ONLY signal after which the job's buffers may be
 /// freed.
 ///
-/// Sources: parallel arrays (buffer, notify fn, length, keep flag),
-/// [sourceCount] entries. Sinks: parallel arrays (buffer, notify fn),
+/// Sources: parallel arrays (buffer, request port, length, keep flag),
+/// [sourceCount] entries. Sinks: parallel arrays (buffer, request port),
 /// [sinkCount] entries.
 @ffi.Native<
   ffi.Void Function(
@@ -110,12 +117,12 @@ external int executorLiveCount();
     ffi.Int32,
     ffi.Int32,
     ffi.Pointer<ffi.Pointer<ffi.Uint8>>,
-    ffi.Pointer<ffi.Pointer<ffi.NativeFunction<ffi.Void Function()>>>,
+    ffi.Pointer<ffi.Int64>,
     ffi.Pointer<ffi.Int64>,
     ffi.Pointer<ffi.Uint8>,
     ffi.Int32,
     ffi.Pointer<ffi.Pointer<ffi.Uint8>>,
-    ffi.Pointer<ffi.Pointer<ffi.NativeFunction<ffi.Void Function()>>>,
+    ffi.Pointer<ffi.Int64>,
     ffi.Int64,
   )
 >(symbol: 'executor_submit')
@@ -127,32 +134,33 @@ external void executorSubmit(
   int requestLen,
   int sourceCount,
   ffi.Pointer<ffi.Pointer<ffi.Uint8>> sourceBufs,
-  ffi.Pointer<ffi.Pointer<ffi.NativeFunction<ffi.Void Function()>>>
-  sourceNotifyFns,
+  ffi.Pointer<ffi.Int64> sourcePorts,
   ffi.Pointer<ffi.Int64> sourceLengths,
   ffi.Pointer<ffi.Uint8> sourceKeeps,
   int sinkCount,
   ffi.Pointer<ffi.Pointer<ffi.Uint8>> sinkBufs,
-  ffi.Pointer<ffi.Pointer<ffi.NativeFunction<ffi.Void Function()>>>
-  sinkNotifyFns,
+  ffi.Pointer<ffi.Int64> sinkPorts,
   int resultPort,
 );
 
 // ── Channel buffer helpers ───────────────────────────────────────
 
-/// Required size of a read-channel buffer, in bytes.
-@ffi.Native<ffi.Int32 Function()>(symbol: 'channel_read_buffer_size')
-external int channelReadBufferSize();
+/// The payload bytes of the read channel of a source of [length] bytes in a
+/// job of [sources] sources: the window the engine reads it in.
+@ffi.Native<ffi.Int32 Function(ffi.Int64, ffi.Int32)>(
+  symbol: 'channel_read_window',
+)
+external int channelReadWindow(int length, int sources);
 
 /// Required size of a write-channel buffer, in bytes.
 @ffi.Native<ffi.Int32 Function()>(symbol: 'channel_write_buffer_size')
 external int channelWriteBufferSize();
 
-/// Initializes the sync pair inside a read-channel buffer.
-@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Uint8>)>(
+/// Initializes a read-channel buffer whose payload holds [capacity] bytes.
+@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Uint8>, ffi.Uint32)>(
   symbol: 'channel_init_read',
 )
-external void channelInitRead(ffi.Pointer<ffi.Uint8> buf);
+external void channelInitRead(ffi.Pointer<ffi.Uint8> buf, int capacity);
 
 /// Destroys the sync pair inside a read-channel buffer.
 @ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Uint8>)>(

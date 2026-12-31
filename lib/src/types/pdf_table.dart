@@ -57,6 +57,9 @@ final class PdfTableCell {
 }
 
 /// How a table sizes its columns.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfTableSizing implements PdfWire {
   /// No measuring — every column needs an explicit width.
   fixed('fixed'),

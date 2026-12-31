@@ -6,6 +6,9 @@ import 'package:pdf_manipulator/src/types/pdf_wire.dart';
 ///
 /// Detected automatically on first operation.
 /// User can force a web mode via `PdfConfig.webIoMode`.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfIoMode implements PdfWire {
   /// Native FFI via dart:ffi. macOS, iOS, Android, Linux, Windows.
   native('native'),
@@ -50,6 +53,9 @@ enum PdfIoMode implements PdfWire {
 }
 
 /// PDF encryption algorithm.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfEncryptionAlgorithm implements PdfWire {
   /// RC4, 40-bit key. Legacy, weak. PDF 1.1+.
   rc4Key40('rc4_40'),
@@ -70,6 +76,9 @@ enum PdfEncryptionAlgorithm implements PdfWire {
 }
 
 /// Text/content extraction format.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfExtractionFormat implements PdfWire {
   /// Auto-detect the best method for the content.
   auto('auto'),
@@ -93,6 +102,9 @@ enum PdfExtractionFormat implements PdfWire {
 }
 
 /// Office document format for conversion.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfOfficeFormat implements PdfWire {
   /// Microsoft Word (.docx).
   docx('docx'),
@@ -110,6 +122,9 @@ enum PdfOfficeFormat implements PdfWire {
 }
 
 /// Standard stamp annotation type.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfStamp implements PdfWire {
   /// Approved.
   approved('Approved'),
@@ -159,21 +174,6 @@ enum PdfStamp implements PdfWire {
   final String wire;
 }
 
-/// Which fallback font a `Pdf.registerFallbackFont` call supplies.
-enum PdfFallbackFontKind implements PdfWire {
-  /// CJK and other non-Latin text (a broad-coverage face, e.g. Droid Sans
-  /// Fallback or Noto Sans CJK).
-  cjk('cjk'),
-
-  /// Emoji (rendered monochrome when baked into appearances).
-  emoji('emoji');
-
-  const PdfFallbackFontKind(this.wire);
-
-  @override
-  final String wire;
-}
-
 /// A page rotation: a quarter turn clockwise, as the page's `/Rotate` stores
 /// it.
 enum PdfRotation implements PdfWire {
@@ -196,6 +196,9 @@ enum PdfRotation implements PdfWire {
 }
 
 /// What a page holds, as the engine classifies it.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfPageKind implements PdfWire {
   /// Usable native text dominates.
   textLayer('TextLayer'),
@@ -219,6 +222,9 @@ enum PdfPageKind implements PdfWire {
 }
 
 /// What a document holds, as the engine summarises its pages.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfDocumentKind implements PdfWire {
   /// The document is predominantly born-digital text.
   mostlyText('MostlyText'),
@@ -240,6 +246,9 @@ enum PdfDocumentKind implements PdfWire {
 
 /// A PDF/A conformance level. The engine validates and converts to the
 /// level's basic (`b`) conformance.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfALevel implements PdfWire {
   /// PDF/A-1b (ISO 19005-1).
   a1('a1'),
@@ -257,6 +266,9 @@ enum PdfALevel implements PdfWire {
 }
 
 /// A PDF/UA accessibility level.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfUaLevel implements PdfWire {
   /// PDF/UA-1 (ISO 14289-1).
   ua1('ua1'),
@@ -291,6 +303,9 @@ enum PdfMarkupKind implements PdfWire {
 }
 
 /// The horizontal alignment of text in a cell, a rectangle or a field.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfAlignment implements PdfWire {
   /// Aligned to the left edge.
   left('left'),
@@ -308,6 +323,9 @@ enum PdfAlignment implements PdfWire {
 }
 
 /// How an image fills the page it is placed on.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfImageFit implements PdfWire {
   /// The whole image fits inside the page, centred; the page keeps the
   /// space around it.

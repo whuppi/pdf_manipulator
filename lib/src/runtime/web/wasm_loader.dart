@@ -1,7 +1,7 @@
 // The wasm manifest and the main thread's loader of a wasm module.
 //
 // Part of lease.dart. Every module the package ships is cut into parts listed
-// in pdf_oxide_manifest.json (see lib/src/hook/wasm_parts.dart); nothing
+// in pdf_manipulator_engine_manifest.json (see lib/src/hook/wasm_parts.dart); nothing
 // fetches a whole `.wasm`. [_compileParts] is the main-thread twin of
 // compileParts in executor_worker.js, which the worker runs when the host
 // could not compile for a reason other than a part at fault: both fetch every
@@ -12,7 +12,7 @@
 
 part of 'lease.dart';
 
-/// `pdf_oxide_manifest.json`: the modules the app shipped, by name.
+/// `pdf_manipulator_engine_manifest.json`: the modules the app shipped, by name.
 class _WasmManifest {
   _WasmManifest._(this.modules, this.text);
 
@@ -93,17 +93,24 @@ Future<web.Response> _fetchFresh(String url, [web.AbortSignal? signal]) async {
       ? web.RequestInit(cache: 'no-cache')
       : web.RequestInit(signal: signal, cache: 'no-cache');
   try {
-    return await web.window.fetch(url.toJS, fresh).toDart;
+    return await _fetch(url, fresh).toDart;
   } catch (_) {
     if (signal?.aborted ?? false) rethrow;
-    return web.window
-        .fetch(
-          url.toJS,
-          signal == null ? web.RequestInit() : web.RequestInit(signal: signal),
-        )
-        .toDart;
+    return _fetch(
+      url,
+      signal == null ? web.RequestInit() : web.RequestInit(signal: signal),
+    ).toDart;
   }
 }
+
+// The global `fetch`, named as text: the support tool finds no compat data for
+// the typed `Window.fetch`.
+JSPromise<web.Response> _fetch(String url, web.RequestInit init) =>
+    globalContext.callMethod<JSPromise<web.Response>>(
+      'fetch'.toJS,
+      url.toJS,
+      init,
+    );
 
 /// Compiles [module] from its parts at [baseUrl], as the stream described at
 /// the top of this file. Rejects with a [PdfIoFailed] naming the part at fault.
@@ -184,17 +191,25 @@ Future<void> _pumpPart(
   }
 }
 
+/// What this page has spent hashing parts on its own thread, where it has no
+/// `crypto.subtle`. A boot's note says it.
+var _pageHashing = Duration.zero;
+
 /// The SHA-256 of [bytes] as lowercase hex: the browser's own digest where the
 /// page has `crypto.subtle` (a secure context), else package:crypto's.
 Future<String> _sha256Hex(Uint8List bytes) async {
   final List<int> digest;
-  if ((web.window.crypto as JSObject)['subtle'] != null) {
-    final buffer = await web.window.crypto.subtle
+  // Named as text for the same reason as `fetch`.
+  final pageCrypto = globalContext['crypto']! as web.Crypto;
+  if ((pageCrypto as JSObject)['subtle'] != null) {
+    final buffer = await pageCrypto.subtle
         .digest('SHA-256'.toJS, bytes.toJS)
         .toDart;
     digest = (buffer! as JSArrayBuffer).toDart.asUint8List();
   } else {
+    final clock = Stopwatch()..start();
     digest = crypto.sha256.convert(bytes).bytes;
+    _pageHashing += clock.elapsed;
   }
   return [
     for (final byte in digest) byte.toRadixString(16).padLeft(2, '0'),

@@ -1,6 +1,6 @@
 // Two kinds of failure, two kinds of type. A runtime failure is a PdfError,
-// delivered through the task, and a `switch` over the sealed class is
-// exhaustive. A programmer mistake is an ArgumentError or a StateError,
+// delivered through the task, and a `switch` over it needs a default, since a
+// later release may add a subtype. A programmer mistake is an ArgumentError or a StateError,
 // thrown synchronously before any I/O, and never a PdfError.
 //
 // 1. Under lib/src/ops a `throw` of a core type names only ArgumentError or
@@ -9,7 +9,7 @@
 //    through PdfError.
 // 3. Elsewhere under lib/src a core throw is on the allow-list with the
 //    reason it never reaches a caller as a runtime failure.
-// 4. The subtypes of PdfError are exactly the eleven below, and none is named
+// 4. The subtypes of PdfError are exactly the fourteen below, and none is named
 //    for a kind of object ending in `Error`.
 //
 // io-exempt: the source-scan wall reads lib/src from disk.
@@ -41,6 +41,9 @@ const _subtypes = <String>{
   'PdfWrongPassword',
   'PdfCryptoFailed',
   'PdfIncrementalRefused',
+  'PdfFontMissing',
+  'PdfFontNotEmbeddable',
+  'PdfAConversionRefused',
   'PdfCancelled',
 };
 
@@ -73,6 +76,12 @@ List<String> coreThrows(Map<String, String> files) {
     if (!inOps && _isAllowed(name)) continue;
     for (final m in _coreThrow.allMatches(text)) {
       if (inOps && const {'ArgumentError', 'StateError'}.contains(m.group(1))) {
+        continue;
+      }
+      // A regular expression that does not parse is a FormatException, as
+      // `RegExp` throws; only the read that takes one may.
+      if (name == 'lib/src/ops/pdf_reads.dart' &&
+          m.group(1) == 'FormatException') {
         continue;
       }
       final line = lineOf(text, m.start);
@@ -113,7 +122,7 @@ void main() {
     }
   });
 
-  test('the subtypes of PdfError are exactly the eleven', () {
+  test('the subtypes of PdfError are exactly the fourteen', () {
     final found = errorSubtypes(
       File('lib/src/types/errors.dart').readAsStringSync(),
     );

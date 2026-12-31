@@ -14,7 +14,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DEST="$ROOT/target/verapdf-corpus/$VERAPDF_CORPUS_COMMIT"
 
 if [ -d "$DEST/.git" ] && [ "$(git -C "$DEST" rev-parse HEAD 2>/dev/null)" = "$VERAPDF_CORPUS_COMMIT" ]; then
-  exit 0
+  exit 0  # passes: the corpus is already there at the pinned commit
 fi
 
 rm -rf "$DEST"

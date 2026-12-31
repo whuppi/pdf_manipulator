@@ -51,9 +51,13 @@ config() {
       imports="$api"$'\n'"$io"
       params='Pdf pdf, DataSource source, DataSink output, PdfDoc doc, PdfEditor editor, PdfBuilder builder, PdfPageBuilder page, PdfRect rect, Uint8List bytes, List<DataSource> sources, List<DataSource> images, PdfFallbackFontKind kind'
       flutter=0 ;;
-    6.0.0)
+    6.0.0|6.0.9)
       imports="$api"$'\n'"$io"
       params='Pdf pdf, DataSource source, DataSink output, PdfDocument doc, PdfEditor editor, PdfBuilder builder, PdfPageBuilder page, PdfRect rect, Uint8List bytes, List<DataSource> sources, List<DataSource> images, PdfFallbackFontKind kind, String path, String pathA, String pathB, List<String> imagePaths'
+      flutter=0 ;;
+    7.0.0)
+      imports="$api"$'\n'"$io"
+      params='Pdf pdf, DataSource source, DataSink output, PdfDocument doc, PdfEditor editor, PdfBuilder builder, PdfPageBuilder page, PdfRect rect, Uint8List bytes, List<DataSource> sources, List<DataSource> images, String path, String pathA, String pathB, List<String> imagePaths'
       flutter=0 ;;
     *)
       echo "$guide: no snippet configuration for version $1; add a row to config() in $0"
@@ -121,6 +125,26 @@ project() {
     printf 'name: snippets\nenvironment:\n  sdk: %s\ndependencies:\n  pdf_manipulator:%s\n' "$sdk" "$dep" > "$1/pubspec.yaml"
   fi
 }
+
+# Only a `dart` block under a Before: or After: label of a section is compiled;
+# any other Dart block would be proven by nothing, so it is refused.
+unproven=$(awk '
+  /^## / { section = 1 }
+  !open && (/^## / || /^\*\*/) { label = 0; next }
+  !open && /^(Before|After):$/ { label = 1; next }
+  !open && /^[ \t]*```/ {
+    open = 1
+    if ($0 ~ /^[ \t]*```[ \t]*dart/ && !(section && label && $0 == "```dart"))
+      print FILENAME ":" NR ": a Dart block with no Before: or After: label is compiled by nothing"
+    label = 0; next
+  }
+  open && /^[ \t]*```[ \t]*$/ { open = 0 }
+' "$guide")
+if [ -n "$unproven" ]; then
+  echo "$unproven"
+  echo "Put the label on the line above the block, inside a \`From X to Y\` section."
+  exit 1
+fi
 
 bad=0
 sections=0

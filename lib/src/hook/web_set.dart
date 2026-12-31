@@ -23,12 +23,24 @@ const setupRecordFile = 'pdf_manipulator_setup.json';
 /// files behind; the next run removes them.
 const _stagedSuffix = '.setup-tmp';
 
-/// Names older versions of setup wrote into the folder that this one does not
-/// (`pdf_oxide_bg.wasm` is the module before it was cut into parts).
-final _writtenByEarlierVersions = RegExp(
-  r'^(pdf_oxide(_asyncify)?_bg(\.\d+)?\.wasm|coordinator\.js|worker\.js|'
-  r'lane_worker\.js)$',
-);
+/// Names older versions of setup wrote into the folder that this one does not:
+/// the engine under its earlier name, whole and cut into parts, and the earlier
+/// workers. The list is exact, so no file of the app's own is ever taken for
+/// one of them.
+const _writtenByEarlierVersions = {
+  // old web file names: start
+  'pdf_oxide.js',
+  'pdf_oxide_manifest.json',
+  'pdf_oxide_bg.wasm',
+  'pdf_oxide_bg.0.wasm',
+  'pdf_oxide_bg.1.wasm',
+  'pdf_oxide_asyncify_bg.0.wasm',
+  'pdf_oxide_asyncify_bg.1.wasm',
+  // old web file names: end
+  'coordinator.js',
+  'worker.js',
+  'lane_worker.js',
+};
 
 /// What one setup run installed, and from which configuration.
 class WebSetRecord {
@@ -182,7 +194,7 @@ class StagedWebSet {
         continue;
       }
       if ((previous?.files.containsKey(name) ?? false) ||
-          _writtenByEarlierVersions.hasMatch(name)) {
+          _writtenByEarlierVersions.contains(name)) {
         file.deleteSync();
         report('removed $name, which an earlier setup wrote.');
       } else {
@@ -286,7 +298,7 @@ Future<List<String>> webSetProblems({
   for (final file
       in dir.listSync(recursive: true, followLinks: false).whereType<File>()) {
     final name = p.relative(file.path, from: dir.path).replaceAll(r'\', '/');
-    if (_writtenByEarlierVersions.hasMatch(name) &&
+    if (_writtenByEarlierVersions.contains(name) &&
         !manifest.files.contains(name)) {
       problems.add('$name was left by an earlier setup.');
     }

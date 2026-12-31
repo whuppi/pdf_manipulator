@@ -93,6 +93,18 @@ Future<KeepPlan> resolveKeepPlan({
         );
         break;
       }
+      // A workspace root's own code says nothing about what its member apps
+      // call, and the hook cannot tell which member is being built. scan-dirs
+      // is the app's own word on where its code is.
+      if (scanDirs.isEmpty && _isWorkspaceRoot(appRootCandidate)) {
+        stderr.writeln(
+          'pdf_manipulator keep: the app is in a pub workspace, whose members '
+          'the scan cannot tell apart — keeping the FULL binary (fail closed). '
+          'Name the app code in scan-dirs, relative to the workspace pubspec, '
+          'to trim, or use keep: [...].',
+        );
+        break;
+      }
       // scan-dirs are app-relative by contract (PdfManipulatorConfig rejects
       // absolute ones), so they resolve against the app root the same way
       // `lib/` does — the hook and the web setup script then agree.
@@ -135,10 +147,22 @@ Future<KeepPlan> resolveKeepPlan({
   );
 }
 
+bool _isWorkspaceRoot(String root) {
+  try {
+    return RegExp(
+      r'^workspace:',
+      multiLine: true,
+    ).hasMatch(File('$root/pubspec.yaml').readAsStringSync());
+  } on IOException {
+    return false;
+  }
+}
+
 /// The capabilities the compiler recorded as reachable, extracted from
 /// `KeepRecord.op('<capability>')` call sites that survived Dart's own
 /// tree shake. Unknown names are ignored (a newer engine may record
-/// capabilities this package version doesn't know).
+/// capabilities this package version doesn't know), and what each capability
+/// may need for some files comes with it, as under the scan.
 Set<PdfCapability> recordedCapabilities(Recordings recordings) {
   final recorded = <String>{};
   for (final entry in recordings.calls.entries) {
@@ -156,5 +180,7 @@ Set<PdfCapability> recordedCapabilities(Recordings recordings) {
       }
     }
   }
-  return recorded.map(PdfCapability.byWire).nonNulls.toSet();
+  return PdfCapability.underAuto(
+    recorded.map(PdfCapability.byWire).nonNulls.toSet(),
+  );
 }

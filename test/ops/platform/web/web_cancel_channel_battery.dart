@@ -19,6 +19,11 @@ const _cancelAfter = Duration(milliseconds: 200);
 const _latencyBound = Duration(milliseconds: 500);
 const _minUncancelled = Duration(seconds: 1);
 
+// The document grows until an uncancelled run passes this, so that a faster
+// engine or machine still leaves the op well past [_minUncancelled].
+const _aimUncancelled = Duration(milliseconds: 1500);
+const _maxPages = 40000;
+
 final String? _hasCancelWord =
     globalContext.hasProperty('SharedArrayBuffer'.toJS).toDart
     ? 'the page has SharedArrayBuffer: the cancel word is used, not a URL'
@@ -66,8 +71,8 @@ Future<bool> _fetchFails(String url) async {
 
 void registerWebCancelChannelTests(Pdf Function() createPdf) {
   group('web cancel channel', () {
-    // One engine job over a 5000-page document: it makes no source read
-    // after the open (OPFS pre-copies) and the cancel is the only way out.
+    // One engine job over a document of 5000 pages or more: it makes no source
+    // read after the open (OPFS pre-copies) and the cancel is the only way out.
     Uint8List? big;
 
     Future<PdfDocumentHandle> openBig(Pdf pdf) async {
@@ -78,7 +83,15 @@ void registerWebCancelChannelTests(Pdf Function() createPdf) {
         ], merged);
         big = merged.takeBytes();
       }
-      return pdf.open(PdfInput(src(big!)));
+      final doc = await pdf.open(PdfInput(src(big!)));
+      addTearDown(doc.dispose);
+      return doc;
+    }
+
+    Future<void> doubleBig(Pdf pdf) async {
+      final merged = MemorySink();
+      await pdf.merge([PdfInput(src(big!)), PdfInput(src(big!))], merged);
+      big = merged.takeBytes();
     }
 
     PdfTask<void> startExtract(PdfDocument doc) =>
@@ -92,18 +105,29 @@ void registerWebCancelChannelTests(Pdf Function() createPdf) {
       'serves the next op',
       () async {
         final pdf = createPdf();
-        final doc = await openBig(pdf);
-
-        await smallOp(doc); // the first call is slow: warm it up
-        final whole = Stopwatch()..start();
-        await startExtract(doc);
-        whole.stop();
+        var doc = await openBig(pdf);
+        final whole = Stopwatch();
+        while (true) {
+          await smallOp(doc); // the first call is slow: warm it up
+          whole
+            ..reset()
+            ..start();
+          await startExtract(doc);
+          whole.stop();
+          if (whole.elapsed >= _aimUncancelled || doc.pageCount >= _maxPages) {
+            break;
+          }
+          await doc.dispose();
+          await doubleBig(pdf);
+          doc = await openBig(pdf);
+        }
         expect(
           whole.elapsed,
           greaterThanOrEqualTo(_minUncancelled),
           reason:
               'the op must outlast the cancel point to prove anything: '
-              'it ran ${whole.elapsedMilliseconds} ms uncancelled',
+              'over ${doc.pageCount} pages it ran '
+              '${whole.elapsedMilliseconds} ms uncancelled',
         );
 
         final task = startExtract(doc);

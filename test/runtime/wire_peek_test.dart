@@ -52,6 +52,28 @@ void main() {
       expect(peekRequestHandleId(req), 7);
     });
 
+    test('skips a list of every kind before handleId', () {
+      final req = bin.encodeRequest('extract', {
+        'ints': [1, 2, 3],
+        'floats': [1.5, 2.5],
+        'names': ['a', 'bb'],
+        'maps': [
+          {'x': 1},
+          {'y': 'z'},
+        ],
+        'raw': [
+          Uint8List.fromList([9, 9]),
+        ],
+        'handleId': 7,
+      });
+      expect(peekRequestHandleId(req), 7);
+      expect(
+        peekRequestHandleId(rewriteRequestHandleId(req, 12)),
+        12,
+        reason: 'the rewrite finds the same field',
+      );
+    });
+
     test('returns null when absent', () {
       final req = bin.encodeRequest('open', {'sourceLength': 100});
       expect(peekRequestHandleId(req), isNull);

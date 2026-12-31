@@ -11,6 +11,7 @@
 //! `memprobe-<pid>` whose process is gone.
 
 mod alloc;
+mod bombs;
 mod wire;
 
 use std::fs::File;
@@ -43,6 +44,8 @@ fn page_limit(runs: usize, fonts: usize) -> usize {
 /// task lands, its limits drop to the target in the same commit.
 fn limit(op: &str, input: &str) -> usize {
     match (op, input) {
+        // The listing of a page is bounded at 100,000 placements.
+        ("pageImages", "fanned") => 32 * MIB,
         // Streaming today; the target is the ceiling.
         ("incrementalSave" | "sign", "many") => 16 * MIB,
         ("open" | "incrementalSave" | "sign", "huge") => 16 * MIB,
@@ -60,7 +63,7 @@ fn limit(op: &str, input: &str) -> usize {
         ("open", "thousand_page") => 16 * MIB,
         // The text is read as operators, one token at a time.
         ("extractAll", "content-fl" | "content-a85" | "content-lzw" | "forms") => 16 * MIB,
-        // One page's text is a table whole by nature (d-130): the ceiling is
+        // One page's text is a table whole by nature: the ceiling is
         // the per-op 16 MiB plus the declared bytes for each piece of the one
         // page being read (pdf_oxide::host::piece_budget). 20,000 fonts, each
         // with a ToUnicode CMap of its own, each shown once: a run and a font
@@ -83,12 +86,15 @@ fn limit(op: &str, input: &str) -> usize {
         // A 60 MiB image is read through its filters a strip of rows at a
         // time and resampled one row at a time to its 1275 x 1650 device size.
         ("render", "huge") => 16 * MIB,
-        // The ruled exception: a progressive JPEG is decoded whole, by the
-        // inverse DCT at the reduction that covers the footprint, so the host
-        // holds its coefficients and that one raster. The ceiling is the
-        // measured peak (53.3 MiB; the renderer before this held 170 MiB);
-        // the target is a decoder that streams progressive scans.
-        ("render", "hugeJpeg") => 56 * MIB,
+        // The fallback of 12 MiB is the env's, held before the render: a copy
+        // of it would pass the ceiling of 8 MiB.
+        ("render", "fallback") => 8 * MIB,
+        // A progressive JPEG is read by MCU rows: the host holds one MCU row of
+        // coefficients and the one raster at the reduction that covers the
+        // footprint, three MCU rows of samples and nothing else. The ceiling is
+        // the measured peak (20.1 MiB; with the file decoded whole it was 51.9
+        // MiB, and 170 MiB before the reduction) rounded up to the next MiB.
+        ("render", "hugeJpeg") => 21 * MIB,
         // The 60 MiB image is read through its filters a strip of rows at a
         // time and written as PNG rows; the progressive JPEG goes through
         // byte for byte in 64 KiB reads and 256 KiB data frames.
@@ -110,13 +116,14 @@ fn limit(op: &str, input: &str) -> usize {
         // and reduce alike.
         ("render" | "reduceImages", "hugeStencil") => 16 * MIB,
         // The ruled exception: JBIG2 composes the page bitmap before its
-        // callback runs (d-122), so the host holds the codestream, its
-        // globals, the decoder's 1-bit page bitmap and the packed copy its
-        // callback fills before that bitmap is freed. The targets are
-        // the measured peaks rounded up to the next MiB; a decoder that
-        // streams regions is the task that stops it being an exception.
-        ("render", "hugeJbig2") => 98 * MIB,
-        ("extractImages", "hugeJbig2") => 96 * MIB,
+        // rows are read, so the host holds the codestream, its
+        // globals and the decoder's 1-bit page bitmap (50 MB for the huge
+        // page), and a row is read off that bitmap, never copied into a packed
+        // second one. The targets are the measured peaks rounded up to the
+        // next MiB; a decoder that streams regions is the task that stops it
+        // being an exception.
+        ("render", "hugeJbig2") => 55 * MIB,
+        ("extractImages", "hugeJbig2") => 49 * MIB,
         // Converting an Office file to PDF is the one operation outside the
         // ceiling: office_oxide parses the whole document into its model, so
         // the conversion costs that model, in proportion to the file. Nothing
@@ -124,9 +131,10 @@ fn limit(op: &str, input: &str) -> usize {
         // peaks rounded up to the next MiB.
         ("convertToPdf", "docx64") => 530 * MIB,
         ("convertToPdf", "pptx64") => 387 * MIB,
-        // The ruled exception again: the progressive JPEG is decoded whole, by
-        // the inverse DCT at the reduction that covers the placement.
-        ("reduceImages", "hugeJpeg") => 56 * MIB,
+        // The same progressive JPEG, read by MCU rows at the reduction that
+        // covers the placement: the measured peak is 18.1 MiB (it was 49.8
+        // MiB), rounded up to the next MiB.
+        ("reduceImages", "hugeJpeg") => 19 * MIB,
         // A baseline JPEG painted at its own size (4096 x 3072 RGB, 36 MiB of
         // raster) and a 4096 x 2048 CMYK one (32 MiB), each with a file larger
         // than its raster, are decoded from their streams and the file is
@@ -880,6 +888,28 @@ fn run() -> Result<(), String> {
     });
     verify_render_wire(&failed, "hugeJpeg", &open_sink("hugeJpeg", "render"));
 
+    // render of a page whose every glyph comes from a fallback of 12 MiB: the
+    // env holds the face, and a render holds no copy of it.
+    let fallback_page = dir.join("fallback.pdf");
+    generate_fallback_page(&fallback_page)?;
+    let fallback: std::sync::Arc<[u8]> = pdf_oxide::host::probe::padded_face("ZapfDingbats", FALLBACK_FACE_BYTES)
+        .ok_or("no bundled Dingbats face")?
+        .into();
+    let with_fallback = || {
+        use pdf_oxide::host::font_env::{install, FontEnv, StandardFaces};
+        install(FontEnv::new(StandardFaces::Bundled, Vec::new(), vec![fallback.clone()]));
+    };
+    step(&failed, "render", "fallback", limit("render", "fallback"), |st| {
+        with_fallback();
+        render_to_sink(st, &fallback_page, 150, &open_sink("fallback", "render"))
+    });
+    verify_render_wire(&failed, "fallback", &open_sink("fallback", "render"));
+    with_fallback();
+    if let Err(e) = read_back_fallback(&fallback_page) {
+        eprintln!("memprobe: render fallback: READ-BACK FAIL: {e}");
+        failed.set(true);
+    }
+
     // extractImages and reduceImages of the same two pages. Each is read
     // back after the measured step: the extraction's wire from its first
     // frame to the terminator, the reduction by extracting the file it wrote.
@@ -1350,11 +1380,77 @@ fn run() -> Result<(), String> {
     let _ = std::fs::remove_file(&converted);
 
     convert_office(&failed, &dir)?;
+    bombs::run(&failed, &dir)?;
+
+    // pageImages of a page whose forms multiply into ten million placements:
+    // the listing is refused when it would hold more than 100,000, and holds
+    // no more than those on the way.
+    let fanned = dir.join("fanned.pdf");
+    generate_fanned(&fanned, 8, 10)?;
+    step(&failed, "pageImages", "fanned", limit("pageImages", "fanned"), |st| {
+        let resp = call(st, re("editorOpen"), vec![source(&fanned)], vec![])?;
+        let hid = resp.i32("handleId").expect("editorOpen returns handleId");
+        let listed = call(st, re("editorPageImages").put("handleId", i32v(hid)).put("page", i32v(0)), vec![], vec![]);
+        dispose(st, hid);
+        match listed {
+            Err(why) if why.contains("more than 100000 images") => Ok(()),
+            Err(why) => Err(why),
+            Ok(_) => Err("ten million placements were listed".to_string()),
+        }
+    });
 
     if failed.get() {
         return Err("one or more steps exceeded their memory limit".to_string());
     }
     Ok(())
+}
+
+/// A page that draws `levels` forms nested, each drawing the next `draws`
+/// times and the last one an image.
+fn generate_fanned(path: &Path, levels: usize, draws: usize) -> Result<(), String> {
+    let mut objects: Vec<Vec<u8>> = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /XObject << /F 6 0 R >> >> \
+          /Contents 4 0 R >>"
+            .to_vec(),
+        b"<< /Length 5 >>\nstream\n/F Do\nendstream".to_vec(),
+        b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 \
+          /Length 1 >>\nstream\n\x80\nendstream"
+            .to_vec(),
+    ];
+    for level in 0..levels {
+        let (child, content) = if level + 1 == levels {
+            (5, "/C Do".to_string())
+        } else {
+            (7 + level, "/C Do ".repeat(draws))
+        };
+        objects.push(
+            format!(
+                "<< /Type /XObject /Subtype /Form /BBox [0 0 600 800] /Resources << /XObject << /C {child} 0 R >> >> \
+                 /Length {} >>\nstream\n{content}\nendstream",
+                content.len()
+            )
+            .into_bytes(),
+        );
+    }
+    let mut out = b"%PDF-1.7\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, object) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+        out.extend_from_slice(object);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+    let xref = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+    for offset in offsets {
+        out.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).as_bytes(),
+    );
+    std::fs::write(path, out).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// convertToPdf of a stored-ZIP package that holds one 64 MiB JPEG; the docx
@@ -3503,7 +3599,7 @@ fn generate_huge_stencil(path: &Path) -> Result<(), String> {
 /// A one-page Letter PDF filled by one 20000 x 20000 JBIG2 image: the picture
 /// `generate_huge_fax` draws, in one immediate generic region coded with MMR
 /// (T.6), beside the page-information segment that declares the size. This is
-/// the ruled exception (d-122): JBIG2 composes the page bitmap before its
+/// the ruled exception: JBIG2 composes the page bitmap before its
 /// callback runs, so the page bitmap is held.
 fn generate_huge_jbig2(path: &Path) -> Result<(), String> {
     const W: u32 = 20000;
@@ -4359,6 +4455,52 @@ fn generate_bigpage(path: &Path) -> Result<(), String> {
     out.stream(4, "", content.len() as u64, content.as_bytes())?;
     out.object(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")?;
     out.finish()
+}
+
+/// The size of the fallback the `fallback` render draws with: that of a CJK face.
+const FALLBACK_FACE_BYTES: usize = 12 * MIB;
+
+/// A one-page Letter PDF of dingbats in an unembedded Helvetica whose
+/// `/ToUnicode` names characters the standard face lacks, so every glyph
+/// comes from the fallback of the env.
+fn generate_fallback_page(path: &Path) -> Result<(), String> {
+    let cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Dingbats def \
+                1 begincodespacerange <00> <FF> endcodespacerange \
+                1 beginbfrange <41> <44> <2701> endbfrange \
+                endcmap CMapName currentdict /CMap defineresource pop end end";
+    let mut content = String::from("BT /F1 10 Tf\n");
+    for line in 0..50 {
+        content.push_str(&format!("1 0 0 1 36 {} Tm ({}) Tj\n", 760 - line * 14, "ABCD".repeat(16)));
+    }
+    content.push_str("ET\n");
+    let mut out = PdfOut::create(path)?;
+    out.object(1, "<< /Type /Catalog /Pages 2 0 R >>")?;
+    out.object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")?;
+    out.object(
+        3,
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] \
+         /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    )?;
+    out.stream(4, "", content.len() as u64, content.as_bytes())?;
+    out.object(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 6 0 R >>")?;
+    out.stream(6, "", cmap.len() as u64, cmap.as_bytes())?;
+    out.finish()
+}
+
+/// Whether the fallback drew the page of [`generate_fallback_page`]: no other
+/// face of the env has its glyphs, so a page with no ink drew none of them.
+fn read_back_fallback(path: &Path) -> Result<(), String> {
+    use pdf_oxide::rendering::{render_page, ImageFormat, RenderOptions};
+    let doc = pdf_oxide::PdfDocument::open(path).map_err(|e| e.to_string())?;
+    let mut options = RenderOptions::with_dpi(72);
+    options.format = ImageFormat::RawRgba8;
+    let image = render_page(&doc, 0, &options).map_err(|e| e.to_string())?;
+    let dark = image.data.chunks_exact(4).filter(|p| p[0] < 64 && p[3] == 255).count();
+    // 3,200 dingbats of 10 points at 72 dpi; a page with none has no dark pixel.
+    if dark < 3_200 {
+        return Err(format!("only {dark} dark pixels: the fallback drew no glyph"));
+    }
+    Ok(())
 }
 
 /// Decoded bytes of the `paths` input's one content stream.

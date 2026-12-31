@@ -6,7 +6,7 @@
 //   fields and getters, `==`, `hashCode` and `toString`. A `*Report` carries at
 //   least one count.
 // - `Type` never; `Subtype` only PdfAnnotationSubtype; `Format` and
-//   `Algorithm` are enums.
+//   `Algorithm` are enums, or a sealed class where a value carries options.
 //
 // io-exempt: the analyzer reads lib from disk.
 
@@ -36,8 +36,9 @@ List<String> suffixProblems(Map<String, Element> types, ApiModel? model) {
       problems.add('$name: one Subtype');
     }
     if ((name.endsWith('Format') || name.endsWith('Algorithm')) &&
-        element is! EnumElement) {
-      problems.add('$name: a Format or Algorithm is an enum');
+        element is! EnumElement &&
+        !(element is ClassElement && element.isSealed)) {
+      problems.add('$name: a Format or Algorithm is an enum or a sealed class');
     }
     if (model != null && element is ClassElement) {
       final members = model.membersOf(element).toList();

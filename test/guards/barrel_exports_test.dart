@@ -40,11 +40,15 @@ const _pdfManipulator = <String>[
   // src/types/data_source.dart
   'DataSource',
   // src/types/errors.dart
+  'PdfAConversionRefused',
   'PdfCancelled',
   'PdfCorrupted',
   'PdfCryptoFailed',
   'PdfEngineFailed',
   'PdfError',
+  'PdfFontMissing',
+  'PdfFontNotEmbeddable',
+  'PdfFontQuery',
   'PdfIncrementalRefused',
   'PdfIoFailed',
   'PdfNotFound',
@@ -67,7 +71,6 @@ const _pdfManipulator = <String>[
   'PdfDocumentKind',
   'PdfEncryptionAlgorithm',
   'PdfExtractionFormat',
-  'PdfFallbackFontKind',
   'PdfImageFit',
   'PdfIoMode',
   'PdfMarkupKind',
@@ -79,6 +82,11 @@ const _pdfManipulator = <String>[
   'PdfBitmap',
   // src/types/pdf_field_scripts.dart
   'PdfFieldScripts',
+  // src/types/pdf_fonts.dart
+  'PdfFont',
+  'PdfFontFamily',
+  'PdfFonts',
+  'PdfStandardFonts',
   // src/types/pdf_form_field.dart
   'PdfCheckedValue',
   'PdfChoiceValue',
@@ -119,6 +127,11 @@ const _pdfManipulator = <String>[
   'PdfMetadata',
   // src/types/pdf_image_placement.dart
   'PdfImagePlacement',
+  // src/types/pdf_pdfa_conversion_report.dart
+  'PdfAConversionReport',
+  'PdfAFix',
+  'PdfAFixKind',
+  'PdfAFontSubstitution',
   // src/types/pdf_page_info.dart
   'PdfPageInfo',
   // src/types/pdf_page_size.dart
@@ -150,15 +163,25 @@ const _pdfManipulator = <String>[
   'PdfRedactionOverlay',
   // src/types/pdf_redaction_report.dart
   'PdfRedactionReport',
+  'PdfSanitizeCategory',
+  'PdfSanitizeReport',
+  'PdfUnredactedPart',
   // src/types/pdf_render.dart
   'PdfRenderFormat',
   'PdfRenderSize',
+  'PdfRenderTarget',
   'PdfRenderedPage',
+  'PdfSubstitutedFont',
   // src/types/pdf_search_hit.dart
   'PdfSearchHit',
+  'PdfSearchResults',
   // src/types/pdf_signature.dart
   'PdfCertificateInfo',
+  'PdfDocumentSignatureStatus',
+  'PdfSignatureDigest',
   'PdfSignatureInfo',
+  'PdfUpdatesAfterSigning',
+  'PdfSignatureStatus',
   // src/types/pdf_split.dart
   'PdfSplitPart',
   'PdfSplitRule',
@@ -175,6 +198,7 @@ const _pdfManipulator = <String>[
   'PdfTextStyle',
   // src/types/pdf_xfa_info.dart
   'PdfXfaInfo',
+  'PdfValidationIssue',
 ];
 
 /// Names `package:pdf_manipulator/io.dart` exports.

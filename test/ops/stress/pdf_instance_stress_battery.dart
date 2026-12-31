@@ -19,6 +19,7 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
 
     Future<void> openAndExtract(Pdf pdf) async {
       final doc = await pdf.open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
       await doc.extractText(MemorySink());
       await doc.dispose();
     }
@@ -75,6 +76,7 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
         final pdf = createPdf();
         for (var i = 0; i < 100; i++) {
           final doc = await pdf.open(PdfInput(src(minimalPdf)));
+          addTearDown(doc.dispose);
           expect(doc.pageCount, 1);
           await doc.dispose();
         }
@@ -90,6 +92,7 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
         final pdf = createPdf();
         for (var i = 0; i < 100; i++) {
           final ed = await pdf.edit(PdfInput(src(minimalPdf)));
+          addTearDown(ed.dispose);
           expect(await ed.pageCount(), 1);
           await ed.dispose();
         }
@@ -138,10 +141,12 @@ void registerInstanceStressTests(Pdf Function() createPdf) {
         final pdf = createPdf();
         for (var i = 0; i < 20; i++) {
           final doc = await pdf.open(PdfInput(src(minimalPdf)));
+          addTearDown(doc.dispose);
           expect(doc.pageCount, 1);
           await doc.dispose();
 
           final ed = await pdf.edit(PdfInput(src(minimalPdf)));
+          addTearDown(ed.dispose);
           await ed.setMetadata(
             (await ed.metadata()).copyWith(title: 'round $i'),
           );

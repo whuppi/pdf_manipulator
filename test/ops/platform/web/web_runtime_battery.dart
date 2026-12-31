@@ -29,6 +29,20 @@ import 'package:pdf_manipulator/src/runtime/web/lease.dart'
 import '../../../fixtures/handwritten.dart';
 import '../../../harness/test_source_sink.dart';
 import '../../../harness/timeouts.dart';
+import '../../../harness/worker_prelude.dart';
+import '../../../harness/provoked_slow_boots.dart';
+
+/// A worker whose answer to a job becomes an uncaught error.
+const _throwsInsteadOfAnswering = '''
+const post = self.postMessage.bind(self);
+self.postMessage = (message, transfer) => {
+  if (message.type === 'result') {
+    setTimeout(() => { throw new Error('the worker broke'); }, 0);
+    return;
+  }
+  post(message, transfer);
+};
+''';
 
 /// How long a terminated worker's directory may take to be deleted: the
 /// host retries its delete with a doubling delay, 12.8 s in all before it
@@ -268,6 +282,7 @@ void registerWebPlatformTests({
         final pages =
             await () async {
               final doc = await fresh.open(PdfInput(src(minimalPdf)));
+              addTearDown(doc.dispose);
               return doc.pageInfo();
             }().timeout(
               const Duration(seconds: 10),
@@ -280,6 +295,24 @@ void registerWebPlatformTests({
       },
       timeout: t(20),
     );
+
+    test('a worker that fails outside a job answers its job', () async {
+      final config = PdfConfig(
+        webWorkerUrl: '${workerUrl()}?broken',
+        webIoMode: mode,
+      );
+      final broken = Pdf(config: config);
+      addTearDown(broken.dispose);
+      await withWorkerPrelude(_throwsInsteadOfAnswering, () async {
+        await expectLater(
+          broken.open(PdfInput(src(minimalPdf))),
+          throwsA(isA<PdfEngineFailed>()),
+        );
+      });
+      final doc = await broken.open(PdfInput(src(minimalPdf)));
+      addTearDown(doc.dispose);
+      expect(doc.pageCount, 1, reason: 'the next call boots a new worker');
+    }, timeout: t(20));
 
     test('dead-session OPFS directories are reclaimed at startup', () async {
       // Plant a fake dead session: files on disk, NO liveness lock —
@@ -507,9 +540,11 @@ void registerWebPlatformTests({
         printOnFailure('boot: $boot');
       }
       expect(
-        ExecutorPool.totalSlowTransitions,
+        provokedSlowBoots.unprovoked,
         0,
-        reason: 'an executor stayed booting or draining past coverFor',
+        reason:
+            'an executor stayed booting or draining past coverFor '
+            '(${provokedSlowBoots.count} provoked slow boots set aside)',
       );
     }, timeout: t(1));
 

@@ -122,6 +122,13 @@ check_target() {
   done <<< "$sets"
 }
 
+# The table of the sets whose tests run is what keep_sets.dart prints.
+tested=$($DART tool/keep_sets.dart rows)
+if [ "$tested" != "$(cat tool/keep_rows.tsv)" ]; then
+  echo "tool/keep_rows.tsv is not what \`tool/keep_sets.dart rows\` prints: run \`make support-write\`" >&2
+  exit 1
+fi
+
 if [ "$TARGET" = native ] || [ "$TARGET" = all ]; then
   check_target native
 fi

@@ -45,14 +45,7 @@ echo "  tool: $OBJDUMP"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-if command -v unzip &>/dev/null; then
-  unzip -o "$APK" 'lib/*' -d "$TMP" >/dev/null 2>&1 || true
-elif command -v 7z &>/dev/null; then
-  7z x "-o$TMP" "$APK" lib/ -y >/dev/null 2>&1 || true
-else
-  echo "Error: no unzip or 7z available to extract APK" >&2
-  exit 1
-fi
+bash "$(dirname "$0")/ci_tool.sh" tool/ci/unpack_zip.sh "$APK" "$TMP" 'lib/*'
 
 FAIL=0
 CHECKED=0
@@ -77,8 +70,8 @@ while IFS= read -r so; do
 done < <(find "$TMP/lib" \( -path '*/arm64-v8a/*.so' -o -path '*/x86_64/*.so' \) 2>/dev/null)
 
 if [ "$CHECKED" -eq 0 ]; then
-  echo "  No arm64-v8a or x86_64 .so files found in APK"
-  exit 0
+  echo "  No arm64-v8a or x86_64 .so files found in APK" >&2
+  exit 1
 fi
 
 if [ "$FAIL" -eq 1 ]; then

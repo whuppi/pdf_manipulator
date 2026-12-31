@@ -17,7 +17,8 @@ import 'package:pdf_manipulator/src/keep/capabilities.dart' show PdfConfigError;
 
 /// How the engine is compiled. Default [speed].
 enum EngineBuild {
-  /// Shipped default: opt-level 3, LTO, stripped. Prebuilt binaries are this.
+  /// Shipped default: opt-level 3, one codegen unit, no LTO, stripped. Prebuilt
+  /// binaries are this.
   speed('speed'),
 
   /// opt-level "z" — smaller code, slower. Compiles from source. Stacks with

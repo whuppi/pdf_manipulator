@@ -1,6 +1,8 @@
 import 'package:meta/meta.dart';
 
-/// A rectangle in PDF coordinate space (points, 1pt = 1/72 inch), y up.
+/// A rectangle in points (1/72 inch), y up, in the space the page is written
+/// in: before `/Rotate` turns it, and from the origin its media box and crop
+/// box are given in. Every box this package takes or gives is in that space.
 @immutable
 final class PdfRect {
   /// Creates a rectangle from its lower-left corner and its size.

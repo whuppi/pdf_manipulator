@@ -1,5 +1,5 @@
 // The web wasm as parts: every module the package ships is cut into parts of
-// wasmPartBytes, listed with their hashes in pdf_oxide_manifest.json. Every
+// wasmPartBytes, listed with their hashes in pdf_manipulator_engine_manifest.json. Every
 // producer (`make build-wasm`, the release, the hook's from-source build) cuts
 // through writeWasmParts, so there is one cut and one manifest shape. The
 // browser side, executor_worker.js and host.dart, joins the parts it reads from
@@ -15,14 +15,14 @@ import 'package:path/path.dart' as p;
 import 'build_constants.dart';
 
 /// The manifest file beside `executor_worker.js`.
-const wasmManifestFile = 'pdf_oxide_manifest.json';
+const wasmManifestFile = 'pdf_manipulator_engine_manifest.json';
 
 /// The module every mode but Asyncify runs.
-const normalWasmModule = 'pdf_oxide_bg';
+const normalWasmModule = 'pdf_manipulator_engine_bg';
 
 /// The Asyncify engine's module: shipped only to apps that set
 /// `asyncify: true`, and fetched by a browser only in Asyncify mode.
-const asyncifyWasmModule = 'pdf_oxide_asyncify_bg';
+const asyncifyWasmModule = 'pdf_manipulator_engine_asyncify_bg';
 
 const _moduleOrder = [normalWasmModule, asyncifyWasmModule];
 
@@ -95,7 +95,7 @@ class WasmModule {
   };
 }
 
-/// `pdf_oxide_manifest.json`: the modules a web build shipped, by name.
+/// `pdf_manipulator_engine_manifest.json`: the modules a web build shipped, by name.
 class WasmManifest {
   /// A manifest of [modules].
   const WasmManifest(this.modules);
@@ -331,3 +331,61 @@ List<String> buildJsonPartProblems(
           '$name: build.json lists it and the manifest does not',
   ];
 }
+
+/// The folder beside the worker the shipped faces are fetched from: the
+/// brotli files the engine's catalogue names, which a web engine does
+/// not carry in its wasm.
+const shippedFacesFolder = 'fonts';
+
+/// The local names (`fonts/<file>`) of the shipped faces build.json lists.
+List<String> shippedFaceNames(BuildConstants constants) => [
+  for (final name in constants.webAssets.keys)
+    if (name.startsWith('$shippedFacesFolder/')) name,
+];
+
+/// Copies the stored face files from the engine's source into
+/// `[outDir]/fonts/`, where the worker fetches them. They are the files the
+/// native engine compiles in, so there is one copy of each in the tree.
+void writeShippedFaces({required Uri packageRoot, required Directory outDir}) {
+  final constants = BuildConstants.load(packageRoot);
+  final source = Directory.fromUri(
+    packageRoot.resolve('vendor/pdf_oxide/src/compliance/fonts'),
+  );
+  Directory(
+    p.join(outDir.path, shippedFacesFolder),
+  ).createSync(recursive: true);
+  for (final name in shippedFaceNames(constants)) {
+    final file = File(p.join(source.path, p.basename(name)));
+    if (!file.existsSync()) {
+      throw StateError(
+        '$name: build.json lists a face the engine source does not hold '
+        '(${file.path})',
+      );
+    }
+    file.copySync(p.join(outDir.path, name));
+  }
+}
+
+/// The licences of the shipped faces, which their copies are served with: the
+/// OFL asks for it, and a plain web app carries no other notice.
+String shippedFaceLicences(Uri packageRoot) => [
+  for (final font in const ['Liberation', 'Dingbats'])
+    File.fromUri(
+      packageRoot.resolve(
+        'vendor/pdf_oxide/src/compliance/fonts/LICENSE-$font',
+      ),
+    ).readAsStringSync(),
+].join('\n');
+
+/// The shipped faces build.json lists that [dir] does not hold. A release
+/// folder holds them flat, under the asset name's file name; the web assets
+/// hold them under `fonts/`.
+List<String> shippedFaceProblems(
+  Directory dir,
+  BuildConstants constants, {
+  bool flat = false,
+}) => [
+  for (final name in shippedFaceNames(constants))
+    if (!File(p.join(dir.path, flat ? p.basename(name) : name)).existsSync())
+      '$name: build.json lists it and ${dir.path} does not hold it',
+];

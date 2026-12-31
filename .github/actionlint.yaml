@@ -12,3 +12,5 @@ self-hosted-runner:
     # macOS 15 on Intel x86_64 — GitHub's last Intel image, being phased out.
     # actions/runner-images issue 13045.
     - macos-15-intel
+    # macOS with Xcode 27, the one image that runs iOS 27.
+    - xcode-27

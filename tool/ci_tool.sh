@@ -47,7 +47,7 @@ pinned_ref() {
   local f refs
   refs=""
   for f in .github/workflows/*.yml; do
-    [ -f "$f" ] || continue
+    [ -f "$f" ] || continue  # passes: a pattern that matched no workflow; no pinned ref is refused below
     refs="$refs$(sed -E -n 's#^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*whuppi/ci/[^@]*@([^[:space:]#]+).*#\2#p' "$f" | sed "s#^#$f|#")"$'\n'
   done
   refs=$(printf '%s' "$refs" | grep -v '^$' || true)
@@ -115,7 +115,7 @@ fi
 if [ -n "${root_only:-}" ]; then
   [ -d "$tree" ] || { echo "ci_tool: $tree is not a folder ($from)" >&2; exit 1; }
   (cd "$tree" && pwd -P)
-  exit 0
+  exit 0  # passes: --root was asked for and is printed
 fi
 
 path="$tree/$tool"

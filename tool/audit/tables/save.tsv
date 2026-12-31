@@ -1,4 +1,6 @@
 case	expect
+save-full-formNamesNextFreeObjectPdf	pass
+save-full-pageListNamesMissingObjectPdf	pass
 save-full-minimalPdf	pass
 save-packed-minimalPdf	pass
 save-incremental-minimalPdf	pass

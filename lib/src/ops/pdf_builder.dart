@@ -35,14 +35,14 @@ base class PdfBuilder {
   // ── Pages ──
 
   /// Adds a page of [size] and returns its content builder. The previous
-  /// page ends.
+  /// page ends: its builder throws [StateError] from then on.
   PdfTask<PdfPageBuilder> addPage([PdfPageSize size = const PdfPageSize.a4()]) {
     _check();
     return _handle.addPage(size).map((handle) => PdfPageBuilder(handle));
   }
 
   /// Adds a page holding [image] and returns its content builder. The
-  /// previous page ends.
+  /// previous page ends: its builder throws [StateError] from then on.
   ///
   /// The page is the image's own size, one point per pixel, unless [page]
   /// names a size; [PdfImagePage.fit] says how the image fills it.
@@ -98,12 +98,30 @@ final class PdfBuilderHandle extends PdfBuilder implements _Handle {
 /// A link, a markup, a field script or a footnote's anchor is an argument of
 /// the call that writes what it attaches to; the builder keeps no "last
 /// written" target.
+///
+/// Text a standard font cannot encode is drawn from the first face of
+/// `PdfConfig.fonts` that has a glyph for it, in every call that writes text.
+/// When no face covers a character, the call or the save throws
+/// [PdfFontMissing] naming the font and the characters; a script that needs
+/// shaping (Arabic, Hebrew, the Indic scripts, Thai) throws [PdfUnsupported],
+/// and so does an emoji joined with U+200D into one picture, such as a family.
 class PdfPageBuilder {
   /// Internal constructor — [PdfBuilder.addPage] creates instances.
   @internal
-  PdfPageBuilder(this._handle);
+  PdfPageBuilder(this._page);
 
-  final BridgePageBuilderHandle _handle;
+  final BridgePageBuilderHandle _page;
+
+  /// The page to write to. The engine writes into its last page, so a page
+  /// that a later one replaced refuses.
+  BridgePageBuilderHandle get _handle {
+    if (_page.ended) {
+      throw StateError(
+        'this page has ended: write a page before adding the next one',
+      );
+    }
+    return _page;
+  }
 
   /// Sets the current font by [name] and [size] in points.
   PdfTask<void> setFont(String name, double size) =>
@@ -247,50 +265,84 @@ class PdfPageBuilder {
   // ── Form fields ──
 
   /// Adds an interactive text input field in [bounds], holding [value]. Its
-  /// [scripts] run on the field.
+  /// [scripts] run on the field. A read-only field cannot be changed by the
+  /// person who opens the file; `editor.field(name).setValue` still changes it.
   PdfTask<void> textField(
     String name,
     PdfRect bounds, {
     String? value,
+    bool isReadOnly = false,
     PdfFieldScripts scripts = const PdfFieldScripts(),
-  }) => _handle.textField(name, bounds, value: value, scripts: scripts);
+  }) => _handle.textField(
+    name,
+    bounds,
+    value: value,
+    isReadOnly: isReadOnly,
+    scripts: scripts,
+  );
 
   /// Adds a checkbox form field in [bounds]. Its [scripts] run on the field.
+  /// A read-only field cannot be changed by the person who opens the file;
+  /// `editor.field(name).setValue` still changes it.
   PdfTask<void> checkbox(
     String name,
     PdfRect bounds, {
     bool isChecked = false,
+    bool isReadOnly = false,
     PdfFieldScripts scripts = const PdfFieldScripts(),
-  }) => _handle.checkbox(name, bounds, isChecked: isChecked, scripts: scripts);
+  }) => _handle.checkbox(
+    name,
+    bounds,
+    isChecked: isChecked,
+    isReadOnly: isReadOnly,
+    scripts: scripts,
+  );
 
   /// Adds a dropdown combo box form field in [bounds] offering [options].
-  /// Its [scripts] run on the field.
+  /// Its [scripts] run on the field. A read-only field cannot be changed by
+  /// the person who opens the file; `editor.field(name).setValue` still changes
+  /// it.
   PdfTask<void> comboBox(
     String name,
     PdfRect bounds,
     List<String> options, {
     String? selected,
+    bool isReadOnly = false,
     PdfFieldScripts scripts = const PdfFieldScripts(),
   }) => _handle.comboBox(
     name,
     bounds,
     options,
     selected: selected,
+    isReadOnly: isReadOnly,
     scripts: scripts,
   );
 
   /// Adds a radio button group with the given [options]. Its [scripts] run
-  /// on the group.
+  /// on the group. A read-only group cannot be changed by the person who opens
+  /// the file; `editor.field(name).setValue` still changes it.
   PdfTask<void> radioGroup(
     String name,
     List<PdfRadioOption> options, {
     String? selected,
+    bool isReadOnly = false,
     PdfFieldScripts scripts = const PdfFieldScripts(),
-  }) => _handle.radioGroup(name, options, selected: selected, scripts: scripts);
+  }) => _handle.radioGroup(
+    name,
+    options,
+    selected: selected,
+    isReadOnly: isReadOnly,
+    scripts: scripts,
+  );
 
-  /// Adds a push button in [bounds] with the given [caption].
-  PdfTask<void> pushButton(String name, PdfRect bounds, String caption) =>
-      _handle.pushButton(name, bounds, caption);
+  /// Adds a push button in [bounds] with the given [caption]. A read-only
+  /// button does not respond to a click.
+  PdfTask<void> pushButton(
+    String name,
+    PdfRect bounds,
+    String caption, {
+    bool isReadOnly = false,
+  }) => _handle.pushButton(name, bounds, caption, isReadOnly: isReadOnly);
 
   /// Adds a digital signature field in [bounds].
   PdfTask<void> signatureField(String name, PdfRect bounds) =>

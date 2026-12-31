@@ -156,6 +156,7 @@ void registerHeldSourceTests(Pdf Function() createPdf) {
           PdfInput(src(distinctPagesPdf(letters: letters, base: 100))),
       ], sink);
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       await expectAppended(doc);
       await doc.dispose();
     }, timeout: t(2));
@@ -230,6 +231,7 @@ void registerHeldSourceTests(Pdf Function() createPdf) {
           await builder.dispose();
         }
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, 3);
         for (var i = 0; i < 3; i++) {
           expect(await pictures(doc, PdfPages.single(i)), [every[i]]);
@@ -259,6 +261,7 @@ void registerHeldSourceTests(Pdf Function() createPdf) {
             await builder.dispose();
           }
           final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+          addTearDown(doc.dispose);
           expect(await pictures(doc, const PdfPages.single(0)), every);
           await doc.dispose();
         },

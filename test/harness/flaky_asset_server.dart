@@ -20,7 +20,10 @@ import 'package:shelf/shelf_io.dart' as io;
 import 'package:shelf_static/shelf_static.dart';
 import 'package:stream_channel/stream_channel.dart';
 
-const _headers = {'Access-Control-Allow-Origin': '*'};
+const _headers = {
+  'Access-Control-Allow-Origin': '*',
+  'Cross-Origin-Resource-Policy': 'cross-origin',
+};
 
 Future<void> hybridMain(StreamChannel<Object?> channel) async {
   var failing = false;

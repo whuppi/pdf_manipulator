@@ -16,7 +16,10 @@ fvm dart test            # build hook compiles Rust from source automatically
 ```
 
 **Requires:** [Rust](https://rustup.rs), [FVM](https://fvm.app)
-(`.fvmrc` pins the exact Flutter version). The build hook detects
+(`.fvmrc` pins the exact Flutter version). `make lint-shell` also needs
+[`shellcheck`](https://www.shellcheck.net) and mikefarah's
+[`yq`](https://github.com/mikefarah/yq) (not the Python wrapper of the same
+name). The build hook detects
 `vendor/pdf_oxide/Cargo.toml` and runs `cargo build`. No manual
 compilation step.
 
@@ -51,6 +54,12 @@ on any ignore comment).
 
 ---
 
+## Who authors a commit
+
+A person authors a commit and answers for it: see https://github.com/whuppi/ci/blob/v16.1.1/docs/COMMIT_PEOPLE.md
+
+---
+
 ## PR workflow
 
 All PRs target `dev`. That's the only branch contributors touch.
@@ -60,7 +69,7 @@ your fork / feature branch ──PR──► dev
                                     ↓ CI: every row of checks.yml (analyze, package
                                       and integration tests, verify builds)
                                     ↓ PR title: Conventional Commits (feat: / fix: / etc.)
-                                    ↓ squash-merge when "gate: Checks" is green
+                                    ↓ squash-merge when both gates are green
 ```
 
 Each CI row runs a Makefile target, so the commands are the same locally and

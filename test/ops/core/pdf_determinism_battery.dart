@@ -52,6 +52,7 @@ Future<Uint8List> _fixture(
   int offset = 0,
 }) async {
   final builder = await pdf.build();
+  addTearDown(builder.dispose);
   for (var i = 0; i < pages; i++) {
     final page = await builder.addPage(PdfPageSize.letter());
     await page.moveTo(const PdfPoint(72, 720));
@@ -75,6 +76,7 @@ Future<Uint8List> _save(
   String? password,
 }) async {
   final editor = await pdf.edit(PdfInput(src(input), password: password));
+  addTearDown(editor.dispose);
   await edit(editor);
   final sink = TestSink();
   await editor.save(sink, save: save);
@@ -185,6 +187,7 @@ void registerDeterminismTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       Future<Uint8List> run() async {
         final builder = await pdf.build();
+        addTearDown(builder.dispose);
         final page = await builder.addPage(PdfPageSize.letter());
         await page.moveTo(const PdfPoint(72, 720));
         await page.text('determinism');

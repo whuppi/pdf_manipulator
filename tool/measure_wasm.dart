@@ -36,7 +36,7 @@ Future<void> main(List<String> args) async {
       outDir: out,
       build: build,
     );
-    final wasm = File('${out.path}/pdf_oxide_bg.wasm');
+    final wasm = File('${out.path}/pdf_manipulator_engine_bg.wasm');
     final raw = wasm.lengthSync();
     final gz = gzip.encode(wasm.readAsBytesSync()).length;
     stdout.writeln('raw=$raw gz=$gz');

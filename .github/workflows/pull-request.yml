@@ -1,0 +1,34 @@
+# The pull request itself: its title, its commits' authors, its branches and the
+# rules of its base branch (whuppi/ci's pull-request.yml). The rows that judge the
+# tree are checks.yml's.
+name: Pull request
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches: [prod, dev]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pull-request:
+    name: "static: Pull request"
+    permissions:
+      contents: read  # the reusable jobs only check out and read the rules
+    uses: whuppi/ci/.github/workflows/pull-request.yml@v17.0.0
+
+  gate:
+    name: "gate: Pull request${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    needs: [pull-request]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: whuppi/ci/actions/gate@v17.0.0
+        with:
+          needs: ${{ toJSON(needs) }}

@@ -1,0 +1,6 @@
+# The files here hold the README's code samples: each region is a copy of a
+# fence, so the formatter keeps the layout the page was written with.
+include: ../../analysis_options.yaml
+
+formatter:
+  trailing_commas: preserve

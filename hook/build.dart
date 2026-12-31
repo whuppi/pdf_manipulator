@@ -21,13 +21,12 @@
 // ═══════════════════════════════════════════════════════════════════
 //
 //   1. CACHED    — existing file, only with a PROOF: hash match, or
-//                  no-hash-AND-no-sources (nothing better exists).
+//                  a dev build (no release) with no sources.
 //                  When vendor sources are present and there is no
 //                  hash, this step always falls through — freshness
 //                  is cargo's question, never file-existence.
-//   2. DOWNLOAD  — fetch from GitHub Releases; verified against the
-//                  pinned hash at download time (or used with a loud
-//                  warning when neither hash nor source exists) → cache
+//   2. DOWNLOAD  — fetch from GitHub Releases; used only when it
+//                  matches the pinned hash → cache
 //   3. COMPILE   — vendor/pdf_oxide/ exists → cargo (native and
 //                  wasm; wasm adds the bindgen_runner crate) → use it
 //   4. SUBMODULE — .gitmodules exists → git init recursive → compile
@@ -46,7 +45,7 @@
 //     Native: automatic via build hook. Downloads prebuilt binary.
 //             If binary missing: compiles from vendor source (ships
 //             in tarball).
-//     Web:    manual `flutter pub run pdf_manipulator:setup`.
+//     Web:    manual `dart run pdf_manipulator:setup`.
 //             Same waterfall. Downloads or compiles.
 //
 //   Git tag consumer (ref: vX.Y.Z):
@@ -91,9 +90,11 @@ import 'package:pdf_manipulator/src/hook/build_constants.dart';
 import 'package:pdf_manipulator/src/hook/engine_build.dart';
 import 'package:pdf_manipulator/src/hook/app_root.dart';
 import 'package:pdf_manipulator/src/hook/engine_compiler.dart';
+import 'package:pdf_manipulator/src/hook/log_sink.dart';
 import 'package:pdf_manipulator/src/hook/resolver.dart';
 import 'package:pdf_manipulator/src/hook/keep_plan.dart';
 import 'package:pdf_manipulator/src/hook/pdf_config.dart';
+import 'package:pdf_manipulator/src/hook/receipt.dart';
 import 'package:pdf_manipulator/src/hook/wasm_parts.dart';
 import 'package:pdf_manipulator/src/hook/web_set.dart';
 
@@ -109,6 +110,7 @@ const _assetId = 'src/ffi/native_bindings.g.dart';
 // ══════════════════════════════════════════════════════════════════
 
 void main(List<String> args) async {
+  writeWarningsToStderr();
   await build(args, (BuildInput input, BuildOutputBuilder output) async {
     if (!input.config.buildCodeAssets) return;
 
@@ -145,10 +147,10 @@ void main(List<String> args) async {
 
     final codeConfig = input.config.code;
     final targetTriple = targetTripleFor(codeConfig);
-    final linkMode = linkModeFor(codeConfig);
-    final libFileName = codeConfig.targetOS.libraryFileName(
-      constants.crate,
-      linkMode,
+    final (:linkMode, :libFileName, :assetName) = releaseAssetFor(
+      codeConfig,
+      crate: constants.crate,
+      defaultEngine: !plan.isCustom && engineBuild.isDefault,
     );
     final outFile = File.fromUri(input.outputDirectory.resolve(libFileName));
 
@@ -159,8 +161,7 @@ void main(List<String> args) async {
       engineBuild: engineBuild,
       packageRoot: input.packageRoot,
       version: readVersion(input.packageRoot),
-      targetKey: targetKeyFor(codeConfig),
-      libFileName: libFileName,
+      assetName: assetName,
       dest: outFile,
       cacheFile: File.fromUri(
         input.outputDirectoryShared.resolve('$targetTriple/$libFileName'),
@@ -195,16 +196,13 @@ Future<void> _resolveNative({
   required EngineBuild engineBuild,
   required Uri packageRoot,
   required String version,
-  required String targetKey,
-  required String libFileName,
+  required String assetName,
   required File dest,
   required File cacheFile,
   required String targetTriple,
   required LinkMode linkMode,
   required BuildInput buildInput,
 }) async {
-  final assetName = releaseAssetName(targetKey, libFileName);
-
   // Prebuilt release binaries exist ONLY for the default feature set on the
   // default (speed) build. A kept subset or a non-default build (size/debug)
   // has no prebuilt and no pinned hash: version 0.0.0 routes the resolver
@@ -221,11 +219,26 @@ Future<void> _resolveNative({
       expectedHash: custom ? null : assetHashes[assetName],
       version: effectiveVersion,
       packageRoot: packageRoot,
-      compile: (File d) {
-        // A release version reaches this only when its prebuilt is missing.
+      onRung: (rung, {required verified, refused}) =>
+          writeReceipt(Directory.fromUri(buildInput.outputDirectory), [
+            (
+              asset: assetName,
+              target: _receiptTarget(buildInput.config.code),
+              rung: rung,
+              verified: verified,
+              refused: refused,
+            ),
+          ]),
+      compile: (File d, DownloadFailure? failure) {
+        // A release version reaches this only when its prebuilt is not used.
         if (effectiveVersion != '0.0.0') {
           stderr.writeln(
-            sourceBuildNotice(packageRoot, assetName, effectiveVersion),
+            sourceBuildNotice(
+              packageRoot,
+              assetName,
+              effectiveVersion,
+              missing: failure?.missing ?? false,
+            ),
           );
         }
         return _compileNativeFromHook(
@@ -236,18 +249,36 @@ Future<void> _resolveNative({
           constants,
           plan,
           engineBuild,
+          because: sourceBuildReason(
+            buildInput.config.code,
+            assetName: assetName,
+            version: version,
+            custom: custom,
+            missing: failure?.missing ?? false,
+            failure: failure?.reason,
+            unpinned: failure?.unpinned ?? false,
+          ),
         );
       },
     ),
   );
 }
 
+/// The words of a receipt for what [code] asked: the ones of
+/// tool/release_assets.tsv.
+Map<String, String> _receiptTarget(CodeConfig code) => {
+  'os': code.targetOS.name,
+  'arch': code.targetArchitecture.name,
+  'sdk': code.targetOS == OS.iOS ? code.iOS.targetSdk.type : '-',
+  'link': code.linkModePreference.name,
+};
+
 // ── Web (public — called by bin/setup.dart) ──────────────────────
 // Resolves WASM + JS into destDir (typically web/pdf_manipulator/).
 // Flutter serves destDir as static files — no registration needed.
 //
 // Two asset types with different compile fallbacks:
-//   WASM build outputs (the wasm parts, pdf_oxide_manifest.json, pdf_oxide.js)
+//   WASM build outputs (the wasm parts, pdf_manipulator_engine_manifest.json, pdf_manipulator_engine.js)
 //     → cargo + bindgen_runner, cut by writeWasmParts
 //   Hand-written JS (executor_worker.js) → copy from package
 //
@@ -258,11 +289,15 @@ Future<void> _resolveNative({
 // The files are staged beside the live ones and switched in together
 // (StagedWebSet): a run that fails or is killed leaves the set as it was.
 //
+// A source build compiles under [buildDir], a folder of the app's own, never
+// into the package.
+//
 // Returns the number of files that changed (0 = the set was current).
 Future<int> resolveWeb({
   required Uri packageRoot,
   required String version,
   required Directory destDir,
+  required Directory buildDir,
   bool force = false,
   String? wasmFeaturesOverride,
   EngineBuild engineBuild = EngineBuild.speed,
@@ -296,6 +331,7 @@ Future<int> resolveWeb({
   }
 
   final set = StagedWebSet(destDir);
+  final asks = <ReceiptAsk>[];
   try {
     if (custom) {
       await _stageCustomWeb(
@@ -305,7 +341,13 @@ Future<int> resolveWeb({
         features: features,
         engineBuild: engineBuild,
         asyncify: asyncify,
+        targetDir: hookCargoTargetDir(buildDir.uri),
       );
+      asks.addAll([
+        for (final asset in constants.webAssets.values)
+          if (asyncify || !asset.contains(asyncifyWasmModule))
+            _webAsk(asset, ResolveRung.compile, verified: false),
+      ]);
     } else {
       await _stageDefaultWeb(
         set: set,
@@ -315,8 +357,13 @@ Future<int> resolveWeb({
         engineBuild: engineBuild,
         asyncify: asyncify,
         force: force,
+        buildDir: buildDir,
+        asks: asks,
       );
     }
+    set
+        .stage('$shippedFacesFolder/OFL.txt')
+        .writeAsStringSync(shippedFaceLicences(packageRoot));
     final problems = verifyWasmParts(
       destDir,
       WasmManifest.read(set.upcoming(wasmManifestFile)),
@@ -330,9 +377,23 @@ Future<int> resolveWeb({
     }
     return await set.commit(record, report: say);
   } finally {
+    writeReceipt(buildDir, asks);
     set.discard();
   }
 }
+
+ReceiptAsk _webAsk(
+  String asset,
+  ResolveRung rung, {
+  required bool verified,
+  String? refused,
+}) => (
+  asset: asset,
+  target: const {'os': 'web', 'arch': 'wasm32', 'sdk': '-', 'link': '-'},
+  rung: rung,
+  verified: verified,
+  refused: refused,
+);
 
 /// Stages the release's files that are not current, the manifest last: it is
 /// only good once every part it lists is.
@@ -344,6 +405,8 @@ Future<void> _stageDefaultWeb({
   required EngineBuild engineBuild,
   required bool asyncify,
   required bool force,
+  required Directory buildDir,
+  required List<ReceiptAsk> asks,
 }) async {
   Future<Directory>? outputs;
   final entries = [
@@ -365,7 +428,10 @@ Future<void> _stageDefaultWeb({
           version: version,
           packageRoot: packageRoot,
           force: resolve,
-          compile: (File d) => _copyBuilt(
+          onRung: (rung, {required verified, refused}) => asks.add(
+            _webAsk(assetName, rung, verified: verified, refused: refused),
+          ),
+          compile: (File d, DownloadFailure? _) => _copyBuilt(
             packageRoot: packageRoot,
             localName: localName,
             dest: d,
@@ -375,6 +441,7 @@ Future<void> _stageDefaultWeb({
               constants,
               engineBuild,
               asyncify,
+              buildDir,
             ),
           ),
         );
@@ -383,10 +450,19 @@ Future<void> _stageDefaultWeb({
       await _stageManifestWithoutAsyncify(
         set,
         requestInto(set.live(localName), resolve: force),
+        keptFromDisk: () =>
+            asks.add(_webAsk(assetName, ResolveRung.cache, verified: false)),
       );
     } else if (!force &&
         await tryCache(requestInto(set.live(localName), resolve: false))) {
       set.keep(localName);
+      asks.add(
+        _webAsk(
+          assetName,
+          ResolveRung.cache,
+          verified: assetHashes[assetName] != null,
+        ),
+      );
     } else {
       await resolveAsset(requestInto(set.stage(localName), resolve: true));
     }
@@ -399,8 +475,9 @@ Future<void> _stageDefaultWeb({
 /// it has no Asyncify entry and every part it lists is on disk as listed.
 Future<void> _stageManifestWithoutAsyncify(
   StagedWebSet set,
-  ResolveRequest request,
-) async {
+  ResolveRequest request, {
+  required void Function() keptFromDisk,
+}) async {
   if (!request.force && !set.replaces && request.dest.existsSync()) {
     try {
       final onDisk = WasmManifest.load(set.dir);
@@ -408,6 +485,7 @@ Future<void> _stageManifestWithoutAsyncify(
           onDisk.modules.containsKey(normalWasmModule) &&
           verifyWasmParts(set.dir, onDisk).isEmpty) {
         set.keep(wasmManifestFile);
+        keptFromDisk();
         return;
       }
     } on Object {
@@ -427,6 +505,7 @@ Future<void> _stageManifestWithoutAsyncify(
         version: request.version,
         packageRoot: request.packageRoot,
         force: true,
+        onRung: request.onRung,
         compile: request.compile,
       ),
     );
@@ -449,6 +528,7 @@ Future<void> _stageCustomWeb({
   required String features,
   required EngineBuild engineBuild,
   required bool asyncify,
+  required String targetDir,
 }) async {
   final built = Directory.systemTemp.createTempSync('pdf_manipulator_wasm_');
   try {
@@ -458,6 +538,7 @@ Future<void> _stageCustomWeb({
       outDir: built,
       build: engineBuild,
       asyncify: asyncify,
+      targetDir: targetDir,
     );
     for (final name in webSetNames(constants, WasmManifest.load(built))) {
       if (constants.wasmBuildOutputs.contains(name) || name.endsWith('.wasm')) {
@@ -513,6 +594,7 @@ void _registerDependencies(BuildInput input, BuildOutputBuilder output) {
 
   if (hasVendorSource(input.packageRoot)) {
     for (final crate in const [
+      'engine',
       'vendor/pdf_oxide',
       'vendor/office_oxide',
       'vendor/tiny_skia',
@@ -573,8 +655,9 @@ Future<void> _compileNativeFromHook(
   File outFile,
   BuildConstants constants,
   KeepPlan plan,
-  EngineBuild engineBuild,
-) async {
+  EngineBuild engineBuild, {
+  required String because,
+}) async {
   final codeConfig = input.config.code;
   await compileEngineForTarget(
     packageRoot: input.packageRoot,
@@ -588,10 +671,11 @@ Future<void> _compileNativeFromHook(
       ...androidLinkerEnv(codeConfig, targetTriple),
       ...engineBuild.cargoEnv,
     },
+    because: because,
   );
 }
 
-// ── Web: WASM build outputs (pdf_oxide.js, the wasm parts, the manifest) ───
+// ── Web: WASM build outputs (pdf_manipulator_engine.js, the wasm parts, the manifest) ───
 //
 // Pure Dart + cargo, like the native hook path: compile the engine to
 // wasm32, then run the workspace's own bindgen_runner crate, which
@@ -601,51 +685,48 @@ Future<void> _compileNativeFromHook(
 // issue #177 is structurally impossible. The built modules are cut by
 // writeWasmParts, the cut every producer shares.
 
-/// The folder holding the default build's outputs: `web_assets/`, where a
-/// contributor's `make build-wasm` already put them, or built there now. Only
-/// the default build (full features, speed build) may read from or write to
-/// it; a kept subset or a non-default build is a per-app artifact that must
-/// never land there. Built once per setup run.
+/// The folder holding the default build's outputs: the package's `web_assets/`
+/// when a contributor's `make build-wasm` already put a whole set there, else
+/// one built now under [buildDir], since the package is otherwise the pub
+/// cache. Cargo decides what there is still to compile. Built once per setup
+/// run.
 Future<Directory> _defaultWebOutputs(
   Uri packageRoot,
   BuildConstants constants,
   EngineBuild engineBuild,
   bool asyncify,
+  Directory buildDir,
 ) async {
-  final webAssets = Directory.fromUri(packageRoot.resolve('web_assets'));
+  final shipped = Directory.fromUri(packageRoot.resolve('web_assets'));
+  if (_holdsDefaultBuild(shipped, constants, asyncify)) return shipped;
+  final built = Directory.fromUri(buildDir.uri.resolve('web_assets/'));
+  await buildWasmParts(
+    packageRoot: packageRoot,
+    features: constants.wasmFeatures,
+    outDir: built,
+    build: engineBuild,
+    asyncify: asyncify,
+    targetDir: hookCargoTargetDir(buildDir.uri),
+  );
+  return built;
+}
+
+bool _holdsDefaultBuild(
+  Directory dir,
+  BuildConstants constants,
+  bool asyncify,
+) {
   final WasmManifest built;
   try {
-    built = WasmManifest.load(webAssets);
+    built = WasmManifest.load(dir);
   } on Object {
-    await buildWasmParts(
-      packageRoot: packageRoot,
-      features: constants.wasmFeatures,
-      outDir: webAssets,
-      build: engineBuild,
-      asyncify: asyncify,
-    );
-    return webAssets;
+    return false;
   }
-  final intact =
-      built.modules.containsKey(normalWasmModule) &&
-      verifyWasmParts(webAssets, built).isEmpty &&
-      File('${webAssets.path}/pdf_oxide.js').existsSync();
-  if (!intact) {
-    await buildWasmParts(
-      packageRoot: packageRoot,
-      features: constants.wasmFeatures,
-      outDir: webAssets,
-      build: engineBuild,
-      asyncify: asyncify,
-    );
-  } else if (asyncify && !built.modules.containsKey(asyncifyWasmModule)) {
-    await buildAsyncifyParts(
-      packageRoot: packageRoot,
-      dir: webAssets,
-      build: engineBuild,
-    );
-  }
-  return webAssets;
+  return built.modules.containsKey(normalWasmModule) &&
+      (!asyncify || built.modules.containsKey(asyncifyWasmModule)) &&
+      verifyWasmParts(dir, built).isEmpty &&
+      shippedFaceProblems(dir, constants).isEmpty &&
+      File('${dir.path}/pdf_manipulator_engine.js').existsSync();
 }
 
 /// The compile step of one web asset: the hand-written files are copied from

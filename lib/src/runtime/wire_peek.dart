@@ -156,14 +156,7 @@ int? _valueLength(Uint8List bytes, int pos, int type) {
         pos + 4,
       ).getUint32(0, Endian.little);
       return 4 + len;
-    case 7: // int_list: [count u32][i64 * count]
-      if (pos + 4 > bytes.length) return null;
-      final n = ByteData.sublistView(
-        bytes,
-        pos,
-        pos + 4,
-      ).getUint32(0, Endian.little);
-      return 4 + n * 8;
+    case 7: // int_list: [count u32][i32 * count]
     case 8: // float_list: [count u32][f64 * count]
       if (pos + 4 > bytes.length) return null;
       final n = ByteData.sublistView(
@@ -171,10 +164,19 @@ int? _valueLength(Uint8List bytes, int pos, int type) {
         pos,
         pos + 4,
       ).getUint32(0, Endian.little);
-      return 4 + n * 8;
+      return 4 + n * (type == 7 ? 4 : 8);
+    case 9: // string_list: [count u32]([len u32][utf8])*
+    case 10: // map_list: [count u32]([len u32][fields])*
+      if (pos + 4 > bytes.length) return null;
+      final view = ByteData.sublistView(bytes);
+      final count = view.getUint32(pos, Endian.little);
+      var at = pos + 4;
+      for (var i = 0; i < count; i++) {
+        if (at + 4 > bytes.length) return null;
+        at += 4 + view.getUint32(at, Endian.little);
+      }
+      return at - pos;
     default:
-      // string_list / map_list / unknown: nothing the Router peeks
-      // ever follows one of these — bail out safely.
       return null;
   }
 }
@@ -186,23 +188,31 @@ Uint8List buildCancelledResponse() => Uint8List.fromList(const [2]);
 
 /// Builds an error response carrying [message] — used by lanes for
 /// transport-layer failures (worker init failed, pre-copy failed). [kind]
-/// is the error the caller decodes it as.
-/// Layout matches `ResponseWriter::error_kind`:
-/// `[0][kind][field_count 1 LE][message field]`.
+/// is the error the caller decodes it as; [detail] is the `cause` of a
+/// [WireErrorKind.engine] one. Layout matches `ResponseWriter::error_kind`,
+/// with the field a lane may add:
+/// `[0][kind][field_count, LE][message field][detail field]`.
 Uint8List buildErrorResponse(
   String message, {
   WireErrorKind kind = WireErrorKind.engine,
+  String? detail,
 }) {
-  final msg = utf8.encode(message);
   final out = BytesBuilder(copy: false)
     ..addByte(0)
     ..addByte(kind.code)
-    ..add(const [1, 0]) // field_count = 1 LE
-    ..addByte('message'.length)
-    ..add(utf8.encode('message'))
-    ..addByte(5) // string type
-    ..add(_u32le(msg.length))
-    ..add(msg);
+    ..add([detail == null ? 1 : 2, 0]); // field_count, LE
+  void field(String name, String value) {
+    final bytes = utf8.encode(value);
+    out
+      ..addByte(name.length)
+      ..add(utf8.encode(name))
+      ..addByte(5) // string type
+      ..add(_u32le(bytes.length))
+      ..add(bytes);
+  }
+
+  field('message', message);
+  if (detail != null) field('detail', detail);
   return out.takeBytes();
 }
 

@@ -4,6 +4,9 @@ import 'package:pdf_manipulator/src/types/pdf_rect.dart';
 import 'package:pdf_manipulator/src/types/pdf_wire.dart';
 
 /// Annotation subtype per ISO 32000-1 Table 169.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfAnnotationSubtype implements PdfWire {
   /// Text annotation (sticky note).
   text('text'),

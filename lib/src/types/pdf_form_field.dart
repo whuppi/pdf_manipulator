@@ -10,6 +10,9 @@ import 'package:pdf_manipulator/src/types/pdf_wire.dart';
 
 /// The kind of an AcroForm field, refined from the raw `/FT` and `/Ff`
 /// bits so a caller never reads a flag directly.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfFormFieldKind implements PdfWire {
   /// `/FT /Tx` — single or multi-line text.
   textField('text'),
@@ -46,6 +49,9 @@ enum PdfFormFieldKind implements PdfWire {
 /// single-select choice field or a radio group (the selected option's export
 /// name), [PdfMultiChoiceValue] for a multi-select list box, [PdfNoValue]
 /// when the field has no value (a radio group with nothing selected).
+///
+/// These are the value types the PDF's own field kinds hold, so a new subtype
+/// comes only with a major version: a `switch` over this may list every case.
 sealed class PdfFormFieldValue {
   const PdfFormFieldValue();
 
@@ -213,6 +219,9 @@ final class PdfFormField {
 }
 
 /// Format for `PdfDocument.exportFormData`.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfFormDataFormat implements PdfWire {
   /// Binary Forms Data Format (ISO 32000-1 §12.7.7).
   fdf('fdf'),
@@ -229,6 +238,9 @@ enum PdfFormDataFormat implements PdfWire {
 /// A form field flag bit (`/Ff`), positioned per ISO 32000-1:2008 Table
 /// 221 (common), 226 (button), 228 (choice) and 230 (text). Pass a set of
 /// these to `editor.field(name).setFlags`.
+///
+/// A later release may add a value and is not a breaking release for it:
+/// give a `switch` over this a default.
 enum PdfFormFieldFlag implements PdfWire {
   /// Table 221 bit 1 — the field cannot be edited by the user.
   readOnly('readOnly', 1),

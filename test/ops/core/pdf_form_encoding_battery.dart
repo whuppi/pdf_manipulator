@@ -29,12 +29,18 @@ import '../../harness/timeouts.dart';
 /// The field name shared by all three handwritten fixtures.
 const _sharedName = 'Prüfstraße und Hausnr';
 
-void registerFormEncodingTests(Pdf Function() createPdf) {
+/// [createPdfWithFonts] makes an instance of the platform under test with
+/// [PdfConfig.fonts] set, which the runners' shared instance has not.
+void registerFormEncodingTests(
+  Pdf Function() createPdf, {
+  required Pdf Function(PdfFonts fonts) createPdfWithFonts,
+}) {
   group('form text encoding', () {
     // ── Fill-by-name across /T encoding flavors ──
 
     test('fill finds a PDFDocEncoding (Latin-1) field name', () async {
       final editor = await createPdf().edit(PdfInput(src(formPdfdocNamePdf)));
+      addTearDown(editor.dispose);
       await editor
           .field(_sharedName)
           .setValue(PdfFormFieldValue.text('Ligusterweg 4'));
@@ -43,6 +49,7 @@ void registerFormEncodingTests(Pdf Function() createPdf) {
 
     test('fill finds a UTF-16BE-with-BOM field name', () async {
       final editor = await createPdf().edit(PdfInput(src(formUtf16NamePdf)));
+      addTearDown(editor.dispose);
       await editor
           .field(_sharedName)
           .setValue(PdfFormFieldValue.text('Ligusterweg 4'));
@@ -53,6 +60,7 @@ void registerFormEncodingTests(Pdf Function() createPdf) {
       'fill finds a raw-UTF-8 field name (spec-violating, real-world)',
       () async {
         final editor = await createPdf().edit(PdfInput(src(formUtf8NamePdf)));
+        addTearDown(editor.dispose);
         await editor
             .field(_sharedName)
             .setValue(PdfFormFieldValue.text('Ligusterweg 4'));
@@ -63,6 +71,7 @@ void registerFormEncodingTests(Pdf Function() createPdf) {
 
     test('fill finds the dart-pdf-encoded field name', () async {
       final editor = await createPdf().edit(PdfInput(src(fFormFieldsDe)));
+      addTearDown(editor.dispose);
       await editor
           .field(fFormFieldsDeTruth.fieldName)
           .setValue(PdfFormFieldValue.text('Ligusterweg 4'));
@@ -78,12 +87,14 @@ void registerFormEncodingTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       const value = 'Ligusterweg 4';
       final editor = await pdf.edit(PdfInput(src(formUtf16NamePdf)));
+      addTearDown(editor.dispose);
       await editor.field(_sharedName).setValue(PdfFormFieldValue.text(value));
       await editor.flattenForms();
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(text, contains(value));
       await doc.dispose();
@@ -93,12 +104,14 @@ void registerFormEncodingTests(Pdf Function() createPdf) {
       final pdf = createPdf();
       const value = 'Königstraße 42, Grüße aus München äöüß';
       final editor = await pdf.edit(PdfInput(src(formUtf16NamePdf)));
+      addTearDown(editor.dispose);
       await editor.field(_sharedName).setValue(PdfFormFieldValue.text(value));
       await editor.flattenForms();
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(
         text,
@@ -114,11 +127,13 @@ void registerFormEncodingTests(Pdf Function() createPdf) {
     test('foreign pre-filled PDFDocEncoding value survives flatten', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(formPdfdocNamePdf)));
+      addTearDown(editor.dispose);
       await editor.flattenForms();
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(
         text,
@@ -133,61 +148,47 @@ void registerFormEncodingTests(Pdf Function() createPdf) {
     test('dart-pdf default value survives flatten', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(fFormFieldsDe)));
+      addTearDown(editor.dispose);
       await editor.flattenForms();
       final sink = TestSink();
       await editor.save(sink);
       await editor.dispose();
       final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+      addTearDown(doc.dispose);
       final text = await extractTextToString(doc, pages: const PdfPages.all());
       expect(text, contains(fFormFieldsDeTruth.textFieldDefault));
       await doc.dispose();
     }, timeout: t(2));
 
-    // MUST run before any registerFallbackFont test: a fallback font belongs
-    // to the Pdf that registered it and replays on every lease of that Pdf,
-    // and the runners share one Pdf, so a font registered by an earlier test
-    // would reach this one and fake a pass. Declaration order is the guard
-    // (the suites run with --concurrency=1).
-    test('CJK value without a fallback font degrades, never crashes', () async {
+    test('a flatten of a CJK value without a fallback font throws', () async {
       final pdf = createPdf();
       const value = '東京都渋谷区 123';
       final editor = await pdf.edit(PdfInput(src(formUtf16NamePdf)));
+      addTearDown(editor.dispose);
       await editor.field(_sharedName).setValue(PdfFormFieldValue.text(value));
-      await editor.flattenForms();
-      final sink = TestSink();
-      await editor.save(sink);
+      await expectLater(editor.flattenForms(), throwsA(isA<PdfFontMissing>()));
       await editor.dispose();
-      final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
-      final text = await extractTextToString(doc, pages: const PdfPages.all());
-      expect(
-        text,
-        isNot(contains('東京都渋谷区')),
-        reason:
-            'without a registered fallback font (and none compiled in) the '
-            'CJK run cannot bake — it degrades to the /DA path with a '
-            'flatten warning instead of fake glyphs or a crash',
-      );
-      await doc.dispose();
     }, timeout: t(2));
 
     test(
-      'CJK value survives fill → flatten → extract (registered font)',
+      'CJK value survives fill → flatten → extract (configured fallback)',
       () async {
-        final pdf = createPdf();
-        const value = '東京都渋谷区 123';
-        // The subset face covers exactly this value's glyphs; registration
-        // reaches every lane of this instance before the ops below.
-        await pdf.registerFallbackFont(
-          PdfFallbackFontKind.cjk,
-          src(subsetCjkFallbackFont),
+        // The subset face covers exactly this value's glyphs; the instance's
+        // fonts reach every lane of it before the ops below.
+        final pdf = createPdfWithFonts(
+          PdfFonts(fallbacks: [PdfFont(src(subsetCjkFallbackFont))]),
         );
+        addTearDown(pdf.dispose);
+        const value = '東京都渋谷区 123';
         final editor = await pdf.edit(PdfInput(src(formUtf16NamePdf)));
+        addTearDown(editor.dispose);
         await editor.field(_sharedName).setValue(PdfFormFieldValue.text(value));
         await editor.flattenForms();
         final sink = TestSink();
         await editor.save(sink);
         await editor.dispose();
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         final text = await extractTextToString(
           doc,
           pages: const PdfPages.all(),
@@ -221,12 +222,14 @@ void registerFormEncodingTests(Pdf Function() createPdf) {
         final pdf = createPdf();
         const value = r'(Grüße) \ Straße';
         final editor = await pdf.edit(PdfInput(src(formUtf16NamePdf)));
+        addTearDown(editor.dispose);
         await editor.field(_sharedName).setValue(PdfFormFieldValue.text(value));
         await editor.flattenForms();
         final sink = TestSink();
         await editor.save(sink);
         await editor.dispose();
         final doc = await pdf.open(PdfInput(src(sink.takeBytes())));
+        addTearDown(doc.dispose);
         final text = await extractTextToString(
           doc,
           pages: const PdfPages.all(),
@@ -242,6 +245,7 @@ void registerFormEncodingTests(Pdf Function() createPdf) {
     test('PDFDocEncoding field name survives fill → save → refill', () async {
       final pdf = createPdf();
       final editor = await pdf.edit(PdfInput(src(formPdfdocNamePdf)));
+      addTearDown(editor.dispose);
       await editor
           .field(_sharedName)
           .setValue(PdfFormFieldValue.text('Erste Füllung'));
@@ -250,6 +254,7 @@ void registerFormEncodingTests(Pdf Function() createPdf) {
       await editor.dispose();
       // If save re-encoded /T wrongly, this second fill cannot find it.
       final editor2 = await pdf.edit(PdfInput(src(sink.takeBytes())));
+      addTearDown(editor2.dispose);
       await editor2
           .field(_sharedName)
           .setValue(PdfFormFieldValue.text('Zweite Füllung'));
@@ -258,6 +263,7 @@ void registerFormEncodingTests(Pdf Function() createPdf) {
 
     test('PDFDocEncoding document title decodes on read', () async {
       final editor = await createPdf().edit(PdfInput(src(formPdfdocNamePdf)));
+      addTearDown(editor.dispose);
       expect(
         (await editor.metadata()).title,
         'Straßen-Formular für Prüfung',

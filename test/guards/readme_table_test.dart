@@ -27,7 +27,6 @@ final _call = RegExp(r'\b[a-z]\w*\.(\w+)\(');
 const notDoors = <String, String>{
   'ioMode': 'a fact of the instance',
   'ensureInitialized': 'starts the instance',
-  'registerFallbackFont': 'set-up of the instance, not an operation on a PDF',
   'dispose': 'ends the instance',
 };
 

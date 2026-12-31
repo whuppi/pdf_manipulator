@@ -73,16 +73,18 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:web/web.dart' as web;
-import 'package:web/web.dart' show EventStreamProviders;
 
 import 'package:pdf_manipulator/src/bridge/protocol/binary_codec.dart'
-    show WireErrorKind, decodeResponse;
+    show WireErrorKind;
 import 'package:pdf_manipulator/src/io/blob_source.dart';
 import 'package:pdf_manipulator/src/runtime/lane.dart';
+import 'package:pdf_manipulator/src/runtime/stop_signal.dart';
 import 'package:pdf_manipulator/src/runtime/web/protocol.dart';
 import 'package:pdf_manipulator/src/runtime/wire_peek.dart';
+import 'package:pdf_manipulator/src/setup_command.dart';
 import 'package:pdf_manipulator/src/types/data_source.dart';
 import 'package:pdf_manipulator/src/types/errors.dart';
+import 'package:pdf_manipulator/src/types/host_failure.dart';
 import 'package:pdf_manipulator/src/types/pdf_config.dart';
 import 'package:pdf_manipulator/src/types/pdf_enums.dart';
 import 'package:pdf_manipulator/src/version.dart';
@@ -131,6 +133,35 @@ void _sabSignal(JSObject sab, int status) {
   _atomicsNotify(view, 0);
 }
 
+// ── Counts for a failure's report ───────────────────────────────────
+
+/// What a test prints when the engine fails in a way the browser says nothing
+/// about, as a bare `unreachable` trap or a worker that does not start.
+/// Nothing decides on any of them.
+abstract final class WebCensus {
+  /// Workers whose engine trapped, or that failed outside a job.
+  static int traps = 0;
+
+  /// Workers that did not start.
+  static int failedStarts = 0;
+
+  /// The bytes of the shared buffers made for jobs so far.
+  static int sharedBytesMade = 0;
+
+  /// Of those, the bytes of the jobs that have not ended.
+  static int sharedBytesHeld = 0;
+
+  static final Set<WebExecutor> _workers = {};
+
+  /// The workers that are running.
+  static int get workers => _workers.length;
+
+  /// The linear memory of the running workers' modules, as of each one's last
+  /// answer.
+  static int get moduleBytes =>
+      _workers.fold(0, (sum, worker) => sum + worker.memBytes);
+}
+
 // ── One in-flight or queued job's full state ───────────────────────
 
 class _WebJob {
@@ -144,15 +175,22 @@ class _WebJob {
   /// only the worker can end the job.
   bool posted = false;
 
+  /// The bytes this job's sinks have taken.
+  int sinkBytes = 0;
+
+  /// The first error a source or sink of the job threw.
+  HostFailure? hostFailure;
+
+  void failedBy(Object error, StackTrace stack) =>
+      hostFailure ??= (error: error, stack: stack);
+
   /// Wakes a job parked on host I/O outside the worker — the OPFS
   /// pre-copy awaits the caller's DataSource, which a cancel cannot
   /// reach any other way (same instant-wake contract as the native
   /// channel registry).
-  final cancelWake = Completer<void>();
+  final cancelWake = StopSignal();
 
-  void wake() {
-    if (!cancelWake.isCompleted) cancelWake.complete();
-  }
+  void wake() => cancelWake.stop();
 
   /// Sequencer for sink writes — see the chunk handler.
   Future<void> sinkChain = Future.value();
@@ -163,6 +201,23 @@ class _WebJob {
 
   /// The per-job cancel word, where the page has SharedArrayBuffer.
   JSObject? cancelSab;
+
+  /// The bytes of the shared buffers above, while the job has not ended.
+  int sharedBytes = 0;
+
+  /// A shared buffer of [bytes] for this job, counted.
+  _Sab shared(int bytes) {
+    sharedBytes += bytes;
+    WebCensus.sharedBytesMade += bytes;
+    WebCensus.sharedBytesHeld += bytes;
+    return _Sab(bytes);
+  }
+
+  /// The job has ended: its buffers are no longer counted as held.
+  void releaseShared() {
+    WebCensus.sharedBytesHeld -= sharedBytes;
+    sharedBytes = 0;
+  }
 
   /// Where the page has none: the per-job blob URL the worker polls.
   /// Revoking it is the cancel; null once revoked.
@@ -215,9 +270,9 @@ class WebLease implements Lease, LanePhase {
 
   final Completer<bool> _drained = Completer<bool>();
 
-  /// Completes when the lane ends ([drain] or termination): a success
-  /// waiting on its sink writes stops waiting, since nobody wants the output.
-  final Completer<void> _ended = Completer<void>();
+  /// Stops when the lane ends ([drain] or termination): a success waiting
+  /// on its sink writes stops waiting, since nobody wants the output.
+  final _ended = StopSignal();
 
   /// True once the worker trapped: the lane serves nothing more. Queued and
   /// later jobs complete with the lane-dead error; the pool terminates the
@@ -386,7 +441,7 @@ class WebLease implements Lease, LanePhase {
   Future<bool> drain() {
     if (!_ending && !_abandoned) {
       _ending = true;
-      if (!_ended.isCompleted) _ended.complete();
+      _ended.stop();
       final running = _running;
       if (running != null) {
         // The same cancel as the caller's: the engine unwinds at its next
@@ -421,12 +476,13 @@ class WebLease implements Lease, LanePhase {
   void _abandon() {
     if (_abandoned) return;
     _abandoned = true;
-    if (!_ended.isCompleted) _ended.complete();
+    _ended.stop();
     final cancelled = JobResult(buildCancelledResponse(), const {});
     final running = _running;
     _running = null;
     if (running != null) {
       _revokeCancelUrl(running);
+      running.releaseShared();
       running.wake();
       if (!running.completer.isCompleted) running.completer.complete(cancelled);
     }
@@ -466,6 +522,13 @@ class WebLease implements Lease, LanePhase {
     final entry = _queue.removeAt(0);
     _running = entry;
     unawaited(_runJob(entry));
+  }
+
+  /// Whether [entry]'s job was to write a document and its sinks got nothing.
+  bool _wroteNoDocument(_WebJob entry) {
+    return entry.job.writesDocument &&
+        entry.job.sinks.isNotEmpty &&
+        entry.sinkBytes == 0;
   }
 
   Future<void> _runJob(_WebJob entry) async {
@@ -519,15 +582,25 @@ class WebLease implements Lease, LanePhase {
         msg['opfsFiles'] = [for (final f in entry.opfsFiles) f?.toJS].toJS;
       }
       if (globalContext.hasProperty('SharedArrayBuffer'.toJS).toDart) {
-        entry.cancelSab = _Sab(SabLayout.cancelSabBytes);
+        entry.cancelSab = entry.shared(SabLayout.cancelSabBytes);
         msg['cancelSab'] = entry.cancelSab;
       } else {
         entry.cancelUrl = web.URL.createObjectURL(web.Blob(<JSAny>[].toJS));
         msg['cancelUrl'] = entry.cancelUrl!.toJS;
       }
       if (_mode == PdfIoMode.atomics) {
-        entry.sab = _Sab(SabLayout.readSabBytes);
-        entry.writeSab = _Sab(SabLayout.writeSabBytes);
+        // One buffer serves the sources the page answers, one read at a time:
+        // it holds the largest window any of them is read in.
+        var window = SabLayout.maxChunk;
+        for (var i = 0; i < job.sources.length; i++) {
+          if (entry.copies[i] != null || entry.blobs[i] != null) continue;
+          window = math.max(
+            window,
+            SabLayout.windowFor(job.sources[i].length, job.sources.length),
+          );
+        }
+        entry.sab = entry.shared(SabLayout.readSabBytesFor(window));
+        entry.writeSab = entry.shared(SabLayout.writeSabBytes);
         msg['sab'] = entry.sab;
         msg['writeSab'] = entry.writeSab;
       }
@@ -535,7 +608,8 @@ class WebLease implements Lease, LanePhase {
       entry.posted = true;
       _exec.js.postMessage(msg, transfer.toJS);
       // Completion arrives via _onMessage (result | error).
-    } on PdfIoFailed catch (e) {
+    } on PdfIoFailed catch (e, stack) {
+      entry.failedBy(e, stack);
       _finish(
         entry,
         JobResult(
@@ -549,8 +623,8 @@ class WebLease implements Lease, LanePhase {
   }
 
   void _finish(_WebJob entry, JobResult result) {
-    result = WebExecutorBooter._notedFirstJob(result, _exec._assetNote);
     _revokeCancelUrl(entry);
+    entry.releaseShared();
     // Every completion path lands here — success, engine error,
     // transport error, cancel. One verb closes the job's disk story:
     // the WORKER deletes any pre-copy files the job still owns (same
@@ -565,7 +639,19 @@ class WebLease implements Lease, LanePhase {
       _awaitingRead = false;
       _awaitingWrite = false;
     }
-    if (!entry.completer.isCompleted) entry.completer.complete(result);
+    if (!entry.completer.isCompleted) {
+      entry.completer.complete(
+        entry.hostFailure == null
+            ? result
+            : JobResult(
+                result.bytes,
+                result.holds,
+                executorDied: result.executorDied,
+                readerGone: result.readerGone,
+                hostFailure: entry.hostFailure,
+              ),
+      );
+    }
     _settle();
     _pump();
   }
@@ -587,10 +673,28 @@ class WebLease implements Lease, LanePhase {
   /// The worker trapped: the pool terminates it, never reuses it, and
   /// everything the lane held is gone with it.
   void _bury() {
+    WebCensus.traps++;
     _dead = true;
     _exec._dead = true;
     _heldSources.clear();
     _heldCopies.clear();
+  }
+
+  /// The worker failed outside a job: the running job and every queued one
+  /// are answered engine-dead, and a reset in flight fails.
+  void workerFailed() {
+    if (_abandoned || _dead) return;
+    _bury();
+    final resetting = _reset;
+    if (resetting != null && !resetting.isCompleted) {
+      resetting.completeError(const LeaseProtocolError(engineDeadMessage));
+    }
+    final running = _running;
+    if (running != null) {
+      _finish(running, _deadResult());
+    } else {
+      _pump();
+    }
   }
 
   // ── Inbound messages ──
@@ -721,7 +825,10 @@ class WebLease implements Lease, LanePhase {
           _finish(
             entry,
             JobResult(
-              buildErrorResponse('internal error: engine operation panicked'),
+              buildErrorResponse(
+                'internal error: engine operation panicked',
+                detail: _str(obj, 'message'),
+              ),
               const {},
               executorDied: true,
             ),
@@ -747,10 +854,10 @@ class WebLease implements Lease, LanePhase {
   /// wait: its caller was answered cancelled, and a sink that never returns
   /// would otherwise keep the worker busy for good.
   Future<void> _finishAfterWrites(_WebJob entry, Uint8List bytes) async {
-    final written = await Future.any([
+    final written = await _ended.until(
       entry.sinkChain.then((_) => true),
-      _ended.future.then((_) => false),
-    ]);
+      () => false,
+    );
     _finish(
       entry,
       written
@@ -775,12 +882,14 @@ class WebLease implements Lease, LanePhase {
     try {
       final delivered = await _deliverSpool(entry, sizes);
       result = delivered ? _buildResult(entry, bytes) : _cancelledResult();
-    } on PdfIoFailed catch (e) {
+    } on PdfIoFailed catch (e, stack) {
+      entry.failedBy(e, stack);
       result = JobResult(
         buildErrorResponse(e.message, kind: WireErrorKind.io),
         const {},
       );
-    } catch (e) {
+    } catch (e, stack) {
+      entry.failedBy(e, stack);
       result = JobResult(
         buildErrorResponse(e.toString(), kind: WireErrorKind.io),
         const {},
@@ -802,14 +911,12 @@ class WebLease implements Lease, LanePhase {
         if (chunk == null || _abandoned || _ending) return false;
         // The end of the lane stops the wait: a sink that never returns
         // must not keep the worker busy for good.
-        final write = Future<void>.sync(
-          () => entry.job.sinks[sink].write(chunk),
+        final write = entry.job.zone.run(
+          () => Future<void>.sync(() => entry.job.sinks[sink].write(chunk)),
         );
-        final wrote = await Future.any([
-          write.then((_) => true),
-          _ended.future.then((_) => false),
-        ]);
+        final wrote = await _ended.until(write.then((_) => true), () => false);
         if (!wrote) return false;
+        entry.sinkBytes += chunk.length;
         offset += count;
       }
     }
@@ -838,10 +945,7 @@ class WebLease implements Lease, LanePhase {
       'count': count,
     });
     try {
-      final answer = await Future.any<JSObject?>([
-        ack.future,
-        _ended.future.then((_) => null),
-      ]);
+      final answer = await _ended.until<JSObject?>(ack.future, () => null);
       if (answer == null) return null;
       final error = _str(answer, 'error');
       if (error != null) throw PdfIoFailed('OPFS output read failed: $error');
@@ -862,6 +966,15 @@ class WebLease implements Lease, LanePhase {
     final succeeded = bytes.isNotEmpty && bytes[0] == 1;
     if (entry.cancelled && !succeeded) {
       return JobResult(buildCancelledResponse(), const {});
+    }
+    if (succeeded && _wroteNoDocument(entry)) {
+      return JobResult(
+        buildErrorResponse(
+          WebExecutorBooter._noDocumentMessage(_exec._assetsAt),
+          kind: WireErrorKind.unsupported,
+        ),
+        const {},
+      );
     }
 
     final holds = <int, Object>{};
@@ -929,10 +1042,14 @@ class WebLease implements Lease, LanePhase {
         // below is "cancelled" either way, and a draining worker may still
         // ask after its Pdf was disposed.
         if (!entry.cancelled) {
-          bytes = await Future<Uint8List>.value(source.readAt(offset, count));
+          final asked = source;
+          bytes = await entry.job.zone.run(
+            () => readExactly(asked, offset, count),
+          );
         }
       }
-    } catch (e) {
+    } catch (e, stack) {
+      entry.failedBy(e, stack);
       error = e.toString();
     }
 
@@ -985,11 +1102,15 @@ class WebLease implements Lease, LanePhase {
         // whose Pdf was disposed, and a sink that never returns holds no
         // chain behind it.
       } else if (sinkIndex < entry.job.sinks.length) {
-        await Future<void>.value(entry.job.sinks[sinkIndex].write(data));
+        await entry.job.zone.run(
+          () => Future<void>.sync(() => entry.job.sinks[sinkIndex].write(data)),
+        );
+        entry.sinkBytes += data.length;
       } else {
         error = 'no sink[$sinkIndex]';
       }
-    } catch (e) {
+    } catch (e, stack) {
+      entry.failedBy(e, stack);
       error = e.toString();
     }
 
@@ -1048,44 +1169,23 @@ class WebLease implements Lease, LanePhase {
     }
   }
 
-  /// One read of the caller's [source] on the main thread. Whatever the
-  /// source throws is the source failing, so it fails the job as an I/O
-  /// error, as a read the worker asks for does in every other mode.
-  static Future<Uint8List> _readSource(
-    DataSource source,
-    int offset,
-    int count,
-  ) async {
-    try {
-      return await source.readAt(offset, count);
-    } on PdfError {
-      rethrow;
-    } catch (e) {
-      throw PdfIoFailed('the source failed a read at offset $offset: $e');
-    }
-  }
-
   /// The whole of [source] in a fresh buffer, or null when the job was
   /// cancelled meanwhile. A read that comes back short fails the job.
   Future<Uint8List?> _readWhole(DataSource source, _WebJob entry) async {
     final length = source.length;
     final whole = Uint8List(length);
-    for (var offset = 0; offset < length; offset += SabLayout.maxChunk) {
+    final bite = SabLayout.windowFor(length, 1);
+    for (var offset = 0; offset < length; offset += bite) {
       if (_abandoned || entry.cancelled) return null;
-      final count = math.min(SabLayout.maxChunk, length - offset);
-      // Raced against the cancel wake: a parked DataSource must never make a
+      final count = math.min(bite, length - offset);
+      // Cut short by the cancel: a parked DataSource must never make a
       // cancelled job unkillable.
-      final chunk = await Future.any([
-        _readSource(source, offset, count),
-        entry.cancelWake.future.then<Uint8List?>((_) => null),
-      ]);
+      final chunk = await entry.cancelWake.until<Uint8List?>(
+        entry.job.zone.run(() => readExactly(source, offset, count)),
+        () => null,
+      );
       if (_abandoned || entry.cancelled) return null;
-      if (chunk == null || chunk.length != count) {
-        throw PdfIoFailed(
-          'source returned ${chunk?.length ?? 0} bytes for $count at '
-          'offset $offset of $length',
-        );
-      }
+      if (chunk == null) return null;
       whole.setRange(offset, offset + count, chunk);
     }
     return whole;
@@ -1112,17 +1212,18 @@ class WebLease implements Lease, LanePhase {
       names[i] = name;
 
       var offset = 0;
+      final bite = SabLayout.windowFor(source.length, 1);
       while (offset < source.length) {
         if (_abandoned || entry.cancelled) return names;
-        final count = (offset + SabLayout.maxChunk > source.length)
+        final count = (offset + bite > source.length)
             ? source.length - offset
-            : SabLayout.maxChunk;
-        // Race the caller's read against the cancel wake: a parked
-        // DataSource must never make a cancelled job unkillable.
-        final chunk = await Future.any([
-          _readSource(source, offset, count),
-          entry.cancelWake.future.then((_) => Uint8List(0)),
-        ]);
+            : bite;
+        // Cut short by the cancel: a parked DataSource must never make a
+        // cancelled job unkillable.
+        final chunk = await entry.cancelWake.until(
+          entry.job.zone.run(() => readExactly(source, offset, count)),
+          () => Uint8List(0),
+        );
         if (_abandoned || entry.cancelled) return names;
 
         final ack = Completer<String?>();
@@ -1142,14 +1243,14 @@ class WebLease implements Lease, LanePhase {
           },
           [js],
         );
-        // Raced like the read above: a worker that never answers (or a
+        // Cut short like the read above: a worker that never answers (or a
         // drain that cancels mid-write) must not leave the job running.
         final String? ackError;
         try {
-          ackError = await Future.any([
+          ackError = await entry.cancelWake.until<String?>(
             ack.future,
-            entry.cancelWake.future.then((_) => 'cancelled'),
-          ]);
+            () => 'cancelled',
+          );
         } finally {
           _opfsAck = null;
           _opfsAwaiting = null;

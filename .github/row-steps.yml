@@ -5,17 +5,19 @@
     submodules: recursive
     persist-credentials: false
 - name: Run the row
-  uses: whuppi/ci/actions/row@v14.0.0
+  uses: whuppi/ci/actions/row@v17.0.0
   with:
     row: ${{ toJSON(matrix) }}
     # Only a push to dev writes caches: a pull request reads the archives of its
-    # base. A scheduled run builds cold, cargo and the wasm: the proof that a
+    # base. The one exception is the web modules, which a row of a pull request
+    # that builds them saves right after the build, so that the other rows, a
+    # rerun and a later push find them. A scheduled run builds cold, cargo and the wasm: the proof that a
     # fresh clone still compiles every target from vendor source. With the
     # artifact cache off, each web row's make target builds the wasm itself.
     # artifact-cache is named on a scheduled run only, since `true` would
     # switch it on for every row.
     row-overrides: >-
-      {"cache-save":${{ github.event_name == 'push' }},"rust-cache-save":${{ github.event_name == 'push' }},"artifact-cache-save":${{ github.event_name == 'push' }},"rust-cache":${{ github.event_name != 'schedule' }}${{ github.event_name == 'schedule' && ',"artifact-cache":false' || '' }}}
+      {"cache-save":${{ github.event_name == 'push' }},"rust-cache-save":${{ github.event_name == 'push' }},"artifact-cache-save":${{ github.event_name == 'push' || github.event_name == 'pull_request' }},"rust-cache":${{ github.event_name != 'schedule' }}${{ github.event_name == 'schedule' && ',"artifact-cache":false' || '' }}}
 - name: Upload test results
   if: always()
   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

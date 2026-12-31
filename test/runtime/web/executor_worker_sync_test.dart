@@ -33,8 +33,8 @@ void main() {
     test('worker calls the lane WASM surface', () {
       expect(
         workerSource,
-        contains('execute'),
-        reason: 'executor_worker.js must call execute from pdf_oxide.js',
+        contains('wasm.execute_own_sources'),
+        reason: 'executor_worker.js must call the engine\'s request door',
       );
       expect(
         workerSource,
@@ -191,6 +191,7 @@ void main() {
       for (final post in posts) {
         final tag = post.group(1)!;
         final rest = post.group(2)!;
+        if (tag == LaneMsg.booted || tag == LaneMsg.ready) continue;
         if (tag == LaneMsg.error && rest.contains('WASM init failed')) continue;
         expect(
           rest,

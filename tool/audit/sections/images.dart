@@ -48,6 +48,7 @@ final _cases = [
     'fImagesSmask': fImagesSmask,
     'imageAndFontPdf': imageAndFontPdf,
     'imageAndFormPdf': imageAndFormPdf,
+    'formImagesPdf': formImagesPdf,
     'imageInFormPdf': imageInFormPdf,
     'sharedImagePdf': sharedImagePdf,
     'stencilImageMaskPdf': stencilImageMaskPdf,
@@ -469,15 +470,18 @@ Future<void> _placements(Ctx ctx, Uint8List bytes) async {
   final file = ctx.output('in.pdf', bytes);
   final info = await pdfinfo(file);
   final pages = pageCount(info.out) ?? 0;
-  // The pageImages doc (lib/src/ops/pdf_editor.dart) says: "An image that a
-  // form XObject draws is not listed: only the images the page's own content
-  // draws are". pdfimages, which also walks forms, is not the judge; qpdf's
-  // reading of the page's content is.
-  final drawn = await _ownImageDraws(file);
-  if (drawn == null || drawn.length != pages) {
-    ctx.expect('qpdf-read', false, 'qpdf could not read the page contents');
+  // The pageImages doc (lib/src/ops/pdf_editor.dart) says it lists every image
+  // a page draws, through its forms too: one placement for each, which is each
+  // image pdfimages lists on the page.
+  final listed = await pdfimagesList(file);
+  if (listed == null || pages == 0) {
+    ctx.expect('outside-read', false, 'pdfimages could not read the file');
     return;
   }
+  final drawn = [
+    for (var p = 1; p <= pages; p++)
+      listed.where((r) => r.page == p && _drawn(r)).length,
+  ];
   final ours = <int>[];
   await rewrite(ctx, bytes, (e) async {
     for (var p = 0; p < pages; p++) {
@@ -487,77 +491,10 @@ Future<void> _placements(Ctx ctx, Uint8List bytes) async {
   final bad = <String>[];
   for (var p = 0; p < pages; p++) {
     if (ours[p] != drawn[p]) {
-      bad.add('page ${p + 1}: ${ours[p]} placements, qpdf reads ${drawn[p]}');
+      bad.add(
+        'page ${p + 1}: ${ours[p]} placements, pdfimages lists ${drawn[p]}',
+      );
     }
   }
   ctx.expect('page-image-counts', bad.isEmpty, bad.take(4).join('; '));
-}
-
-/// Per page, how many `Do` operators in the page's own content streams name
-/// one of the image XObjects of its own resources, as qpdf reads them; null
-/// when qpdf cannot read the file.
-Future<List<int>?> _ownImageDraws(String file) async {
-  final r = await runTool('qpdf', [
-    '--json=2',
-    '--json-key=pages',
-    '--json-key=qpdf',
-    file,
-  ], encoding: utf8);
-  final Object? json;
-  try {
-    json = jsonDecode(r.out);
-  } on FormatException {
-    return null;
-  }
-  final objects = (((json as Map)['qpdf'] as List)[1] as Map)
-      .cast<String, Object?>();
-  // The dictionary of an object, or of a stream; a reference is followed.
-  Map<Object?, Object?>? dictOf(Object? value) {
-    if (value is String && value.endsWith(' R')) {
-      final target = objects['obj:$value'];
-      if (target is! Map) return null;
-      final stream = target['stream'];
-      final body = stream is Map ? stream['dict'] : target['value'];
-      return body is Map ? body : null;
-    }
-    return value is Map ? value : null;
-  }
-
-  final counts = <int>[];
-  for (final page in json['pages'] as List) {
-    // /Resources is inheritable: the nearest page tree node that has one.
-    Object? resources;
-    for (
-      var node = dictOf((page as Map)['object']);
-      node != null && resources == null;
-      node = dictOf(node['/Parent'])
-    ) {
-      resources = node['/Resources'];
-    }
-    final xobjects = dictOf(dictOf(resources)?['/XObject']) ?? const {};
-    final images = {
-      for (final e in xobjects.entries)
-        if (dictOf(e.value)?['/Subtype'] == '/Image') e.key as String,
-    };
-    final content = StringBuffer();
-    for (final part in page['contents'] as List) {
-      final id = (part as String).split(' ').first;
-      final data = await runTool('qpdf', [
-        '--show-object=$id',
-        '--filtered-stream-data',
-        file,
-      ]);
-      if (data.exitCode != 0 && data.exitCode != 3) return null;
-      content
-        ..write(data.out)
-        ..write('\n');
-    }
-    counts.add(
-      RegExp(r'(/[^\s/<>\[\]()%]+)\s+Do(?![^\s/<>\[\]()%])')
-          .allMatches(content.toString())
-          .where((m) => images.contains(m.group(1)))
-          .length,
-    );
-  }
-  return counts;
 }

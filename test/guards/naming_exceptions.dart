@@ -42,9 +42,6 @@ const boolVerbs = <String, String>{
   'useObjectStreams': 'a save knob',
   'mergeDuplicates': 'a save knob',
   'pruneResources': 'a save knob',
-  'stripMetadata': 'a sanitize knob',
-  'stripJavaScript': 'a sanitize knob',
-  'stripAttachments': 'a sanitize knob',
   'deflate': 'a save knob',
   'allowLossy': 'a policy knob of PdfImagePolicy',
   'convertCmykToRgb': 'a policy knob of PdfImagePolicy',
@@ -53,6 +50,9 @@ const boolVerbs = <String, String>{
   'italic': 'a style flag of PdfTextStyle, as in CSS',
   'header': 'a table option, as in HTML',
   'repeatHeader': 'a table option',
+  'regex': 'a search option: the query is a regular expression',
+  'caseSensitive': 'a search option, as in every editor',
+  'wholeWord': 'a search option, as in every editor',
 };
 
 /// Exported names ending `Options`, to the reason (N5).

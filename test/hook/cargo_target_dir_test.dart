@@ -51,6 +51,19 @@ void main() {
     );
   });
 
+  // The folder goes into the rustc flags that keep machine paths out of the
+  // engine, so a second spelling of it is a second set of flags and cargo
+  // compiles everything again: CI writes it with `/` on Windows.
+  test('marker spelled another way → the one spelling of that path', () {
+    marker()
+      ..createSync(recursive: true)
+      ..writeAsStringSync('${home.path}/shared/./target');
+    expect(
+      hookCargoTargetDir(outputDir, environment: {homeKey: home.path}),
+      p.join(home.path, 'shared', 'target'),
+    );
+  });
+
   test('marker with a relative path → ignored, default wins', () {
     marker()
       ..createSync(recursive: true)

@@ -42,8 +42,27 @@ class _ClosesCounted implements DataSink {
   }
 }
 
+/// A sink that cancels its job at the first chunk it is given.
+class _CancelsOnWrite implements DataSink {
+  _CancelsOnWrite(this.cancel);
+
+  final void Function() cancel;
+  int aborts = 0;
+
+  @override
+  void abort(Object reason) => aborts++;
+
+  @override
+  void close() {}
+
+  @override
+  FutureOr<void> write(Uint8List chunk) {
+    cancel();
+  }
+}
+
 Future<Uint8List> _buildPages(Pdf pdf) =>
-    buildTextPages(pdf, count: _pageCount, label: 'cancel battery');
+    buildBulkyTextPages(pdf, count: _pageCount, label: 'cancel battery');
 
 /// [skipExtract] is a reason when the runner's engine makes no source read
 /// after open to mark that an op started (OPFS pre-copies its sources).
@@ -101,9 +120,34 @@ void registerCancelTests(
       skip: skipExtract,
     );
 
+    test(
+      'a cancel made while the output is written ends the task PdfCancelled '
+      'and aborts the sink once',
+      () async {
+        final pdf = createPdf();
+        final bytes = await pages200(pdf);
+        final doc = await pdf.open(PdfInput(src(bytes)));
+        addTearDown(doc.dispose);
+
+        late final PdfTask<void> task;
+        final sink = _CancelsOnWrite(() => task.cancel());
+        task = doc.extractText(sink, pages: const PdfPages.all());
+        await expectLater(task, throwsA(isA<PdfCancelled>()));
+        expect(sink.aborts, 1);
+      },
+      timeout: t(5),
+      skip: skipEngineFrames,
+    );
+
     test('render cancelled on the first frame stops the engine', () async {
       final pdf = createPdf();
-      final bytes = await pages200(pdf);
+      // Pages of ordinary size: a render of the bulky pages is far past the
+      // test's bound, and a render needs no source read after the open.
+      final bytes = await buildTextPages(
+        pdf,
+        count: _pageCount,
+        label: 'cancel battery',
+      );
       final doc = await pdf.open(PdfInput(src(bytes)));
       addTearDown(doc.dispose);
 

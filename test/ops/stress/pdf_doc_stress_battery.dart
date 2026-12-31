@@ -17,10 +17,11 @@ void registerDocStressTests(Pdf Function() createPdf) {
 
     stressTest(
       'open 1000-page PDF',
-      web: const TransportCounts(reads: 10, bytesRead: 611965),
-      native: const TransportCounts(reads: 4, bytesRead: 262144),
+      web: const TransportCounts(reads: 1, bytesRead: 611965),
+      native: const TransportCounts(reads: 1, bytesRead: 611965),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
+        addTearDown(doc.dispose);
         expect(doc.pageCount, fThousandPageTruth.pages);
         await doc.dispose();
       },
@@ -28,10 +29,11 @@ void registerDocStressTests(Pdf Function() createPdf) {
 
     stressTest(
       'extract text from 1000-page PDF',
-      web: const TransportCounts(reads: 10, bytesRead: 611965),
-      native: const TransportCounts(reads: 183, bytesRead: 11736385),
+      web: const TransportCounts(reads: 1, bytesRead: 611965),
+      native: const TransportCounts(reads: 1, bytesRead: 611965),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
+        addTearDown(doc.dispose);
         final text = await extractTextToString(
           doc,
           pages: const PdfPages.all(),
@@ -44,10 +46,11 @@ void registerDocStressTests(Pdf Function() createPdf) {
 
     stressTest(
       'extract single page from middle',
-      web: const TransportCounts(reads: 10, bytesRead: 611965),
-      native: const TransportCounts(reads: 44, bytesRead: 2838102),
+      web: const TransportCounts(reads: 1, bytesRead: 611965),
+      native: const TransportCounts(reads: 1, bytesRead: 611965),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
+        addTearDown(doc.dispose);
         final text = await extractTextToString(
           doc,
           pages: const PdfPages.single(100),
@@ -71,11 +74,12 @@ void registerDocStressTests(Pdf Function() createPdf) {
 
     stressTest(
       'search across 1000-page PDF',
-      web: const TransportCounts(reads: 10, bytesRead: 611965),
-      native: const TransportCounts(reads: 183, bytesRead: 11736385),
+      web: const TransportCounts(reads: 1, bytesRead: 611965),
+      native: const TransportCounts(reads: 1, bytesRead: 611965),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
-        final results = await doc.search('Lorem', pages: const PdfPages.all());
+        addTearDown(doc.dispose);
+        final results = (await doc.search('Lorem', limit: null)).hits;
         expect(results.length, greaterThanOrEqualTo(1000));
         for (final r in results) {
           expect(
@@ -91,10 +95,11 @@ void registerDocStressTests(Pdf Function() createPdf) {
 
     stressTest(
       'render first page',
-      web: const TransportCounts(reads: 10, bytesRead: 611965),
-      native: const TransportCounts(reads: 6, bytesRead: 393216),
+      web: const TransportCounts(reads: 1, bytesRead: 611965),
+      native: const TransportCounts(reads: 1, bytesRead: 611965),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
+        addTearDown(doc.dispose);
         final pages = await renderToMemory(
           doc,
           pages: const PdfPages.single(0),
@@ -107,10 +112,11 @@ void registerDocStressTests(Pdf Function() createPdf) {
 
     stressTest(
       'render pages 100-109',
-      web: const TransportCounts(reads: 10, bytesRead: 611965),
-      native: const TransportCounts(reads: 23, bytesRead: 1507328),
+      web: const TransportCounts(reads: 1, bytesRead: 611965),
+      native: const TransportCounts(reads: 1, bytesRead: 611965),
       () async {
         final doc = await createPdf().open(PdfInput(src(largePdf)));
+        addTearDown(doc.dispose);
         final pages = await renderToMemory(
           doc,
           pages: PdfPages.list(List.generate(10, (i) => 100 + i)),
@@ -123,14 +129,14 @@ void registerDocStressTests(Pdf Function() createPdf) {
     stressTest(
       'convertToOffice DOCX',
       web: const TransportCounts(
-        reads: 10,
+        reads: 1,
         bytesRead: 611965,
         writes: 1,
         bytesWritten: 10675,
       ),
       native: const TransportCounts(
-        reads: 197,
-        bytesRead: 12608407,
+        reads: 1,
+        bytesRead: 611965,
         writes: 1,
         bytesWritten: 10675,
       ),

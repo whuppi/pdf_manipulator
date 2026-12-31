@@ -29,8 +29,9 @@ void main() {
       expect(flagError & flagCancelled, 0);
     });
 
-    test('read buffer capacity is 64KB', () {
-      expect(readBufferSize, greaterThan(64 * 1024));
+    test('the least read buffer holds 64KB', () {
+      expect(readWindowLeast, 64 * 1024);
+      expect(readBufferSizeFor(readWindowLeast), greaterThan(64 * 1024));
     });
 
     test('write buffer capacity is 256KB', () {
@@ -39,8 +40,20 @@ void main() {
 
     test('read buffer size includes header + data', () {
       // Header is at least 160 bytes (offsets up to _readData = 160)
-      // Data is 64KB
-      expect(readBufferSize, 160 + 64 * 1024);
+      // Data is whatever the engine's window for the source says
+      expect(readBufferSizeFor(64 * 1024), 160 + 64 * 1024);
+      expect(readBufferSizeFor(1 << 20), 160 + (1 << 20));
+    });
+
+    test('a read buffer carries its capacity for the engine to read', () {
+      final read = ReadChannelBuffer(1 << 20);
+      bindings.channelInitRead(read.ptr, read.capacity);
+      addTearDown(() {
+        bindings.channelDestroyRead(read.ptr);
+        read.free();
+      });
+      expect(read.capacity, 1 << 20);
+      expect(read.ptr.cast<ffi.Uint32>()[12], 1 << 20, reason: 'word at 48');
     });
 
     test('write buffer size includes header + data', () {
@@ -89,9 +102,9 @@ void main() {
     });
 
     test('an answer echoes its request and touches no other word', () {
-      final read = ReadChannelBuffer();
+      final read = ReadChannelBuffer(readWindowLeast);
       final write = WriteChannelBuffer();
-      bindings.channelInitRead(read.ptr);
+      bindings.channelInitRead(read.ptr, read.capacity);
       bindings.channelInitWrite(write.ptr);
       addTearDown(() {
         bindings.channelDestroyRead(read.ptr);

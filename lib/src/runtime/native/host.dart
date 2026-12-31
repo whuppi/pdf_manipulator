@@ -19,6 +19,9 @@ class NativeExecutorBooter implements ExecutorBooter {
   int get defaultConcurrency => suggestedLaneCount(Platform.numberOfProcessors);
 
   @override
+  bool get warmsAtCreation => true;
+
+  @override
   String get poolKey => 'native';
 
   @override

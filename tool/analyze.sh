@@ -64,7 +64,7 @@ format_pkg() {
   for d in "$@"; do
     [ -e "$pkg_dir/$d" ] && targets+=("$d")
   done
-  [ ${#targets[@]} -eq 0 ] && return 0
+  [ ${#targets[@]} -eq 0 ] && { echo "nothing to format in $pkg_dir: none of $* is there" >&2; exit 1; }
   if [ -n "${CI:-}" ]; then
     ( cd "$pkg_dir" && $DART format --set-exit-if-changed "${targets[@]}" )
   else
@@ -131,8 +131,10 @@ _filter_warnings() {
     grep -q '"reason":"compiler-message"' <<< "$json_line" || continue
     grep -q '"level":"warning"' <<< "$json_line" || continue
     local span_file span_line msg_text
-    span_file=$(jq -r '.message.spans[0].file_name // empty' <<< "$json_line" 2>/dev/null)
-    span_line=$(jq -r '.message.spans[0].line_start // empty' <<< "$json_line" 2>/dev/null)
+    # The primary span: the first may be only a label, such as the `impl` a
+    # method that is never used sits in.
+    span_file=$(jq -r 'first(.message.spans[] | select(.is_primary)).file_name // empty' <<< "$json_line" 2>/dev/null)
+    span_line=$(jq -r 'first(.message.spans[] | select(.is_primary)).line_start // empty' <<< "$json_line" 2>/dev/null)
     msg_text=$(jq -r '.message.message // empty' <<< "$json_line" 2>/dev/null)
     if [ -z "$span_file" ] || [ -z "$span_line" ]; then
       skipped=$((skipped + 1))
@@ -158,18 +160,16 @@ _filter_warnings() {
 check_rust_warnings() {
   local crate_dir="$1" features="$2" extra_args="${3:-}"
 
+  local base_tag
+  base_tag=$(fork_base_tag "$(basename "$crate_dir")") || return 1
+
   cd "$crate_dir"
 
-  local branch base_tag
-  branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
-  if [[ "$branch" == *"/"* ]]; then
-    base_tag="v$(cut -d/ -f2 <<< "$branch" | sed 's/-patches$//')"
-  else
-    base_tag=$(json_get '.baseTag')
-  fi
-
   local diff_output
-  diff_output=$(git diff --unified=0 "$base_tag..HEAD" -- src/ 2>/dev/null || true)
+  # The tree cargo compiles, uncommitted edits included, so the lines match.
+  # Without the diff there are no changed lines and every warning passes, so
+  # one that fails fails the check.
+  diff_output=$(git diff --unified=0 "$base_tag" -- src/)
 
   local feature_flag=""
   if [ -n "$features" ]; then

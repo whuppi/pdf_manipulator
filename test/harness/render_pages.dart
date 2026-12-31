@@ -15,7 +15,7 @@ Future<List<RenderedBytes>> renderToMemory(
   PdfReads reads, {
   required PdfPages pages,
   PdfRenderSize size = const PdfRenderSize.dpi(150),
-  PdfRenderFormat format = PdfRenderFormat.png,
+  PdfRenderFormat format = const PdfRenderFormat.png(),
 }) async {
   final sinks = <MemorySink>[];
   final described = await reads.render(

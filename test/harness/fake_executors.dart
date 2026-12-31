@@ -183,6 +183,10 @@ class FakeLaneHost implements ExecutorBooter {
   @override
   String get poolKey => key;
 
+  /// False for a booter whose boot downloads the engine.
+  @override
+  bool warmsAtCreation = true;
+
   @override
   Future<Executor> boot() async {
     bootAttempts++;

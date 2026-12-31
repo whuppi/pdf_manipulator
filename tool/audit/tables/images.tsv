@@ -35,6 +35,7 @@ placements-fImages	pass
 placements-fImagesJpeg	pass
 placements-fImagesSmask	pass
 placements-imageAndFontPdf	pass
+placements-formImagesPdf	pass
 placements-imageAndFormPdf	pass
 placements-imageInFormPdf	pass
 placements-sharedImagePdf	pass

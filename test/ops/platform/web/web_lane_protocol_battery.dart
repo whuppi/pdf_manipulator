@@ -49,6 +49,8 @@ String _failure(Uint8List bytes) {
   try {
     bin.decodeResponse(bytes);
     return '';
+  } on PdfEngineFailed catch (e) {
+    return e.cause == null ? e.toString() : '$e (${e.cause})';
   } catch (e) {
     return e.toString();
   }
@@ -280,9 +282,13 @@ self.addEventListener('message', (e) => {
 ''';
 
 /// Worker prelude: once armed by `xhrArm`, the first synchronous XHR send
-/// throws the TimeoutError a browser too busy to answer produces, and every
-/// send reports the timeout it was given.
-const _timesOutOnePoll = r'''
+/// times out as a browser too busy to answer does, and every send reports the
+/// timeout it was given. Most browsers throw a TimeoutError from it; where
+/// [returns], the send returns after the timeout with no response (status 0),
+/// as Firefox 114's does.
+String _timesOutOnePoll({required bool returns}) =>
+    '''
+const returns = $returns;
 let armed = false;
 let thrown = false;
 self.addEventListener('message', (e) => {
@@ -298,6 +304,11 @@ XMLHttpRequest.prototype.send = function (...args) {
   if (!thrown) {
     thrown = true;
     postMessage({ type: 'xhrTimeout' });
+    if (returns) {
+      const end = performance.now() + this.timeout;
+      while (performance.now() < end) {}
+      return;
+    }
     throw new DOMException('the poll timed out', 'TimeoutError');
   }
   return send.apply(this, args);
@@ -309,7 +320,7 @@ XMLHttpRequest.prototype.send = function (...args) {
 /// running: the first call only, or every call. `hung` names the file of each
 /// such call. `release` settles them all with the real create. `holdReset`
 /// makes the worker drop every `reset` it is sent from then on.
-String _hangsCreate({required bool every}) =>
+String _hangsCreate({required bool every, int answerAfterMs = 0}) =>
     '''
 const every = $every;
 let seen = 0;
@@ -320,7 +331,9 @@ const create = proto.createSyncAccessHandle;
 proto.createSyncAccessHandle = function (...args) {
   if (!every && seen++ > 0) return create.apply(this, args);
   postMessage({ type: 'hung', name: this.name });
-  return gate.then(() => create.apply(this, args));
+  return gate
+    .then(() => new Promise((resolve) => setTimeout(resolve, $answerAfterMs)))
+    .then(() => create.apply(this, args));
 };
 let holdReset = false;
 self.addEventListener('message', (e) => {
@@ -340,6 +353,28 @@ const keys = dirProto.keys;
 dirProto.keys = async function* () {
   yield 'pdf_executor_ghost';
   yield* keys.call(this);
+};
+''';
+
+/// Worker prelude: removing a file that is not there throws a TypeError, as
+/// Safari 15.4 does where others throw NotFoundError.
+const _removesAsSafari154 = r'''
+const dirProtoRemoves = FileSystemDirectoryHandle.prototype;
+const remove = dirProtoRemoves.removeEntry;
+dirProtoRemoves.removeEntry = async function (name, options) {
+  try {
+    return await remove.call(this, name, options);
+  } catch (e) {
+    if (e.name === 'NotFoundError') throw new TypeError('Type error');
+    throw e;
+  }
+};
+''';
+
+/// Worker prelude: a removal is refused and the file stays.
+const _refusesRemoval = r'''
+FileSystemDirectoryHandle.prototype.removeEntry = async function () {
+  throw new DOMException('held by another', 'NoModificationAllowedError');
 };
 ''';
 
@@ -464,6 +499,8 @@ class _RawWorker {
     int sinkCount = 0,
     int? holdGroupId,
     String? cancelUrl,
+    _Shared? readInto,
+    _Shared? writeInto,
   }) {
     final buffer = Uint8List.fromList(request).buffer.toJS;
     post(
@@ -479,9 +516,18 @@ class _RawWorker {
         if (opfsFiles != null)
           'opfsFiles': [for (final f in opfsFiles) f.toJS].toJS,
         if (cancelUrl != null) 'cancelUrl': cancelUrl.toJS,
+        if (readInto != null) 'sab': readInto.buffer,
+        if (writeInto != null) 'writeSab': writeInto.buffer,
       },
       [buffer],
     );
+  }
+
+  /// Answers every Atomics read of the worker from [bytes] through [sab].
+  void serveParkedReads(_Shared sab, Uint8List bytes) {
+    _arrivals.stream.where(_is('readAt')).listen((read) {
+      sab.answerRead(read, bytes);
+    });
   }
 
   /// Pre-copies [bytes] into the worker's directory as [filename], whole.
@@ -553,6 +599,74 @@ class _RawWorker {
   }
 }
 
+/// The shared buffer of a job in Atomics mode, answered as the page answers
+/// it: the status is stored, then the parked worker is notified.
+class _Shared {
+  _Shared(int bytes)
+    : buffer = _global(
+        'SharedArrayBuffer',
+      ).callAsConstructor<JSObject>(bytes.toJS);
+
+  final JSObject buffer;
+
+  late final JSObject _status = _global(
+    'Int32Array',
+  ).callAsConstructor<JSObject>(buffer, 0.toJS, 1.toJS);
+
+  static JSFunction _global(String name) =>
+      globalContext.getProperty<JSFunction>(name.toJS);
+
+  static JSObject get _atomics =>
+      globalContext.getProperty<JSObject>('Atomics'.toJS);
+
+  int _notify() =>
+      _atomics.callMethod<JSNumber>('notify'.toJS, _status, 0.toJS).toDartInt;
+
+  void answer(int status) {
+    _atomics.callMethod<JSAny?>('store'.toJS, _status, 0.toJS, status.toJS);
+    _notify();
+  }
+
+  void answerRead(JSObject read, Uint8List bytes) {
+    final offset = _num(read, 'offset')!;
+    final end = math.min(offset + _num(read, 'count')!, bytes.length);
+    final slice = offset >= bytes.length
+        ? Uint8List(0)
+        : Uint8List.fromList(bytes.sublist(offset, end));
+    _global('Uint8Array')
+        .callAsConstructor<JSObject>(buffer, SabLayout.headerBytes.toJS)
+        .callMethod<JSAny?>('set'.toJS, slice.toJS);
+    _global('Int32Array')
+        .callAsConstructor<JSObject>(
+          buffer,
+          SabLayout.lengthOffset.toJS,
+          1.toJS,
+        )
+        .callMethod<JSAny?>('fill'.toJS, slice.length.toJS);
+    answer(SabStatus.ready);
+  }
+
+  /// Wakes the parked worker with no answer stored, as the late notify of an
+  /// earlier answer does. `notify` returns how many it woke, so the wake
+  /// happens however late the worker parks; the wait after it lets a worker
+  /// that takes it for an answer say so.
+  Future<void> wakeWithNoAnswer() async {
+    final waited = Stopwatch()..start();
+    while (_notify() == 0) {
+      if (waited.elapsed > const Duration(seconds: 10)) {
+        throw StateError('the worker never parked');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }
+}
+
+/// How the worker's answers to job [jobId] failed, one for each posted so far.
+Iterable<String> _failuresSoFar(_RawWorker raw, int jobId) => raw.history
+    .where(_is('result', jobId: jobId))
+    .map((m) => _failure(_bytesOf(m, 'data')));
+
 /// A sink that takes [stall] to accept each chunk, and counts them.
 class _StallSink extends TestSink {
   _StallSink({this.stall = const Duration(seconds: 1), this.failOnWrite});
@@ -622,10 +736,38 @@ class _BlobUrls {
   void restore() => _probe.callMethod<JSAny?>('restore'.toJS);
 }
 
+/// Counts the workers the page starts and ends once it is first read, engines
+/// and the sync handle probe alike.
+final JSObject _workers = globalContext.callMethod<JSObject>(
+  'eval'.toJS,
+  r'''
+(() => {
+  const Real = globalThis.Worker;
+  const count = { started: 0, ended: 0 };
+  globalThis.Worker = class extends Real {
+    constructor(...args) {
+      super(...args);
+      count.started++;
+      this.counted = true;
+    }
+    terminate() {
+      if (this.counted) count.ended++;
+      this.counted = false;
+      super.terminate();
+    }
+  };
+  return count;
+})()
+'''
+      .toJS,
+);
+
 void registerWebLaneProtocolTests({
   required String Function() workerUrl,
   required PdfIoMode mode,
 }) {
+  // Read here, before any test runs, so every worker of the file is counted.
+  final workers = _workers;
   group('web lane protocol (${mode.name})', () {
     late WebExecutorBooter host;
 
@@ -639,10 +781,25 @@ void registerWebLaneProtocolTests({
     tearDown(() => WebExecutorBooter.transferBudget = kTransferBytes);
 
     group('a save to a slow or failing sink', () {
+      var turnover = '';
+
       /// An editor on the thousand-page fixture, whose save is a few chunks.
       Future<(WebExecutor, WebLease, int)> openLargeEditor() async {
         final executor = await host.boot() as WebExecutor;
         addTearDown(executor.terminate);
+        // A failed job says how much memory its worker had; printed only
+        // when the test fails.
+        final memory = EventStreamProviders.messageEvent
+            .forTarget(executor.js)
+            .listen((event) {
+              final m = event.data as JSObject?;
+              if (m == null || _type(m) != 'error') return;
+              printOnFailure(
+                'worker memory in bytes: now ${_num(m, 'mem')}, '
+                'peak ${_num(m, 'peak')}, held ${_num(m, 'held')}; $turnover',
+              );
+            });
+        addTearDown(memory.cancel);
         final lane = executor.beginLane() as WebLease;
         final source = src(fThousandPage);
         final opened = await lane.submit(
@@ -662,20 +819,24 @@ void registerWebLaneProtocolTests({
         return (executor, lane, handle);
       }
 
-      Future<JobResult> save(WebLease lane, int handle, _StallSink sink) =>
-          lane.submit(
-            Job(
-              jobId: 2,
-              request: bin.encodeRequest('editorSave', {
-                'handleId': handle,
-                ...codec.encodeSaveArgs(const PdfSave.full()),
-              }),
-              sources: const [],
-              sinks: [sink],
-              keepSources: const {},
-              holdGroupId: 1,
-            ),
-          );
+      Future<JobResult> save(WebLease lane, int handle, _StallSink sink) {
+        turnover =
+            'workers before this save: ${_num(workers, 'started')} started, '
+            '${_num(workers, 'ended')} ended';
+        return lane.submit(
+          Job(
+            jobId: 2,
+            request: bin.encodeRequest('editorSave', {
+              'handleId': handle,
+              ...codec.encodeSaveArgs(const PdfSave.full()),
+            }),
+            sources: const [],
+            sinks: [sink],
+            keepSources: const {},
+            holdGroupId: 1,
+          ),
+        );
+      }
 
       test('the main thread holds at most one chunk at a time', () async {
         final (executor, lane, handle) = await openLargeEditor();
@@ -719,7 +880,13 @@ void registerWebLaneProtocolTests({
         final saved = await save(lane, handle, sink);
         expect(_ok(saved.bytes), isFalse, reason: 'the sink refused a chunk');
         expect(_failure(saved.bytes), isNot(contains('cancelled')));
-        expect(sink.started, 1, reason: 'no chunk follows a refused one');
+        expect(
+          sink.started,
+          1,
+          reason:
+              'no chunk follows a refused one; the save said '
+              '${_failure(saved.bytes)}',
+        );
         if (mode == PdfIoMode.opfs) {
           await _until(
             () async => await _opfsFileCount(executor.opfsDir!) == before,
@@ -847,7 +1014,7 @@ void registerWebLaneProtocolTests({
       expect(second.state, ExecutorState.leased);
     }, timeout: t(40));
 
-    test('t-493: a render of the first page of a large document, behind a '
+    test('a render of the first page of a large document, behind a '
         'slow disk and a create that does not answer once, finishes', () async {
       if (mode != PdfIoMode.opfs) {
         markTestSkipped('only OPFS mode pre-copies its sources');
@@ -985,6 +1152,46 @@ void registerWebLaneProtocolTests({
         ),
       );
       expect(_ok(opened.bytes), isTrue, reason: 'the next lease serves');
+    }, timeout: t(10));
+
+    test('a trap reaches the caller with what the worker said of it', () async {
+      final executor = await host.boot() as WebExecutor;
+      addTearDown(executor.terminate);
+      final lane = executor.beginLane() as WebLease;
+      final slow = SlowSource(minimalPdf);
+      final running = lane.submit(
+        Job(
+          jobId: 1,
+          request: _open(slow.length),
+          sources: [slow],
+          sinks: const [],
+          keepSources: const {},
+        ),
+      );
+      await slow.firstRead;
+      lane.deliver(
+        _msg('error', {
+          'lease': lane.lease.toJS,
+          'jobId': 1.toJS,
+          'message': 'unreachable executed'.toJS,
+          'trap': true.toJS,
+        }),
+      );
+      final result = await running;
+      slow.release();
+      expect(result.executorDied, isTrue);
+      expect(
+        () => bin.decodeResponse(result.bytes),
+        throwsA(
+          isA<PdfEngineFailed>()
+              .having(
+                (e) => e.message,
+                'message',
+                'internal error: engine operation panicked',
+              )
+              .having((e) => e.cause, 'cause', 'unreachable executed'),
+        ),
+      );
     }, timeout: t(10));
 
     test('the adapter drops every message of a replaced lease', () async {
@@ -1168,6 +1375,102 @@ void registerWebLaneProtocolTests({
       expect(raw.saw(_is('result', jobId: 5)), isFalse);
       expect(raw.saw(_is('error', jobId: 5)), isFalse);
     }, timeout: t(10));
+
+    if (mode == PdfIoMode.atomics) {
+      // The page stores an answer and then notifies. A worker that saw the
+      // status before it slept has its next request parked by the time that
+      // notify lands, so a notify alone never ends a wait.
+      test('a notify with no answer does not end a parked read', () async {
+        final raw = await _RawWorker.take(host);
+        addTearDown(raw.close);
+        final sab = _Shared(SabLayout.readSabBytesFor(64 * 1024));
+        final parked = raw.waitFor(_is('readAt'));
+        raw.exec(
+          1,
+          1,
+          _open(minimalPdf.length),
+          sourceLengths: [minimalPdf.length],
+          readInto: sab,
+        );
+        final read = await parked;
+        await sab.wakeWithNoAnswer();
+        expect(_failuresSoFar(raw, 1), isEmpty, reason: 'the read still waits');
+        raw.serveParkedReads(sab, minimalPdf);
+        sab.answerRead(read, minimalPdf);
+        final result = await raw.waitFor(_is('result', jobId: 1));
+        expect(_failure(_bytesOf(result, 'data')), isEmpty);
+      }, timeout: t(10));
+
+      test('a notify with no answer does not end a parked write', () async {
+        final raw = await _RawWorker.take(host);
+        addTearDown(raw.close);
+        final sab = _Shared(SabLayout.readSabBytesFor(64 * 1024));
+        final writeSab = _Shared(SabLayout.writeSabBytes);
+        raw.serveParkedReads(sab, minimalPdf);
+        raw.exec(
+          1,
+          1,
+          bin.encodeRequest('editorOpen', {
+            'sourceLength': minimalPdf.length,
+            'password': null,
+          }),
+          sourceLengths: [minimalPdf.length],
+          keepSources: [0],
+          holdGroupId: 1,
+          readInto: sab,
+        );
+        final opened = await raw.waitFor(_is('result', jobId: 1));
+        final handle = peekResponseHandleId(_bytesOf(opened, 'data'))!;
+        final parked = raw.waitFor(_is('chunk'));
+        raw.exec(
+          1,
+          2,
+          bin.encodeRequest('editorSave', {
+            ...codec.encodeSaveArgs(const PdfSave.full()),
+            'handleId': handle,
+          }),
+          sinkCount: 1,
+          holdGroupId: 1,
+          readInto: sab,
+          writeInto: writeSab,
+        );
+        await parked;
+        await writeSab.wakeWithNoAnswer();
+        expect(
+          _failuresSoFar(raw, 2),
+          isEmpty,
+          reason: 'the write still waits',
+        );
+        raw._arrivals.stream.where(_is('chunk')).listen((_) {
+          writeSab.answer(SabStatus.ready);
+        });
+        writeSab.answer(SabStatus.ready);
+        final saved = await raw.waitFor(_is('result', jobId: 2));
+        expect(_failure(_bytesOf(saved, 'data')), isEmpty);
+      }, timeout: t(10));
+
+      test('a cancel ends a parked read', () async {
+        final raw = await _RawWorker.take(host);
+        addTearDown(raw.close);
+        final sab = _Shared(SabLayout.readSabBytesFor(64 * 1024));
+        final parked = raw.waitFor(_is('readAt'));
+        raw.exec(
+          1,
+          1,
+          _open(minimalPdf.length),
+          sourceLengths: [minimalPdf.length],
+          readInto: sab,
+        );
+        await parked;
+        await sab.wakeWithNoAnswer();
+        sab.answer(SabStatus.cancelled);
+        final result = await raw.waitFor(_is('result', jobId: 1));
+        expect(
+          () => bin.decodeResponse(_bytesOf(result, 'data')),
+          throwsA(isA<PdfCancelled>()),
+        );
+      }, timeout: t(10));
+    }
 
     test('the worker never starts a second exec while one runs', () async {
       final raw = await _RawWorker.take(host);
@@ -1558,27 +1861,53 @@ void registerWebLaneProtocolTests({
         timeout: t(20),
       );
 
-      test('a reset that finds a file already gone still empties the '
-          'directory', () async {
-        // The directory lists a name that is removed before the reset
-        // reaches it, as a set-aside file's own removal can be.
-        final raw = await _RawWorker.take(host, prelude: _listsGhost);
+      for (final (label, prelude) in [
+        ('', _listsGhost),
+        (
+          ', where removing it throws a TypeError',
+          _removesAsSafari154 + _listsGhost,
+        ),
+      ]) {
+        test('a reset that finds a file already gone still empties the '
+            'directory$label', () async {
+          // The directory lists a name that is removed before the reset
+          // reaches it, as a set-aside file's own removal can be.
+          final raw = await _RawWorker.take(host, prelude: prelude);
+          addTearDown(raw.close);
+          raw.precopy(1, 1, 'pdf_executor_real', minimalPdf);
+          await raw.waitFor(_is('opfsWriteAck'));
+          raw.post('opfsDrop', {'lease': 1.toJS, 'jobId': 1.toJS});
+          raw.post('reset', {'lease': 1.toJS});
+          final end = await raw.waitFor(
+            (m) => _type(m) == 'resetDone' || _type(m) == 'error',
+          );
+          expect(_type(end), 'resetDone', reason: _str(end, 'message'));
+          expect(await _opfsFileCount(raw.directory), 0);
+        }, timeout: t(10));
+      }
+
+      test('a reset whose removal is refused fails with that error', () async {
+        final raw = await _RawWorker.take(host, prelude: _refusesRemoval);
         addTearDown(raw.close);
-        raw.precopy(1, 1, 'pdf_executor_real', minimalPdf);
+        raw.precopy(1, 1, 'pdf_executor_kept', minimalPdf);
         await raw.waitFor(_is('opfsWriteAck'));
-        raw.post('opfsDrop', {'lease': 1.toJS, 'jobId': 1.toJS});
         raw.post('reset', {'lease': 1.toJS});
         final end = await raw.waitFor(
           (m) => _type(m) == 'resetDone' || _type(m) == 'error',
         );
-        expect(_type(end), 'resetDone', reason: _str(end, 'message'));
-        expect(await _opfsFileCount(raw.directory), 0);
+        expect(_type(end), 'error');
+        expect(_str(end, 'message'), contains('held by another'));
       }, timeout: t(10));
 
       test('a create that does not answer is retried once on a fresh file, '
           'and the job succeeds', () async {
         final executor =
-            await withWorkerPrelude(_hangsCreate(every: false), host.boot)
+            await withWorkerPrelude(
+                  // The late answer comes after its file is gone, as on a slow
+                  // phone.
+                  _hangsCreate(every: false, answerAfterMs: 300),
+                  host.boot,
+                )
                 as WebExecutor;
         addTearDown(executor.terminate);
         executor.provoked = true;
@@ -1610,13 +1939,18 @@ void registerWebLaneProtocolTests({
         );
 
         executor.js.postMessage(_msg('release', {}));
-        await _until(
-          () async => await _opfsFileCount(executor.opfsDir!) == 0,
-          'the abandoned file stayed after its create answered',
-        );
         await lane.drain();
-        await lane.reset();
-        expect(executor.setAsideFiles, isEmpty);
+        // Its file leaves by name while the create is still unanswered, so the
+        // worker's own report is what says that the call has ended.
+        await _until(() async {
+          await lane.reset();
+          return executor.setAsideFiles.isEmpty;
+        }, 'the abandoned create was still reported after it answered');
+        expect(
+          await _opfsFileCount(executor.opfsDir!),
+          0,
+          reason: 'the abandoned file stayed',
+        );
       }, timeout: t(20));
 
       test('a create that never answers fails the job with an I/O error '
@@ -1656,10 +1990,11 @@ void registerWebLaneProtocolTests({
           ),
         );
         printOnFailure('the job failed after ${clock.elapsedMilliseconds} ms');
-        // Two waits of the bound, one per file, and the job's own work.
+        // Two waits of the bound, one per file, and the job's own work: Safari
+        // takes about 0.2 s or about 1 s of it, so the slack is 2 s.
         expect(
           clock.elapsed,
-          lessThan(kCreateHandleWait * 2 + const Duration(seconds: 1)),
+          lessThan(kCreateHandleWait * 2 + const Duration(seconds: 2)),
         );
         expect(watched.seen.where(_is('hung')), hasLength(2));
         expect(executor.retriedCreates, 1);
@@ -1795,56 +2130,68 @@ void registerWebLaneProtocolTests({
         expect(_ok((await second).bytes), isTrue);
       }, timeout: t(10));
 
-      test('a cancel poll that times out does not cancel the job', () async {
-        final raw = await _RawWorker.take(host, prelude: _timesOutOnePoll);
-        addTearDown(raw.close);
-        final url = web.URL.createObjectURL(web.Blob(<JSAny>[].toJS));
-        addTearDown(() => web.URL.revokeObjectURL(url));
-        const file = 'pdf_executor_poll';
-        raw.precopy(1, 1, file, fThousandPage);
-        await raw.waitFor(_is('opfsWriteAck'));
-        raw.exec(
-          1,
-          1,
-          _open(fThousandPage.length),
-          sourceLengths: [fThousandPage.length],
-          opfsFiles: [file],
-          keepSources: const [0],
-        );
-        final opened = await raw.waitFor(_is('result', jobId: 1));
-        final handle = peekResponseHandleId(_bytesOf(opened, 'data'))!;
+      for (final (label, returns) in [
+        ('', false),
+        (', where a timed-out send returns', true),
+      ]) {
+        test(
+          'a cancel poll that times out does not cancel the job$label',
+          () async {
+            final raw = await _RawWorker.take(
+              host,
+              prelude: _timesOutOnePoll(returns: returns),
+            );
+            addTearDown(raw.close);
+            final url = web.URL.createObjectURL(web.Blob(<JSAny>[].toJS));
+            addTearDown(() => web.URL.revokeObjectURL(url));
+            const file = 'pdf_executor_poll';
+            raw.precopy(1, 1, file, fThousandPage);
+            await raw.waitFor(_is('opfsWriteAck'));
+            raw.exec(
+              1,
+              1,
+              _open(fThousandPage.length),
+              sourceLengths: [fThousandPage.length],
+              opfsFiles: [file],
+              keepSources: const [0],
+            );
+            final opened = await raw.waitFor(_is('result', jobId: 1));
+            final handle = peekResponseHandleId(_bytesOf(opened, 'data'))!;
 
-        raw.post('xhrArm', {});
-        raw.exec(
-          1,
-          2,
-          bin.encodeRequest('extract', {
-            'handleId': handle,
-            'format': 'plainText',
-            'hasSink': true,
-          }),
-          holdGroupId: 1,
-          sinkCount: 1,
-          cancelUrl: url,
+            raw.post('xhrArm', {});
+            raw.exec(
+              1,
+              2,
+              bin.encodeRequest('extract', {
+                'handleId': handle,
+                'format': 'plainText',
+                'hasSink': true,
+              }),
+              holdGroupId: 1,
+              sinkCount: 1,
+              cancelUrl: url,
+            );
+            final done = await raw.waitFor(_is('result', jobId: 2));
+            expect(
+              raw.saw(_is('xhrTimeout')),
+              isTrue,
+              reason: 'no cancel poll ran: the job was too short to reach one',
+            );
+            final poll = raw.history.firstWhere(_is('xhrSend'));
+            expect(
+              _num(poll, 'timeout'),
+              greaterThan(0),
+              reason: 'the poll is a synchronous XHR without a timeout',
+            );
+            expect(
+              _ok(_bytesOf(done, 'data')),
+              isTrue,
+              reason: 'the poll that timed out cancelled the job',
+            );
+          },
+          timeout: t(15),
         );
-        final done = await raw.waitFor(_is('result', jobId: 2));
-        expect(
-          raw.saw(_is('xhrTimeout')),
-          isTrue,
-          reason: 'no cancel poll ran: the job was too short to reach one',
-        );
-        final poll = raw.history.firstWhere(_is('xhrSend'));
-        expect(
-          _num(poll, 'timeout'),
-          greaterThan(0),
-          reason: 'the poll is a synchronous XHR without a timeout',
-        );
-        expect(
-          _ok(_bytesOf(done, 'data')),
-          isTrue,
-          reason: 'the poll that timed out cancelled the job',
-        );
-      }, timeout: t(15));
+      }
     }
   });
 }

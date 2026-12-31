@@ -6,11 +6,11 @@
 // round-trip the log:
 //
 //   hide             paths (as requested, e.g.
-//                    `web_assets/pdf_oxide_asyncify_bg.0.wasm`) the server
+//                    `web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm`) the server
 //                    answers with 404;
 //   spa              true: a single-page-app host, which answers every path
 //                    that is hidden or has no file with 200 and an HTML page;
-//   manifestWithout  module names the served pdf_oxide_manifest.json leaves
+//   manifestWithout  module names the served pdf_manipulator_engine_manifest.json leaves
 //                    out, as the manifest of an app that did not ship them;
 //   corrupt          paths whose served body has one byte changed;
 //   truncate         paths whose served body lacks its last bytes;
@@ -20,11 +20,16 @@
 //   drop             paths whose connection closes with no answer, as a
 //                    network that is gone;
 //   stall            paths that are never answered;
+//   slow             paths answered only after three seconds;
 //   maxAge           seconds a browser may keep a file it was served, as a
 //                    host with a long cache says;
+//   noResourcePolicy true: no response carries Cross-Origin-Resource-Policy,
+//                    as a host that sends CORS alone;
 //   eventDelayMs     every message to the test side waits this long, in
 //                    order: a slow channel, which the harness's own proof
 //                    uses.
+//   swap             a map from a path to the path whose file is served in its
+//                    place: a valid file that is the wrong one;
 //
 // Messages from the test side:
 //
@@ -41,7 +46,7 @@
 // order the server saw them.
 //
 //   final channel = spawnHybridUri('/test/harness/audited_asset_server.dart',
-//       message: {'hide': ['web_assets/pdf_oxide_asyncify_bg.0.wasm']},
+//       message: {'hide': ['web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm']},
 //       stayAlive: true);
 //   final events = StreamQueue(channel.stream);
 //   final port = (await events.next as double).toInt();
@@ -58,8 +63,7 @@ import 'package:shelf/shelf_io.dart' as io;
 import 'package:shelf_static/shelf_static.dart';
 import 'package:stream_channel/stream_channel.dart';
 
-const _headers = {'Access-Control-Allow-Origin': '*'};
-const _manifest = 'web_assets/pdf_oxide_manifest.json';
+const _manifest = 'web_assets/pdf_manipulator_engine_manifest.json';
 const _record = 'web_assets/pdf_manipulator_setup.json';
 final _scope = RegExp(r'^t\d+$');
 
@@ -70,8 +74,13 @@ class _Faults {
       corrupt = _paths(options, 'corrupt'),
       truncate = _paths(options, 'truncate'),
       without = _paths(options, 'manifestWithout'),
+      swap = {
+        for (final e in ((options['swap'] as Map?) ?? const {}).entries)
+          '${e.key}': '${e.value}',
+      },
       dropped = _paths(options, 'drop'),
       stalled = _paths(options, 'stall'),
+      slowed = _paths(options, 'slow'),
       record = options['record'] as String?,
       revised = options['manifestRevised'] == true,
       spa = options['spa'] == true;
@@ -80,8 +89,10 @@ class _Faults {
   final Set<String> corrupt;
   final Set<String> truncate;
   final Set<String> without;
+  final Map<String, String> swap;
   final Set<String> dropped;
   final Set<String> stalled;
+  final Set<String> slowed;
   final String? record;
   final bool revised;
   final bool spa;
@@ -111,6 +122,13 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
         .then((_) => channel.sink.add(message));
   }
 
+  // A host of these files sends both: an isolated page's browser may ask for
+  // the second (Firefox before 120 does, of every module a worker imports).
+  final headers = {
+    'Access-Control-Allow-Origin': '*',
+    if (options['noResourcePolicy'] != true)
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+  };
   final maxAge = options['maxAge'];
   final cache = <String, String>{
     if (maxAge != null) 'cache-control': 'public, max-age=$maxAge',
@@ -119,7 +137,7 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
   final files = createStaticHandler('.');
   Response page() => Response.ok(
     '<!doctype html><title>app</title>',
-    headers: {..._headers, 'content-type': 'text/html'},
+    headers: {...headers, 'content-type': 'text/html'},
   );
   io.serveRequests(server, (Request incoming) async {
     var request = incoming;
@@ -128,23 +146,26 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
       request = request.change(path: first);
     }
     if (request.method == 'OPTIONS') {
-      return Response.ok(null, headers: _headers);
+      return Response.ok(null, headers: headers);
     }
     final path = request.url.path;
     send('${request.method} $path');
     final now = faults;
     if (now.stalled.contains(path)) return Completer<Response>().future;
+    if (now.slowed.contains(path)) {
+      await Future<void>.delayed(const Duration(seconds: 3));
+    }
     if (now.dropped.contains(path)) {
       request.hijack((connection) => connection.sink.close());
     }
     if (path == _record && now.record != null) {
       return Response.ok(
         now.record,
-        headers: {..._headers, 'content-type': 'application/json'},
+        headers: {...headers, 'content-type': 'application/json'},
       );
     }
     if (now.hidden.contains(path)) {
-      return now.spa ? page() : Response.notFound('hidden', headers: _headers);
+      return now.spa ? page() : Response.notFound('hidden', headers: headers);
     }
     // A manifest the server rewrites is answered from its own bytes, so the
     // date of the file on disk cannot answer "not modified" for it.
@@ -158,12 +179,18 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
       }
       return Response.ok(
         jsonEncode(json),
-        headers: {..._headers, 'content-type': 'application/json'},
+        headers: {...headers, 'content-type': 'application/json'},
       );
     }
+    final served = now.swap[path];
     final response = (await files(
-      request,
-    )).change(headers: {..._headers, ...cache});
+      served == null
+          ? request
+          : Request(
+              request.method,
+              request.requestedUri.replace(path: '/$served'),
+            ),
+    )).change(headers: {...headers, ...cache});
     if (response.statusCode == 404 && now.spa) return page();
     if (response.statusCode != 200 || request.method != 'GET') return response;
     if (now.corrupt.contains(path) || now.truncate.contains(path)) {
@@ -178,7 +205,7 @@ Future<void> hybridMain(StreamChannel<Object?> channel, Object? message) async {
       }
       return Response.ok(
         bytes,
-        headers: {..._headers, 'content-type': 'application/wasm'},
+        headers: {...headers, 'content-type': 'application/wasm'},
       );
     }
     return response;

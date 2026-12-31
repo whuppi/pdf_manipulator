@@ -20,7 +20,7 @@
 //     tool/.shake_sizes.json, which `make shake-audit` (the single
 //     builder/measurer) writes. Missing/stale file → run the audit first.
 //   * the default and Asyncify wasm engines, raw and gzipped, of the whole
-//     module their parts join to (web_assets/pdf_oxide_manifest.json — the
+//     module their parts join to (web_assets/pdf_manipulator_engine_manifest.json — the
 //     contributor-built artifact; CI rebuilds it at release).
 //
 // Exit 1 on any mismatch (always) or any SKIP (--strict). Run after an
@@ -34,7 +34,7 @@ import 'package:pdf_manipulator/src/hook/wasm_parts.dart';
 const _readmePath = 'README.md';
 const _sizesPath = 'tool/.shake_sizes.json';
 const _wasmDir = 'web_assets';
-const _wasmPath = '$_wasmDir/pdf_oxide_manifest.json';
+const _wasmPath = '$_wasmDir/pdf_manipulator_engine_manifest.json';
 
 void main(List<String> args) {
   final strict = args.contains('--strict');
@@ -67,7 +67,7 @@ void main(List<String> args) {
     } else {
       skips.add(
         'Asyncify wasm sizes ($_wasmPath has no $asyncifyWasmModule — '
-        'make web_assets/pdf_oxide_asyncify_bg.0.wasm)',
+        'make web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm)',
       );
     }
   } else {

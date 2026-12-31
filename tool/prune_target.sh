@@ -35,7 +35,7 @@ set -euo pipefail
 
 if [ -n "${CI:-}" ]; then
   echo "prune-target: skipped in CI"
-  exit 0
+  exit 0  # passes: a CI runner is thrown away with its target folders
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -97,7 +97,7 @@ total_before=0
 total_after=0
 for rel in "${TARGETS[@]}"; do
   dir="${PKG_ROOT:?}/${rel:?}"
-  [ -d "$dir" ] || continue
+  [ -d "$dir" ] || continue  # passes: a target that was never built holds nothing
   before=$(size_mib "$dir")
   find "${dir:?}" -type d -name incremental -prune -exec rm -rf {} +
   while IFS= read -r fingerprints; do

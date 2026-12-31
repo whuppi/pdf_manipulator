@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Whole-buffer lint (d-122, d-132): an engine site that reads a whole stream,
+# Whole-buffer lint: an engine site that reads a whole stream,
 # file or page into memory fails the build unless it is a table by nature or the
 # build can prove no lane reaches it.
 #
@@ -53,7 +53,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-[ -d vendor/pdf_oxide/src ] || exit 0
+[ -d vendor/pdf_oxide/src ] || { echo "vendor/pdf_oxide is missing: git submodule update --init" >&2; exit 1; }
 
 git -C vendor/pdf_oxide ls-files --cached --others --exclude-standard -z -- 'src/*.rs' \
   | python3 -I -c '

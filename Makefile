@@ -1,11 +1,11 @@
-.PHONY: support support-write check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses bench bench-gate \
+.PHONY: web-module-inputs support support-write support-lock keep-rows check analyze check-keep-sets check-bindings analyze-floor test-floor floors platforms lint-shell format fixtures test-guards notices check-notices check-licenses check-advisories bench bench-gate \
        build build-native build-wasm build-wasm-asyncify \
-       compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm compile-natives \
-       test test-pkg-native test-unit test-audit test-rust test-rust-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball \
+       compile-macos compile-ios compile-android compile-linux check-linux-glibc check-linux-unwind compile-windows compile-wasm compile-natives accept \
+       test test-pkg-native test-unit test-audit test-rust test-rust-run test-keep-set test-keep-set-run test-memory test-fuel fuel-totals fuel-totals-from-ci fuel-anchor prune-target shake-audit verify-readme-sizes sizes-gate sizes-verify verify-tarball archive archive-write \
        example-web-setup test-ops test-ops-native test-ops-web test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify \
        test-example test-example-matrix test-example-macos test-example-trimmed test-example-linux test-example-windows \
        test-example-android test-example-ios test-example-device \
-       test-example-web test-example-web-jspi test-example-web-atomics test-example-web-opfs test-example-web-asyncify \
+       test-example-web test-example-web-jspi test-example-web-atomics test-example-web-opfs test-example-web-asyncify test-example-web-wasm \
        verify verify-android verify-ios verify-macos \
        verify-linux verify-windows verify-web \
        clean hooks
@@ -48,8 +48,19 @@ SUPPORT_DART = bash $(CURDIR)/tool/support_dart.sh $(DART)
 support:
 	@DART="$(SUPPORT_DART)" bash tool/ci_tool.sh tool/support_matrix/support.sh check
 
-support-write:
+support-write: keep-rows
 	@DART="$(SUPPORT_DART)" bash tool/ci_tool.sh tool/support_matrix/support.sh write
+
+# make keep-rows     Writes tool/keep_rows.tsv, the keep-sets the engine tests
+#                     run on (tool/keep_sets.dart), one CI row each.
+keep-rows:
+	@rows=$$($(DART) tool/keep_sets.dart rows) && printf '%s\n' "$$rows" > tool/keep_rows.tsv
+
+# make support-lock   Reads the pinned maker tables and the seam folders and
+#                     writes tool/support.lock.json; needs the network. After
+#                     it, `make support-write`.
+support-lock:
+	@DART="$(SUPPORT_DART)" bash tool/ci_tool.sh tool/support_matrix/lock.sh
 
 # ═══════════════════════════════════════════════════════════════════
 # § 2 — Analyze
@@ -170,7 +181,8 @@ format:
 #                      - fork tests: host/ unit tests for pure functions only;
 #                        none in patched upstream files or tests/; an engine
 #                        proof times on the thread's CPU clock, never the wall
-#                        clock, tool/check_fork_tests.sh
+#                        clock; a fork with no base tag to compare with
+#                        fails, tool/check_fork_tests.sh
 #                      - fork patch markers pair: no end without an open, no open
 #                        left open or nested, no typo'd marker line in upstream
 #                        code, tool/check_patch_markers.sh
@@ -186,6 +198,11 @@ format:
 #                      - no engine call reads a whole stream, file or page into
 #                        one buffer unless it is a table by nature or no lane
 #                        reaches it, tool/check_whole_buffers.sh
+#                      - no image codec the API never accepts (TIFF) in a
+#                        shipped engine's dependency graph,
+#                        tool/check_codec_deps.sh
+#                      - no internal task or decision id in a comment, doc or test
+#                        name that ships, tool/check_internal_ids.sh
 #                      - no dart:io in tests (fixtures are imported Dart
 #                        source, so VM and browser consume identical
 #                        bytes; exempt: the hybrid asset server, native
@@ -220,7 +237,7 @@ fixtures:
 # isNot(contains ...)), not per-file opt-outs, so they stay positional;
 # bytegrep-exempt is the per-line opt-out, and pdf_builder_battery is excluded
 # whole rather than marked 15 times.
-test-guards: check-notices check-licenses
+test-guards: check-notices check-licenses check-advisories
 	@$(DART) test $(TIMEOUT) test/guards -p vm --concurrency=1
 	@bash tool/ci_tool.sh tool/check_changelog_shape.sh
 	@bash tool/ci_tool.sh tool/ci/check_tracked.sh
@@ -231,11 +248,17 @@ test-guards: check-notices check-licenses
 	@./tool/check_fork_notices.sh
 	@./tool/check_cancel_polls.sh
 	@./tool/check_whole_buffers.sh
+	@./tool/check_codec_deps.sh
+	@./tool/check_internal_ids.sh
+	@DART="$(DART)" ./tool/check_test_teardown.sh
+	@./tool/check_device_fonts.sh
+	@bash tool/ci/check_fork_tests_test.sh
 	@bash tool/ci/inputs_changed_test.sh
 	@bash tool/ci/floor_tree_test.sh
 	@bash tool/ci/release_assets_test.sh
 	@bash tool/ci/sizes_inputs_test.sh
 	@bash tool/ci/merge_sizes_test.sh
+	@bash tool/ci/notices_fetch_test.sh
 	@bash tool/ci/keep_alive_test.sh
 	@bad=$$(for f in $$(grep -rln "dart:io" test/ --include="*.dart"); do \
 	  grep -q "io-exempt:" "$$f" || echo "$$f"; \
@@ -287,6 +310,9 @@ check-notices:
 check-licenses:
 	@python3 -I tool/notices/generate.py deny
 
+check-advisories:
+	@python3 -I tool/notices/generate.py advisories
+
 # ═══════════════════════════════════════════════════════════════════
 # § 3 — Build (dev iteration)
 # ═══════════════════════════════════════════════════════════════════
@@ -315,47 +341,89 @@ build-wasm:
 	$(DART) tool/compile.dart wasm
 
 # make build-wasm-asyncify   The Asyncify twin of the wasm (web_assets/
-#                            pdf_oxide_asyncify_bg.<n>.wasm and its entry in
-#                            pdf_oxide_manifest.json), from the normal one.
+#                            pdf_manipulator_engine_asyncify_bg.<n>.wasm and its entry in
+#                            pdf_manipulator_engine_manifest.json), from the normal one.
 build-wasm-asyncify:
 	$(DART) tool/compile.dart wasm-asyncify
 
 # The wasm the web tests load: the normal module's first part stands for its
 # parts and the manifest, which one cut writes together. A file target, so it
 # rebuilds exactly when an engine input is newer: every Rust source and
-# manifest under vendor/ (the build output dirs excluded), the wasm feature
-# list in build.json, and the Dart that drives the compile and the cut. `make build-wasm` forces a rebuild; the web
-# test targets depend on this file, never on the phony target.
-WASM_OUT := web_assets/pdf_oxide_bg.0.wasm
-WASM_INPUTS := $(shell find vendor \( -name target -o -name .git \) -prune -o \
+# manifest of the engine crate and under vendor/ (the build output dirs
+# excluded), the wasm feature list in build.json, and the Dart that drives the
+# compile and the cut. `make build-wasm` forces a rebuild; the web test targets
+# depend on this file, never on the phony target. CI keys its cache of the
+# modules on these inputs (test/guards/web_module_key_test.dart).
+WASM_OUT := web_assets/pdf_manipulator_engine_bg.0.wasm
+WASM_INPUTS := $(shell find engine vendor \( -name target -o -name .git \) -prune -o \
 		-type f \( -name '*.rs' -o -name Cargo.toml -o -name Cargo.lock \) -print) \
 	build.json tool/compile.dart \
-	lib/src/hook/engine_compiler.dart lib/src/hook/build_constants.dart \
-	lib/src/hook/wasm_parts.dart
+	$(wildcard lib/src/hook/*.dart lib/src/keep/*.dart)
+ASYNCIFY_INPUTS := lib/src/hook/asyncify_list.dart vendor/pdf_oxide/bindgen_runner/src/main.rs
 
-$(WASM_OUT): $(WASM_INPUTS)
+# A CI row's cache may have restored the modules. A restored file keeps the
+# time it was saved at, so it looks older than the checkout: it is taken as
+# built on an exact key hit alone, and with every part there and whole.
+ifeq ($(CI) $(ARTIFACT_CACHE_CACHE_HIT),true true)
+ifneq ($(filter whole,$(shell $(DART) tool/compile.dart web-whole)),)
+WASM_INPUTS :=
+ASYNCIFY_INPUTS :=
+endif
+endif
+
+# The bundled faces a web engine fetches beside its worker, copies of the files
+# the native engine compiles in. An order-only prerequisite of the wasm: the
+# web test targets get them, and they never make the wasm rebuild.
+WEB_FACES := $(patsubst vendor/pdf_oxide/src/compliance/fonts/%,web_assets/fonts/%,$(wildcard vendor/pdf_oxide/src/compliance/fonts/*.face))
+
+web_assets/fonts/%.face: vendor/pdf_oxide/src/compliance/fonts/%.face
+	@mkdir -p web_assets/fonts
+	@cp $< $@
+
+web-module-inputs:
+	@printf '%s\n' $(WASM_INPUTS) $(ASYNCIFY_INPUTS)
+
+$(WASM_OUT): $(WASM_INPUTS) | $(WEB_FACES)
 	$(DART) tool/compile.dart wasm
 
 # The Asyncify wasm is a function of the normal one and of the instrumentation
 # code, so it rebuilds when either is newer.
-ASYNCIFY_OUT := web_assets/pdf_oxide_asyncify_bg.0.wasm
+ASYNCIFY_OUT := web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm
 
 # Every read of the Asyncify mode unwinds and rewinds the engine's stack, so
 # its tests need more of the local one-second budget than the other modes;
 # CI's 30x already absorbs it.
 ASYNCIFY_TIMEOUT := $(if $(CI),--timeout=30x,--timeout=5x)
 
-$(ASYNCIFY_OUT): $(WASM_OUT) lib/src/hook/asyncify_list.dart vendor/pdf_oxide/bindgen_runner/src/main.rs
+$(ASYNCIFY_OUT): $(WASM_OUT) $(ASYNCIFY_INPUTS)
 	$(DART) tool/compile.dart wasm-asyncify
 
 # ═══════════════════════════════════════════════════════════════════
 # § 4 — Compile (release pipeline — one target per CI job)
 # ═══════════════════════════════════════════════════════════════════
 #
+# make accept ROW=<row>  A user's build of one row from the pub archive of this
+#                        tree, with no Rust: every release file it asks for must
+#                        be downloaded. Rows: android, ios, ios-sim, macos,
+#                        linux, windows, dart, web. ARCHIVE=<tar.gz> takes an
+#                        archive already made, WORK=<dir> (empty or new) keeps the
+#                        build, RECEIPTS=<dir> takes the receipts,
+#                        RELEASE_DIR=<dir> serves <dir> as the release.
+#                        The header of tool/accept.dart has the rest.
+#
 # make compile-macos     macOS arm64 + x64.
 # make compile-ios       iOS device + simulators.
-# make compile-android   Android arm64, arm, x64, x86.
-# make compile-linux     Linux x64 + arm64 (cross-compile).
+# make compile-android   Android arm64, arm, x64.
+# make compile-linux     Linux x64 + arm64, linked by zig against the glibc floor
+#                        of tool/versions.env; needs `bash tool/zig/install.sh`
+#                        (CI installs it itself).
+# make check-linux-glibc RELEASE=<dir>
+#                        Fails when a linux-*.so of <dir> needs a newer glibc than
+#                        README.md states. The release runs it before it uploads.
+# make check-linux-unwind
+#                        On a Linux host: an engine built the release's way
+#                        survives a panic, the proof of zig's unwinder. Run it
+#                        when zig, cargo-zigbuild or the Rust pin changes.
 # make compile-windows   Windows x64 + arm64.
 # make compile-wasm      WASM + JS glue.
 # make compile-natives   All native targets the host can build.
@@ -365,8 +433,23 @@ ifdef CI
 compile-macos compile-ios compile-android compile-linux compile-windows compile-wasm: export COMPILE_OUTPUT_DIR ?= out
 endif
 
+# --packages runs the script without the package's build hook, which would
+# compile the engine in a source checkout.
+ACCEPT = $(DART) --packages=.dart_tool/package_config.json tool/accept.dart
+
+accept:
+	@test -n "$(ROW)" || { echo "usage: make accept ROW=<row>"; exit 64; }
+	$(DART) pub get --no-example
+	$(ACCEPT) run $(ROW) \
+	  $(if $(ARCHIVE),--archive=$(ARCHIVE)) $(if $(WORK),--work=$(WORK)) \
+	  $(if $(RECEIPTS),--receipts=$(RECEIPTS)) \
+	  $(if $(RELEASE_DIR),--release-dir=$(RELEASE_DIR))
+
+# ARCH=arm64 or ARCH=x64 compiles one architecture, for the rows of a pull
+# request: a cold compile of both does not fit one row on a slow hosted Mac.
+# Without it both are compiled, as the release does.
 compile-macos:
-	$(DART) tool/compile.dart macos
+	$(DART) tool/compile.dart macos $(ARCH)
 
 compile-ios:
 	$(DART) tool/compile.dart ios
@@ -376,6 +459,12 @@ compile-android:
 
 compile-linux:
 	$(DART) tool/compile.dart linux
+
+check-linux-glibc:
+	bash tool/ci/release_check_glibc.sh $(or $(RELEASE),release)
+
+check-linux-unwind:
+	DART="$(DART)" bash tool/linux_unwind/check.sh
 
 compile-windows:
 	$(DART) tool/compile.dart windows
@@ -549,33 +638,89 @@ TEST_NO_HOOK = $(DART) --packages=.dart_tool/package_config.json package:test/sr
 # launches left behind on any OS (tool/clean_browser_leftovers.dart: never
 # while a Chrome runs). The command is an argument, so it holds no comma.
 define run_browser_tests
-	@$(1); rc=$$?; \
+	@$(FOLLOW_PHONE_LOG) $(1); rc=$$?; $(END_PHONE_LOG) \
 	$(DART) tool/clean_browser_leftovers.dart; exit $$rc
 endef
 
-test-ops-web: fixtures test-ops-opfs test-ops-jspi test-ops-atomics test-ops-asyncify
+# BROWSER picks the browser the web targets run in: chrome (the default),
+# firefox, safari on a Mac, or iphone-safari with an iOS simulator booted.
+# VERSION=floor is the oldest release the support table claims for BROWSER.
+# FIREFOX_EXECUTABLE names a Firefox that is not installed in the usual place.
+BROWSER ?= chrome
+VERSION ?= newest
+# The modes each browser runs, per release: at its floor a browser lacks JSPI,
+# and Chrome also the file handles OPFS mode needs. A listed mode that cannot
+# start fails.
+WEB_MODES_newest := opfs jspi atomics asyncify
+WEB_MODES_floor_chrome := atomics asyncify
+WEB_MODES_floor_firefox := opfs atomics asyncify
+# Asyncify is not run on iPhone Safari 15.5: it fails there, its engine calls
+# ending in a stack overflow a few seconds into the suite.
+WEB_MODES_floor_iphone-safari := opfs atomics
+# iOS 26: what a page gets there by default. Asyncify swapped the small runner
+# to a standstill on its page, and the newest and the floor iPhone rows run it.
+WEB_MODES_previous_iphone-safari := opfs atomics
+WEB_MODES ?= $(if $(filter newest,$(VERSION)),$(or $(WEB_MODES_newest_$(BROWSER)),$(WEB_MODES_newest)),$(WEB_MODES_$(VERSION)_$(BROWSER)))
+# The `-coi` platforms of Firefox, Safari and the iPhone run tool/coi_*.sh (on
+# PATH, with whuppi/ci's phone_browser.sh), and FIREFOX_EXECUTABLE would override
+# that program: it names the Firefox the wrapper starts instead.
+BROWSER_TOOLS = $(CURDIR)/tool$(if $(filter iphone-safari,$(BROWSER)),:$$(bash tool/ci_tool.sh --root)/tool)
+# What the phone's browser program says of each try to open the page, and of the
+# page's connection, shows as it happens: tool/phone_open.sh writes it to
+# PHONE_LOG, which is followed while the tests run.
+PHONE_LOG = $(CURDIR)/$(TEST_RESULTS_DIR)/phone-open.log
+ifeq ($(BROWSER),iphone-safari)
+PHONE_ENV = PHONE_LOG="$(PHONE_LOG)"
+FOLLOW_PHONE_LOG = : >"$(PHONE_LOG)"; tail -n 0 -f "$(PHONE_LOG)" & follow=$$!;
+END_PHONE_LOG = kill $$follow;
+endif
+BROWSER_ENV = env PATH="$(BROWSER_TOOLS):$$PATH" $(PHONE_ENV)
+COI_ENV = env -u FIREFOX_EXECUTABLE PATH="$(BROWSER_TOOLS):$$PATH" $(PHONE_ENV) \
+	$(if $(filter firefox,$(BROWSER)),COI_BROWSER="$$FIREFOX_EXECUTABLE")
+
+# Each browser run ends within WEB_LIMIT seconds, or fails: the tests' own
+# timeouts are timers of the page, which a suspended page never runs.
+# TEST_ARGS passes more arguments to the runner, such as a name filter.
+WEB_LIMIT ?= 1800
+TEST_ARGS ?=
+
+test-ops-web: fixtures
+ifneq ($(filter opfs,$(WEB_MODES)),)
+test-ops-web: test-ops-opfs
+endif
+ifneq ($(filter jspi,$(WEB_MODES)),)
+test-ops-web: test-ops-jspi
+endif
+ifneq ($(filter atomics,$(WEB_MODES)),)
+test-ops-web: test-ops-atomics
+endif
+ifneq ($(filter asyncify,$(WEB_MODES)),)
+test-ops-web: test-ops-asyncify
+endif
 
 test-ops-opfs: $(WASM_OUT)
 	@echo "=== Ops: Web OPFS ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_opfs_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-opfs.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_opfs_runner_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-opfs.json)
 
 test-ops-jspi: $(WASM_OUT)
 	@echo "=== Ops: Web JSPI ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_jspi_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-jspi.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_jspi_runner_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-jspi.json)
 
 test-ops-atomics: $(WASM_OUT)
 	@echo "=== Ops: Web Atomics ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_atomics_runner_test.dart -p chrome-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-atomics.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(COI_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_atomics_runner_test.dart -p $(BROWSER)-coi --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-atomics.json)
 
 test-ops-asyncify: $(ASYNCIFY_OUT)
 	@echo "=== Ops: Web Asyncify ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
-	$(call run_browser_tests,$(TEST_NO_HOOK) $(ASYNCIFY_TIMEOUT) test/ops/runners/web_asyncify_runner_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-asyncify.json)
-	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p chrome --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode.json)
-	$(call run_browser_tests,$(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p chrome-coi --concurrency=1 --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode-coi.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(ASYNCIFY_TIMEOUT) test/ops/runners/web_asyncify_runner_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-asyncify.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_content_policy_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-content-policy.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(BROWSER_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_insecure_page_test.dart -p $(BROWSER) --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-insecure-page.json)
+	$(call run_browser_tests,bash tool/bounded_run.sh $(WEB_LIMIT) $(COI_ENV) $(TEST_NO_HOOK) $(TIMEOUT) test/ops/runners/web_auto_mode_test.dart -p $(BROWSER)-coi --concurrency=1 $(TEST_ARGS) --file-reporter json:$(TEST_RESULTS_DIR)/ops-auto-mode-coi.json)
 
 # Keep guarantee verifier: core-only build must drop the heavy modules
 # (symbols absent, size under ceiling) and excluded ops must answer the
@@ -616,6 +761,15 @@ sizes-verify:
 # pub's filtering honors vendored .gitignore files even for tracked paths.
 verify-tarball:
 	@$(DART) run tool/verify_tarball.dart
+
+# make archive        The archive pub would upload, held to tool/archive.tsv; with
+#                     ARCHIVE_OUT=<file> the release keeps and uploads that file.
+# make archive-write  Writes the size row of that table from a fresh archive.
+archive:
+	@DART="$(DART)" bash tool/ci_tool.sh tool/check_archive.sh
+
+archive-write:
+	@DART="$(DART)" bash tool/ci_tool.sh tool/check_archive.sh --write-size
 
 # Compression benchmark against pdf_document; downloads its corpus on first
 # run. Not part of `make check`. Narrow it with BENCH_ARGS="--only id,id".
@@ -684,6 +838,23 @@ test-rust:
 	@$(MAKE) --no-print-directory test-rust-run; rc=$$?; \
 	$(MAKE) --no-print-directory prune-target; exit $$rc
 
+# make test-keep-set KEEP=<id>  The engine's tests on one trimmed build: the
+#                 keep-sets of tool/keep_rows.tsv, `core` by default. Ends with
+#                 prune-target, pass or fail.
+KEEP ?= core
+test-keep-set:
+	@$(MAKE) --no-print-directory test-keep-set-run; rc=$$?; \
+	$(MAKE) --no-print-directory prune-target; exit $$rc
+
+test-keep-set-run: export CARGO_INCREMENTAL := 0
+test-keep-set-run: export CARGO_PROFILE_DEV_DEBUG := 0
+test-keep-set-run: export CARGO_PROFILE_TEST_DEBUG := 0
+test-keep-set-run: export CARGO_PROFILE_DEV_OPT_LEVEL := 1
+test-keep-set-run: export CARGO_PROFILE_TEST_OPT_LEVEL := 1
+test-keep-set-run:
+	$(ensure_nextest)
+	@DART="$(DART)" CARGO="$(CARGO)" NEXTEST_ARGS="$(NEXTEST_PROFILE)" bash tool/test_keep_set.sh "$(KEEP)"
+
 test-rust-run:
 	$(ensure_nextest)
 	@echo "=== Rust: pdf_oxide ==="
@@ -716,11 +887,12 @@ test-rust-run:
 # make test-example-android      Android (needs booted emulator).
 # make test-example-ios          iOS (needs booted simulator).
 # make test-example-device       Custom device (DEVICE=emulator-5554).
-# make test-example-web          Chrome: all 4 web modes.
+# make test-example-web          Chrome: all 4 web modes, and dart2wasm.
 # make test-example-web-jspi     Chrome: JSPI mode.
 # make test-example-web-atomics  Chrome: Atomics mode.
 # make test-example-web-opfs     Chrome: OPFS mode.
 # make test-example-web-asyncify Chrome: Asyncify mode.
+# make test-example-web-wasm     Chrome: the app compiled by dart2wasm.
 
 # GTK check — CI auto-installs, dev gets error with instructions.
 define ensure_gtk
@@ -787,13 +959,19 @@ test-example-windows:
 # The app's own output (Dart errors, native crashes) is on the device, not in
 # `flutter test`'s report, so logcat for the run goes to logcat-android.txt
 # beside it: a failure the report names without text has its text there.
+# Impeller is off on an Intel Mac alone. Its emulator has no graphics card, and
+# with Impeller a plain Flutter app draws one frame or none there and the whole
+# phone stalls; with it off the app draws. A stopgap: Flutter has deprecated
+# the opt-out. It goes when that emulator draws with Impeller, and has to be
+# looked at before the Flutter that removes the flag. No test is left out.
 test-example-android:
 	@echo "=== Example: Android ==="
 	@mkdir -p $(TEST_RESULTS_DIR)
 	@adb=$$(command -v adb || echo "$${ANDROID_HOME:-$$ANDROID_SDK_ROOT}/platform-tools/adb"); \
 	"$$adb" logcat -c >/dev/null 2>&1 || true; \
 	"$$adb" logcat -v time flutter:V AndroidRuntime:E DEBUG:V '*:S' > $(TEST_RESULTS_DIR)/logcat-android.txt 2>&1 & logcat=$$!; \
-	cd example && $(FLUTTER) test $(VERBOSE) $(TIMEOUT) integration_test/pdf_smoke_test.dart --file-reporter json:../$(TEST_RESULTS_DIR)/int-android.json; \
+	renderer=; [ "$$(uname -sm)" != "Darwin x86_64" ] || renderer=--no-enable-impeller; \
+	cd example && $(FLUTTER) test $(VERBOSE) $(TIMEOUT) $$renderer integration_test/pdf_smoke_test.dart --file-reporter json:../$(TEST_RESULTS_DIR)/int-android.json; \
 	rc=$$?; kill $$logcat 2>/dev/null; exit $$rc
 
 # Runs on the booted simulator. CI boots the simulator via setup-ios.
@@ -816,7 +994,7 @@ test-example-device:
 # One definition per mode; the aggregate is their union, and the setup runs
 # once per make invocation however many modes it serves. The example's pubspec
 # sets asyncify: true, so its setup needs both modules.
-test-example-web: test-example-web-jspi test-example-web-atomics test-example-web-opfs test-example-web-asyncify
+test-example-web: test-example-web-jspi test-example-web-atomics test-example-web-opfs test-example-web-asyncify test-example-web-wasm
 
 example-web-setup: $(WASM_OUT) $(ASYNCIFY_OUT)
 	$(call setup_example_web)
@@ -832,6 +1010,13 @@ test-example-web-opfs: example-web-setup
 
 test-example-web-asyncify: example-web-setup
 	$(call run_example_web,Asyncify,asyncify)
+
+# The same smoke test with the package and the example compiled by dart2wasm,
+# whose interop differs from dart2js's, in every mode such an app can reach.
+# The tool serves the build itself: `flutter drive` isolates every dart2wasm
+# page.
+test-example-web-wasm: example-web-setup
+	$(DART) tool/web_wasm_smoke.dart $(FLUTTER)
 
 # ═══════════════════════════════════════════════════════════════════
 # § 7 — Verify (prove release builds work, output thrown away)
@@ -854,6 +1039,7 @@ verify-android:
 	@echo "=== Verify: Android ==="
 	cd example && $(FLUTTER) build apk --release $(VERBOSE)
 	@bash tool/check_alignment.sh example/build/app/outputs/flutter-apk/app-release.apk
+	@bash tool/check_exports.sh example/build/app/outputs/flutter-apk/app-release.apk
 
 verify-ios:
 	@echo "=== Verify: iOS ==="
@@ -872,10 +1058,16 @@ verify-windows:
 	@echo "=== Verify: Windows ==="
 	cd example && $(FLUTTER) build windows --release $(VERBOSE)
 
+# In CI this row also saves the web modules the other rows restore: it drops
+# whatever web_assets/ holds, so that `setup` compiles for itself, and takes
+# `setup`'s modules back there once they passed. A local run touches neither.
 verify-web:
+	$(if $(CI),rm -f web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json)
 	$(call setup_example_web)
 	@echo "=== Verify: Web ==="
 	@FLUTTER="$(FLUTTER)" bash tool/ci_tool.sh tool/verify_web_gate.sh
+	@bash tool/check_exports.sh example/web/pdf_manipulator/pdf_manipulator_engine_bg.*.wasm
+	$(if $(CI),$(DART) tool/compile.dart web-take example/web/pdf_manipulator)
 
 # ═══════════════════════════════════════════════════════════════════
 # § 8 — Clean

@@ -359,6 +359,24 @@ pub fn type3_glyph(n: usize) -> Shell {
     shell
 }
 
+/// One page that shows `lines` lines of 100 small Type 3 glyphs under a clip
+/// of the whole page: a render that copies the clip for each glyph pays for
+/// the page's mask that often.
+pub fn type3_clipped(lines: usize) -> Shell {
+    let mut shell = Shell::new();
+    let procedure = shell.pdf.add_stream("", b"0 0 100 100 re f\n");
+    shell.font = shell.pdf.add(format!(
+        "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 100 100] /FontMatrix [0.01 0 0 0.01 0 0] \
+         /CharProcs << /a {procedure} 0 R >> \
+         /Encoding << /Type /Encoding /Differences [97 /a] >> \
+         /FirstChar 97 /LastChar 97 /Widths [100] >>"
+    ));
+    let line = format!("({}) Tj 0 -7 Td\n", "a".repeat(100));
+    let content = format!("0 0 612 792 re W n BT /F1 6 Tf 10 780 Td\n{}ET\n", line.repeat(lines));
+    shell.page((612, 792), content.as_bytes(), "", "");
+    shell
+}
+
 /// A `w` x `w` raw RGB image whose samples depend on `seed`.
 pub fn rgb_image(w: u32, seed: u32) -> Vec<u8> {
     let mut lcg = Lcg(seed);
@@ -629,6 +647,36 @@ pub fn tagged(n: usize) -> Shell {
     );
     shell.catalog_extra =
         format!("/StructTreeRoot {tree_root} 0 R /MarkInfo << /Marked true >> /Lang (en-US)");
+    shell
+}
+
+/// `n` pages of dingbats in an unembedded Helvetica whose `/ToUnicode` names
+/// characters the standard face lacks, so every glyph comes from the fallback
+/// of the fonts the case installs.
+pub fn dingbats(n: usize) -> Shell {
+    let mut shell = Shell::new();
+    let cmap = shell.pdf.add_stream(
+        "",
+        b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Dingbats def \
+          1 begincodespacerange <00> <FF> endcodespacerange \
+          1 beginbfrange <41> <44> <2701> endbfrange \
+          endcmap CMapName currentdict /CMap defineresource pop end end",
+    );
+    shell.pdf.set(
+        shell.font,
+        format!(
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding \
+             /ToUnicode {cmap} 0 R >>"
+        ),
+    );
+    let mut content = String::from("BT /F1 10 Tf\n");
+    for line in 0..50 {
+        let _ = writeln!(content, "1 0 0 1 36 {} Tm ({}) Tj", 760 - line * 14, "ABCD".repeat(16));
+    }
+    content.push_str("ET\n");
+    for _ in 0..n {
+        shell.page((612, 792), content.as_bytes(), "", "");
+    }
     shell
 }
 
