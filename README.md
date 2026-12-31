@@ -1250,6 +1250,8 @@ Every platform Flutter runs on, one API. Native platforms run a Rust core; web r
 | Windows | x64, arm64 | Windows 10 | Native (Rust) |
 | Web | All modern browsers | See [browser support](#browser-support) | WASM |
 
+**What our tests run.** The test suite runs on every macOS, Linux and Windows row of this table, on both architectures. Android runs on an x64 emulator, and iOS on an arm64 simulator. The libraries for Android arm64 and arm, iOS devices and the x64 iOS simulator are built on every change, but our tests do not run them.
+
 **Linux.** The glibc floor differs by architecture, and each number has its owner. No musl (Alpine).
 
 - **x64:** glibc 2.28, what this package's engine library asks of the system, read from its symbols.

@@ -5,6 +5,7 @@
     {"id": "rows-base-unread-keep", "class": "base", "unread": "keep", "runners": {"ubuntu-24.04": 1}, "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
     {"id": "rows-base-unread-keep-packages-write-on-forks", "class": "base", "unread": "keep", "runners": {"macos-15": 3, "ubuntu-24.04": 5, "windows-2025-vs2026": 1}, "grant": ["packages: write"], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
     {"id": "rows-pairwise-packages-write-on-forks", "class": "pairwise", "unread": "drop", "runners": {"ubuntu-24.04": 5}, "grant": ["packages: write"], "stage": null, "waits_for": ["rows-base-packages-write-on-forks", "rows-base-unread-keep-packages-write-on-forks"], "same_repository": false, "one_at_a_time": false},
-    {"id": "rows-portability-packages-write-on-forks", "class": "portability", "unread": "drop", "runners": {"macos-15": 5, "macos-15-intel": 1, "windows-2025-vs2026": 6}, "grant": ["packages: write"], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false}
+    {"id": "rows-portability-packages-write-on-forks", "class": "portability", "unread": "drop", "runners": {"macos-15": 5, "macos-15-intel": 1, "ubuntu-24.04-arm": 1, "windows-11-arm": 1, "windows-2025-vs2026": 6}, "grant": ["packages: write"], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
+    {"id": "rows-sample-packages-write-on-forks", "class": "sample", "unread": "drop", "runners": {"macos-15-intel": 1}, "grant": ["packages: write"], "stage": null, "waits_for": ["rows-base-packages-write-on-forks", "rows-base-unread-keep-packages-write-on-forks"], "same_repository": false, "one_at_a_time": false}
   ]
 }

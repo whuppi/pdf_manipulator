@@ -165,7 +165,7 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `test-memory` | test | product |  |  | `test-memory` | pkg: Memory wall (ubuntu-x64) |  |
 | `test-audit` | outside | product |  |  | `test-audit` | pkg: Outside checks (ubuntu-x64) |  |
 | `test-fuel` | budget | product | `tool/fuelprobe/totals.tsv` | `fuel-totals` | `test-fuel` | pkg: Cancel fuel wall (ubuntu-x64) |  |
-| `test-pkg-native` | test | product |  |  | `test-pkg-native` | pkg: Native (ubuntu-x64); pkg: Native (macos-arm64) [portability]; pkg: Native (windows-x64) [portability] |  |
+| `test-pkg-native` | test | product |  |  | `test-pkg-native` | pkg: Native (ubuntu-x64); pkg: Native (macos-arm64) [portability]; pkg: Native (windows-x64) [portability]; pkg: Native (ubuntu-arm64) [portability]; pkg: Native (windows-arm64) [portability]; pkg: Native (macos-x64) [sample] |  |
 | `test-ops-web` | test | product |  |  | `test-ops-web` | pkg: Web (ubuntu-x64); pkg: Web (macos-arm64) [portability]; pkg: Web (windows-x64) [portability]; pkg: Web Firefox (ubuntu-x64); pkg: Web Safari (macos-arm64); pkg: Web iPhone Safari (macos-arm64); pkg: Web 92 (ubuntu-x64); pkg: Web Firefox, 114 (ubuntu-x64); pkg: Web iPhone Safari, 26.2 (macos-arm64); pkg: Web iPhone Safari, 15.5 (macos-arm64) |  |
 | `test-example-android` | test | product |  |  | `test-example-android` | int: Android (ubuntu-x64); int: Android (macos-x64) [portability]; int: Android (windows-x64) [portability] |  |
 | `test-example-ios` | test | product |  |  | `test-example-ios` | int: iOS (macos-arm64) |  |
@@ -552,15 +552,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 ## World: hosts
 
-9 combinations, 9 exist: tested 9.
-
-### `make test-pkg-native`: each place, normal and with one thing changed
-
-| host | normal |
-|---|---|
-| linux | 🟩 tested |
-| macos | 🟩 tested |
-| windows | 🟩 tested |
+6 combinations, 6 exist: tested 6.
 
 ### `make verify-android`: each place, normal and with one thing changed
 
@@ -582,9 +574,6 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 | Row | Run it locally |
 |---|---|
-| pkg: Native (ubuntu-x64) | `make test-pkg-native` with cache-backend: ghcr, rust-cache-key: native, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
-| pkg: Native (macos-arm64) [portability] | `make test-pkg-native` with cache-backend: ghcr, rust-cache-key: native, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
-| pkg: Native (windows-x64) [portability] | `make test-pkg-native` with cache-backend: ghcr, rust-cache-key: native, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
 | verify: Android (ubuntu-x64) | `make verify-android` with cache-backend: ghcr, rust-cache-key: android, rust-engine-key: verify-android, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
 | verify: Android (macos-arm64) [portability] | `make verify-android` with cache-backend: ghcr, rust-cache-key: android, rust-engine-key: verify-android, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
 | verify: Android (windows-x64) [portability] | `make verify-android` with cache-backend: ghcr, rust-cache-key: android, rust-engine-key: verify-android, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
@@ -593,19 +582,64 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | verify: Web (windows-x64) [portability] | `make verify-web` with cache-backend: ghcr, rust-cache-key: wasm, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
 
 <details>
-<summary>All 9 cells of hosts</summary>
+<summary>All 6 cells of hosts</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
-| `hosts/test-pkg-native/linux` | 🟩 tested | pkg: Native (ubuntu-x64) |
-| `hosts/test-pkg-native/macos` | 🟩 tested | pkg: Native (macos-arm64) [portability] |
-| `hosts/test-pkg-native/windows` | 🟩 tested | pkg: Native (windows-x64) [portability] |
 | `hosts/verify-android/linux` | 🟩 tested | verify: Android (ubuntu-x64) |
 | `hosts/verify-android/macos` | 🟩 tested | verify: Android (macos-arm64) [portability] |
 | `hosts/verify-android/windows` | 🟩 tested | verify: Android (windows-x64) [portability] |
 | `hosts/verify-web/linux` | 🟩 tested | verify: Web (ubuntu-x64) |
 | `hosts/verify-web/macos` | 🟩 tested | verify: Web (macos-arm64) [portability] |
 | `hosts/verify-web/windows` | 🟩 tested | verify: Web (windows-x64) [portability] |
+
+</details>
+
+## World: native
+
+6 combinations, 6 exist: tested 6.
+
+### `make test-pkg-native`: each place, normal and with one thing changed
+
+| host / cpu | normal |
+|---|---|
+| linux / x64 | 🟩 tested |
+| linux / arm64 | 🟩 tested |
+| macos / x64 | 🟩 tested |
+| macos / arm64 | 🟩 tested |
+| windows / x64 | 🟩 tested |
+| windows / arm64 | 🟩 tested |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| pkg: Native (ubuntu-x64) | `make test-pkg-native` with cache-backend: ghcr, rust-cache-key: native, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
+| pkg: Native (macos-arm64) [portability] | `make test-pkg-native` with cache-backend: ghcr, rust-cache-key: native, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
+| pkg: Native (windows-x64) [portability] | `make test-pkg-native` with cache-backend: ghcr, rust-cache-key: native, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
+| pkg: Native (ubuntu-arm64) [portability] | `make test-pkg-native` with cache-backend: ghcr, rust-cache-key: native, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
+| pkg: Native (windows-arm64) [portability] | `make test-pkg-native` with cache-backend: ghcr, rust-cache-key: native, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
+| pkg: Native (macos-x64) [sample] | `make test-pkg-native` with cache-backend: ghcr, rust-cache-key: native, rust-vendor-paths: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser, rust-engine-glob: pdf_*, rust-target-dir-file: .pdf_manipulator/cargo-target-dir |
+
+### Rules for what does not run
+
+| Rule | Where | Verdict | Why | Cells |
+|---|---|---|---|---|
+| 1 | `host=macos, cpu=x64` | argued | the Intel library is the same source with the same system calls as the arm64 one, which runs, and x64 machine code runs on Linux and Windows; a fault of the Intel Mac build alone shows in this row, which runs before a release | 0 |
+
+
+Rule 1 is argued by its `rests_on` cell; every pair of its cells is shown by a tested cell.
+<details>
+<summary>All 6 cells of native</summary>
+
+| Cell | Verdict | From |
+|---|---|---|
+| `native/test-pkg-native/linux/x64` | 🟩 tested | pkg: Native (ubuntu-x64) |
+| `native/test-pkg-native/linux/arm64` | 🟩 tested | pkg: Native (ubuntu-arm64) [portability] |
+| `native/test-pkg-native/macos/x64` | 🟩 tested | argued, sampled by pkg: Native (macos-x64) [sample] |
+| `native/test-pkg-native/macos/arm64` | 🟩 tested | pkg: Native (macos-arm64) [portability] |
+| `native/test-pkg-native/windows/x64` | 🟩 tested | pkg: Native (windows-x64) [portability] |
+| `native/test-pkg-native/windows/arm64` | 🟩 tested | pkg: Native (windows-arm64) [portability] |
 
 </details>
 
@@ -724,11 +758,11 @@ Rule 3 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 ### `make test-example-android`: each place, normal and with one thing changed
 
-| host | normal |
+| host / cpu | normal |
 |---|---|
-| linux | 🟩 tested |
-| windows | 🟩 tested |
-| macos-intel | 🟩 tested |
+| linux / x64 | 🟩 tested |
+| windows / x64 | 🟩 tested |
+| macos / x64 | 🟩 tested |
 
 ### Rows that run
 
@@ -743,9 +777,9 @@ Rule 3 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 | Cell | Verdict | From |
 |---|---|---|
-| `emulator/test-example-android/linux` | 🟩 tested | int: Android (ubuntu-x64) |
-| `emulator/test-example-android/windows` | 🟩 tested | int: Android (windows-x64) [portability] |
-| `emulator/test-example-android/macos-intel` | 🟩 tested | int: Android (macos-x64) [portability] |
+| `emulator/test-example-android/linux/x64` | 🟩 tested | int: Android (ubuntu-x64) |
+| `emulator/test-example-android/windows/x64` | 🟩 tested | int: Android (windows-x64) [portability] |
+| `emulator/test-example-android/macos/x64` | 🟩 tested | int: Android (macos-x64) [portability] |
 
 </details>
 

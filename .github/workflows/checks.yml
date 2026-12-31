@@ -65,7 +65,7 @@ jobs:
           # runner it names, whatever a heartbeat says (actions/plan's `own`).
           own: 'false'
           # support:begin runner-labels
-          runner-labels: 'macos-15 macos-15-intel ubuntu-24.04 windows-2025-vs2026 xcode-27'
+          runner-labels: 'macos-15 macos-15-intel ubuntu-24.04 ubuntu-24.04-arm windows-11-arm windows-2025-vs2026 xcode-27'
           # support:end runner-labels
           # support:begin unread
           unread: |
@@ -434,6 +434,8 @@ jobs:
         include:
           - { name: "pkg: Native (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: test-pkg-native, cache-backend: "ghcr", rust: true, rust-cache-key: "native", rust-vendor-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-engine-glob: "pdf_*", rust-target-dir-file: ".pdf_manipulator/cargo-target-dir", timeout_minutes: 30, job_timeout_minutes: 34, class: portability }
           - { name: "pkg: Native (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: test-pkg-native, cache-backend: "ghcr", rust: true, rust-cache-key: "native", rust-vendor-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-engine-glob: "pdf_*", rust-target-dir-file: ".pdf_manipulator/cargo-target-dir", timeout_minutes: 40, job_timeout_minutes: 44, class: portability }
+          - { name: "pkg: Native (ubuntu-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04-arm'] }}", make: test-pkg-native, cache-backend: "ghcr", rust: true, rust-cache-key: "native", rust-vendor-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-engine-glob: "pdf_*", rust-target-dir-file: ".pdf_manipulator/cargo-target-dir", timeout_minutes: 60, job_timeout_minutes: 64, class: portability }
+          - { name: "pkg: Native (windows-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-11-arm'] }}", make: test-pkg-native, cache-backend: "ghcr", rust: true, rust-cache-key: "native", rust-vendor-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-engine-glob: "pdf_*", rust-target-dir-file: ".pdf_manipulator/cargo-target-dir", timeout_minutes: 60, job_timeout_minutes: 64, class: portability }
           - { name: "pkg: Web (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: test-ops-web, cache-backend: "ghcr", rust: true, rust-cache-key: "wasm", rust-vendor-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-engine-glob: "pdf_*", rust-target-dir-file: ".pdf_manipulator/cargo-target-dir", artifact-cache: true, artifact-cache-name: "wasm", artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", artifact-cache-key-files: "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", artifact-cache-make: "build-wasm build-wasm-asyncify", chrome: true, timeout_minutes: 45, job_timeout_minutes: 49, class: portability }
           - { name: "pkg: Web (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: test-ops-web, cache-backend: "ghcr", rust: true, rust-cache-key: "wasm", rust-vendor-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-engine-glob: "pdf_*", rust-target-dir-file: ".pdf_manipulator/cargo-target-dir", artifact-cache: true, artifact-cache-name: "wasm", artifact-cache-paths: "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-ready-files: "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", artifact-cache-key-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", artifact-cache-key-files: "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", artifact-cache-make: "build-wasm build-wasm-asyncify", chrome: true, timeout_minutes: 57, job_timeout_minutes: 61, class: portability }
           - { name: "int: Android (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel'] }}", make: test-example-android, cache-backend: "ghcr", java: true, hw-accel: true, gradle-cache: true, android-emulator: true, rust: true, rust-cache-key: "android", rust-engine-key: "int-android", rust-ghcr-target: true, rust-vendor-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-engine-glob: "pdf_*", rust-target-dir-file: ".pdf_manipulator/cargo-target-dir", timeout_minutes: 60, job_timeout_minutes: 64, class: portability }
@@ -483,12 +485,66 @@ jobs:
           name: fuel-totals
           path: target/fuelprobe-totals.tsv
           if-no-files-found: ignore
+  rows-sample-packages-write-on-forks:
+    name: ${{ matrix.name }}
+    needs: [plan, rows-base-packages-write-on-forks, rows-base-unread-keep-packages-write-on-forks]
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-sample-packages-write-on-forks') && (github.event_name == 'pull_request' && needs.rows-base-packages-write-on-forks.result == 'success' || github.event_name != 'pull_request' && needs.rows-base-packages-write-on-forks.result != 'cancelled') && (github.event_name == 'pull_request' && needs.rows-base-unread-keep-packages-write-on-forks.result == 'success' || github.event_name != 'pull_request' && needs.rows-base-unread-keep-packages-write-on-forks.result != 'cancelled') }}
+    permissions:
+      contents: read  # reads the checkout the row runs in
+      packages: write  # the caches the row restores and saves live on ghcr.io
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "pkg: Native (macos-x64) [sample]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel'] }}", make: test-pkg-native, cache-backend: "ghcr", rust: true, rust-cache-key: "native", rust-vendor-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-engine-glob: "pdf_*", rust-target-dir-file: ".pdf_manipulator/cargo-target-dir", timeout_minutes: 60, job_timeout_minutes: 64, class: sample }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    steps:
+      # The steps of every generated rows job of checks.yml, written into each job
+      # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Run the row
+        uses: whuppi/ci/actions/row@v17.0.0
+        with:
+          row: ${{ toJSON(matrix) }}
+          # Only a push to dev writes caches: a pull request reads the archives of its
+          # base. The one exception is the web modules, which a row of a pull request
+          # that builds them saves right after the build, so that the other rows, a
+          # rerun and a later push find them. A scheduled run builds cold, cargo and the wasm: the proof that a
+          # fresh clone still compiles every target from vendor source. With the
+          # artifact cache off, each web row's make target builds the wasm itself.
+          # artifact-cache is named on a scheduled run only, since `true` would
+          # switch it on for every row.
+          row-overrides: >-
+            {"cache-save":${{ github.event_name == 'push' }},"rust-cache-save":${{ github.event_name == 'push' }},"artifact-cache-save":${{ github.event_name == 'push' || github.event_name == 'pull_request' }},"rust-cache":${{ github.event_name != 'schedule' }}${{ github.event_name == 'schedule' && ',"artifact-cache":false' || '' }}}
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.make }}-${{ matrix.runner }}
+          path: test-results/
+          if-no-files-found: ignore
+      # What the fuel wall measured, in the shape of tool/fuelprobe/totals.tsv:
+      # `make fuel-totals-from-ci RUN=<id>` takes it when the change is meant.
+      - name: Upload measured totals
+        if: always() && matrix.make == 'test-fuel'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuel-totals
+          path: target/fuelprobe-totals.tsv
+          if-no-files-found: ignore
 # support:end rows
 
   gate:
     name: "gate: Checks${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
     # support:begin gate-needs
-    needs: [pins, plan, pull-request-checks, rows-base, rows-base-packages-write-on-forks, rows-base-unread-keep, rows-base-unread-keep-packages-write-on-forks, rows-pairwise-packages-write-on-forks, rows-portability-packages-write-on-forks]
+    needs: [pins, plan, pull-request-checks, rows-base, rows-base-packages-write-on-forks, rows-base-unread-keep, rows-base-unread-keep-packages-write-on-forks, rows-pairwise-packages-write-on-forks, rows-portability-packages-write-on-forks, rows-sample-packages-write-on-forks]
     # support:end gate-needs
     if: always()
     runs-on: ubuntu-24.04

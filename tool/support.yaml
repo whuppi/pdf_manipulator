@@ -125,11 +125,13 @@ exceptions:
     why: "only OPFS mode needs the private file system: in the other modes the host catches the refusal and opens no directory"
 
 runners:
-  ubuntu-24.04:        { title: ubuntu-x64,  at: { host: linux } }
-  macos-15:            { title: macos-arm64, at: { host: macos } }
-  xcode-27:            { title: macos-arm64, at: { host: macos } }
-  windows-2025-vs2026: { title: windows-x64, at: { host: windows } }
-  macos-15-intel:      { title: macos-x64,   at: { host: macos-intel } }
+  ubuntu-24.04:        { title: ubuntu-x64,    at: { host: linux,   cpu: x64 } }
+  ubuntu-24.04-arm:    { title: ubuntu-arm64,  at: { host: linux,   cpu: arm64 } }
+  macos-15:            { title: macos-arm64,   at: { host: macos,   cpu: arm64 } }
+  xcode-27:            { title: macos-arm64,   at: { host: macos,   cpu: arm64 } }
+  macos-15-intel:      { title: macos-x64,     at: { host: macos,   cpu: x64 } }
+  windows-2025-vs2026: { title: windows-x64,   at: { host: windows, cpu: x64 } }
+  windows-11-arm:      { title: windows-arm64, at: { host: windows, cpu: arm64 } }
 
 unread:
   - .github/PULL_REQUEST_TEMPLATE.md
@@ -254,7 +256,7 @@ checks:
   # takes, so a hook regression on one system fails here and not in a user's
   # project.
   test-pkg-native:
-    { group: pkg, title: Native, kind: test, subject: product, world: hosts, timeout_minutes: 30, permissions: *write, permissions_why: *why, on_forks: true,
+    { group: pkg, title: Native, kind: test, subject: product, world: native, timeout_minutes: 30, permissions: *write, permissions_why: *why, on_forks: true,
       keys: { cache-backend: ghcr, rust: true, rust-cache-key: native, rust-vendor-paths: *forks, rust-engine-glob: *glob, rust-target-dir-file: *dir } }
 
   # Web: build the wasm on THIS host, then run the ops battery against that file
@@ -412,6 +414,19 @@ worlds:
     factors:
       check: { from: check }
       host:  { from: runner, values: [linux, macos, windows] }
+  # The package's own suite, on each desktop system and architecture the README
+  # names.
+  native:
+    view: [host, cpu]
+    factors:
+      check: { from: check }
+      host:  { from: runner, values: [linux, macos, windows] }
+      cpu:   { from: runner, values: [x64, arm64] }
+    verdicts:
+      - at: { host: macos, cpu: x64 }
+        verdict: argued
+        rests_on: { cpu: arm64 }
+        why: "the Intel library is the same source with the same system calls as the arm64 one, which runs, and x64 machine code runs on Linux and Windows; a fault of the Intel Mac build alone shows in this row, which runs before a release"
   web:
     factors:
       check: { from: check }
@@ -502,7 +517,8 @@ worlds:
   emulator:
     factors:
       check: { from: check }
-      host:  { from: runner, values: [linux, windows, macos-intel] }
+      host:  { from: runner, values: [linux, windows, macos] }
+      cpu:   { from: runner, values: [x64] }
 
 rows:
   - { cell: linux/analyze/linux,                runner: ubuntu-24.04 }
@@ -522,9 +538,13 @@ rows:
   # Web row timeouts are the time of a run that restores nothing (both wasm
   # engines compiled in the job, no Rust cache; the weekly run is one) times 1.5:
   # Linux 27 min, Windows 38. macOS has no such run timed yet: 30 is taken.
-  - { cell: hosts/test-pkg-native/linux,        runner: ubuntu-24.04 }
-  - { cell: hosts/test-pkg-native/macos,        runner: macos-15 }
-  - { cell: hosts/test-pkg-native/windows,      runner: windows-2025-vs2026, timeout_minutes: 40 }
+  - { cell: native/test-pkg-native/linux/x64,      runner: ubuntu-24.04 }
+  - { cell: native/test-pkg-native/macos/arm64,    runner: macos-15 }
+  - { cell: native/test-pkg-native/windows/x64,    runner: windows-2025-vs2026, timeout_minutes: 40 }
+  # Not timed yet: 60 minutes, to be set from their first runs.
+  - { cell: native/test-pkg-native/linux/arm64,    runner: ubuntu-24.04-arm, timeout_minutes: 60 }
+  - { cell: native/test-pkg-native/windows/arm64,  runner: windows-11-arm, timeout_minutes: 60 }
+  - { cell: native/test-pkg-native/macos/x64,      runner: macos-15-intel, timeout_minutes: 60 }
   - { cell: browsers/test-ops-web/chrome/linux/newest,          runner: ubuntu-24.04, timeout_minutes: 40 }
   - { cell: browsers/test-ops-web/chrome/macos/newest,          runner: macos-15, timeout_minutes: 45 }
   - { cell: browsers/test-ops-web/chrome/windows/newest,        runner: windows-2025-vs2026, timeout_minutes: 57 }
@@ -535,9 +555,9 @@ rows:
   - { cell: browsers/test-ops-web/firefox/linux/floor,          runner: ubuntu-24.04, timeout_minutes: 45 }
   - { cell: browsers/test-ops-web/iphone-safari/macos/previous, runner: macos-15, timeout_minutes: 60 }
   - { cell: browsers/test-ops-web/iphone-safari/macos/floor,    runner: macos-15, timeout_minutes: 60 }
-  - { cell: emulator/test-example-android/linux,       runner: ubuntu-24.04 }
-  - { cell: emulator/test-example-android/macos-intel, runner: macos-15-intel, timeout_minutes: 60 }
-  - { cell: emulator/test-example-android/windows,     runner: windows-2025-vs2026, timeout_minutes: 60 }
+  - { cell: emulator/test-example-android/linux/x64,     runner: ubuntu-24.04 }
+  - { cell: emulator/test-example-android/macos/x64,     runner: macos-15-intel, timeout_minutes: 60 }
+  - { cell: emulator/test-example-android/windows/x64,   runner: windows-2025-vs2026, timeout_minutes: 60 }
   - { cell: macos/test-example-ios/macos,       runner: macos-15 }
   - { cell: linux/test-example-linux/linux,     runner: ubuntu-24.04 }
   - { cell: linux/test-example-trimmed/linux,   runner: ubuntu-24.04 }
